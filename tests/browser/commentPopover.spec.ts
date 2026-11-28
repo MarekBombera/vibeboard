@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { FRAME_KEY_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
 import { parseSavedCommentUi } from '../../src/webview/savedState';
@@ -39,7 +40,7 @@ const FRAME_A: PostedCanvasFrame = {
 	y: 0,
 	width: 400,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: `<!doctype html><html><head><style>
@@ -66,7 +67,7 @@ const FRAME_B: PostedCanvasFrame = {
 	y: 0,
 	width: 700,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	// A target in the frame's far corner, so its pick lands near the stage's right and bottom edges.

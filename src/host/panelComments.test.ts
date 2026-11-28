@@ -38,6 +38,7 @@ import { withWorkspaceLock } from '../disk/workspaceLock';
 import { answerCommentRequest, postPanelComments } from './panelComments';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import type { CommentsUpdatedMessage } from '../webview/hostMessages';
+import { parseHostMessage } from '../webview/hostMessageGuard';
 
 // Pinned values: the module keeps these private.
 const MALFORMED_CHANGE_MESSAGE = 'Could not save the change. Try again.';
@@ -64,10 +65,13 @@ const makePorts = () =>
 		workspaceRoot: vi.fn((): string | undefined => root),
 		log: vi.fn((_scope: string, _error: unknown) => {}),
 		postAnswer: vi.fn((answer: { type: string }) => {
+			assert.deepEqual(parseHostMessage(answer), answer);
 			calls.push(`answer:${answer.type}`);
 		}),
 		postSnapshot: vi.fn(),
-		postComments: vi.fn((_list: PostedList) => {
+		postComments: vi.fn((list: PostedList) => {
+			const message = { type: 'comments:updated', ...list };
+			assert.deepEqual(parseHostMessage(message), message);
 			calls.push('comments');
 		}),
 		writeClipboard: vi.fn((text: string) => {

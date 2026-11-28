@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { FRAME_ANCHOR_RECTS_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame, PostedComment } from '../../src/webview/hostMessages';
 import {
@@ -46,7 +47,7 @@ const FRAME: PostedCanvasFrame = {
 	y: 0,
 	width: 600,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: PINS_HTML,
@@ -711,7 +712,7 @@ const JUMP_FRAME: PostedCanvasFrame = {
 	y: 0,
 	width: 1400,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: readFileSync(join(__dirname, '..', '..', 'fixtures', 'jump.html'), 'utf8'),

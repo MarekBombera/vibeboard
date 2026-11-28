@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { hashHtml } from '../../../src/disk/hash';
 import { FRAME_ANCHOR_RECTS_MESSAGE } from '../../../src/webview/frame/frameMessages';
 import {
 	type PostedCanvasFrame,
@@ -34,7 +35,7 @@ export const FRAMES: PostedCanvasFrame[] = [
 		width: 480,
 		group: 'Web',
 		generation: 3,
-		hash: 'sha256:test',
+		hash: hashHtml('test'),
 		canUndo: false,
 		canRedo: false,
 		html: HOME_HTML,
@@ -47,7 +48,7 @@ export const FRAMES: PostedCanvasFrame[] = [
 		width: 420,
 		group: 'Web',
 		generation: 2,
-		hash: 'sha256:test',
+		hash: hashHtml('test'),
 		canUndo: false,
 		canRedo: false,
 		html: artboard('pricing'),
@@ -60,7 +61,7 @@ export const FRAMES: PostedCanvasFrame[] = [
 		width: 320,
 		group: 'Mobile',
 		generation: 1,
-		hash: 'sha256:test',
+		hash: hashHtml('test'),
 		canUndo: false,
 		canRedo: false,
 		html: MOBILE_HTML,

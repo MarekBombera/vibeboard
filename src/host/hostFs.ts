@@ -76,8 +76,13 @@ type LogDiskErrorArgs = {
 	outputChannel: vscode.OutputChannel;
 };
 
+// A cause that is an Error (a zod issue, an fs error) is appended: the stack alone omits it.
 export const logDiskError = ({ scope, error, outputChannel }: LogDiskErrorArgs): void => {
+	const cause =
+		error instanceof Error && error.cause instanceof Error
+			? `\n  cause: ${error.cause.message}`
+			: '';
 	outputChannel.appendLine(
-		`${scope}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`,
+		`${scope}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}${cause}`,
 	);
 };

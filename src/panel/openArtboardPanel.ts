@@ -149,7 +149,8 @@ export const openArtboardPanel = ({
 			handlers?.onPageRequest(message);
 			return;
 		}
-		if (parseChromeMessage(message)?.type !== 'artboard:ready') {
+		const parsed = parseChromeMessage(message);
+		if (!(parsed.success && parsed.data.type === 'artboard:ready')) {
 			return;
 		}
 		outbox.markReady();

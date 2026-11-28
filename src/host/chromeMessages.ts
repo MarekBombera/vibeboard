@@ -1,21 +1,8 @@
-import * as z from 'zod/mini';
-
+import { REQUEST_ID_PATTERN, chromeMessageSchema } from './chromeMessageSchema';
 import type { ArtboardEdit } from '../disk/artboardEdit';
 import type { CommentView } from '../disk/commentViews';
 import type { NewComment } from '../disk/commentsFile';
-import { isArtboardHash } from '../disk/hash';
-import {
-	COMMENT_ID_PATTERN,
-	EDIT_STYLE_FIELDS,
-	HISTORY_STEPS,
-	MAX_EDIT_TEXT_CHARS,
-	MAX_FRAME_COORDINATE,
-	MAX_PAGE_TITLE_CHARS,
-	MAX_PICK_TEXT_CHARS,
-	MAX_SELECTOR_CHARS,
-	isPageId,
-} from '../disk/layout';
-import { hasControlChars, isRecord, isTagName } from '../webview/frame/frameMessages';
+import { isRecord } from '../webview/frame/frameMessages';
 import type {
 	ArtboardEditMessage,
 	ChromeMessage,
@@ -27,174 +14,11 @@ import type {
 
 // No `vscode` import, so parsing the panel's untrusted input stays unit-testable.
 
-// z.number() already rejects NaN and ±Infinity.
-const coordinate = z.number().check(z.gte(-MAX_FRAME_COORDINATE), z.lte(MAX_FRAME_COORDINATE));
-
-const width = z.number().check(z.gt(0), z.lte(MAX_FRAME_COORDINATE));
-
-const size = z.number().check(z.gte(0), z.lte(MAX_FRAME_COORDINATE));
-
-const placementShape = { x: coordinate, y: coordinate, width };
-
-const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
-const noControlChars = z.refine<string>((value) => !hasControlChars(value));
-
-const requestIdField = z.string().check(z.regex(REQUEST_ID_PATTERN));
-
-// Untrusted: the page-id pattern is what keeps `../x` out of a path.
-const pageIdField = z.string().check(z.refine(isPageId));
-
-// The pick fields get the cd:pick guards; addComment owns the frame id charset, generation ≥ 1,
-// the style allowlist and the body rule (trim, 1..MAX_COMMENT_BODY_CHARS) and their copy.
-const commentCreateSchema = z.object({
-	type: z.literal('comment:create'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	frameId: z.string(),
-	generation: z.int().check(z.gte(0)),
-	selector: z.string().check(z.minLength(1), z.maxLength(MAX_SELECTOR_CHARS), noControlChars),
-	tagName: z.string().check(z.refine(isTagName)),
-	text: z.string().check(z.maxLength(MAX_PICK_TEXT_CHARS), noControlChars),
-	rect: z.nullable(z.object({ x: coordinate, y: coordinate, width: size, height: size })),
-	point: z.object({ x: size, y: size }),
-	box: z.object({ width: size, height: size }),
-	styles: z.record(z.string(), z.string()),
-	isPage: z.boolean(),
-	body: z.string(),
-});
-
-// The body rule (trim, 1..MAX_COMMENT_BODY_CHARS) is the disk lib's, before it takes the lock.
-const commentReplySchema = z.object({
-	type: z.literal('comment:reply'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	id: z.string().check(z.regex(COMMENT_ID_PATTERN)),
-	body: z.string(),
-});
-
-// `sent` is the host's to set, so it fails the parse here.
-const commentSetStatusSchema = z.object({
-	type: z.literal('comment:set-status'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	id: z.string().check(z.regex(COMMENT_ID_PATTERN)),
-	status: z.enum(['open', 'resolved']),
-});
-
-const commentCopySchema = z.object({
-	type: z.literal('comment:copy'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	id: z.string().check(z.regex(COMMENT_ID_PATTERN)),
-});
-
-const commentCopyOpenSchema = z.object({
-	type: z.literal('comment:copy-open'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-});
-
-// Shape and size only: text encoding, control characters, style value safety and the live text
-// compare are the edit core's; the frame id charset and exact file name the disk lib's.
-const artboardEditShape = {
-	type: z.literal('artboard:edit'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	frameId: z.string(),
-	sourceNumber: z.int().check(z.gte(0), z.lte(Number.MAX_SAFE_INTEGER)),
-	hash: z.string().check(z.refine(isArtboardHash)),
-};
-
-const editValue = z.string().check(z.maxLength(MAX_EDIT_TEXT_CHARS));
-
-const artboardEditTextSchema = z.object({
-	...artboardEditShape,
-	field: z.literal('text'),
-	value: editValue,
-	liveText: editValue,
-});
-
-const artboardEditStylesSchema = z.object({
-	...artboardEditShape,
-	styles: z.array(z.object({ field: z.enum(EDIT_STYLE_FIELDS), value: editValue })).check(
-		z.minLength(1),
-		z.maxLength(EDIT_STYLE_FIELDS.length),
-		z.refine((styles) => new Set(styles.map((change) => change.field)).size === styles.length),
-	),
-});
-
-// Shape only: the frame id charset is the disk lib's; the host owns the bytes an undo or redo
-// writes, so nothing else crosses this boundary.
-const artboardHistorySchema = z.object({
-	type: z.literal('artboard:history'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	frameId: z.string(),
-	step: z.enum(HISTORY_STEPS),
-});
-
-// page:* pageId is the target page, not a page-bound staged page.
-const pageOpenSchema = z.object({
-	type: z.literal('page:open'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-});
-
-const pageCreateSchema = z.object({
-	type: z.literal('page:create'),
-	requestId: requestIdField,
-});
-
-// A size cap only: the trim and title rule are parsePageTitle's at the disk boundary.
-const pageRenameSchema = z.object({
-	type: z.literal('page:rename'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-	title: z.string().check(z.maxLength(MAX_PAGE_TITLE_CHARS * 4)),
-});
-
-const pageDeleteSchema = z.object({
-	type: z.literal('page:delete'),
-	requestId: requestIdField,
-	pageId: pageIdField,
-});
-
-// The artboard id charset is enforced by placeFrame's parseArtboardId. Both edit variants share
-// `type`, so they sit beside the discriminated union; text is tried first and unknown keys are
-// stripped, so a message with the text fields and `styles` parses as text.
-// Exported for tests: chromeMessages.test.ts checks its output type both ways against ChromeMessage.
-/** @internal */
-export const chromeMessageSchema = z.union([
-	z.discriminatedUnion('type', [
-		z.object({ type: z.literal('artboard:ready') }),
-		z.object({
-			type: z.literal('frame:place'),
-			pageId: pageIdField,
-			id: z.string(),
-			...placementShape,
-			base: z.object(placementShape),
-		}),
-		commentCreateSchema,
-		commentReplySchema,
-		commentSetStatusSchema,
-		commentCopySchema,
-		commentCopyOpenSchema,
-		artboardHistorySchema,
-		pageOpenSchema,
-		pageCreateSchema,
-		pageRenameSchema,
-		pageDeleteSchema,
-	]),
-	artboardEditTextSchema,
-	artboardEditStylesSchema,
-]);
-
-// Unknown `type`, a non-object, or any failing field returns undefined; never throws.
-export const parseChromeMessage = (value: unknown): ChromeMessage | undefined => {
-	const parsed = chromeMessageSchema.safeParse(value);
-	return parsed.success ? parsed.data : undefined;
-};
+// Unknown `type`, a non-object, an unknown key or any failing field is `success: false`, with
+// zod's error for the log; never throws.
+export const parseChromeMessage = (
+	value: unknown,
+): ReturnType<typeof chromeMessageSchema.safeParse> => chromeMessageSchema.safeParse(value);
 
 const claimsType = (
 	value: unknown,

@@ -1,3 +1,4 @@
+import { hashHtml } from '../../../../src/disk/hash';
 import { type PostedCanvasFrame } from '../../../../src/webview/hostMessages';
 import { boxOf, canvasUpdated, clickChrome, postToChrome, zoomSelect } from '../../harness';
 import { frameGesture, handleOf, labelOf } from '../interact';
@@ -161,7 +162,7 @@ stageState(
 			width: 320,
 			group: 'Mobile',
 			generation: 1,
-			hash: 'sha256:test',
+			hash: hashHtml('test'),
 			canUndo: false,
 			canRedo: false,
 			html: MOBILE_HTML,

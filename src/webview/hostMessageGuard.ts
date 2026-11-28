@@ -1,214 +1,153 @@
-import { isPageId } from '../disk/layout';
-import { isFiniteNumber, isRecord } from './frame/frameMessages';
-import type {
-	CanvasUpdatedMessage,
-	CommentsUpdatedMessage,
-	HostMessage,
-	PostedCanvasFrame,
-	PostedComment,
-	PostedPage,
-	UiErrorMessage,
-} from './hostMessages';
+import * as z from 'zod/mini';
 
-const ARTBOARD_ERROR_FALLBACK = 'Could not load artboard.';
+import {
+	commentBodyString,
+	commentIdString,
+	createdAtString,
+	pickTextString,
+	pinShape,
+	rectShape,
+	replyShape,
+	selectorString,
+	tagNameString,
+} from '../disk/commentFields';
+import {
+	COMMENT_STATUSES,
+	MAX_COMMENTS,
+	MAX_COMMENT_REPLIES,
+	MAX_FRAME_WIDTH,
+	MIN_FRAME_WIDTH,
+	isPageId,
+} from '../disk/layout';
+import type { HostMessage } from './hostMessages';
 
-const isOptionalString = (value: unknown): value is string | undefined =>
-	value === undefined || typeof value === 'string';
+// DOM-free: the root tsconfig (no DOM lib) type-checks this file through the host's imports.
+// hostMessages.ts infers every host → chrome type from hostMessageSchema. Every object is strict:
+// one unknown key, or one bad entry in a list, rejects the whole message.
 
-// '' is "no page" on host state messages.
-const isPostedPageId = (value: unknown): value is string => value === '' || isPageId(value);
+const pageIdField = z.string().check(z.refine(isPageId));
 
-const parsePostedFrame = (entry: unknown): PostedCanvasFrame | undefined => {
-	if (
-		!isRecord(entry) ||
-		typeof entry.id !== 'string' ||
-		typeof entry.label !== 'string' ||
-		typeof entry.html !== 'string' ||
-		!isFiniteNumber(entry.x) ||
-		!isFiniteNumber(entry.y) ||
-		!isFiniteNumber(entry.width) ||
-		!isFiniteNumber(entry.generation) ||
-		typeof entry.hash !== 'string' ||
-		typeof entry.canUndo !== 'boolean' ||
-		typeof entry.canRedo !== 'boolean' ||
-		!isOptionalString(entry.group) ||
-		!isOptionalString(entry.errorMessage)
-	) {
-		return undefined;
-	}
-	const frame: PostedCanvasFrame = {
-		id: entry.id,
-		label: entry.label,
-		x: entry.x,
-		y: entry.y,
-		width: entry.width,
-		generation: entry.generation,
-		hash: entry.hash,
-		html: entry.html,
-		canUndo: entry.canUndo,
-		canRedo: entry.canRedo,
-	};
-	if (entry.group !== undefined) {
-		frame.group = entry.group;
-	}
-	if (entry.errorMessage !== undefined) {
-		frame.errorMessage = entry.errorMessage;
-	}
-	return frame;
-};
+// '' is "no page" on host state messages: no page resolved, so no frames.
+const postedPageId = z.union([z.literal(''), pageIdField]);
 
-const parsePostedPage = (entry: unknown): PostedPage | undefined =>
-	isRecord(entry) &&
-	isPageId(entry.id) &&
-	typeof entry.title === 'string' &&
-	(entry.updatedAt === null || typeof entry.updatedAt === 'string')
-		? { id: entry.id, title: entry.title, updatedAt: entry.updatedAt }
-		: undefined;
+// 0 when meta is absent (emptyArtboardSnapshot, a frame without meta).
+const generation = z.int().check(z.gte(0));
 
-// A frame entry failing validation is dropped; the chrome then removes that id like any id
-// missing from a valid canvas:updated. A bad page entry is dropped the same way.
-const parseCanvasUpdated = (data: Record<string, unknown>): CanvasUpdatedMessage | undefined => {
-	if (
-		!isPostedPageId(data.pageId) ||
-		typeof data.activeArtboardId !== 'string' ||
-		typeof data.cspNonce !== 'string' ||
-		!isFiniteNumber(data.generation) ||
-		!Array.isArray(data.frames) ||
-		!Array.isArray(data.pages)
-	) {
-		return undefined;
-	}
-	const frames: PostedCanvasFrame[] = [];
-	for (const entry of data.frames as unknown[]) {
-		const frame = parsePostedFrame(entry);
-		if (frame !== undefined) {
-			frames.push(frame);
-		}
-	}
-	const pages: PostedPage[] = [];
-	for (const entry of data.pages as unknown[]) {
-		const page = parsePostedPage(entry);
-		if (page !== undefined) {
-			pages.push(page);
-		}
-	}
-	return {
-		type: 'canvas:updated',
-		pageId: data.pageId,
-		activeArtboardId: data.activeArtboardId,
-		generation: data.generation,
-		cspNonce: data.cspNonce,
-		frames,
-		pages,
-	};
-};
+const requestId = z.string();
 
-// A malformed list or error drops all. Entries are not re-checked (rule 04's one cast): the host
-// posts only comments that passed parseCommentsFile, where one bad entry fails the whole file
-// (posted as `error`, no comments), and routeMessage keeps frames out. A comment's rect is finite
-// but not capped at MAX_FRAME_COORDINATE; the panel renders comment text as Svelte text only.
-const parseCommentsUpdated = (
-	data: Record<string, unknown>,
-): CommentsUpdatedMessage | undefined => {
-	if (
-		!isPostedPageId(data.pageId) ||
-		!Array.isArray(data.comments) ||
-		!isOptionalString(data.error)
-	) {
-		return undefined;
-	}
-	return data.error === undefined
-		? {
-				type: 'comments:updated',
-				pageId: data.pageId,
-				comments: data.comments as PostedComment[],
-			}
-		: {
-				type: 'comments:updated',
-				pageId: data.pageId,
-				comments: data.comments as PostedComment[],
-				error: data.error,
-			};
-};
+// x / y stay any finite number: MCP place_frame, canvas.json reads and auto-placement are uncapped,
+// so a cap here would blank the canvas. Width is clamped by canvasLayout.ts on read and placement.
+const postedFrameSchema = z.strictObject({
+	id: z.string(),
+	label: z.string(),
+	x: z.number(),
+	y: z.number(),
+	width: z.number().check(z.gte(MIN_FRAME_WIDTH), z.lte(MAX_FRAME_WIDTH)),
+	group: z.optional(z.string()),
+	// This frame's artboard meta generation.
+	generation,
+	// hashHtml of the disk HTML (never the tagged copy); '' when the file was not readable. The base
+	// an Edit-mode change is checked against.
+	hash: z.string(),
+	html: z.string(),
+	errorMessage: z.optional(z.string()),
+	// The host's undo history for the panel's own writes, read at every send (replays too).
+	canUndo: z.boolean(),
+	canRedo: z.boolean(),
+});
 
-const parseUiError = (data: Record<string, unknown>): UiErrorMessage | undefined => {
-	if (typeof data.message !== 'string' || !isOptionalString(data.requestId)) {
-		return undefined;
-	}
-	return data.requestId === undefined
-		? { type: 'ui:error', message: data.message }
-		: { type: 'ui:error', message: data.message, requestId: data.requestId };
-};
+// One project.json page. updatedAt: the newest mtime of the page's files (ISO 8601), null when
+// unreadable.
+const postedPageSchema = z.strictObject({
+	id: pageIdField,
+	title: z.string(),
+	updatedAt: z.nullable(z.string()),
+});
 
-// Unknown `type` or a malformed payload returns undefined; never throws.
+// What the chrome gets of a stored comment (toPostedComment): never the artboard label, version,
+// styles or fingerprint. Same field rules as comments.json. The flags are get_comment's: `null`
+// means unchecked.
+const postedCommentSchema = z.strictObject({
+	id: commentIdString,
+	frameId: z.string(),
+	selector: selectorString,
+	tagName: tagNameString,
+	text: pickTextString,
+	rect: z.nullable(z.strictObject(rectShape)),
+	pin: z.strictObject(pinShape),
+	body: commentBodyString,
+	isPage: z.boolean(),
+	status: z.enum(COMMENT_STATUSES),
+	createdAt: createdAtString,
+	replies: z.array(z.strictObject(replyShape)).check(z.maxLength(MAX_COMMENT_REPLIES)),
+	stale: z.nullable(z.boolean()),
+	targetMissing: z.nullable(z.boolean()),
+});
+
+export const hostMessageSchema = z.discriminatedUnion('type', [
+	// pageId: the page the snapshot was read from. pages: every page in project.json order; []
+	// when no page resolved or the list read failed.
+	z.strictObject({
+		type: z.literal('canvas:updated'),
+		pageId: postedPageId,
+		activeArtboardId: z.string(),
+		generation,
+		cspNonce: z.string(),
+		frames: z.array(postedFrameSchema),
+		pages: z.array(postedPageSchema),
+	}),
+	z.strictObject({ type: z.literal('artboard:error'), message: z.string() }),
+	z.strictObject({
+		type: z.literal('ui:status'),
+		mcpAvailable: z.boolean(),
+		handoffStale: z.boolean(),
+	}),
+	// `error` is safe copy for the comments banner; the list is then empty and the canvas
+	// unaffected. pageId as on canvas:updated.
+	z.strictObject({
+		type: z.literal('comments:updated'),
+		pageId: postedPageId,
+		comments: z.array(postedCommentSchema).check(z.maxLength(MAX_COMMENTS)),
+		error: z.optional(z.string()),
+	}),
+	// Success answer to comment:create.
+	z.strictObject({ type: z.literal('comment:added'), requestId }),
+	// Success answer to comment:reply and comment:set-status.
+	z.strictObject({ type: z.literal('comment:saved'), requestId }),
+	// Success answer to any page:* request, a cancelled delete included.
+	z.strictObject({ type: z.literal('page:saved'), requestId }),
+	z.strictObject({
+		type: z.literal('ui:error'),
+		message: z.string(),
+		requestId: z.optional(requestId),
+	}),
+	// Success answer to comment:copy and comment:copy-open. `count` = comments this copy moved from
+	// open to sent (0 for a re-copy, or when the Agent resolved them first).
+	z.strictObject({
+		type: z.literal('ui:copied'),
+		requestId,
+		count: z.int().check(z.gte(0)),
+	}),
+	// Success answer to artboard:edit and artboard:history. `html` is the new tagged frame copy, the
+	// exact string the watcher echo's canvas:updated will carry. The chrome adopts it; after a step
+	// it also reloads the frame. The flags are the frame's history after this write.
+	z.strictObject({
+		type: z.literal('artboard:edited'),
+		requestId,
+		frameId: z.string(),
+		hash: z.string(),
+		generation,
+		html: z.string(),
+		canUndo: z.boolean(),
+		canRedo: z.boolean(),
+	}),
+]);
+
+// Unknown `type`, a non-object, an unknown key or any bad field (a list entry included) returns
+// undefined; never throws.
 export const parseHostMessage = (data: unknown): HostMessage | undefined => {
-	if (!isRecord(data)) {
-		return undefined;
-	}
-	if (data.type === 'canvas:updated') {
-		return parseCanvasUpdated(data);
-	}
-	if (data.type === 'artboard:error') {
-		return {
-			type: 'artboard:error',
-			message: typeof data.message === 'string' ? data.message : ARTBOARD_ERROR_FALLBACK,
-		};
-	}
-	if (data.type === 'ui:status') {
-		if (typeof data.mcpAvailable !== 'boolean' || typeof data.handoffStale !== 'boolean') {
-			return undefined;
-		}
-		return {
-			type: 'ui:status',
-			mcpAvailable: data.mcpAvailable,
-			handoffStale: data.handoffStale,
-		};
-	}
-	if (data.type === 'comments:updated') {
-		return parseCommentsUpdated(data);
-	}
-	if (
-		data.type === 'comment:added' ||
-		data.type === 'comment:saved' ||
-		data.type === 'page:saved'
-	) {
-		return typeof data.requestId === 'string'
-			? { type: data.type, requestId: data.requestId }
-			: undefined;
-	}
-	if (data.type === 'ui:error') {
-		return parseUiError(data);
-	}
-	if (data.type === 'artboard:edited') {
-		// The same guards as a canvas:updated frame's html, hash, generation and flags.
-		return typeof data.requestId === 'string' &&
-			typeof data.frameId === 'string' &&
-			typeof data.hash === 'string' &&
-			isFiniteNumber(data.generation) &&
-			typeof data.html === 'string' &&
-			typeof data.canUndo === 'boolean' &&
-			typeof data.canRedo === 'boolean'
-			? {
-					type: 'artboard:edited',
-					requestId: data.requestId,
-					frameId: data.frameId,
-					hash: data.hash,
-					generation: data.generation,
-					html: data.html,
-					canUndo: data.canUndo,
-					canRedo: data.canRedo,
-				}
-			: undefined;
-	}
-	if (data.type === 'ui:copied') {
-		return typeof data.requestId === 'string' &&
-			typeof data.count === 'number' &&
-			Number.isInteger(data.count) &&
-			data.count >= 0
-			? { type: 'ui:copied', requestId: data.requestId, count: data.count }
-			: undefined;
-	}
-	return undefined;
+	const parsed = hostMessageSchema.safeParse(data);
+	return parsed.success ? parsed.data : undefined;
 };
 
 export type MessageRoute = { kind: 'frame'; frameId: string } | { kind: 'host' } | { kind: 'drop' };

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import {
 	canvasUpdated,
 	centerOf,
@@ -63,7 +64,7 @@ test('an artboard runs its inline code but cannot load remote scripts, static, i
 				y: 0,
 				width: 400,
 				generation: 1,
-				hash: 'sha256:test',
+				hash: hashHtml('test'),
 				canUndo: false,
 				canRedo: false,
 				html: PROBE_PAGE,
@@ -101,7 +102,7 @@ test('parsing an artboard loads nothing from the chrome document', async ({ page
 				y: 0,
 				width: 400,
 				generation: 1,
-				hash: 'sha256:test',
+				hash: hashHtml('test'),
 				canUndo: false,
 				canRedo: false,
 				html: `<!doctype html><body><img src="${REMOTE}/chrome.png" alt=""></body>`,
@@ -135,7 +136,7 @@ test('under the chrome CSP, a styled frame and its pin log no violation', async 
 				y: 0,
 				width: 400,
 				generation: 1,
-				hash: 'sha256:test',
+				hash: hashHtml('test'),
 				canUndo: false,
 				canRedo: false,
 				html: STYLED_PAGE,
@@ -225,7 +226,7 @@ test('under the chrome CSP, style attributes render, inline handlers and style u
 				y: 0,
 				width: 400,
 				generation: 1,
-				hash: 'sha256:test',
+				hash: hashHtml('test'),
 				canUndo: false,
 				canRedo: false,
 				html: STYLE_ATTRIBUTE_PAGE,

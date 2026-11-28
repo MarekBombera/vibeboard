@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 093e106024114a22204fb29c1cb084836f71242de5b9234b63b3db77c707195b -->
+<!-- blueprint:source-hash 801e12e6b60813c0a9802df4ea3c3a7e0e907ce1c0b11be2af29ccdd216b3b88 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. 0.2 made the panel a Figma-style multi-frame stage; 0.2.1 moved the repo onto Vite+; 0.3 shipped Svelte chrome, frame drag/resize, element picking and comments for the Agent; 0.4 Edit-lite shipped an Edit mode that saves text and inline styles straight to disk; 0.5 added pages: several designs per workspace, each with its own frames, layout and comments. A quality pass (item 11) follows.
 
@@ -47,7 +47,7 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
    - 11a. **Panel refresh + frame key** (shipped) - one last-started-wins `refreshPanel()`; the frame cache key includes the page.
    - 11b. **Host dedupe** (done) - one request preamble, one comments write shell, one handlers object (MCP wrapper: 10c).
    - 11c. **Ports** - host `answer*` handlers take a small ports object; one page-bound post port per webview state class; the watcher's event handling becomes a pure step.
-   - 11d. **Host message guard** - shrink `parseHostMessage`; no zod in the chrome bundle.
+   - 11d. **Host message guard** - shrink `parseHostMessage`; no zod in the chrome bundle (reversed by 11g2: the host → chrome guard is `zod/mini`).
    - 11e. **Comments deep review** - report first (Bombic picks): fold `CommentsState`, `PinThread`, `CommentPicker` into one comments module?; extract `Stage.svelte` and `Inspector.svelte` glue to `.svelte.ts`.
 
 **0.5 decisions (Bombic, 2026-11-21):** one open page stored on disk; the Agent's `open_page` / `create_page` move the user's stage; delete goes to `.vibeboard/deleted/`; migrated page titled "Page 1"; no `pageId` argument on existing tools (they act on the open page, resolved once per call).

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import type { PostedComment } from '../../src/webview/hostMessages';
 import {
 	canvasUpdated,
@@ -239,7 +240,7 @@ test('an answer to an A edit arriving after the switch to B changes nothing on B
 		type: 'artboard:edited',
 		requestId,
 		frameId: FRAME.id,
-		hash: 'sha256:new',
+		hash: hashHtml('new'),
 		generation: 2,
 		html: FRAME.html.replace('>Title</h1>', '>New</h1>'),
 		canUndo: true,

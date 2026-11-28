@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-11-28, 11g1 MCP tool args (`feature/mcp-tool-args`): every tool parses its args first in `runQueued` (`parseToolArgs`, strict `zod/mini` schema; schema errors answer before roots), `set_artboard`'s id check in `beforeResolve`; a malformed `VIBEBOARD_WORKSPACE_ROOTS` is `NO_WORKSPACE`. No message or disk-layout change.
+**Last verified against code:** 2026-11-28, 11g2 chrome ↔ host messages (`feature/chrome-host-messages`): both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -515,8 +515,8 @@ sequenceDiagram
 
 Chrome routes every window message with `routeMessage`: a registered iframe's window is a frame
 message (then `parseFrameMessage`), any other opaque-origin sender is dropped, the rest goes to
-`parseHostMessage`, which checks only message envelopes for comments (the entries come from the
-host's strict `comments.json` parse). Source tags (9a) number every element written in the file
+`parseHostMessage` (`hostMessageSchema`, strict: an unknown key or one bad frame, page or comment
+entry drops the whole message, 11g2). Source tags (9a) number every element written in the file
 by start-tag order (`sourceTags.ts`; implied elements, `script`/`style`/`title`/`textarea`, template content and SVG
 `text` get none) and are deterministic, so an unchanged frame re-posts identical HTML. Disk, export,
 `read_artboard`, comment flags and comment selectors never see them; the memo is pruned to the
@@ -1162,21 +1162,21 @@ settles the gesture to disk (the Agent wins).
 |---|---|---|
 | chrome → host | `artboard:ready` | none |
 | chrome → host | `frame:place` | `{pageId, id, x, y, width, base: {x, y, width}}` |
-| chrome → host | `comment:create` | `{requestId, pageId, frameId, generation, selector, tagName, text, rect \| null, point, box, styles, isPage, body}` |
+| chrome → host | `comment:create` | `{requestId, pageId, frameId, generation, selector, tagName, text, rect \| null, point, box, styles, isPage, body}` (`styles` 11g2: keys from `COMMENT_STYLE_KEYS`, values `isSafeStyleValue`; an unknown key or unsafe value is malformed, while `comments.json` reads stay lenient) |
 | chrome → host | `comment:reply` | `{requestId, pageId, id, body}` |
 | chrome → host | `comment:set-status` | `{requestId, pageId, id, status: 'open' \| 'resolved'}` |
 | chrome → host | `comment:copy` | `{requestId, pageId, id}` (8h) |
 | chrome → host | `comment:copy-open` | `{requestId, pageId}` (8h) |
-| chrome → host | `artboard:edit` | `{requestId, pageId, frameId, sourceNumber, hash}` plus either `{field: 'text', value, liveText}` or `{styles: StyleChange[]}`, `StyleChange` `{field, value}` with `field` in `EDIT_STYLE_FIELDS` (9c; `styles` 9h: 1..`EDIT_STYLE_FIELDS.length` distinct fields set or cleared together, one write and one undo step; a message with the text fields and `styles` parses as text; the pre-9h single-style shape is malformed; sent by the Edit-mode inspector since 9e, one in flight per panel; a choice sends one change, a section Reset or Add border several, 9i) |
+| chrome → host | `artboard:edit` | `{requestId, pageId, frameId, sourceNumber, hash}` plus either `{field: 'text', value, liveText}` or `{styles: StyleChange[]}`, `StyleChange` `{field, value}` with `field` in `EDIT_STYLE_FIELDS` (9c; `styles` 9h: 1..`EDIT_STYLE_FIELDS.length` distinct fields set or cleared together, one write and one undo step; a message with the text fields and `styles` is malformed, 11g2; the pre-9h single-style shape is malformed; sent by the Edit-mode inspector since 9e, one in flight per panel; a choice sends one change, a section Reset or Add border several, 9i) |
 | chrome → host | `artboard:history` | `{requestId, pageId, frameId, step: 'undo' \| 'redo'}` (9f; the inspector's Undo / Redo or Cmd/Ctrl+Z; one in flight per panel, shared with `artboard:edit`) |
 | chrome → host | `page:open` | `{requestId, pageId}` (10d; `openPage`, no write when already open) |
 | chrome → host | `page:create` | `{requestId}` (10d; `createPage`: `page-<n>`, "Page <n>", default artboard, opened) |
 | chrome → host | `page:rename` | `{requestId, pageId, title}` (10d; `renamePage`: trim, 1–80 chars, no control chars, duplicates allowed; `title` over `MAX_PAGE_TITLE_CHARS * 4` chars is malformed at parse) |
 | chrome → host | `page:delete` | `{requestId, pageId}` (10d; listed-page pre-check, last-page check, the host's native modal, then `deletePage`: index first, folder to `deleted/<id>-<stamp>/`) |
-| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, frames[], pages[]}` (`pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed, a bad entry dropped) |
-| host → chrome | `artboard:error` | `{message}` (safe copy) |
+| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, frames[], pages[]}` (`pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed; 11g2: one bad frame or page entry rejects the whole message; frame `x` / `y` any finite number, `width` `MIN_FRAME_WIDTH`..`MAX_FRAME_WIDTH`, `generation` an integer ≥ 0) |
+| host → chrome | `artboard:error` | `{message}` (safe copy; a missing or non-string `message` is rejected, 11g2) |
 | host → chrome | `ui:status` | `{mcpAvailable, handoffStale}` |
-| host → chrome | `comments:updated` | `{pageId, comments[], error?}` (`pageId` 10b: as on `canvas:updated`, `''` always with no comments; each comment has `stale` and `targetMissing`, `true`, `false` or `null` = unchecked; the chrome checks the envelope only, 11d) |
+| host → chrome | `comments:updated` | `{pageId, comments[], error?}` (`pageId` 10b: as on `canvas:updated`, `''` always with no comments; each comment has `stale` and `targetMissing`, `true`, `false` or `null` = unchecked, both required; 11g2: each comment is checked field by field with the `comments.json` rules (`commentFields.ts`), and one bad entry rejects the whole message) |
 | host → chrome | `comment:added` | `{requestId}` |
 | host → chrome | `comment:saved` | `{requestId}` (answer to `comment:reply` / `comment:set-status`, posted before the `comments:updated` it causes) |
 | host → chrome | `ui:copied` | `{requestId, count}` (answer to `comment:copy` / `comment:copy-open`; `count` = comments moved open → sent; posted before the `comments:updated` it causes) |
@@ -1201,6 +1201,11 @@ The `pageId` on the 8 page-bound chrome → host rows (`frame:place` through `ar
 malformed one makes the message malformed, with that message's existing refusal copy. Answers
 (`artboard:edited`, `comment:added`, `comment:saved`, `ui:copied`, `page:saved`, `ui:error`) carry no `pageId`.
 The `pageId` on `page:open`, `page:rename` and `page:delete` is the target page (it must pass `isPageId`), not the staged page the 8 page-bound requests carry.
+Every object in both directions is a `z.strictObject` (11g2): an unknown key makes the message
+malformed. Chrome → host parses with `chromeMessageSchema` (`src/host/chromeMessageSchema.ts`):
+a failure is refused with that request's copy and logged with the zod issue as `cause`. Host →
+chrome parses with `hostMessageSchema` (`src/webview/hostMessageGuard.ts`): a failure is dropped
+(the chrome has no log channel). The types in `hostMessages.ts` are inferred from both schemas.
 If the table and the code disagree, fix whichever is wrong. `frameMessages.test.ts` fails when
 this section's `cd:*` names differ from the frame message constants, or its `host → chrome` /
 `chrome → host` names differ from the `HostMessage` / `ChromeMessage` types.

@@ -2,12 +2,7 @@
 // except Math. View: screen = stage * zoom + (x, y), i.e. CSS translate(x, y) scale(zoom) with
 // transform-origin 0 0.
 
-import {
-	MAX_FRAME_COORDINATE,
-	MAX_FRAME_HEIGHT,
-	MAX_FRAME_WIDTH,
-	MIN_FRAME_WIDTH,
-} from '../disk/layout';
+import { MAX_FRAME_HEIGHT, MAX_FRAME_WIDTH, MIN_FRAME_WIDTH } from '../disk/layout';
 import type { FramePoint, FrameRect } from './frame/frameMessages';
 import type { FramePlacement } from './hostMessages';
 
@@ -397,9 +392,6 @@ export const NUDGE_STEP_LARGE = 64;
 // Gestures land on whole stage px (no grid). `+ 0` turns -0 into 0 so it never serializes as -0.
 const roundToPixel = (value: number): number => Math.round(value) + 0;
 
-const clampCoordinate = (value: number): number =>
-	clampNumber({ value, min: -MAX_FRAME_COORDINATE, max: MAX_FRAME_COORDINATE });
-
 // Rounds the absolute target, so a fractional position from the Agent lands on a whole px.
 export const dragFrame = ({
 	start,
@@ -408,8 +400,8 @@ export const dragFrame = ({
 	start: FramePoint;
 	stageDelta: FramePoint;
 }): FramePoint => ({
-	x: clampCoordinate(roundToPixel(start.x + stageDelta.x)),
-	y: clampCoordinate(roundToPixel(start.y + stageDelta.y)),
+	x: roundToPixel(start.x + stageDelta.x),
+	y: roundToPixel(start.y + stageDelta.y),
 });
 
 export const resizeFrameWidth = ({

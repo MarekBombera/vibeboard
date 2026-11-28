@@ -62,13 +62,18 @@ export const checkedPanelMessage = <T extends ChromeMessage['type']>({
 		refuse(error.message, error);
 		return undefined;
 	}
-	const message = parseChromeMessage(value);
-	const isRequested = (
-		parsed: ChromeMessage | undefined,
-	): parsed is Extract<ChromeMessage, { type: T }> => parsed?.type === type;
-	if (!isRequested(message)) {
-		refuse(malformedMessage, new InvalidArgsError(`Malformed ${type} message from the panel.`));
+	const parsed = parseChromeMessage(value);
+	const isRequested = (message: ChromeMessage): message is Extract<ChromeMessage, { type: T }> =>
+		message.type === type;
+	if (!parsed.success || !isRequested(parsed.data)) {
+		refuse(
+			malformedMessage,
+			new InvalidArgsError(
+				`Malformed ${type} message from the panel.`,
+				parsed.success ? undefined : { cause: parsed.error },
+			),
+		);
 		return undefined;
 	}
-	return { workspaceRoot, message };
+	return { workspaceRoot, message: parsed.data };
 };

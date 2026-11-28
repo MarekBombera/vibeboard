@@ -17,6 +17,9 @@ silently defaulted (rule 04). No new dependency: zod ^4.6.7 is installed.
   Agents that send extra keys today start getting `INVALID_ARGS`; the Agent skill says so.
 - **D2 One bad entry rejects the whole message**, logged with the zod issue. Host, chrome and
   runtime ship in one `.vsix`, so a bad entry is a bug, not user data.
+  Shipped in 11g2: the host logs it (`checkedPanelMessage` passes the zod error as `cause`,
+  `logDiskError` prints it). The chrome cannot: it has no console (lint) and no log message to the
+  host, so a rejected host → chrome message is dropped unlogged, as before.
 - **D3 `comments.json` on disk stays lenient** for a style key or pin we no longer allow (drop /
   clamp on read, so a user's file never turns `CORRUPT_COMMENTS`); fresh panel input is strict.
 - This reverses 11d's "no zod in the chrome bundle" for the host→chrome guard only (measured cost

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { MIN_FRAME_WIDTH } from '../../src/disk/layout';
 import { FRAME_WHEEL_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
@@ -41,7 +42,7 @@ const frameA = (overrides: Partial<PostedCanvasFrame> = {}): PostedCanvasFrame =
 	y: 0,
 	width: 400,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: TALL_PAGE,
@@ -55,7 +56,7 @@ const frameB = (overrides: Partial<PostedCanvasFrame> = {}): PostedCanvasFrame =
 	y: 0,
 	width: 400,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: SHORT_PAGE,

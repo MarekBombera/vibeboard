@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import {
 	FRAME_ANCHORS_MESSAGE,
 	FRAME_ANCHOR_RECTS_MESSAGE,
@@ -42,7 +43,7 @@ const PICKING_FRAME: PostedCanvasFrame = {
 	y: 0,
 	width: 800,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: readPickingFixture(),
@@ -55,7 +56,7 @@ const FRAME_B: PostedCanvasFrame = {
 	y: 0,
 	width: 400,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: `<!doctype html><html><body><button id="b-target">B</button></body></html>`,

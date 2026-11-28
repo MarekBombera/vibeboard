@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { expect, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { parseArtboardDocument } from '../../src/disk/commentTarget';
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
 import type { PostedCanvasFrame, PostedComment } from '../../src/webview/hostMessages';
@@ -52,7 +53,7 @@ const tagged = (html: string): string =>
 const artboard = (name: string): string => readFileSync(join(ARTBOARDS, `${name}.html`), 'utf8');
 
 const frames = ({ shortLine = false, generation = 3 } = {}): PostedCanvasFrame[] => {
-	const shared = { y: 0, hash: 'sha256:showcase', canUndo: false, canRedo: false };
+	const shared = { y: 0, hash: hashHtml('showcase'), canUndo: false, canRedo: false };
 	const home = artboard('home');
 	return [
 		{

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
+import type { CommentView } from '../disk/commentViews';
+import { parseHostMessage } from '../webview/hostMessageGuard';
 import type { HostMessage } from '../webview/hostMessages';
 import type { CanvasSnapshot } from './canvasSnapshot';
+import { toPostedComment } from './chromeMessages';
 import type { HistoryFlags } from './editHistory';
 import { createPanelOutbox } from './panelOutbox';
 
@@ -219,4 +222,94 @@ test('canvas:updated reads the flags of the posted page only', () => {
 		false,
 		false,
 	]);
+});
+
+const elementComment: CommentView = {
+	id: 'c1',
+	frameId: 'hero',
+	artboard: 'Landing',
+	version: 3,
+	selector: 'h1',
+	tagName: 'h1',
+	text: 'Hello',
+	rect: { x: 0, y: 0, width: 10, height: 10 },
+	pin: { x: 0.5, y: 0.25 },
+	styles: { color: 'rgb(0, 0, 0)' },
+	body: 'Bolder',
+	isPage: false,
+	targetFingerprint: `sha256:${'a'.repeat(64)}`,
+	status: 'open',
+	createdAt: '2026-10-26T10:00:00.000Z',
+	replies: [],
+	stale: true,
+	targetMissing: false,
+	hint: 'Agent copy',
+};
+
+const pageComment: CommentView = {
+	...elementComment,
+	id: 'c2',
+	selector: 'body',
+	tagName: 'body',
+	text: '',
+	rect: null,
+	isPage: true,
+	targetFingerprint: undefined,
+	status: 'sent',
+	replies: [
+		{ id: 'r1', author: 'user', body: 'More', createdAt: '2026-10-26T11:00:00.000Z' },
+		{ id: 'r2', author: 'agent', body: 'Done', createdAt: '2026-10-26T12:00:00.000Z' },
+	],
+	stale: null,
+	targetMissing: null,
+};
+
+test('every message the outbox posts passes the chrome guard unchanged', () => {
+	const { outbox, posted, flags } = setup();
+	flags.set('page-1/hero', { canUndo: true, canRedo: false });
+	outbox.postUiStatus({ mcpAvailable: true });
+	outbox.postSnapshot(
+		snapshot({
+			frames: [
+				frame('hero', 'sha256:a'),
+				{ ...frame('card', ''), group: 'Desktop', errorMessage: 'Could not read card.' },
+			],
+			pages,
+			errorMessage: 'Could not load artboard.',
+		}),
+	);
+	outbox.postComments({
+		pageId: 'page-1',
+		comments: [elementComment, pageComment].map(toPostedComment),
+	});
+	outbox.markReady();
+	// A webview reload replays the view, status and comments.
+	outbox.markReady();
+	outbox.postUiStatus({ handoffStale: true });
+	outbox.postComments({ pageId: 'page-1', comments: [] });
+	outbox.postComments({ pageId: '', comments: [], error: 'Could not read comments.json.' });
+	for (const answer of [
+		{ type: 'comment:added', requestId: 'r1' },
+		{ type: 'comment:saved', requestId: 'r2' },
+		{ type: 'page:saved', requestId: 'r3' },
+		{ type: 'ui:copied', requestId: 'r4', count: 2 },
+		{ type: 'ui:error', message: 'Could not save.', requestId: 'r5' },
+		{ type: 'ui:error', message: 'Could not save.' },
+		{
+			type: 'artboard:edited',
+			requestId: 'r6',
+			frameId: 'hero',
+			hash: 'sha256:b',
+			generation: 4,
+			html: '<p>y</p>',
+			canUndo: true,
+			canRedo: false,
+		},
+	] as const) {
+		outbox.postAnswer(answer);
+	}
+	assert.equal(posted.length, 18);
+	for (const message of posted) {
+		assert.deepEqual(parseHostMessage(message), message, message.type);
+	}
 });

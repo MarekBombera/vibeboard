@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { expect, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { FRAME_ANCHOR_RECTS_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame, PostedComment } from '../../src/webview/hostMessages';
 import { ICONS } from '../../src/webview/ui/icons';
@@ -44,7 +45,7 @@ const FRAME: PostedCanvasFrame = {
 	y: 0,
 	width: 600,
 	generation: 1,
-	hash: 'sha256:test',
+	hash: hashHtml('test'),
 	canUndo: false,
 	canRedo: false,
 	html: PINS_HTML,

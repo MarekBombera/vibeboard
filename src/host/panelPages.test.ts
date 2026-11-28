@@ -8,6 +8,7 @@ import { type CanvasSnapshot, UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapsh
 import { clearEditHistories, historyEpoch, historyFlags, recordEdit } from './editHistory';
 import { MALFORMED_PAGE_REQUEST_MESSAGE, PAGE_GONE_MESSAGE } from './panelRequestCopy';
 import { answerPageRequest } from './panelPages';
+import { parseHostMessage } from '../webview/hostMessageGuard';
 import { createArtboard } from '../disk/artboardFs';
 import { InvalidArgsError, LockTimeoutError, NoWorkspaceError } from '../disk/errors';
 import { hashHtml } from '../disk/hash';
@@ -53,12 +54,15 @@ const makePorts = (host: ReturnType<typeof makeHost>) =>
 		workspaceRoot: vi.fn(() => host.root),
 		log: vi.fn((_scope: string, _error: unknown) => {}),
 		postAnswer: vi.fn((answer: { type: string }) => {
+			assert.deepEqual(parseHostMessage(answer), answer);
 			host.calls.push(`answer:${answer.type}`);
 		}),
 		postSnapshot: vi.fn((snapshot: CanvasSnapshot) => {
 			host.calls.push(`snapshot:${snapshot.pageId}`);
 		}),
-		postComments: vi.fn((_comments: { pageId: string }) => {
+		postComments: vi.fn((comments: { pageId: string }) => {
+			const message = { type: 'comments:updated', ...comments };
+			assert.deepEqual(parseHostMessage(message), message);
 			host.calls.push('comments');
 		}),
 		writeClipboard: vi.fn(() => Promise.resolve()),

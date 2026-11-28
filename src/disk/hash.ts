@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const HASH_PREFIX = 'sha256:' as const;
-
-const HASH_BODY_PATTERN = /^[a-fA-F0-9]{64}$/;
-
-export const isArtboardHash = (value: string): boolean =>
-	value.startsWith(HASH_PREFIX) && HASH_BODY_PATTERN.test(value.slice(HASH_PREFIX.length));
+import { HASH_PREFIX } from './layout';
 
 export const normalizeHash = (hash: string): string =>
 	`${HASH_PREFIX}${hash.slice(HASH_PREFIX.length).toLowerCase()}`;

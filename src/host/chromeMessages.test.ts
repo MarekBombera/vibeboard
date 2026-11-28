@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { expectTypeOf, test } from 'vite-plus/test';
-import type * as z from 'zod/mini';
+import { test } from 'vite-plus/test';
 
 import type { CommentView } from '../disk/commentViews';
 import type { StyleChange } from '../disk/editValues';
@@ -11,7 +10,6 @@ import {
 	MAX_PICK_TEXT_CHARS,
 } from '../disk/layout';
 import {
-	chromeMessageSchema,
 	claimedRequestId,
 	isArtboardEditAttempt,
 	commentRequestType,
@@ -25,25 +23,11 @@ import {
 } from './chromeMessages';
 import type { ChromeMessage, CommentCreateMessage } from '../webview/hostMessages';
 
-// Each member and its object fields flattened, so intersections (ArtboardEditMessage,
-// FramePlacement) compare as the plain objects zod outputs, and its arrays read-only, as the
-// message types declare them. comment:create `styles` stays a plain string record on the wire
-// (addComment owns the key allowlist), so only parseChromeMessage's return type checks it, one way.
-// Flat distributes, so a field typed as a union of objects keeps every variant.
-type Flat<Value> = Value extends object ? { [Field in keyof Value]: Value[Field] } : Value;
-type Compared<Message> = Message extends { type: 'comment:create' }
-	? Omit<Message, 'styles'>
-	: {
-			[Key in keyof Message]: Message[Key] extends readonly (infer Item)[]
-				? readonly Item[]
-				: Flat<Message[Key]>;
-		};
-
-test('the parse schema and ChromeMessage describe the same messages', () => {
-	expectTypeOf<Compared<z.output<typeof chromeMessageSchema>>>().toEqualTypeOf<
-		Compared<ChromeMessage>
-	>();
-});
+// The parsed message, or undefined when the parse fails.
+const parsed = (value: unknown): ChromeMessage | undefined => {
+	const result = parseChromeMessage(value);
+	return result.success ? result.data : undefined;
+};
 
 const validPlace = {
 	type: 'frame:place',
@@ -56,8 +40,18 @@ const validPlace = {
 };
 
 test('accepts artboard:ready and a valid frame:place', () => {
-	assert.deepEqual(parseChromeMessage({ type: 'artboard:ready' }), { type: 'artboard:ready' });
-	assert.deepEqual(parseChromeMessage(validPlace), validPlace);
+	assert.deepEqual(parsed({ type: 'artboard:ready' }), { type: 'artboard:ready' });
+	assert.deepEqual(parsed(validPlace), validPlace);
+});
+
+test('frame:place takes any finite x / y: the disk does not cap a frame position', () => {
+	const far = {
+		...validPlace,
+		x: 150_005,
+		y: -150_000,
+		base: { x: 150_000, y: -150_000, width: 400 },
+	};
+	assert.deepEqual(parsed(far), far);
 });
 
 test('rejects non-finite and out-of-range numbers', () => {
@@ -65,19 +59,12 @@ test('rejects non-finite and out-of-range numbers', () => {
 		{ x: Number.NaN },
 		{ y: Number.POSITIVE_INFINITY },
 		{ width: Number.NEGATIVE_INFINITY },
-		{ x: 1e308 },
-		{ x: 100_001 },
-		{ y: -100_001 },
 		{ width: 0 },
 		{ width: 100_001 },
 		{ base: { ...validPlace.base, x: Number.NaN } },
 		{ base: { ...validPlace.base, width: 0 } },
 	]) {
-		assert.equal(
-			parseChromeMessage({ ...validPlace, ...broken }),
-			undefined,
-			JSON.stringify(broken),
-		);
+		assert.equal(parsed({ ...validPlace, ...broken }), undefined, JSON.stringify(broken));
 	}
 });
 
@@ -93,7 +80,7 @@ test('rejects malformed shapes', () => {
 		'frame:place',
 		3,
 	]) {
-		assert.equal(parseChromeMessage(value), undefined, JSON.stringify(value));
+		assert.equal(parsed(value), undefined, JSON.stringify(value));
 	}
 });
 
@@ -123,9 +110,14 @@ const validCreate: CommentCreateMessage = {
 };
 
 test('accepts a valid comment:create; a 2001-character body is addComment’s to refuse', () => {
-	assert.deepEqual(parseChromeMessage(validCreate), validCreate);
+	assert.deepEqual(parsed(validCreate), validCreate);
+	const styled = {
+		...validCreate,
+		styles: { 'font-family': '"Inter", sans-serif', 'font-size': '16px', gap: '8px' },
+	};
+	assert.deepEqual(parsed(styled), styled);
 	const long = { ...validCreate, body: 'a'.repeat(2001) };
-	assert.deepEqual(parseChromeMessage(long), long);
+	assert.deepEqual(parsed(long), long);
 });
 
 test('comment:create rejects bad ids, tags, text, numbers, styles and shapes', () => {
@@ -147,12 +139,15 @@ test('comment:create rejects bad ids, tags, text, numbers, styles and shapes', (
 		{ ...validCreate, point: { x: MAX_FRAME_COORDINATE + 1, y: 0 } },
 		{ ...validCreate, box: { width: MAX_FRAME_COORDINATE + 1, height: 40 } },
 		{ ...validCreate, styles: { color: 1 } },
+		{ ...validCreate, styles: { border: '1px solid' } },
+		{ ...validCreate, styles: { color: 'red;x' } },
+		{ ...validCreate, styles: { color: 'url(x)\n' } },
 		{ ...validCreate, frameId: 7 },
 		{ ...validCreate, body: 7 },
 		withoutBox,
 		{ ...validCreate, isPage: 'false' },
 	]) {
-		assert.equal(parseChromeMessage(broken), undefined, JSON.stringify(broken));
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
 	}
 });
 
@@ -172,9 +167,9 @@ const validStatus = {
 };
 
 test('comment:reply and comment:set-status parse', () => {
-	assert.deepEqual(parseChromeMessage(validReply), validReply);
-	assert.deepEqual(parseChromeMessage(validStatus), validStatus);
-	assert.deepEqual(parseChromeMessage({ ...validStatus, status: 'open' }), {
+	assert.deepEqual(parsed(validReply), validReply);
+	assert.deepEqual(parsed(validStatus), validStatus);
+	assert.deepEqual(parsed({ ...validStatus, status: 'open' }), {
 		...validStatus,
 		status: 'open',
 	});
@@ -193,22 +188,23 @@ test('comment:reply and comment:set-status reject sent, bad ids, missing body an
 		{ ...validReply, requestId: 'a b' },
 		{ ...validStatus, requestId: 'a'.repeat(65) },
 	]) {
-		assert.equal(parseChromeMessage(broken), undefined, JSON.stringify(broken));
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
 	}
 });
 
 test('comment:copy and comment:copy-open parse; bad ids and requestIds are rejected but answerable', () => {
 	const copy = { type: 'comment:copy', requestId: 'r-4', pageId: 'page-1', id: 'c-1' };
 	const copyOpen = { type: 'comment:copy-open', requestId: 'r-5', pageId: 'page-1' };
-	assert.deepEqual(parseChromeMessage({ ...copy, extra: 1 }), copy);
-	assert.deepEqual(parseChromeMessage(copyOpen), copyOpen);
+	assert.equal(parsed({ ...copy, extra: 1 }), undefined);
+	assert.deepEqual(parsed(copy), copy);
+	assert.deepEqual(parsed(copyOpen), copyOpen);
 	for (const broken of [
 		{ ...copy, id: 'a b' },
 		{ ...copy, id: undefined },
 		{ ...copyOpen, requestId: undefined },
 		{ ...copyOpen, requestId: 'a b' },
 	]) {
-		assert.equal(parseChromeMessage(broken), undefined, JSON.stringify(broken));
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
 	}
 	assert.equal(commentRequestType({ ...copy, id: 'a b' }), 'comment:copy');
 	assert.equal(claimedRequestId({ ...copy, id: 'a b' }), 'r-4');
@@ -218,7 +214,7 @@ test('comment:copy and comment:copy-open parse; bad ids and requestIds are rejec
 
 test('a malformed comment request is still an attempt with an answerable requestId', () => {
 	const malformed = { type: 'comment:create', requestId: 'req-1', selector: 7 };
-	assert.equal(parseChromeMessage(malformed), undefined);
+	assert.equal(parsed(malformed), undefined);
 	assert.equal(commentRequestType(malformed), 'comment:create');
 	assert.equal(claimedRequestId(malformed), 'req-1');
 	assert.equal(claimedRequestId({ ...malformed, requestId: 'a b' }), undefined);
@@ -326,10 +322,10 @@ const styleEdit = {
 };
 
 test('artboard:edit parses a text and a styles edit', () => {
-	assert.deepEqual(parseChromeMessage(textEdit), textEdit);
-	assert.deepEqual(parseChromeMessage(styleEdit), styleEdit);
-	// The chrome never sends both: text wins and styles is stripped.
-	assert.deepEqual(parseChromeMessage({ ...textEdit, styles: styleEdit.styles }), textEdit);
+	assert.deepEqual(parsed(textEdit), textEdit);
+	assert.deepEqual(parsed(styleEdit), styleEdit);
+	// Both variants are strict, so text fields plus styles fail both.
+	assert.equal(parsed({ ...textEdit, styles: styleEdit.styles }), undefined);
 });
 
 test('artboard:edit rejects bad fields, sizes, numbers, hashes and request ids', () => {
@@ -361,7 +357,7 @@ test('artboard:edit rejects bad fields, sizes, numbers, hashes and request ids',
 		{ ...styleEdit, hash: 'a'.repeat(64) },
 		{ ...styleEdit, requestId: 'bad id' },
 	]) {
-		assert.equal(parseChromeMessage(broken), undefined, JSON.stringify(broken).slice(0, 120));
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken).slice(0, 120));
 	}
 });
 
@@ -382,18 +378,16 @@ test('artboard:history parses its shape only; every claim is an attempt', () => 
 		frameId: 'hero',
 		step: 'undo',
 	};
-	assert.deepEqual(parseChromeMessage(undo), undo);
-	assert.deepEqual(parseChromeMessage({ ...undo, step: 'redo', extra: 1 }), {
-		...undo,
-		step: 'redo',
-	});
+	assert.deepEqual(parsed(undo), undo);
+	assert.deepEqual(parsed({ ...undo, step: 'redo' }), { ...undo, step: 'redo' });
+	assert.equal(parsed({ ...undo, extra: 1 }), undefined);
 	for (const broken of [
 		{ step: 'sideways' },
 		{ step: undefined },
 		{ requestId: 'bad id' },
 		{ frameId: 7 },
 	]) {
-		assert.equal(parseChromeMessage({ ...undo, ...broken }), undefined, JSON.stringify(broken));
+		assert.equal(parsed({ ...undo, ...broken }), undefined, JSON.stringify(broken));
 		assert.equal(isArtboardHistoryAttempt({ ...undo, ...broken }), true);
 	}
 	assert.equal(isArtboardHistoryAttempt({ type: 'artboard:edit' }), false);
@@ -418,14 +412,14 @@ test('every page-bound request needs a valid pageId; a missing or bad one is mal
 		},
 	];
 	for (const request of requests) {
-		assert.deepEqual(parseChromeMessage(request), request, String(request.type));
+		assert.deepEqual(parsed(request), request, String(request.type));
 		const { pageId: _pageId, ...withoutPageId } = request;
 		for (const broken of [
 			withoutPageId,
 			{ ...request, pageId: '../x' },
 			{ ...request, pageId: '' },
 		]) {
-			assert.equal(parseChromeMessage(broken), undefined, JSON.stringify(broken).slice(0, 120));
+			assert.equal(parsed(broken), undefined, JSON.stringify(broken).slice(0, 120));
 		}
 	}
 });
@@ -439,7 +433,7 @@ const pageRequests = [
 
 test('page requests parse; a bad target pageId or requestId is malformed', () => {
 	for (const request of pageRequests) {
-		assert.deepEqual(parseChromeMessage(request), request, request.type);
+		assert.deepEqual(parsed(request), request, request.type);
 		const { requestId: _requestId, ...withoutRequestId } = request;
 		const broken: unknown[] = [withoutRequestId, { ...request, requestId: 'a b' }];
 		if ('pageId' in request) {
@@ -447,7 +441,7 @@ test('page requests parse; a bad target pageId or requestId is malformed', () =>
 			broken.push(withoutPageId, { ...request, pageId: '../x' }, { ...request, pageId: 'page-0' });
 		}
 		for (const message of broken) {
-			assert.equal(parseChromeMessage(message), undefined, JSON.stringify(message));
+			assert.equal(parsed(message), undefined, JSON.stringify(message));
 		}
 	}
 });
@@ -455,10 +449,10 @@ test('page requests parse; a bad target pageId or requestId is malformed', () =>
 test('page:rename takes any title up to the size cap; the title rule is the disk lib’s', () => {
 	const [, , rename] = pageRequests;
 	const atCap = { ...rename, title: 'x'.repeat(MAX_PAGE_TITLE_CHARS * 4) };
-	assert.deepEqual(parseChromeMessage(atCap), atCap);
-	assert.deepEqual(parseChromeMessage({ ...rename, title: '' }), { ...rename, title: '' });
+	assert.deepEqual(parsed(atCap), atCap);
+	assert.deepEqual(parsed({ ...rename, title: '' }), { ...rename, title: '' });
 	for (const title of ['x'.repeat(MAX_PAGE_TITLE_CHARS * 4 + 1), 7, null, undefined]) {
-		assert.equal(parseChromeMessage({ ...rename, title }), undefined, String(title));
+		assert.equal(parsed({ ...rename, title }), undefined, String(title));
 	}
 });
 
@@ -467,7 +461,7 @@ test('a page request claim is answerable whatever else fails; anything else is n
 		// page:create has no field but requestId to break; its claim is checked all the same.
 		const malformed = { ...request, pageId: '../x', title: 7 };
 		if (request.type !== 'page:create') {
-			assert.equal(parseChromeMessage(malformed), undefined);
+			assert.equal(parsed(malformed), undefined);
 		}
 		assert.equal(pageRequestType(malformed), request.type);
 		assert.equal(claimedRequestId(malformed), request.requestId);
@@ -512,4 +506,30 @@ test('toArtboardEdit hands the edit core only the edit, never the rest of the me
 		}),
 		{ sourceNumber: 1, field: 'text', value: 'New', liveText: 'Old' },
 	);
+});
+
+test('every message type with one unknown key is malformed', () => {
+	for (const message of [
+		{ type: 'artboard:ready' },
+		validPlace,
+		validCreate,
+		validReply,
+		validStatus,
+		{ type: 'comment:copy', requestId: 'r-4', pageId: 'page-1', id: 'c-1' },
+		{ type: 'comment:copy-open', requestId: 'r-5', pageId: 'page-1' },
+		textEdit,
+		styleEdit,
+		{ type: 'artboard:history', requestId: 's-1', pageId: 'page-1', frameId: 'h', step: 'undo' },
+		...pageRequests,
+	]) {
+		assert.equal(parsed({ ...message, extra: 1 }), undefined, String(message.type));
+	}
+	for (const nested of [
+		{ ...validPlace, base: { ...validPlace.base, extra: 1 } },
+		{ ...validCreate, rect: { x: 0, y: 0, width: 1, height: 1, extra: 1 } },
+		{ ...validCreate, point: { x: 1, y: 1, extra: 1 } },
+		{ ...styleEdit, styles: [{ field: 'gap', value: '1', extra: 1 }] },
+	]) {
+		assert.equal(parsed(nested), undefined, JSON.stringify(nested));
+	}
 });

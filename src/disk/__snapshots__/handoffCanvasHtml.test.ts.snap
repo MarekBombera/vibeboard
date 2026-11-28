@@ -4461,7 +4461,6 @@ var stageGeometry = (function(exports) {
 	// src/disk/layout.ts
 	var MAX_FRAME_WIDTH = 3840;
 	var MAX_FRAME_HEIGHT = 2e4;
-	var MAX_FRAME_COORDINATE = 1e5;
 	// src/webview/stageGeometry.ts
 	var PROVISIONAL_FRAME_HEIGHT = 800;
 	var MIN_STAGE_ZOOM = .05;
@@ -4701,14 +4700,9 @@ var stageGeometry = (function(exports) {
 	var NUDGE_STEP = 8;
 	var NUDGE_STEP_LARGE = 64;
 	var roundToPixel = (value) => Math.round(value) + 0;
-	var clampCoordinate = (value) => clampNumber({
-		value,
-		min: -MAX_FRAME_COORDINATE,
-		max: MAX_FRAME_COORDINATE
-	});
 	var dragFrame = ({ start, stageDelta }) => ({
-		x: clampCoordinate(roundToPixel(start.x + stageDelta.x)),
-		y: clampCoordinate(roundToPixel(start.y + stageDelta.y))
+		x: roundToPixel(start.x + stageDelta.x),
+		y: roundToPixel(start.y + stageDelta.y)
 	});
 	var resizeFrameWidth = ({ startWidth, stageDeltaX }) => clampNumber({
 		value: roundToPixel(startWidth + stageDeltaX),

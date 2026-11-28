@@ -41,7 +41,8 @@ export const MAX_FRAME_HEIGHT = 20000;
 
 export const FRAME_GAP = 24;
 
-// Bound on chrome-sent frame:place coordinates (the MCP tool stays unbounded).
+// Bound on frame-local pick geometry (rect, point, box) and a chrome-sent frame:place width. Frame
+// positions are not capped anywhere (MCP, canvas.json, panel drags).
 export const MAX_FRAME_COORDINATE = 100_000;
 
 // cd:pick field caps, also enforced on comments.json. Chars are UTF-16 code units.
@@ -73,6 +74,14 @@ export const EDIT_STYLE_FIELDS = [
 	'border-style',
 	'border-color',
 ] as const;
+
+export const HASH_PREFIX = 'sha256:' as const;
+
+const HASH_BODY_PATTERN = /^[a-fA-F0-9]{64}$/;
+
+// Here, not in hash.ts, so the chrome → host schema stays node-free.
+export const isArtboardHash = (value: string): boolean =>
+	value.startsWith(HASH_PREFIX) && HASH_BODY_PATTERN.test(value.slice(HASH_PREFIX.length));
 
 // Shared by the panel's artboard:history type and the host's zod enum.
 export const HISTORY_STEPS = ['undo', 'redo'] as const;

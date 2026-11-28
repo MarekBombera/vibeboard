@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
 import { parseArtboardDocument } from '../../src/disk/commentTarget';
 import {
 	MAX_EDIT_TEXT_CHARS,
@@ -504,7 +505,7 @@ test('typing previews; blur saves once with the raw liveText; the answer and ech
 	expect(request).toMatchObject({
 		frameId: 'a',
 		sourceNumber: await sourceNumberOf(page, '#title'),
-		hash: 'sha256:test',
+		hash: hashHtml('test'),
 		field: 'text',
 		value: 'New',
 		liveText: 'Title',
@@ -512,13 +513,13 @@ test('typing previews; blur saves once with the raw liveText; the answer and ech
 	const answer = editedAnswer({
 		request: request ?? {},
 		change: renamedTitle,
-		hash: 'sha256:new',
+		hash: hashHtml('new'),
 		generation: 2,
 	});
 	await postToChrome(page, answer);
 	await postToChrome(
 		page,
-		canvasUpdated([{ ...EDIT_FRAME, html: answer.html, hash: 'sha256:new', generation: 2 }]),
+		canvasUpdated([{ ...EDIT_FRAME, html: answer.html, hash: hashHtml('new'), generation: 2 }]),
 	);
 	// A refresh that read disk before the write: skipped.
 	await postToChrome(page, canvasUpdated([EDIT_FRAME]));
@@ -530,7 +531,7 @@ test('typing previews; blur saves once with the raw liveText; the answer and ech
 	await postToChrome(
 		page,
 		canvasUpdated([
-			{ ...EDIT_FRAME, html: `${answer.html}<p>agent</p>`, hash: 'sha256:agent', generation: 3 },
+			{ ...EDIT_FRAME, html: `${answer.html}<p>agent</p>`, hash: hashHtml('agent'), generation: 3 },
 		]),
 	);
 	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
@@ -556,7 +557,7 @@ test('Enter commits font size and keeps focus; colour commits on change as #rrgg
 		editedAnswer({
 			request: request ?? {},
 			change: (html) => html.replace('font-size: 32px', 'font-size: 16px'),
-			hash: 'sha256:size',
+			hash: hashHtml('size'),
 			generation: 2,
 		}),
 	);
@@ -565,7 +566,7 @@ test('Enter commits font size and keeps focus; colour commits on change as #rrgg
 	await expect
 		.poll(async () => firstStyle((await editsPosted(page)).at(-1))?.value)
 		.toBe('#00ff00');
-	expect((await editsPosted(page)).at(-1)?.hash).toBe('sha256:size');
+	expect((await editsPosted(page)).at(-1)?.hash).toBe(hashHtml('size'));
 });
 
 test('an invalid value shows its error, posts nothing and restores the frame', async ({ page }) => {
@@ -613,13 +614,18 @@ test('a refused save reloads once with the earlier adopted edit and shows the co
 	const [first] = await editsPosted(page);
 	await postToChrome(
 		page,
-		editedAnswer({ request: first ?? {}, change: renamedTitle, hash: 'sha256:new', generation: 2 }),
+		editedAnswer({
+			request: first ?? {},
+			change: renamedTitle,
+			hash: hashHtml('new'),
+			generation: 2,
+		}),
 	);
 	await field(page, 'margin').fill('4');
 	await field(page, 'margin').blur();
 	await expect.poll(async () => (await editsPosted(page)).length).toBe(2);
 	const second = (await editsPosted(page)).at(-1);
-	expect(second?.hash).toBe('sha256:new');
+	expect(second?.hash).toBe(hashHtml('new'));
 	const loads = await loadsOf(page, 'a');
 	await postToChrome(page, {
 		type: 'ui:error',
@@ -651,14 +657,14 @@ test('two quick commits: one in flight, the second after the answer with its has
 		editedAnswer({
 			request: first ?? {},
 			change: (html) => html.replace('padding: 8px 16px', 'padding: 4px'),
-			hash: 'sha256:pad',
+			hash: hashHtml('pad'),
 			generation: 2,
 		}),
 	);
 	await expect.poll(async () => (await editsPosted(page)).length).toBe(2);
 	expect((await editsPosted(page)).at(-1)).toMatchObject({
 		styles: [{ field: 'margin', value: '2' }],
-		hash: 'sha256:pad',
+		hash: hashHtml('pad'),
 	});
 });
 
@@ -728,7 +734,7 @@ test('an outside change while a field is dirty posts nothing and says Not saved'
 			{
 				...EDIT_FRAME,
 				html: `${EDIT_FRAME.html}<p>agent</p>`,
-				hash: 'sha256:agent',
+				hash: hashHtml('agent'),
 				generation: 2,
 			},
 		]),
@@ -771,7 +777,7 @@ const saveTitleEdit = async (page: Page): Promise<void> => {
 		editedAnswer({
 			request: request ?? {},
 			change: renamedTitle,
-			hash: 'sha256:new',
+			hash: hashHtml('new'),
 			generation: 2,
 		}),
 	);
@@ -828,7 +834,7 @@ test('Undo posts a step; its answer reloads the restored file, keeps the target 
 		stepAnswer({
 			request: undo,
 			html: EDIT_FRAME.html,
-			hash: 'sha256:test',
+			hash: hashHtml('test'),
 			generation: 3,
 			canUndo: false,
 			canRedo: true,
@@ -861,7 +867,7 @@ test('a canvas:updated before the step answer reloads once; the answer still ann
 	await postToChrome(
 		page,
 		canvasUpdated([
-			{ ...EDIT_FRAME, hash: 'sha256:restored', generation: 3, canUndo: false, canRedo: true },
+			{ ...EDIT_FRAME, hash: hashHtml('restored'), generation: 3, canUndo: false, canRedo: true },
 		]),
 	);
 	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
@@ -873,7 +879,7 @@ test('a canvas:updated before the step answer reloads once; the answer still ann
 		stepAnswer({
 			request: undo,
 			html: EDIT_FRAME.html,
-			hash: 'sha256:restored',
+			hash: hashHtml('restored'),
 			generation: 3,
 			canUndo: false,
 			canRedo: true,
@@ -898,13 +904,13 @@ test('an open text draft is saved first; the step goes out only after that answe
 	await nextAnimationFrame(page);
 	expect(await historyPosted(page)).toHaveLength(0);
 	const second = (await editsPosted(page)).at(-1);
-	expect(second).toMatchObject({ field: 'text', value: 'Newer', hash: 'sha256:new' });
+	expect(second).toMatchObject({ field: 'text', value: 'Newer', hash: hashHtml('new') });
 	await postToChrome(
 		page,
 		editedAnswer({
 			request: second ?? {},
 			change: (html) => html.replace('>Title</h1>', '>Newer</h1>'),
-			hash: 'sha256:newer',
+			hash: hashHtml('newer'),
 			generation: 3,
 		}),
 	);
@@ -932,14 +938,14 @@ test('Undo without history ignores a click and keeps focus; a post without the f
 	const answered = editedAnswer({
 		request: request ?? {},
 		change: renamedTitle,
-		hash: 'sha256:new',
+		hash: hashHtml('new'),
 		generation: 2,
 	});
 	// The echo after an outside forget carries no undo step: the button follows the host.
 	await postToChrome(
 		page,
 		canvasUpdated([
-			{ ...EDIT_FRAME, html: answered.html, hash: 'sha256:new', generation: 2, canUndo: false },
+			{ ...EDIT_FRAME, html: answered.html, hash: hashHtml('new'), generation: 2, canUndo: false },
 		]),
 	);
 	await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
@@ -991,7 +997,7 @@ test('Cmd/Ctrl+Z steps from the Undo button and the focused history frame; forge
 		stepAnswer({
 			request: undo,
 			html: EDIT_FRAME.html,
-			hash: 'sha256:test',
+			hash: hashHtml('test'),
 			generation: 3,
 			canUndo: false,
 			canRedo: true,
@@ -1095,7 +1101,7 @@ test('every text-box field previews and saves exactly one change', async ({ page
 			editedAnswer({
 				request: request ?? {},
 				change: () => written,
-				hash: `sha256:${index}`,
+				hash: hashHtml(String(index)),
 				generation: index + 2,
 			}),
 		);
@@ -1195,7 +1201,7 @@ const answerFromFrame = async ({
 		editedAnswer({
 			request: request ?? {},
 			change: () => html,
-			hash: `sha256:${generation}`,
+			hash: hashHtml(String(generation)),
 			generation,
 		}),
 	);

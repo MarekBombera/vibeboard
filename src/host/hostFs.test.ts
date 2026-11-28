@@ -3,7 +3,7 @@ import { test, vi } from 'vite-plus/test';
 import type * as vscode from 'vscode';
 
 import { fake } from '../testing/fake';
-import { chromeLoadErrorMessage, missingChromeAssets } from './hostFs';
+import { chromeLoadErrorMessage, logDiskError, missingChromeAssets } from './hostFs';
 
 const vscodeMock = vi.hoisted(() => ({
 	stat: vi.fn<(uri: { path: string }) => Promise<void>>(),
@@ -69,4 +69,19 @@ test('chromeLoadErrorMessage: exact text for js only, css only, and both', () =>
 		chromeLoadErrorMessage([JS, CSS]),
 		'Vibeboard could not load its panel: dist/webview/chrome.js and dist/webview/chrome.css are missing. Reinstall the extension, or run pnpm compile in a development checkout.',
 	);
+});
+
+test('logDiskError appends an Error cause’s message, and nothing for a non-Error cause', () => {
+	const lines: string[] = [];
+	const outputChannel = fake<vscode.OutputChannel>({
+		appendLine: (line: string) => lines.push(line),
+	});
+	logDiskError({
+		scope: 'scope',
+		error: new Error('outer', { cause: new Error('inner detail') }),
+		outputChannel,
+	});
+	logDiskError({ scope: 'scope', error: new Error('plain', { cause: 'text' }), outputChannel });
+	assert.match(lines[0] ?? '', /^scope: Error: outer\n[\s\S]*\n {2}cause: inner detail$/u);
+	assert.doesNotMatch(lines[1] ?? '', /cause:/u);
 });

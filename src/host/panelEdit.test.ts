@@ -3,6 +3,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
+import * as z from 'zod/mini';
 
 import { UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapshot';
 import {
@@ -12,7 +13,12 @@ import {
 	PAGE_GONE_MESSAGE,
 } from './panelRequestCopy';
 import { createArtboard, readArtboard } from '../disk/artboardFs';
-import { EditRefusedError, MigrationConflictError, NoWorkspaceError } from '../disk/errors';
+import {
+	EditRefusedError,
+	InvalidArgsError,
+	MigrationConflictError,
+	NoWorkspaceError,
+} from '../disk/errors';
 import { hashHtml } from '../disk/hash';
 import {
 	FIRST_PAGE_ID,
@@ -25,6 +31,7 @@ import { resolveOpenPage } from '../disk/openPage';
 import { createPage, openPage } from '../disk/pageOps';
 import { clearEditHistories, historyFlags, historyStepTarget } from './editHistory';
 import { answerEditRequest, answerHistoryRequest } from './panelEdit';
+import { parseHostMessage } from '../webview/hostMessageGuard';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Edit answers over a real temp workspace; only the ports are faked. Undo and redo live in
@@ -59,9 +66,14 @@ const makePorts = () =>
 		isTrusted: () => trusted,
 		workspaceRoot: vi.fn((): string | undefined => root),
 		log: vi.fn((_scope: string, _error: unknown) => undefined),
-		postAnswer: vi.fn(),
+		postAnswer: vi.fn((answer: unknown) => {
+			assert.deepEqual(parseHostMessage(answer), answer);
+		}),
 		postSnapshot: vi.fn(),
-		postComments: vi.fn(),
+		postComments: vi.fn((list: object) => {
+			const message = { type: 'comments:updated', ...list };
+			assert.deepEqual(parseHostMessage(message), message);
+		}),
 		writeClipboard: vi.fn(() => Promise.resolve()),
 		confirmModal: vi.fn(() => Promise.resolve(true)),
 	}) satisfies PanelPorts;
@@ -243,6 +255,18 @@ test('malformed, untrusted and folderless attempts are refused before any disk c
 	} finally {
 		await rm(control, { recursive: true, force: true });
 	}
+});
+
+test('an unknown key is malformed; the log carries the zod issue naming it', async () => {
+	await buildTripwire(root);
+	await sendEdit({ ...PADDING_8, strayKey: 1 });
+	assert.deepEqual(answers(), [
+		{ type: 'ui:error', requestId: 'edit-1', message: MALFORMED_EDIT_MESSAGE },
+	]);
+	const logged = ports.log.mock.calls[0]?.[1];
+	assert.ok(logged instanceof InvalidArgsError);
+	assert.ok(logged.cause instanceof z.core.$ZodError);
+	assert.match(logged.cause.message, /strayKey/u);
 });
 
 test('an attempt without a usable requestId is logged once and never answered', async () => {

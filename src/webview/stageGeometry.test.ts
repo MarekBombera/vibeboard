@@ -658,14 +658,14 @@ test('dragFrame follows the delta exactly and rounds the absolute position to wh
 	assert.equal(at(13, 0.6), 14);
 });
 
-test('dragFrame normalizes -0 and clamps to ±MAX_FRAME_COORDINATE', () => {
+test('dragFrame normalizes -0 and never clamps: the disk does not cap a frame position', () => {
 	const near = geometry.dragFrame({ start: { x: -0.3, y: -0.1 }, stageDelta: { x: 0, y: 0 } });
 	assert.ok(Object.is(near.x, 0) && Object.is(near.y, 0));
 	const zero = geometry.dragFrame({ start: { x: -0, y: -0 }, stageDelta: { x: 0, y: 0 } });
 	assert.ok(Object.is(zero.x, 0) && Object.is(zero.y, 0));
 	assert.deepEqual(
-		geometry.dragFrame({ start: { x: 99_999, y: -99_999 }, stageDelta: { x: 500, y: -500 } }),
-		{ x: 100_000, y: -100_000 },
+		geometry.dragFrame({ start: { x: 150_000, y: -150_000 }, stageDelta: { x: 5, y: -5 } }),
+		{ x: 150_005, y: -150_005 },
 	);
 });
 

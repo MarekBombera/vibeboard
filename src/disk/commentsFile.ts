@@ -6,21 +6,29 @@ import {
 	InvalidArtboardIdError,
 	UnsupportedCommentsVersionError,
 } from './errors';
-import { isArtboardHash, normalizeHash } from './hash';
+import {
+	commentBodyString,
+	commentIdString,
+	createdAtString,
+	pickTextString,
+	pinShape,
+	rectShape,
+	replyShape,
+	selectorString,
+	tagNameString,
+} from './commentFields';
+import { normalizeHash } from './hash';
 import {
 	COMMENTS_SCHEMA_VERSION,
-	COMMENT_ID_PATTERN,
 	COMMENT_STATUSES,
 	COMMENT_STYLE_KEYS,
 	MAX_COMMENT_BODY_CHARS,
 	MAX_COMMENT_REPLIES,
 	MAX_COMMENTS,
-	MAX_PICK_TEXT_CHARS,
-	MAX_SELECTOR_CHARS,
-	REPLY_AUTHORS,
 	type CommentStatus,
 	type ReplyAuthor,
 	commentsPathSegments,
+	isArtboardHash,
 } from './layout';
 import { type PageLocation, readUtf8IfExists, workspaceLayoutFile, writeUtf8 } from './layoutFs';
 import { isJsonRecord, parseArtboardId } from './parse';
@@ -28,9 +36,7 @@ import {
 	type CommentStyles,
 	type FramePoint,
 	type FrameRect,
-	hasControlChars,
 	isSafeStyleValue,
-	isTagName,
 } from '../webview/frame/frameMessages';
 
 type CommentReply = {
@@ -96,51 +102,11 @@ const filterStyles = (value: Record<string, unknown>): CommentStyles => {
 	return styles;
 };
 
-const commentIdString = z.string().check(z.regex(COMMENT_ID_PATTERN));
+const artboardLabelString = pickTextString.check(z.minLength(1));
 
-const finiteNumber = z.number().check(z.refine(Number.isFinite));
+const rectSchema = z.object(rectShape);
 
-const pickTextString = z.string().check(
-	z.maxLength(MAX_PICK_TEXT_CHARS),
-	z.refine((value) => !hasControlChars(value)),
-);
-
-const artboardLabelString = z.string().check(
-	z.minLength(1),
-	z.maxLength(MAX_PICK_TEXT_CHARS),
-	z.refine((value) => !hasControlChars(value)),
-);
-
-const selectorString = z.string().check(
-	z.minLength(1),
-	z.maxLength(MAX_SELECTOR_CHARS),
-	z.refine((value) => !hasControlChars(value)),
-);
-
-const tagNameString = z.string().check(z.refine(isTagName));
-
-const createdAtString = z.string().check(z.refine((value) => !Number.isNaN(Date.parse(value))));
-
-const commentBodyString = z.string().check(z.minLength(1), z.maxLength(MAX_COMMENT_BODY_CHARS));
-
-const rectSchema = z.object({
-	x: finiteNumber,
-	y: finiteNumber,
-	width: finiteNumber.check(z.gte(0)),
-	height: finiteNumber.check(z.gte(0)),
-});
-
-const pinSchema = z.object({
-	x: finiteNumber,
-	y: finiteNumber,
-});
-
-const replySchema = z.object({
-	id: commentIdString,
-	author: z.enum(REPLY_AUTHORS),
-	body: commentBodyString,
-	createdAt: createdAtString,
-});
+const replySchema = z.object(replyShape);
 
 // The fields a pick contributes: the same rules for a stored comment and for addComment's input.
 const target = {
@@ -149,7 +115,7 @@ const target = {
 	tagName: tagNameString,
 	text: pickTextString,
 	rect: z.nullable(rectSchema),
-	pin: pinSchema,
+	pin: z.object(pinShape),
 	styles: z.record(z.string(), z.string()),
 	body: commentBodyString,
 	isPage: z.boolean(),

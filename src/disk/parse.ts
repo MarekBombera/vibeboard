@@ -9,12 +9,12 @@ import {
 	UnsupportedProjectVersionError,
 	UnsupportedSchemaVersionError,
 } from './errors';
-import { isArtboardHash } from './hash';
 import {
 	DEFAULT_VIEWPORT,
 	MAX_PAGES,
 	MAX_PAGE_TITLE_CHARS,
 	PROJECT_SCHEMA_VERSION,
+	isArtboardHash,
 	isPageId,
 	SCHEMA_VERSION,
 } from './layout';

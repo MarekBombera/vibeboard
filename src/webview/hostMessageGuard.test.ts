@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
+import { MAX_FRAME_WIDTH, MIN_FRAME_WIDTH } from '../disk/layout';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 
 const validFrame = {
@@ -64,58 +65,68 @@ test("canvas:updated accepts pageId '' (no page resolved)", () => {
 	});
 });
 
-test('invalid frame entries are dropped and the valid ones kept in order', () => {
-	const second = { ...validFrame, id: 'b' };
-	const parsed = parseHostMessage({
-		...validUpdate,
-		frames: [
-			null,
-			'a',
-			{ ...validFrame, id: 7 },
-			{ ...validFrame, label: undefined },
-			{ ...validFrame, html: 1 },
-			{ ...validFrame, x: Number.POSITIVE_INFINITY },
-			{ ...validFrame, y: '0' },
-			{ ...validFrame, width: Number.NaN },
-			{ ...validFrame, generation: undefined },
-			{ ...validFrame, generation: Number.NaN },
-			{ ...validFrame, generation: '2' },
-			{ ...validFrame, group: 1 },
-			{ ...validFrame, errorMessage: false },
-			{ ...validFrame, hash: undefined },
-			{ ...validFrame, hash: 5 },
-			{ ...validFrame, canUndo: undefined },
-			{ ...validFrame, canRedo: 'false' },
-			second,
-			validFrame,
-		],
-	});
-	assert.ok(parsed?.type === 'canvas:updated');
-	assert.deepEqual(
-		parsed.frames.map(({ id }) => id),
-		['b', 'a'],
-	);
+test('one bad frame entry rejects the whole canvas:updated', () => {
+	const { label: _label, ...withoutLabel } = validFrame;
+	for (const frame of [
+		null,
+		'a',
+		withoutLabel,
+		{ ...validFrame, id: 7 },
+		{ ...validFrame, html: 1 },
+		{ ...validFrame, x: Number.POSITIVE_INFINITY },
+		{ ...validFrame, y: '0' },
+		{ ...validFrame, width: Number.NaN },
+		{ ...validFrame, width: MIN_FRAME_WIDTH - 1 },
+		{ ...validFrame, width: MAX_FRAME_WIDTH + 1 },
+		{ ...validFrame, generation: undefined },
+		{ ...validFrame, generation: -1 },
+		{ ...validFrame, generation: 1.5 },
+		{ ...validFrame, group: 1 },
+		{ ...validFrame, errorMessage: false },
+		{ ...validFrame, hash: 5 },
+		{ ...validFrame, canUndo: undefined },
+		{ ...validFrame, canRedo: 'false' },
+		{ ...validFrame, extra: 1 },
+	]) {
+		assert.equal(
+			parseHostMessage({ ...validUpdate, frames: [validFrame, frame] }),
+			undefined,
+			JSON.stringify(frame),
+		);
+	}
 });
 
-test('invalid page entries are dropped and the valid ones kept in order', () => {
-	const second = { id: 'page-2', title: 'Checkout', updatedAt: null };
-	const first = { id: 'page-1', title: '', updatedAt: '2026-11-21T10:00:00.000Z' };
-	const parsed = parseHostMessage({
+test('frame x / y are uncapped (MCP and canvas.json are); width at its bounds parses', () => {
+	const frames = [
+		{ ...validFrame, x: 150_000, y: -150_000 },
+		{ ...validFrame, id: 'b', width: MIN_FRAME_WIDTH },
+		{ ...validFrame, id: 'c', width: MAX_FRAME_WIDTH },
+	];
+	assert.deepEqual(parseHostMessage({ ...validUpdate, frames }), { ...validUpdate, frames });
+});
+
+test('one bad page entry rejects the whole canvas:updated', () => {
+	const first = { id: 'page-1', title: '', updatedAt: null };
+	assert.deepEqual(parseHostMessage({ ...validUpdate, pages: [first] }), {
 		...validUpdate,
-		pages: [
-			null,
-			'page-1',
-			{ ...first, id: '../x' },
-			{ ...first, id: 'page-0' },
-			{ ...first, title: 7 },
-			{ ...first, updatedAt: 1_700_000_000_000 },
-			{ ...first, updatedAt: undefined },
-			second,
-			{ ...first, extra: 1 },
-		],
+		pages: [first],
 	});
-	assert.ok(parsed?.type === 'canvas:updated');
-	assert.deepEqual(parsed.pages, [second, first]);
+	for (const page of [
+		null,
+		'page-1',
+		{ ...first, id: '../x' },
+		{ ...first, id: 'page-0' },
+		{ ...first, title: 7 },
+		{ ...first, updatedAt: 1_700_000_000_000 },
+		{ ...first, updatedAt: undefined },
+		{ ...first, extra: 1 },
+	]) {
+		assert.equal(
+			parseHostMessage({ ...validUpdate, pages: [first, page] }),
+			undefined,
+			JSON.stringify(page),
+		);
+	}
 });
 
 test('non-objects and unknown types are ignored', () => {
@@ -124,15 +135,13 @@ test('non-objects and unknown types are ignored', () => {
 	}
 });
 
-test('artboard:error falls back to the default copy for a non-string message', () => {
+test('artboard:error needs a string message', () => {
 	assert.deepEqual(parseHostMessage({ type: 'artboard:error', message: 'Bad canvas.json' }), {
 		type: 'artboard:error',
 		message: 'Bad canvas.json',
 	});
-	assert.deepEqual(parseHostMessage({ type: 'artboard:error', message: 4 }), {
-		type: 'artboard:error',
-		message: 'Could not load artboard.',
-	});
+	assert.equal(parseHostMessage({ type: 'artboard:error', message: 4 }), undefined);
+	assert.equal(parseHostMessage({ type: 'artboard:error' }), undefined);
 });
 
 test('ui:status needs a boolean mcpAvailable and a boolean handoffStale', () => {
@@ -187,23 +196,24 @@ const validComment = {
 	targetMissing: false,
 };
 
-test("comments:updated passes the host's comments through with no per-entry check", () => {
+const pageComment = {
+	...validComment,
+	id: 'c4',
+	isPage: true,
+	selector: 'body',
+	tagName: 'body',
+	rect: null,
+	replies: [],
+	stale: null,
+	targetMissing: null,
+};
+
+test('comments:updated parses fully checked comments', () => {
 	const comments = [
 		validComment,
 		{ ...validComment, id: 'c2', status: 'sent' },
 		{ ...validComment, id: 'c3', status: 'resolved' },
-		{
-			...validComment,
-			id: 'c4',
-			isPage: true,
-			selector: 'body',
-			tagName: 'body',
-			rect: null,
-			replies: [],
-			stale: null,
-			targetMissing: null,
-		},
-		{ ...validComment, id: 'c5', selector: 'h1\nh2' },
+		pageComment,
 	];
 	assert.deepEqual(parseHostMessage({ type: 'comments:updated', pageId: 'page-1', comments }), {
 		type: 'comments:updated',
@@ -214,6 +224,36 @@ test("comments:updated passes the host's comments through with no per-entry chec
 		parseHostMessage({ type: 'comments:updated', pageId: 'page-1', comments, error: 'x' }),
 		{ type: 'comments:updated', pageId: 'page-1', comments, error: 'x' },
 	);
+});
+
+test('one bad comment rejects the whole comments:updated', () => {
+	const { stale: _stale, ...withoutStale } = validComment;
+	const [reply] = validComment.replies;
+	for (const comment of [
+		null,
+		withoutStale,
+		{ ...validComment, stale: 'no' },
+		{ ...validComment, targetMissing: undefined },
+		{ ...validComment, status: 'done' },
+		{ ...validComment, id: 'a b' },
+		{ ...validComment, selector: 'h1\nh2' },
+		{ ...validComment, tagName: 'H1' },
+		{ ...validComment, body: '' },
+		{ ...validComment, createdAt: 'yesterday' },
+		{ ...validComment, rect: { ...validComment.rect, width: -1 } },
+		{ ...validComment, rect: { ...validComment.rect, extra: 1 } },
+		{ ...validComment, pin: { x: 0, y: 0, extra: 1 } },
+		{ ...validComment, replies: [{ ...reply, author: 'bot' }] },
+		{ ...validComment, replies: [{ ...reply, extra: 1 }] },
+		{ ...validComment, styles: {} },
+		{ ...validComment, extra: 1 },
+	]) {
+		assert.equal(
+			parseHostMessage({ type: 'comments:updated', pageId: 'page-1', comments: [comment] }),
+			undefined,
+			JSON.stringify(comment),
+		);
+	}
 });
 
 test('comments:updated with a bad pageId, a non-array list or a non-string error is rejected', () => {
@@ -236,7 +276,7 @@ test('comments:updated with a bad pageId, a non-array list or a non-string error
 });
 
 test('ui:copied needs a string requestId and a non-negative integer count', () => {
-	assert.deepEqual(parseHostMessage({ type: 'ui:copied', requestId: 'r1', count: 0, extra: 1 }), {
+	assert.deepEqual(parseHostMessage({ type: 'ui:copied', requestId: 'r1', count: 0 }), {
 		type: 'ui:copied',
 		requestId: 'r1',
 		count: 0,
@@ -262,7 +302,7 @@ test('comment:saved needs a string requestId', () => {
 });
 
 test('page:saved needs a string requestId', () => {
-	assert.deepEqual(parseHostMessage({ type: 'page:saved', requestId: 'r1', extra: 1 }), {
+	assert.deepEqual(parseHostMessage({ type: 'page:saved', requestId: 'r1' }), {
 		type: 'page:saved',
 		requestId: 'r1',
 	});
@@ -278,7 +318,7 @@ test('comment:added needs a string requestId; ui:error a string message and opti
 		type: 'ui:error',
 		message: 'Copy failed.',
 	});
-	assert.deepEqual(parseHostMessage({ type: 'comment:added', requestId: 'r1', extra: 1 }), {
+	assert.deepEqual(parseHostMessage({ type: 'comment:added', requestId: 'r1' }), {
 		type: 'comment:added',
 		requestId: 'r1',
 	});
@@ -300,17 +340,45 @@ test('artboard:edited needs every field with its canvas:updated guard', () => {
 		canUndo: true,
 		canRedo: false,
 	} as const;
-	assert.deepEqual(parseHostMessage({ ...edited, extra: 1 }), edited);
+	assert.deepEqual(parseHostMessage(edited), edited);
 	for (const broken of [
 		{ requestId: 1 },
 		{ frameId: null },
 		{ hash: undefined },
 		{ generation: '4' },
 		{ generation: Number.NaN },
+		{ generation: -1 },
 		{ html: 3 },
 		{ canUndo: undefined },
 		{ canRedo: 1 },
 	]) {
 		assert.equal(parseHostMessage({ ...edited, ...broken }), undefined, JSON.stringify(broken));
+	}
+});
+
+test('every host message type with one unknown key is rejected', () => {
+	for (const message of [
+		validUpdate,
+		{ type: 'artboard:error', message: 'x' },
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: false },
+		{ type: 'comments:updated', pageId: 'page-1', comments: [validComment, pageComment] },
+		{ type: 'comment:added', requestId: 'r1' },
+		{ type: 'comment:saved', requestId: 'r1' },
+		{ type: 'page:saved', requestId: 'r1' },
+		{ type: 'ui:error', message: 'x', requestId: 'r1' },
+		{ type: 'ui:copied', requestId: 'r1', count: 2 },
+		{
+			type: 'artboard:edited',
+			requestId: 'r1',
+			frameId: 'hero',
+			hash: 'sha256:abc',
+			generation: 0,
+			html: '<p>x</p>',
+			canUndo: false,
+			canRedo: false,
+		},
+	]) {
+		assert.deepEqual(parseHostMessage(message), message, message.type);
+		assert.equal(parseHostMessage({ ...message, extra: 1 }), undefined, message.type);
 	}
 });

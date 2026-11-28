@@ -3,6 +3,8 @@ import { extname, join } from 'node:path';
 
 import { expect, type Frame, type Locator, type Page } from '@playwright/test';
 
+import { hashHtml } from '../../src/disk/hash';
+import { chromeMessageSchema } from '../../src/host/chromeMessageSchema';
 import { parseArtboardDocument } from '../../src/disk/commentTarget';
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
 import {
@@ -10,6 +12,7 @@ import {
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	type FramePickMessage,
+	isRecord,
 	parseFrameMessage,
 } from '../../src/webview/frame/frameMessages';
 import type {
@@ -115,8 +118,21 @@ const harnessPage = ({
 </body>
 </html>`;
 
-export const posted = (page: Page): Promise<unknown[]> =>
-	page.evaluate(() => window.__cdHarness.posted);
+// Every chrome → host post so far, each checked against the host's parse schema: a post the host
+// would refuse as malformed throws, naming its type and the zod issue.
+// ponytail: posts made after a test's last posted() read are not checked; a shared afterEach is
+// the upgrade if that ever hides a bug.
+export const posted = async (page: Page): Promise<unknown[]> => {
+	const messages = await page.evaluate(() => window.__cdHarness.posted);
+	for (const message of messages) {
+		const parsed = chromeMessageSchema.safeParse(message);
+		if (!parsed.success) {
+			const type = isRecord(message) ? String(message.type) : typeof message;
+			throw new Error(`The chrome posted a malformed ${type}: ${parsed.error.message}`);
+		}
+	}
+	return messages;
+};
 
 // The one wire-shape check the specs share: chrome → host posts and frame → chrome messages.
 export const isMessageOfType = (data: unknown, type: string): data is Record<string, unknown> =>
@@ -298,7 +314,7 @@ export const editFrame = ({ id, label }: { id: string; label: string }): PostedC
 		y: 0,
 		width: 800,
 		generation: 1,
-		hash: 'sha256:test',
+		hash: hashHtml('test'),
 		canUndo: false,
 		canRedo: false,
 		html: sourceTaggedHtml({ html, document: parseArtboardDocument(html) }),

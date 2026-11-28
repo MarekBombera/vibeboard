@@ -3,8 +3,8 @@ import { updateArtboard } from './artboardFs';
 import { cachedArtboardDocument } from './commentViews';
 import { effectiveArtboardMeta } from './effectiveMeta';
 import { ConflictError, EditRefusedError, InvalidArgsError } from './errors';
-import { hashHtml, isArtboardHash, normalizeHash } from './hash';
-import { MAX_POSTED_ARTBOARD_HTML_CHARS } from './layout';
+import { hashHtml, normalizeHash } from './hash';
+import { MAX_POSTED_ARTBOARD_HTML_CHARS, isArtboardHash } from './layout';
 import {
 	type PageLocation,
 	assertLayoutDirsOwned,

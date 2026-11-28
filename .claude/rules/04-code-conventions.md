@@ -24,11 +24,11 @@ Import, never re-type:
 - `.vibeboard/` path segments, file names, schema versions, defaults: `src/disk/layout.ts`
 - MCP tool names: `src/mcp/toolNames.ts`. MCP server name and env names: `src/mcp/mcpIdentity.ts`
 - Command ids: `src/commands/commandIds.ts`
-- Webview message types: `src/webview/hostMessages.ts` (host ↔ chrome, `import type`d by the host) and `src/webview/frame/frameMessages.ts` (frame ↔ chrome)
+- Webview message schemas: chrome → host `src/host/chromeMessageSchema.ts`, host → chrome `src/webview/hostMessageGuard.ts`; their types are inferred in `src/webview/hostMessages.ts` (host ↔ chrome, `import type`d by the host and the chrome), never hand-typed. Frame ↔ chrome: `src/webview/frame/frameMessages.ts`
 
 ## Wire values are `unknown` until a guard checks them
 
-Disk JSON, MCP tool args, and webview messages go through a parser (`src/disk/parse.ts`, `src/disk/canvasLayout.ts`, MCP args: `parseToolArgs`, zod/mini) before use: `parseManifest(JSON.parse(text) as unknown)`, never `as ArtboardManifest` or `as SomeUnion`. Reject an unknown or malformed value with an authored error; never silently default it. One exception: the chrome checks only the envelope of host → chrome `comments:updated` and casts its entries, which the host's `comments.json` parse checked (`parseCommentsUpdated` in `hostMessageGuard.ts`).
+Disk JSON, MCP tool args, and webview messages go through a parser (`src/disk/parse.ts`, `src/disk/canvasLayout.ts`, MCP args: `parseToolArgs`, zod/mini) before use: `parseManifest(JSON.parse(text) as unknown)`, never `as ArtboardManifest` or `as SomeUnion`. Reject an unknown or malformed value with an authored error; never silently default it.
 
 ## Types
 
