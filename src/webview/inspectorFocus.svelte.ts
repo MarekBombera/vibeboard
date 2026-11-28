@@ -1,5 +1,5 @@
 import type { ChromePick } from './commentPick';
-import type { SectionId } from './editInspector';
+import { SECTION_IDS, type SectionId } from './editInspector';
 
 // Inspector's focus handoff: Add border's Width focus and the section-header fallback.
 export class InspectorFocus {
@@ -77,13 +77,15 @@ export class InspectorFocus {
 		});
 	}
 
-	// Inspector's template writes data-cd-section only from a SectionView's id.
-	#sectionOf = (target: EventTarget | null): SectionId | undefined =>
-		target instanceof HTMLElement
-			? (target.closest<HTMLElement>('[data-cd-section]')?.dataset.cdSection as
-					| SectionId
-					| undefined)
-			: undefined;
+	// Inspector's template writes data-cd-section only from a SectionView's id; the value is still
+	// checked against SECTION_IDS rather than trusted.
+	#sectionOf = (target: EventTarget | null): SectionId | undefined => {
+		if (!(target instanceof HTMLElement)) {
+			return undefined;
+		}
+		const section = target.closest<HTMLElement>('[data-cd-section]')?.dataset.cdSection;
+		return SECTION_IDS.find((id) => id === section);
+	};
 
 	actionId = (section: SectionId): string => `${this.#fieldId}-${section}-action`;
 

@@ -10,7 +10,8 @@ import {
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
 import { FIELD_ERROR_COPY } from '../../src/webview/editDrafts';
 import { NOT_SAVED_COPY } from '../../src/webview/editRequests';
-import { FRAME_PICK_MESSAGE, parseFrameMessage } from '../../src/webview/frame/frameMessages';
+import { FRAME_PICK_MESSAGE } from '../../src/webview/frame/frameMessages';
+import { parseFrameMessage } from '../../src/webview/frame/frameMessageSchema';
 import {
 	boxOf,
 	canvasUpdated,

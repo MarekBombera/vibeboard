@@ -2,12 +2,16 @@ import * as z from 'zod/mini';
 
 import {
 	commentIdString,
+	commentStylesSchema,
+	frameBoxShape,
+	framePointShape,
+	frameRectShape,
+	maxUnits,
 	pickTextString,
 	selectorString,
 	tagNameString,
 } from '../disk/commentFields';
 import {
-	COMMENT_STYLE_KEYS,
 	EDIT_STYLE_FIELDS,
 	HISTORY_STEPS,
 	MAX_EDIT_TEXT_CHARS,
@@ -16,18 +20,12 @@ import {
 	isArtboardHash,
 	isPageId,
 } from '../disk/layout';
-import { isSafeStyleValue } from '../webview/frame/frameMessages';
 
 // Node-free, so hostMessages.ts can `import type` the inferred message types into the chrome
 // (webview tsconfig, `types: []`). Every object is strict: an unknown key makes the message
 // malformed.
 
-// z.number() already rejects NaN and ±Infinity.
-const coordinate = z.number().check(z.gte(-MAX_FRAME_COORDINATE), z.lte(MAX_FRAME_COORDINATE));
-
 const width = z.number().check(z.gt(0), z.lte(MAX_FRAME_COORDINATE));
-
-const size = z.number().check(z.gte(0), z.lte(MAX_FRAME_COORDINATE));
 
 // x / y any finite number: MCP place_frame, canvas.json reads and auto-placement do not cap a
 // frame position either, so the panel can move a frame wherever the disk put it.
@@ -50,8 +48,6 @@ const framePlaceSchema = z.strictObject({
 	base: z.strictObject(placementShape),
 });
 
-const safeStyleValue = z.string().check(z.refine(isSafeStyleValue));
-
 // A user pick plus the typed body. `box` is the target's unclipped border-box size, so the host
 // can turn `point` into the stored pin fraction even when `rect` is clipped. The pick fields get
 // the cd:pick guards; addComment owns the frame id charset, generation ≥ 1 and the body rule
@@ -65,10 +61,10 @@ const commentCreateSchema = z.strictObject({
 	selector: selectorString,
 	tagName: tagNameString,
 	text: pickTextString,
-	rect: z.nullable(z.strictObject({ x: coordinate, y: coordinate, width: size, height: size })),
-	point: z.strictObject({ x: size, y: size }),
-	box: z.strictObject({ width: size, height: size }),
-	styles: z.partialRecord(z.enum(COMMENT_STYLE_KEYS), safeStyleValue),
+	rect: z.nullable(z.strictObject(frameRectShape)),
+	point: z.strictObject(framePointShape),
+	box: z.strictObject(frameBoxShape),
+	styles: commentStylesSchema,
 	isPage: z.boolean(),
 	body: z.string(),
 });
@@ -118,7 +114,7 @@ const artboardEditShape = {
 	hash: z.string().check(z.refine(isArtboardHash)),
 };
 
-const editValue = z.string().check(z.maxLength(MAX_EDIT_TEXT_CHARS));
+const editValue = z.string().check(maxUnits(MAX_EDIT_TEXT_CHARS));
 
 const artboardEditTextSchema = z.strictObject({
 	...artboardEditShape,

@@ -32,6 +32,18 @@ const bannedLibraries = [
 		name,
 		message: 'Plain Error subclasses or a discriminated return (06-error-handling).',
 	})),
+	...['zod', 'zod/v4', 'zod/v3'].map((name) => ({
+		name,
+		message: 'Use zod/mini: classic zod runs new Function (chrome CSP) and is not tree-shaken.',
+	})),
+	{
+		name: 'zod/v4/core',
+		message: 'Use zod/mini: zod/v4/core exposes compile (new Function, chrome CSP).',
+	},
+	{
+		name: 'zod/compile',
+		message: 'zod/compile compiles every schema, mini included, with new Function (chrome CSP).',
+	},
 	...['next', '@sveltejs/kit', 'react', 'react-dom'].map((name) => ({
 		name,
 		message: 'Chrome is Svelte 5 + Vite, no Kit / Next / React (00-vibeboard-core).',
@@ -90,6 +102,12 @@ export default defineConfig({
 					allowProperties: ['registerMcpServerDefinitionProvider'],
 					message: "Brain = the user's agent over MCP. Never vscode.lm models, tools or chat.",
 				},
+				// zod/mini re-exports the compiler (z.compile, z.core.compile); it runs new Function
+				// (chrome CSP). Any object: a named import is caught by zodImports.test.ts instead.
+				...['compile', 'withParser'].map((property) => ({
+					property,
+					message: 'Never compile zod schemas: new Function trips the chrome CSP.',
+				})),
 			],
 
 			// The resolver cannot see `?iife` default exports (scripts/iifeStringPlugin.ts); type-aware

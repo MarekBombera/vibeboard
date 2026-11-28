@@ -6,9 +6,9 @@ import {
 	isFiniteNumber,
 	isFrameMode,
 	isRecord,
-	parsePickFields,
 } from './frame/frameMessages';
-import type { StageView } from './stageGeometry';
+import { pickFieldsSchema } from './frame/frameMessageSchema';
+import { MAX_STAGE_ZOOM, MIN_STAGE_ZOOM, type StageView } from './stageGeometry';
 
 // Webview state (getState / setState) survives a tab switch, which reloads the webview. Read it
 // through these parsers only; the host never sees it.
@@ -16,14 +16,16 @@ import type { StageView } from './stageGeometry';
 // The view of one page: only that page restores it.
 export type SavedStageView = StageView & { pageId: string };
 
-// Malformed or without a page: rejected, so the first layout fits instead.
+// Malformed, out of the stage zoom range or without a page: rejected, so the first layout fits
+// instead.
 export const parseSavedStageView = (value: unknown): SavedStageView | undefined => {
 	if (
 		!isRecord(value) ||
 		!isFiniteNumber(value.x) ||
 		!isFiniteNumber(value.y) ||
 		!isFiniteNumber(value.zoom) ||
-		value.zoom <= 0 ||
+		value.zoom < MIN_STAGE_ZOOM ||
+		value.zoom > MAX_STAGE_ZOOM ||
 		!isPageId(value.pageId)
 	) {
 		return undefined;
@@ -61,8 +63,8 @@ const parseSavedDraft = (
 	) {
 		return undefined;
 	}
-	const target = parsePickFields(value.target);
-	return target === undefined ? undefined : { frameId, generation, target, body };
+	const target = pickFieldsSchema.safeParse(value.target);
+	return target.success ? { frameId, generation, target: target.data, body } : undefined;
 };
 
 // Rebuilt entry by entry, so a bad entry drops alone. Object.fromEntries defines own keys, so an

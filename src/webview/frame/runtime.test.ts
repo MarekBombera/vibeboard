@@ -21,6 +21,13 @@ test('canvas runtime stays within its size budget', () => {
 	assert.ok(runtimeSource.length < RUNTIME_SIZE_BUDGET, String(runtimeSource.length));
 });
 
+// zod would ride into every artboard copy and exported canvas.html, with a writable global the
+// design's script controls: the runtime only ever `import type`s the frame schema.
+test('canvas runtime bundles no zod', () => {
+	assert.ok(!runtimeSource.includes('__zod_globalConfig'));
+	assert.ok(!runtimeSource.includes('$ZodType'));
+});
+
 test('canvas runtime posts only its frame messages and writes the artboard only to preview', () => {
 	// Call order: capture parent, register wheel, install picking, install pin anchors, cd:ready.
 	const order = [

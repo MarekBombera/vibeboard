@@ -9,7 +9,7 @@ import stageGeometrySource from './stageGeometry.ts?iife';
 
 const TOLERANCE = 1e-9;
 
-// Pinned values: the module keeps these private.
+// Pinned values, so a changed stage zoom bound fails here.
 const MIN_STAGE_ZOOM = 0.05;
 const MAX_STAGE_ZOOM = 10;
 

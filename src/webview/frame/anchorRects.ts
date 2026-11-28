@@ -40,7 +40,8 @@ export const anchorsMoved = ({
 	});
 };
 
-// Into parseFrameRect's bounds, so a measured rect never fails the chrome's own guard.
+// Into the chrome's frame rect bounds (frameRectShape, MAX_FRAME_COORDINATE), so a measured rect
+// never fails the chrome's own guard.
 export const capAnchorRect = (rect: FrameRect): FrameRect => ({
 	x: clampNumber({ value: rect.x, min: -MAX_FRAME_COORDINATE, max: MAX_FRAME_COORDINATE }),
 	y: clampNumber({ value: rect.y, min: -MAX_FRAME_COORDINATE, max: MAX_FRAME_COORDINATE }),

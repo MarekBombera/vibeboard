@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-11-28, 11g2 chrome ↔ host messages (`feature/chrome-host-messages`): both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-11-28, 11g3 frame → chrome + guards (`feature/frame-chrome-guards`): frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -641,11 +641,11 @@ sequenceDiagram
   C->>A: cd:mode {edit} (A forgets its path)
 ```
 
-- `parsePickEdit` rejects the whole `cd:pick` on any bad `edit` field and rebuilds it: number
+- The `pickEdit` schema (`frameMessageSchema.ts`) rejects the whole `cd:pick` on any bad or extra `edit` field: number
   `null` or a safe non-negative integer, `sharedNumber` only with a number, `text` (raw text node,
   at most `MAX_EDIT_TEXT_CHARS`, `''` unless plain), `style` (at most `MAX_PICK_STYLE_CHARS`).
   Both are the page's own text, shown only as field values. `computed` (9h) is required, its keys
-  all in `EDIT_STYLE_FIELDS` and its values all `isSafeStyleValue`, rebuilt from those keys.
+  all in `EDIT_STYLE_FIELDS` and its values all `isSafeStyleValue`.
 - The frame reads the edit target through `getAttribute`, `childNodes`, `querySelectorAll` and
   `getComputedStyle` only (`editTarget.ts`); a page pick edits `body`. The exported `canvas.html` never sends `cd:mode`, so
   this code stays dormant there.
@@ -1201,11 +1201,15 @@ The `pageId` on the 8 page-bound chrome → host rows (`frame:place` through `ar
 malformed one makes the message malformed, with that message's existing refusal copy. Answers
 (`artboard:edited`, `comment:added`, `comment:saved`, `ui:copied`, `page:saved`, `ui:error`) carry no `pageId`.
 The `pageId` on `page:open`, `page:rename` and `page:delete` is the target page (it must pass `isPageId`), not the staged page the 8 page-bound requests carry.
-Every object in both directions is a `z.strictObject` (11g2): an unknown key makes the message
-malformed. Chrome → host parses with `chromeMessageSchema` (`src/host/chromeMessageSchema.ts`):
+Every object on all three channels is a `z.strictObject` (11g2; frame → chrome 11g3): an unknown
+key makes the message malformed (an own `__proto__` key in a style map, as in `cd:pick` or
+`comment:create`, is dropped by zod, not rejected). Chrome → host parses with `chromeMessageSchema` (`src/host/chromeMessageSchema.ts`):
 a failure is refused with that request's copy and logged with the zod issue as `cause`. Host →
 chrome parses with `hostMessageSchema` (`src/webview/hostMessageGuard.ts`): a failure is dropped
 (the chrome has no log channel). The types in `hostMessages.ts` are inferred from both schemas.
+Frame → chrome parses with `frameMessageSchema` (`src/webview/frame/frameMessageSchema.ts`,
+chrome-only): a failure is dropped unlogged; the frame → chrome types in `frameMessages.ts` are
+inferred from it. Chrome → frame stays the runtime's hand guard `parseChromeFrameMessage`.
 If the table and the code disagree, fix whichever is wrong. `frameMessages.test.ts` fails when
 this section's `cd:*` names differ from the frame message constants, or its `host → chrome` /
 `chrome → host` names differ from the `HostMessage` / `ChromeMessage` types.

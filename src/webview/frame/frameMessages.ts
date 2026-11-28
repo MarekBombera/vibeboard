@@ -1,20 +1,16 @@
 // No DOM types: the disk and host code import this under the root tsconfig, which has no DOM lib.
 
+import type * as z from 'zod/mini';
+
 import {
 	COMMENT_ID_PATTERN,
-	COMMENT_STYLE_KEYS,
-	EDIT_STYLE_FIELDS,
-	HISTORY_STEPS,
 	MAX_COMMENTS,
 	MAX_EDIT_TEXT_CHARS,
-	MAX_FRAME_COORDINATE,
 	MAX_PICK_STYLE_CHARS,
-	MAX_PICK_TEXT_CHARS,
 	MAX_SELECTOR_CHARS,
 	MAX_STYLE_VALUE_CHARS,
 } from '../../disk/layout';
-import type { StyleField } from '../../disk/editValues';
-import type { HistoryStep } from '../hostMessages';
+import type { frameMessageSchema, pickFieldsSchema } from './frameMessageSchema';
 
 export const CANVAS_RUNTIME_ATTRIBUTE = 'data-cd-canvas-runtime';
 
@@ -48,12 +44,36 @@ export const FRAME_ANCHORS_MESSAGE = 'cd:anchors';
 // Frame → chrome: where those comments' targets are now.
 export const FRAME_ANCHOR_RECTS_MESSAGE = 'cd:anchor-rects';
 
+// Frame → chrome types are inferred from frameMessageSchema.ts (type-only: no zod in the runtime).
+export type FrameMessage = z.output<typeof frameMessageSchema>;
+
+type FrameMessageOf<Type extends FrameMessage['type']> = Extract<FrameMessage, { type: Type }>;
+
+export type FrameWheelMessage = FrameMessageOf<typeof FRAME_WHEEL_MESSAGE>;
+
+export type FrameReadyMessage = FrameMessageOf<typeof FRAME_READY_MESSAGE>;
+
+export type FrameHoverMessage = FrameMessageOf<typeof FRAME_HOVER_MESSAGE>;
+
+export type FramePickMessage = FrameMessageOf<typeof FRAME_PICK_MESSAGE>;
+
+// What a comment keeps of a pick: cd:pick and a saved comment draft share these fields.
+export type PickFields = z.output<typeof pickFieldsSchema>;
+
+export type PickEditFields = NonNullable<FramePickMessage['edit']>;
+
 // Frame-local CSS px (the frame's client coordinates). The stage reuses the shapes in stage px.
-export type FrameRect = { x: number; y: number; width: number; height: number };
+export type FrameRect = NonNullable<PickFields['rect']>;
 
-export type FramePoint = { x: number; y: number };
+export type FramePoint = PickFields['point'];
 
-export type FrameSize = { width: number; height: number };
+export type FrameSize = PickFields['box'];
+
+export type CommentStyles = PickFields['styles'];
+
+export type AnchorRect = FrameMessageOf<typeof FRAME_ANCHOR_RECTS_MESSAGE>['anchors'][number];
+
+export type FrameKey = FrameMessageOf<typeof FRAME_KEY_MESSAGE>['key'];
 
 const FRAME_MODES = ['interact', 'comment', 'edit'] as const;
 
@@ -62,86 +82,12 @@ export type FrameMode = (typeof FRAME_MODES)[number];
 export const isFrameMode = (value: unknown): value is FrameMode =>
 	(FRAME_MODES as readonly unknown[]).includes(value);
 
-export type CommentStyles = Partial<Record<(typeof COMMENT_STYLE_KEYS)[number], string>>;
+export const PICK_TEXT_STATES = ['plain', 'mixed', 'elements', 'too-long'] as const;
 
-const PICK_TEXT_STATES = ['plain', 'mixed', 'elements', 'too-long'] as const;
-
-export type PickEditFields = {
-	// The target's data-cd-src as a canonical non-negative integer; null when absent, malformed or
-	// the target is disconnected.
-	sourceNumber: number | null;
-	// Another element in the target's document carries the same number (a script cloned it).
-	sharedNumber: boolean;
-	// 'plain': no child nodes or exactly one text node; 'too-long': plain, but over
-	// MAX_EDIT_TEXT_CHARS. Anything else is 'mixed' when a child text node holds a character other
-	// than ASCII whitespace, else 'elements'.
-	textState: (typeof PICK_TEXT_STATES)[number];
-	// The text node's full, unmodified data iff 'plain'; '' otherwise.
-	text: string;
-	// The style attribute as the live page holds it: '' when absent, null only over
-	// MAX_PICK_STYLE_CHARS.
-	style: string | null;
-	// The edit target's computed value per EDIT_STYLE_FIELDS key, the one source of every edit
-	// field's current value; empty and unsafe values are omitted. Shown only as field values and
-	// placeholders, never in an Agent prompt. The comment record stays the pick's `styles`.
-	computed: Partial<Record<StyleField, string>>;
-};
-
-type FrameHeightMessage = { type: typeof FRAME_HEIGHT_MESSAGE; height: number };
-
-export type FrameWheelMessage = {
-	type: typeof FRAME_WHEEL_MESSAGE;
-	deltaX: number;
-	deltaY: number;
-	ctrlKey: boolean;
-	x: number;
-	y: number;
-};
-
-export type FrameReadyMessage = { type: typeof FRAME_READY_MESSAGE };
-
-export type FrameHoverMessage = { type: typeof FRAME_HOVER_MESSAGE; rect: FrameRect | null };
-
-export type FramePickMessage = {
-	type: typeof FRAME_PICK_MESSAGE;
-	// null: no unique selector within the cap, or a disconnected target.
-	selector: string | null;
-	tagName: string;
-	text: string;
-	rect: FrameRect | null;
-	// CSS px relative to the current target's unclipped border box.
-	point: FramePoint;
-	// That unclipped border box's size, so the pin fraction is right for a clipped target.
-	box: FrameSize;
-	styles: CommentStyles;
-	isPage: boolean;
-	// True for a scroll or resize re-post of the same pick; false for a click or ↑/↓ step.
-	repost: boolean;
-	// Present iff the frame is in Edit mode.
-	edit?: PickEditFields;
-};
-
-// What a comment keeps of a pick: cd:pick and a saved comment draft share these fields and guards.
-export type PickFields = Omit<FramePickMessage, 'type' | 'repost' | 'edit'>;
-
-// The keys a frame forwards so they work with focus inside it: the mode keys C and Escape, and
-// undo / redo for Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z.
-const FRAME_KEYS = ['c', 'Escape'] as const;
-
-export type FrameKey = (typeof FRAME_KEYS)[number] | HistoryStep;
-
-const isFrameKey = (value: unknown): value is FrameKey =>
-	(FRAME_KEYS as readonly unknown[]).includes(value) ||
-	(HISTORY_STEPS as readonly unknown[]).includes(value);
-
-type FrameKeyMessage = { type: typeof FRAME_KEY_MESSAGE; key: FrameKey };
+// The keys besides undo / redo (HISTORY_STEPS) a frame forwards with focus inside it.
+export const FRAME_KEYS = ['c', 'Escape'] as const;
 
 export type AnchorRequest = { id: string; selector: string };
-
-// `box`: the target's unclipped border box; null when the selector matched 0 or 2+ elements or
-// threw. `visible`: that box after visibleRect's clipping; null when fully clipped, zero-area, or
-// `box` is null.
-export type AnchorRect = { id: string; box: FrameRect | null; visible: FrameRect | null };
 
 type FrameAnchorsMessage = { type: typeof FRAME_ANCHORS_MESSAGE; anchors: AnchorRequest[] };
 
@@ -150,20 +96,6 @@ type FrameAnchorsMessage = { type: typeof FRAME_ANCHORS_MESSAGE; anchors: Anchor
 export type EditApplyMessage =
 	| { type: typeof EDIT_APPLY_MESSAGE; sourceNumber: number; text: string }
 	| { type: typeof EDIT_APPLY_MESSAGE; sourceNumber: number; style: string };
-
-type FrameAnchorRectsMessage = {
-	type: typeof FRAME_ANCHOR_RECTS_MESSAGE;
-	anchors: AnchorRect[];
-};
-
-export type FrameMessage =
-	| FrameHeightMessage
-	| FrameWheelMessage
-	| FrameReadyMessage
-	| FrameHoverMessage
-	| FramePickMessage
-	| FrameKeyMessage
-	| FrameAnchorRectsMessage;
 
 export type ChromeFrameMessage =
 	| { type: typeof FRAME_MODE_MESSAGE; mode: FrameMode }
@@ -186,9 +118,6 @@ export const isFiniteNumber = (value: unknown): value is number => Number.isFini
 // Accepts arrays; disk JSON uses `isJsonRecord` (parse.ts), which rejects them.
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	value !== null && typeof value === 'object';
-
-const isCoordinate = (value: unknown): value is number =>
-	isFiniteNumber(value) && Math.abs(value) <= MAX_FRAME_COORDINATE;
 
 const MAX_TAG_NAME_CHARS = 64;
 
@@ -224,42 +153,6 @@ const STYLE_VALUE_PATTERN = /^(?=.*[^ ])[\p{L}\p{N}_ #%.,()'"/+-]+$/u;
 export const isSafeStyleValue = (value: string): boolean =>
 	value.length <= MAX_STYLE_VALUE_CHARS && STYLE_VALUE_PATTERN.test(value);
 
-const parseFrameRect = (value: unknown): FrameRect | undefined => {
-	if (!isRecord(value)) {
-		return undefined;
-	}
-	const { x, y, width, height } = value;
-	if (
-		!isCoordinate(x) ||
-		!isCoordinate(y) ||
-		!isCoordinate(width) ||
-		!isCoordinate(height) ||
-		0 > width ||
-		0 > height
-	) {
-		return undefined;
-	}
-	return { x, y, width, height };
-};
-
-// `null` is a valid "no rect"; undefined means the guard failed.
-const parseNullableRect = (value: unknown): FrameRect | null | undefined =>
-	value === null ? null : parseFrameRect(value);
-
-const parseFrameWheel = (record: Record<string, unknown>): FrameWheelMessage | undefined => {
-	const { deltaX, deltaY, ctrlKey, x, y } = record;
-	if (
-		!isFiniteNumber(deltaX) ||
-		!isFiniteNumber(deltaY) ||
-		!isFiniteNumber(x) ||
-		!isFiniteNumber(y) ||
-		typeof ctrlKey !== 'boolean'
-	) {
-		return undefined;
-	}
-	return { type: FRAME_WHEEL_MESSAGE, deltaX, deltaY, ctrlKey, x, y };
-};
-
 const parseSelector = (value: unknown): string | null | undefined => {
 	if (value === null) {
 		return null;
@@ -270,71 +163,6 @@ const parseSelector = (value: unknown): string | null | undefined => {
 		!hasControlChars(value)
 		? value
 		: undefined;
-};
-
-const isPickText = (value: unknown): value is string =>
-	typeof value === 'string' && value.length <= MAX_PICK_TEXT_CHARS && !hasControlChars(value);
-
-const isPointCoordinate = (value: unknown): value is number =>
-	isFiniteNumber(value) && value >= 0 && value <= MAX_FRAME_COORDINATE;
-
-const parsePoint = (value: unknown): FramePoint | undefined => {
-	if (!isRecord(value) || !isPointCoordinate(value.x) || !isPointCoordinate(value.y)) {
-		return undefined;
-	}
-	return { x: value.x, y: value.y };
-};
-
-const parseBox = (value: unknown): FrameSize | undefined => {
-	if (!isRecord(value) || !isPointCoordinate(value.width) || !isPointCoordinate(value.height)) {
-		return undefined;
-	}
-	return { width: value.width, height: value.height };
-};
-
-const isKeyOf = <Key extends string>(keys: readonly Key[], key: string): key is Key =>
-	(keys as readonly string[]).includes(key);
-
-// One bad key or value rejects the whole map; the runtime never produces one. Rebuilt from the
-// allowlisted keys.
-const parseStyles = <Key extends string>(
-	value: unknown,
-	keys: readonly Key[],
-): Partial<Record<Key, string>> | undefined => {
-	if (!isRecord(value) || Array.isArray(value)) {
-		return undefined;
-	}
-	const styles: Partial<Record<Key, string>> = {};
-	for (const [key, style] of Object.entries(value)) {
-		if (!isKeyOf(keys, key) || typeof style !== 'string' || !isSafeStyleValue(style)) {
-			return undefined;
-		}
-		styles[key] = style;
-	}
-	return styles;
-};
-
-export const parsePickFields = (record: Record<string, unknown>): PickFields | undefined => {
-	const { tagName, text, isPage } = record;
-	const rect = parseNullableRect(record.rect);
-	const selector = parseSelector(record.selector);
-	const point = parsePoint(record.point);
-	const box = parseBox(record.box);
-	const styles = parseStyles(record.styles, COMMENT_STYLE_KEYS);
-	if (!isTagName(tagName) || rect === undefined || typeof isPage !== 'boolean') {
-		return undefined;
-	}
-	if (box === undefined) {
-		return undefined;
-	}
-	if (selector === undefined || !isPickText(text) || point === undefined || styles === undefined) {
-		return undefined;
-	}
-	// A page pick is labelled body; its pin comes from `point`, never the selector.
-	if (isPage && (selector !== 'body' || tagName !== 'body')) {
-		return undefined;
-	}
-	return { selector, tagName, text, rect, point, box, styles, isPage };
 };
 
 // The host's artboard:edit takes the same range (chromeMessages.ts).
@@ -353,47 +181,6 @@ const parseEditApply = (record: Record<string, unknown>): EditApplyMessage | und
 		return { type: EDIT_APPLY_MESSAGE, sourceNumber, style };
 	}
 	return undefined;
-};
-
-const isPickTextState = (value: unknown): value is PickEditFields['textState'] =>
-	(PICK_TEXT_STATES as readonly unknown[]).includes(value);
-
-// Rebuilt, so extra keys are dropped. `text` and `style` may hold control characters: both are
-// the page's own text, shown only as field values and never put in an Agent prompt.
-const parsePickEdit = (value: unknown): PickEditFields | undefined => {
-	if (!isRecord(value) || Array.isArray(value)) {
-		return undefined;
-	}
-	const { sourceNumber, sharedNumber, textState, text, style } = value;
-	const computed = parseStyles(value.computed, EDIT_STYLE_FIELDS);
-	if (
-		computed === undefined ||
-		!isSourceNumber(sourceNumber) ||
-		typeof sharedNumber !== 'boolean' ||
-		(sharedNumber && sourceNumber === null) ||
-		!isPickTextState(textState) ||
-		typeof text !== 'string' ||
-		text.length > MAX_EDIT_TEXT_CHARS ||
-		(textState !== 'plain' && text !== '') ||
-		(style !== null && (typeof style !== 'string' || style.length > MAX_PICK_STYLE_CHARS))
-	) {
-		return undefined;
-	}
-	return { sourceNumber, sharedNumber, textState, text, style, computed };
-};
-
-const parseFramePick = (record: Record<string, unknown>): FramePickMessage | undefined => {
-	const fields = parsePickFields(record);
-	if (fields === undefined || typeof record.repost !== 'boolean') {
-		return undefined;
-	}
-	if (record.edit === undefined) {
-		return { type: FRAME_PICK_MESSAGE, ...fields, repost: record.repost };
-	}
-	const edit = parsePickEdit(record.edit);
-	return edit === undefined
-		? undefined
-		: { type: FRAME_PICK_MESSAGE, ...fields, repost: record.repost, edit };
 };
 
 // At most MAX_COMMENTS entries; one bad entry rejects the whole list. Entries are rebuilt, so
@@ -424,48 +211,6 @@ const parseAnchorRequest = (record: Record<string, unknown>): AnchorRequest | un
 	return isCommentId(record.id) && typeof selector === 'string'
 		? { id: record.id, selector }
 		: undefined;
-};
-
-const parseAnchorRect = (record: Record<string, unknown>): AnchorRect | undefined => {
-	const box = parseNullableRect(record.box);
-	const visible = parseNullableRect(record.visible);
-	if (!isCommentId(record.id) || box === undefined || visible === undefined) {
-		return undefined;
-	}
-	// A target that does not resolve cannot be visible.
-	return box === null && visible !== null ? undefined : { id: record.id, box, visible };
-};
-
-// Untrusted. The bridge already matched event.source to a live frame; this checks and rebuilds the
-// payload, dropping extra fields.
-export const parseFrameMessage = (data: unknown): FrameMessage | undefined => {
-	if (!isRecord(data)) {
-		return undefined;
-	}
-	switch (data.type) {
-		case FRAME_HEIGHT_MESSAGE:
-			return isFiniteNumber(data.height)
-				? { type: FRAME_HEIGHT_MESSAGE, height: data.height }
-				: undefined;
-		case FRAME_WHEEL_MESSAGE:
-			return parseFrameWheel(data);
-		case FRAME_READY_MESSAGE:
-			return { type: FRAME_READY_MESSAGE };
-		case FRAME_HOVER_MESSAGE: {
-			const rect = parseNullableRect(data.rect);
-			return rect === undefined ? undefined : { type: FRAME_HOVER_MESSAGE, rect };
-		}
-		case FRAME_PICK_MESSAGE:
-			return parseFramePick(data);
-		case FRAME_KEY_MESSAGE:
-			return isFrameKey(data.key) ? { type: FRAME_KEY_MESSAGE, key: data.key } : undefined;
-		case FRAME_ANCHOR_RECTS_MESSAGE: {
-			const anchors = parseAnchorList(data.anchors, parseAnchorRect);
-			return anchors === undefined ? undefined : { type: FRAME_ANCHOR_RECTS_MESSAGE, anchors };
-		}
-		default:
-			return undefined;
-	}
 };
 
 // Chrome → frame, checked by the runtime after it matched event.source to its captured parent.

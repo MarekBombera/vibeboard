@@ -4,7 +4,10 @@ import { test } from 'vite-plus/test';
 import { MAX_COMMENTS } from '../disk/layout';
 import { parseSavedCommentUi, parseSavedStageView } from './savedState';
 
-test('saved stage view needs finite x, y, a positive finite zoom and a page id', () => {
+test('saved stage view needs finite x, y, a zoom in the stage range and a page id', () => {
+	for (const zoom of [0.05, 10]) {
+		assert.equal(parseSavedStageView({ x: 0, y: 0, zoom, pageId: 'page-1' })?.zoom, zoom);
+	}
 	assert.deepEqual(parseSavedStageView({ x: -5, y: 2, zoom: 0.5, pageId: 'page-2', extra: 1 }), {
 		x: -5,
 		y: 2,
@@ -25,6 +28,8 @@ test('saved stage view needs finite x, y, a positive finite zoom and a page id',
 		{ x: Number.NaN, y: 0, zoom: 1, pageId },
 		{ x: 0, y: 0, zoom: Number.POSITIVE_INFINITY, pageId },
 		{ x: 0, zoom: 1, pageId },
+		{ x: 0, y: 0, zoom: 0.049, pageId },
+		{ x: 0, y: 0, zoom: 10.01, pageId },
 	]) {
 		assert.equal(parseSavedStageView(value), undefined, JSON.stringify(value));
 	}
@@ -99,6 +104,7 @@ test('saved comment UI: a malformed draft is dropped alone', () => {
 		{ body: 'a'.repeat(2001) },
 		{ target: { ...savedTarget, selector: 'h1\nh2' } },
 		{ target: { ...savedTarget, isPage: true } },
+		{ target: { ...savedTarget, extra: 1 } },
 		{ target: { ...savedTarget, point: undefined } },
 		{ target: null },
 	]) {

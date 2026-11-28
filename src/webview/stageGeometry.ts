@@ -25,8 +25,8 @@ export type FrameHeightGuard = { lastGrowth: number; frozen: boolean };
 // A frame's height before its first cd:frame-height, in the panel and the exported canvas.html alike.
 export const PROVISIONAL_FRAME_HEIGHT = 800;
 
-const MIN_STAGE_ZOOM = 0.05;
-const MAX_STAGE_ZOOM = 10;
+export const MIN_STAGE_ZOOM = 0.05;
+export const MAX_STAGE_ZOOM = 10;
 const ZOOM_STEP_CAP = 0.2;
 const ZOOM_SENSITIVITY = 0.01;
 // Also the exported canvas.html page padding.

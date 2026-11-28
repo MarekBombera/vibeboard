@@ -3,7 +3,8 @@ import { test } from 'vite-plus/test';
 
 import { MAX_FRAME_COORDINATE } from '../../disk/layout';
 import { anchorsMoved, capAnchorRect } from './anchorRects';
-import { type AnchorRect, parseFrameMessage } from './frameMessages';
+import { type AnchorRect } from './frameMessages';
+import { parseFrameMessage } from './frameMessageSchema';
 
 const rect = { x: 10, y: 20, width: 100, height: 40 };
 

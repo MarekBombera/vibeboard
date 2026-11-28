@@ -7,8 +7,8 @@ import {
 	FRAME_HOVER_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	type FramePickMessage,
-	parseFrameMessage,
 } from '../../src/webview/frame/frameMessages';
+import { parseFrameMessage } from '../../src/webview/frame/frameMessageSchema';
 import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
 import {
 	type Box,

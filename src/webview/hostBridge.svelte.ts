@@ -1,9 +1,5 @@
-import {
-	type ChromeFrameMessage,
-	type FrameMessage,
-	isRecord,
-	parseFrameMessage,
-} from './frame/frameMessages';
+import { type ChromeFrameMessage, type FrameMessage, isRecord } from './frame/frameMessages';
+import { parseFrameMessage } from './frame/frameMessageSchema';
 import {
 	type ArtboardEditMessage,
 	type ArtboardHistoryMessage,

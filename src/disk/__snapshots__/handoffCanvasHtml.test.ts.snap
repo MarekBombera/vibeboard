@@ -4473,7 +4473,7 @@ var stageGeometry = (function(exports) {
 	var clampStageZoom = ({ zoom }) => clampNumber({
 		value: zoom,
 		min: MIN_STAGE_ZOOM,
-		max: MAX_STAGE_ZOOM
+		max: 10
 	});
 	var stageToScreen = ({ view, stageX, stageY }) => ({
 		x: stageX * view.zoom + view.x,
@@ -4712,6 +4712,8 @@ var stageGeometry = (function(exports) {
 	var passedGestureThreshold = ({ startScreen, screen }) => Math.abs(screen.x - startScreen.x) >= GESTURE_THRESHOLD_PX || Math.abs(screen.y - startScreen.y) >= GESTURE_THRESHOLD_PX;
 	var placementChanged = ({ base, next }) => base.x !== next.x || base.y !== next.y || base.width !== next.width;
 	exports.FIT_PADDING = FIT_PADDING;
+	exports.MAX_STAGE_ZOOM = MAX_STAGE_ZOOM;
+	exports.MIN_STAGE_ZOOM = MIN_STAGE_ZOOM;
 	exports.NUDGE_STEP = NUDGE_STEP;
 	exports.NUDGE_STEP_LARGE = NUDGE_STEP_LARGE;
 	exports.PROVISIONAL_FRAME_HEIGHT = PROVISIONAL_FRAME_HEIGHT;

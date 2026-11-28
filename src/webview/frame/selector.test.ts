@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test, vi } from 'vite-plus/test';
 
 import { COMMENT_STYLE_KEYS } from '../../disk/layout';
-import { FRAME_PICK_MESSAGE, parseFrameMessage } from './frameMessages';
+import { FRAME_PICK_MESSAGE } from './frameMessages';
+import { parseFrameMessage } from './frameMessageSchema';
 import { buildSelector, describeElement, readStyles, textExcerpt } from './selector';
 
 // While set, every finder call throws it (a real overflow, or any other finder failure).

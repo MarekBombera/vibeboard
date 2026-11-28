@@ -13,8 +13,8 @@ import {
 	FRAME_READY_MESSAGE,
 	type FramePickMessage,
 	isRecord,
-	parseFrameMessage,
 } from '../../src/webview/frame/frameMessages';
+import { parseFrameMessage } from '../../src/webview/frame/frameMessageSchema';
 import type {
 	CanvasUpdatedMessage,
 	HostMessage,

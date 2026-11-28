@@ -24,7 +24,7 @@ Import, never re-type:
 - `.vibeboard/` path segments, file names, schema versions, defaults: `src/disk/layout.ts`
 - MCP tool names: `src/mcp/toolNames.ts`. MCP server name and env names: `src/mcp/mcpIdentity.ts`
 - Command ids: `src/commands/commandIds.ts`
-- Webview message schemas: chrome → host `src/host/chromeMessageSchema.ts`, host → chrome `src/webview/hostMessageGuard.ts`; their types are inferred in `src/webview/hostMessages.ts` (host ↔ chrome, `import type`d by the host and the chrome), never hand-typed. Frame ↔ chrome: `src/webview/frame/frameMessages.ts`
+- Webview message schemas: chrome → host `src/host/chromeMessageSchema.ts`, host → chrome `src/webview/hostMessageGuard.ts`; their types are inferred in `src/webview/hostMessages.ts` (host ↔ chrome, `import type`d by the host and the chrome), never hand-typed. Frame → chrome schema: `src/webview/frame/frameMessageSchema.ts` (types inferred in `frameMessages.ts`); chrome → frame and the frame message constants: `src/webview/frame/frameMessages.ts`
 
 ## Wire values are `unknown` until a guard checks them
 

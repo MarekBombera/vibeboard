@@ -77,7 +77,9 @@ const colorDisplay = (
 
 type Selection = 'text' | 'mixed' | 'container' | 'no-text';
 
-export type SectionId = 'text' | 'appearance' | 'spacing' | 'border';
+export const SECTION_IDS = ['text', 'appearance', 'spacing', 'border'] as const;
+
+export type SectionId = (typeof SECTION_IDS)[number];
 
 type FieldBase = {
 	field: StyleField;
