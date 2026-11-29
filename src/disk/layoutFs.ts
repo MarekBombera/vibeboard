@@ -12,6 +12,7 @@ import {
 	DiskError,
 	InvalidArtboardIdError,
 	isErrno,
+	logStderr,
 	throwDiskError,
 } from './errors';
 import {
@@ -248,6 +249,9 @@ export const readManifestFile = async (
 	return parseManifestText(text, page.pageId);
 };
 
+// ponytail: a corrupt manifest reads as missing; callers that write (createArtboard,
+// setActiveArtboard) then overwrite it and drop its lastExport (git can restore it). Logs on every
+// such read. Upgrade path: keep a .bak copy before overwriting; log once per path and mtime.
 export const readManifestFileLenient = async (
 	page: PageLocation,
 ): Promise<ArtboardManifest | undefined> => {
@@ -255,6 +259,7 @@ export const readManifestFileLenient = async (
 		return await readManifestFile(page);
 	} catch (error: unknown) {
 		if (error instanceof CorruptManifestError) {
+			logStderr(`${manifestPathSegments(page.pageId).join('/')} read`, error.cause ?? error);
 			return undefined;
 		}
 		throw error;
@@ -307,9 +312,11 @@ export const readStoredMeta = async (
 	artboardId: string,
 	{ rejectUnparsable = false }: { rejectUnparsable?: boolean } = {},
 ): Promise<ArtboardMeta | undefined> => {
-	const text = await readUtf8IfExists(
-		workspaceLayoutFile(page.workspaceRoot, artboardMetaPathSegments(page.pageId, artboardId)),
+	const metaFile = workspaceLayoutFile(
+		page.workspaceRoot,
+		artboardMetaPathSegments(page.pageId, artboardId),
 	);
+	const text = await readUtf8IfExists(metaFile);
 	if (text === undefined) {
 		return undefined;
 	}
@@ -321,6 +328,12 @@ export const readStoredMeta = async (
 			if (rejectUnparsable) {
 				throw new CorruptMetaError({ pageId: page.pageId, artboardId }, { cause: error });
 			}
+			// ponytail: logs on every read of a corrupt meta (each list, refresh or read); upgrade
+			// path: log once per path and mtime.
+			logStderr(
+				`${metaFile.relativePath} read`,
+				error instanceof Error ? (error.cause ?? error) : error,
+			);
 			return undefined;
 		}
 		return throwDiskError(error);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'vite-plus/test';
+import { afterEach, test, vi } from 'vite-plus/test';
 
 import { registerArtboardTools } from './artboardTools';
 import { addComment } from '../disk/comments';
@@ -509,15 +509,27 @@ test('a comment id on no page keeps the plain COMMENT_NOT_FOUND text past a corr
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
 		await seedCommentOnOtherPage(client, workspaceRoot);
-		for (const [name, args] of [
-			[GET_COMMENT_TOOL, { id: 'missing' }],
-			[RESOLVE_COMMENT_TOOL, { id: 'missing', note: 'done' }],
-		] as const) {
-			const body = requireErrorCode(await callTool(client, name, args), 'COMMENT_NOT_FOUND');
+		const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+		try {
+			for (const [name, args] of [
+				[GET_COMMENT_TOOL, { id: 'missing' }],
+				[RESOLVE_COMMENT_TOOL, { id: 'missing', note: 'done' }],
+			] as const) {
+				const body = requireErrorCode(await callTool(client, name, args), 'COMMENT_NOT_FOUND');
+				assert.equal(
+					body.message,
+					'Comment not found. Call list_comments to see current comment ids.',
+				);
+			}
+			// Each lookup logs the corrupt page-3 it skips once.
 			assert.equal(
-				body.message,
-				'Comment not found. Call list_comments to see current comment ids.',
+				stderr.mock.calls.filter(([line]) =>
+					String(line).includes('page page-3 comments lookup failed'),
+				).length,
+				2,
 			);
+		} finally {
+			stderr.mockRestore();
 		}
 	});
 });

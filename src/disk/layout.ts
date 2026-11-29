@@ -140,8 +140,6 @@ export type CommentStatus = (typeof COMMENT_STATUSES)[number];
 
 export const REPLY_AUTHORS = ['user', 'agent'] as const;
 
-export type ReplyAuthor = (typeof REPLY_AUTHORS)[number];
-
 export const COMMENT_STYLE_KEYS = [
 	'font-family',
 	'font-size',

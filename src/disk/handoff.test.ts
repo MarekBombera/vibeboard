@@ -3,7 +3,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createArtboard, placeFrame, setActiveArtboard, updateArtboard } from './artboardFs';
 import { serializeCanvasLayout } from './canvasLayout';
@@ -166,6 +166,11 @@ const lastExportOf = (
 	}
 	return lastExport;
 };
+
+const spyStderr = () => vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+const readFailedLines = (stderr: ReturnType<typeof spyStderr>, fileName: string): number =>
+	stderr.mock.calls.filter(([line]) => String(line).includes(`${fileName} read failed`)).length;
 
 test('assignGroupFolders slugs, caps, falls back, reserves ungrouped, and suffixes', () => {
 	const folders = assignGroupFolders([
@@ -751,17 +756,24 @@ test('read failures write no handoff leaf and keep their codes', async () => {
 	const bMetaPath = join(corruptMetaRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'b'));
 	const bMeta = JSON.parse(await readFile(bMetaPath, 'utf8')) as Record<string, unknown>;
 	await writeFile(bMetaPath, JSON.stringify({ ...bMeta, id: 'other' }), 'utf8');
-	await assert.rejects(
-		exportArtboard({
-			page: { workspaceRoot: corruptMetaRoot, pageId: FIRST_PAGE_ID },
-			now: FIXED_NOW,
-		}),
-		(error: unknown) => {
-			assert.ok(error instanceof CorruptMetaError);
-			assert.equal(error.code, 'CORRUPT_META');
-			return true;
-		},
-	);
+	const stderr = spyStderr();
+	try {
+		await assert.rejects(
+			exportArtboard({
+				page: { workspaceRoot: corruptMetaRoot, pageId: FIRST_PAGE_ID },
+				now: FIXED_NOW,
+			}),
+			(error: unknown) => {
+				assert.ok(error instanceof CorruptMetaError);
+				assert.equal(error.code, 'CORRUPT_META');
+				return true;
+			},
+		);
+		// The scan logs the foreign id once before the strict read throws.
+		assert.equal(readFailedLines(stderr, 'b.meta.json'), 1);
+	} finally {
+		stderr.mockRestore();
+	}
 	assert.deepEqual(await handoffLeaves(corruptMetaRoot), []);
 
 	// `.` and `..` pass the id charset but would become `ungrouped/./` and `ungrouped/../`.
@@ -857,15 +869,22 @@ test('unparsable or invalid meta fails export with CORRUPT_META and writes nothi
 		await createFourFrameCanvas(workspaceRoot);
 		const bMetaPath = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'b'));
 		await writeFile(bMetaPath, metaText, 'utf8');
-		await assert.rejects(
-			exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now: FIXED_NOW }),
-			(error: unknown) => {
-				assert.ok(error instanceof CorruptMetaError);
-				assert.equal(error.code, 'CORRUPT_META');
-				assert.equal(error.artboardId, 'b');
-				return true;
-			},
-		);
+		const stderr = spyStderr();
+		try {
+			await assert.rejects(
+				exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now: FIXED_NOW }),
+				(error: unknown) => {
+					assert.ok(error instanceof CorruptMetaError);
+					assert.equal(error.code, 'CORRUPT_META');
+					assert.equal(error.artboardId, 'b');
+					return true;
+				},
+			);
+			// The scan's tolerant read logs once; the strict read that throws adds none.
+			assert.equal(readFailedLines(stderr, 'b.meta.json'), 1);
+		} finally {
+			stderr.mockRestore();
+		}
 		assert.deepEqual(await handoffLeaves(workspaceRoot), []);
 		assert.equal(await readFile(bMetaPath, 'utf8'), metaText);
 	}
@@ -903,6 +922,22 @@ test('status is stale=false right after a canvas export and keeps active fields'
 	assert.equal(status.activeArtboardId, 'd');
 	assert.equal(status.activeHash, hashHtml(FRAME_HTML.d ?? ''));
 	assert.equal(status.lastExport?.exportId, exported.exportId);
+});
+
+test('status over a corrupt active meta logs one read failed line', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await createFourFrameCanvas(workspaceRoot);
+	await exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now: FIXED_NOW });
+	await writeFile(join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'd')), '{');
+	const stderr = spyStderr();
+	try {
+		const status = await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+		assert.equal(status.stale, false);
+		assert.equal(status.activeHash, hashHtml(FRAME_HTML.d ?? ''));
+		assert.equal(readFailedLines(stderr, 'd.meta.json'), 1);
+	} finally {
+		stderr.mockRestore();
+	}
 });
 
 test('status turns stale on any frame HTML change, add, or delete', async () => {

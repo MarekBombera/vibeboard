@@ -1,75 +1,62 @@
-# 11g3 Frame → chrome + guards - Overview for review
+# 11g4 Disk schemas - Overview for review
 
-Source of truth: `blueprint/history/features/11g3-frame-chrome-guards.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/11g4-disk-schemas.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-The `cd:*` messages an artboard frame posts to the chrome are now checked by one strict
-`zod/mini` schema (`frameMessageSchema.ts`), and their TypeScript types come from it. Lint and two
-tests keep zod out of the frame runtime and keep zod's compiler (which breaks the chrome CSP) out
-of every bundle. Text caps now count UTF-16 units everywhere, as `layout.ts` always said.
+The last 11g slice, shipped. `canvas.json` is parsed by one `zod/mini` schema with `CanvasFrame` /
+`CanvasLayout` inferred from it, `Comment` / `CommentReply` are inferred from the existing
+`comments.json` schema, and the silent "corrupt file reads as missing" paths now log the file and
+the reason before they swallow. Error codes, messages and on-disk bytes are unchanged.
+
+## Key loop
+
+```mermaid
+sequenceDiagram
+  participant Agent
+  participant MCP as MCP server (disk lib)
+  participant Disk as .vibeboard/pages/<id>/
+  Agent->>MCP: list_artboards / read_artboard / handoff_status
+  MCP->>Disk: read manifest.json, *.meta.json, canvas.json
+  Disk-->>MCP: corrupt or unreadable file
+  MCP->>MCP: logStderr: "<path> read failed: <reason>" (one safe line)
+  MCP-->>Agent: same result as before (file treated as missing)
+```
 
 ## What you will see
 
-Nothing on screen. Picking, hover, pins, wheel zoom, frame height and keys work as before (234
-browser tests). A frame message with an extra key, or text over a cap, is now dropped instead of
-trimmed or let through. Only a design's own forged message is affected.
-
-## System map
-
-```mermaid
-flowchart LR
-  subgraph Frame["Artboard iframe (sandboxed)"]
-    RT["runtime.ts<br/>(zod-free; hand guard for chrome → frame)"]
-  end
-  subgraph Chrome["Webview chrome"]
-    HB["hostBridge.svelte.ts<br/>route by source window"]
-    FS["frameMessageSchema.ts<br/>parseFrameMessage (strict zod/mini)"]
-    HG["hostMessageGuard.ts<br/>parseHostMessage (strict zod/mini)"]
-    UI["DesignPage / CanvasState / pickers"]
-    SS["savedState.ts<br/>draft target via pickFieldsSchema"]
-  end
-  CF["commentFields.ts<br/>shared pick fields, maxUnits"]
-  Host["Extension host<br/>chromeMessageSchema"]
-
-  RT -- "cd:* postMessage (untrusted)" --> HB
-  HB -- "frame route" --> FS -- "typed or dropped" --> UI
-  HB -- "host route" --> HG --> UI
-  UI -- "cd:mode / cd:anchors / cd:edit-apply" --> RT
-  UI -- "comment:create" --> Host
-  UI <-- "getState / setState" --> SS
-  CF -.-> FS
-  CF -.-> Host
-  CF -.-> SS
-```
+Nothing in the panel or the Agent's results. New stderr lines when a manifest or meta is corrupt
+or unreadable, one per swallow, such as
+`vibeboard: .vibeboard/pages/page-1/artboards/hero.meta.json read failed: <reason>` (MCP stderr;
+the Extension Host log in Cursor). One `handoff_status` or add-comment call over a corrupt meta
+prints its line once. Every `logStderr` line and every Output channel `cause:` line is now one
+safe line: whitespace, control and format characters collapse to one space.
 
 ## Decisions locked
 
-- Unknown keys reject the whole message (D1); one bad anchor entry rejects the list (D2).
-- An own `__proto__` key in a style map is dropped by zod, not rejected (same on `comment:create`).
-- Chrome → frame stays a hand guard: zod in the runtime would add ~48 kB to every frame copy.
-- String caps use one shared `maxUnits` (UTF-16 units, stops before the control-char scan).
-  Page titles keep zod's own cap (one rule on read and write).
-- Guards: lint bans classic `zod`, `zod/v4/core`, `zod/compile`, `.compile` / `.withParser`;
-  `zodImports.test.ts` keeps every zod import the namespace `z`; `runtime.test.ts` keeps the
-  runtime zod-free.
-- Saved zoom outside 0.05–10 is rejected, so the stage fits instead.
+- Disk stays lenient on unknown keys (stripped, as before); D3 kept: `comments.json` reads stay lenient.
+- `buildFrame` stays the one key-order and empty-group rule, now the schema's last step.
+- Each log line names the file and prints the underlying reason (the error's `cause`), not the authored text.
+- `logDiskError` never throws, even on an odd cause.
+- A corrupt file logs on every read (`ponytail:` names the upgrade: log once per path and mtime).
 
 ## Out of scope
 
-Chrome → frame to zod; 11g4 disk schemas; logging frame rejects (the chrome has no log channel);
-any MCP, CSP, sandbox or Agent skill change.
+Error codes or messages, on-disk format, rejecting unknown disk keys (D1 is wire-only), log
+de-duplication, webview, MCP tool surface, Agent skill, system-map flows.
 
 ## Glossary
 
 | Term | Why it exists |
-|---|---|
-| `cd:*` message | What an artboard frame tells the chrome (pick, hover, height, keys) |
-| strict schema | Rejects any key it does not know, so forged extras never get through |
-| UTF-16 units | How JavaScript counts string length; the caps in `layout.ts` use it |
-| `zod/mini` | Small zod build with no `new Function`, so it runs under the chrome CSP |
+| --- | --- |
+| `zod/mini` | Small schema library: one schema parses the file and gives the TypeScript type, so no hand guard drifts from a hand type |
+| Lenient read | A corrupt optional file is treated as missing so one bad file does not break the whole page |
+| `logStderr` | The disk lib's one diagnostics channel; MCP stderr, shown in the Extension Host log |
+
+## Your actions
+
+None required. F-11 (advertised 2020-12 schema in real clients) stays open as `unverified` until a `/check` in Cursor.
 
 ## Done means
 
-`pnpm verify` green (79 files, 949 tests), `pnpm test:browser` 234 passed, chrome.js +0.23 kB
-gzip, five independent review passes ending clean, findings F-12..F-31 closed.
+`pnpm verify` green (961 tests); audit F-12..F-35 closed; 11g and 11g4 checked off in the build plan.

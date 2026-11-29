@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { VIBEBOARD_DIR } from '../disk/layout';
 import { LEGACY_DESIGN_DIR, migrateLegacyDesignDir } from '../disk/layoutFs';
 import { CHROME_CSS_SEGMENTS, CHROME_JS_SEGMENTS } from '../panel/artboardChromeHtml';
+import { toOneLine } from '../webview/frame/frameMessages';
 
 // ponytail: first folder only. Upgrade path: pick the folder holding .vibeboard/, else ask.
 export const firstWorkspaceFolder = (): vscode.WorkspaceFolder | undefined =>
@@ -76,13 +77,24 @@ type LogDiskErrorArgs = {
 	outputChannel: vscode.OutputChannel;
 };
 
-// A cause that is an Error (a zod issue, an fs error) is appended: the stack alone omits it.
+// A cause that is an Error (a zod issue, an fs error) is appended on one line: the stack alone
+// omits it, and a zod message is multi-line JSON.
 export const logDiskError = ({ scope, error, outputChannel }: LogDiskErrorArgs): void => {
-	const cause =
-		error instanceof Error && error.cause instanceof Error
-			? `\n  cause: ${error.cause.message}`
-			: '';
-	outputChannel.appendLine(
-		`${scope}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}${cause}`,
-	);
+	try {
+		const causeMessage =
+			error instanceof Error && error.cause instanceof Error
+				? String(error.cause.message)
+				: undefined;
+		const cause =
+			causeMessage === undefined
+				? ''
+				: `\n  cause: ${toOneLine(causeMessage, causeMessage.length)}`;
+		outputChannel.appendLine(
+			`${scope}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}${cause}`,
+		);
+	} catch {
+		// ponytail: a sync throw (a throwing message getter, a message String() cannot convert) is
+		// dropped so the caller's original failure wins and the line is lost. Upgrade path: fall
+		// back to the scope alone.
+	}
 };

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { test } from 'vite-plus/test';
+import { test, vi } from 'vite-plus/test';
+import * as z from 'zod/mini';
 
 import {
 	ArtboardNotFoundError,
@@ -9,6 +10,7 @@ import {
 	CorruptProjectError,
 	DiskError,
 	PageNotFoundError,
+	logStderr,
 	throwDiskError,
 	UnsupportedProjectVersionError,
 } from './errors';
@@ -83,4 +85,30 @@ test('CommentNotFoundError names the page holding the id when found elsewhere', 
 		found.message,
 		'Comment "c1" is on page page-2, which is not open. Call open_page("page-2"), then resolve_comment again.',
 	);
+});
+
+test('logStderr prints a multi-line zod error on one line', () => {
+	const parsed = z.object({ label: z.string() }).safeParse({ label: 5 });
+	assert.ok(!parsed.success);
+	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	try {
+		logStderr('hero.meta.json read', parsed.error);
+		const [[line]] = stderr.mock.calls as [[string]];
+		assert.match(line, /^vibeboard: hero\.meta\.json read failed: \[ \{ .*"label".* \} \]\n$/);
+		assert.equal(line.split('\n').length, 2);
+		// A quadratic regex takes seconds on this run and times the test out.
+		logStderr('scope', new Error(`${' '.repeat(200_000)}x`));
+		assert.equal(stderr.mock.calls[1]?.[0], 'vibeboard: scope failed: x\n');
+		// A non-string message still prints instead of the split throwing and the line being lost.
+		logStderr('scope', Object.assign(new Error(), { message: 42 }));
+		assert.equal(stderr.mock.calls[2]?.[0], 'vibeboard: scope failed: 42\n');
+		// A SyntaxError quotes the corrupt file: no ESC (ANSI), CR, tab or other control byte prints.
+		logStderr('scope', new Error('Unexpected token \u001b[31mred\u001b[0m\r\tend\u0007'));
+		assert.equal(
+			stderr.mock.calls[3]?.[0],
+			'vibeboard: scope failed: Unexpected token [31mred [0m end\n',
+		);
+	} finally {
+		stderr.mockRestore();
+	}
 });

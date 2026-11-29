@@ -1,8 +1,6 @@
-import {
-	CorruptCanvasError,
-	InvalidArtboardIdError,
-	UnsupportedCanvasVersionError,
-} from './errors';
+import * as z from 'zod/mini';
+
+import { CorruptCanvasError, UnsupportedCanvasVersionError } from './errors';
 import {
 	CANVAS_SCHEMA_VERSION,
 	DEFAULT_FRAME_WIDTH,
@@ -10,24 +8,7 @@ import {
 	MAX_FRAME_WIDTH,
 	MIN_FRAME_WIDTH,
 } from './layout';
-import { isJsonRecord, parseArtboardId } from './parse';
-import { isFiniteNumber } from '../webview/frame/frameMessages';
-
-// Stage px. Height is never stored; the panel measures it.
-export type CanvasFrame = {
-	id: string;
-	label: string;
-	x: number;
-	y: number;
-	width: number;
-	group?: string;
-};
-
-// The STORED layout, not the resolved list list_artboards returns.
-export type CanvasLayout = {
-	version: typeof CANVAS_SCHEMA_VERSION;
-	frames: CanvasFrame[];
-};
+import { artboardIdString, isJsonRecord } from './parse';
 
 export type CanvasPlacement = {
 	x?: number;
@@ -40,6 +21,18 @@ export type CanvasPlacement = {
 const clampFrameWidth = (width: number): number =>
 	Math.min(MAX_FRAME_WIDTH, Math.max(MIN_FRAME_WIDTH, width));
 
+// Stage px. Height is never stored; the panel measures it. z.number() already rejects ±Infinity.
+const frameFieldsSchema = z.object({
+	id: artboardIdString,
+	label: z.string(),
+	x: z.number(),
+	y: z.number(),
+	width: z.pipe(z.number(), z.transform(clampFrameWidth)),
+	group: z.optional(z.string()),
+});
+
+export type CanvasFrame = z.output<typeof frameFieldsSchema>;
+
 // Key order is fixed so serialized frames always read id, label, x, y, width, group.
 const buildFrame = ({ id, label, x, y, width, group }: CanvasFrame): CanvasFrame => {
 	const frame: CanvasFrame = { id, label, x, y, width };
@@ -49,52 +42,21 @@ const buildFrame = ({ id, label, x, y, width, group }: CanvasFrame): CanvasFrame
 	return frame;
 };
 
-const parseFrameId = (value: unknown, pageId: string): string => {
-	try {
-		return parseArtboardId(value);
-	} catch (error: unknown) {
-		if (error instanceof InvalidArtboardIdError) {
-			throw new CorruptCanvasError({ pageId }, { cause: error });
-		}
-		throw error;
-	}
-};
+const canvasFrameSchema = z.pipe(frameFieldsSchema, z.transform(buildFrame));
 
-const parseFrameGroup = (value: unknown, pageId: string): string | undefined => {
-	if (value === undefined) {
-		return undefined;
-	}
-	if (typeof value !== 'string') {
-		throw new CorruptCanvasError({ pageId });
-	}
-	return value.length > 0 ? value : undefined;
-};
+// The STORED layout, not the resolved list list_artboards returns.
+const canvasLayoutSchema = z.object({
+	version: z.literal(CANVAS_SCHEMA_VERSION),
+	frames: z
+		.array(canvasFrameSchema)
+		.check(z.refine((frames) => new Set(frames.map(({ id }) => id)).size === frames.length)),
+});
 
-const parseCanvasFrame = (value: unknown, pageId: string): CanvasFrame => {
-	if (!isJsonRecord(value)) {
-		throw new CorruptCanvasError({ pageId });
-	}
-	const id = parseFrameId(value.id, pageId);
-	if (
-		typeof value.label !== 'string' ||
-		!isFiniteNumber(value.x) ||
-		!isFiniteNumber(value.y) ||
-		!isFiniteNumber(value.width)
-	) {
-		throw new CorruptCanvasError({ pageId });
-	}
-	return buildFrame({
-		id,
-		label: value.label,
-		x: value.x,
-		y: value.y,
-		width: clampFrameWidth(value.width),
-		group: parseFrameGroup(value.group, pageId),
-	});
-};
+export type CanvasLayout = z.output<typeof canvasLayoutSchema>;
 
 // Strict: a corrupt or unsupported file throws, so it is never rewritten.
 export const parseCanvasLayout = (value: unknown, pageId: string): CanvasLayout => {
+	// Before the schema: its z.literal would report another version as corrupt, not unsupported.
 	if (!isJsonRecord(value)) {
 		throw new CorruptCanvasError({ pageId });
 	}
@@ -104,19 +66,11 @@ export const parseCanvasLayout = (value: unknown, pageId: string): CanvasLayout 
 	if (value.version !== CANVAS_SCHEMA_VERSION) {
 		throw new UnsupportedCanvasVersionError({ pageId, version: value.version });
 	}
-	if (!Array.isArray(value.frames)) {
-		throw new CorruptCanvasError({ pageId });
+	const parsed = canvasLayoutSchema.safeParse(value);
+	if (!parsed.success) {
+		throw new CorruptCanvasError({ pageId }, { cause: parsed.error });
 	}
-	const seenIds = new Set<string>();
-	const frames = value.frames.map((rawFrame: unknown) => {
-		const frame = parseCanvasFrame(rawFrame, pageId);
-		if (seenIds.has(frame.id)) {
-			throw new CorruptCanvasError({ pageId });
-		}
-		seenIds.add(frame.id);
-		return frame;
-	});
-	return { version: CANVAS_SCHEMA_VERSION, frames };
+	return parsed.data;
 };
 
 export const serializeCanvasLayout = (layout: CanvasLayout): string =>

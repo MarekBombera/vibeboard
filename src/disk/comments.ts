@@ -1,4 +1,4 @@
-import { readArtboard } from './artboardFs';
+import { readArtboardWithStoredMeta } from './artboardFs';
 import { type CommentView, withCommentViews } from './commentViews';
 import { matchCommentTarget, parseArtboardDocument, targetAgrees } from './commentTarget';
 import {
@@ -27,12 +27,7 @@ import {
 	type CommentStatus,
 	commentsPathSegments,
 } from './layout';
-import {
-	type PageLocation,
-	assertLayoutDirsOwned,
-	readProjectFile,
-	readStoredMeta,
-} from './layoutFs';
+import { type PageLocation, assertLayoutDirsOwned, readProjectFile } from './layoutFs';
 import { withWorkspaceLock } from './workspaceLock';
 
 // Every write is a read-modify-write of comments.json under the workspace lock; reads take none.
@@ -120,7 +115,10 @@ export const addComment = async ({
 }): Promise<Comment> => {
 	await assertLayoutDirsOwned(page);
 	const fields = validateNewComment(comment);
-	const read = await readArtboard({ page, artboardId: fields.frameId });
+	const { read, storedMeta } = await readArtboardWithStoredMeta({
+		page,
+		artboardId: fields.frameId,
+	});
 	if (comment.generation !== read.generation) {
 		throw new PickOutdatedError(fields.frameId);
 	}
@@ -138,7 +136,6 @@ export const addComment = async ({
 			targetFingerprint = match.fingerprint;
 		}
 	}
-	const storedMeta = await readStoredMeta(page, fields.frameId);
 	const next = orderedComment({
 		...fields,
 		id: crypto.randomUUID(),

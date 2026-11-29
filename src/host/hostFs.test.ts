@@ -82,6 +82,26 @@ test('logDiskError appends an Error cause’s message, and nothing for a non-Err
 		outputChannel,
 	});
 	logDiskError({ scope: 'scope', error: new Error('plain', { cause: 'text' }), outputChannel });
+	logDiskError({
+		scope: 'scope',
+		error: new Error('canvas', { cause: new Error('[\n  {\n    "path": ["label"]\n  }\n]') }),
+		outputChannel,
+	});
 	assert.match(lines[0] ?? '', /^scope: Error: outer\n[\s\S]*\n {2}cause: inner detail$/u);
 	assert.doesNotMatch(lines[1] ?? '', /cause:/u);
+	// A zod cause is multi-line JSON; it stays one cause line.
+	assert.ok(lines[2]?.endsWith('\n  cause: [ { "path": ["label"] } ]'));
+});
+
+test('logDiskError never throws on a cause whose message getter throws', () => {
+	const cause = new Error();
+	Object.defineProperty(cause, 'message', {
+		get: () => {
+			throw new Error('getter');
+		},
+	});
+	const outputChannel = fake<vscode.OutputChannel>({ appendLine: () => undefined });
+	assert.doesNotThrow(() =>
+		logDiskError({ scope: 'scope', error: new Error('outer', { cause }), outputChannel }),
+	);
 });

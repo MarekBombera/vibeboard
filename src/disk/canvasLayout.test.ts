@@ -9,6 +9,7 @@ import {
 	resolveCanvasFrames,
 	serializeCanvasLayout,
 } from './canvasLayout';
+import { CorruptCanvasError } from './errors';
 import {
 	FIRST_PAGE_ID,
 	CANVAS_SCHEMA_VERSION,
@@ -111,6 +112,55 @@ test('parse clamps width and drops an empty group', () => {
 	assert.equal(narrowFrame.width, MIN_FRAME_WIDTH);
 	assert.equal(wideFrame.width, MAX_FRAME_WIDTH);
 	assert.ok(!('group' in narrowFrame));
+});
+
+test('parse fixes frame key order and drops an absent or empty group', () => {
+	const base = { label: '', x: 0, y: 0, width: 400 };
+	const parsed = parseCanvasLayout(
+		{
+			version: CANVAS_SCHEMA_VERSION,
+			frames: [
+				{ group: 'a', ...base, id: 'grouped' },
+				{ width: 400, group: '', id: 'empty', label: '', x: 0, y: 0 },
+				{ ...base, id: 'none' },
+			],
+		},
+		FIRST_PAGE_ID,
+	);
+	assert.deepEqual(
+		parsed.frames.map((parsedFrame) => Object.keys(parsedFrame)),
+		[
+			['id', 'label', 'x', 'y', 'width', 'group'],
+			['id', 'label', 'x', 'y', 'width'],
+			['id', 'label', 'x', 'y', 'width'],
+		],
+	);
+});
+
+test('parse strips an unknown frame key', () => {
+	const [parsedFrame] = parseCanvasLayout(
+		{
+			version: CANVAS_SCHEMA_VERSION,
+			frames: [{ id: 'hero', label: '', x: 0, y: 0, width: 400, z: 1 }],
+		},
+		FIRST_PAGE_ID,
+	).frames;
+	assert.ok(parsedFrame);
+	assert.ok(!('z' in parsedFrame));
+});
+
+test('a schema failure throws CorruptCanvasError with a cause', () => {
+	assert.throws(
+		() =>
+			parseCanvasLayout(
+				{
+					version: CANVAS_SCHEMA_VERSION,
+					frames: [{ id: 'hero', label: 5, x: 0, y: 0, width: 400 }],
+				},
+				FIRST_PAGE_ID,
+			),
+		(error: unknown) => error instanceof CorruptCanvasError && error.cause !== undefined,
+	);
 });
 
 test('serialize matches pretty JSON, round-trips, and never writes an empty group', () => {

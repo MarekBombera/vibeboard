@@ -8,11 +8,12 @@ import {
 	DiskError,
 	InvalidArtboardIdError,
 	UnsupportedCanvasVersionError,
+	logStderr,
 	throwDiskError,
 } from './errors';
 import { type HandoffCompare, compareCanvasHandoff } from './handoff';
 import { hashHtml } from './hash';
-import { artboardHtmlPathSegments, artboardsDirSegments } from './layout';
+import { artboardHtmlPathSegments, artboardMetaPathSegments, artboardsDirSegments } from './layout';
 import {
 	type PageLocation,
 	assertLayoutDirsOwned,
@@ -134,9 +135,11 @@ const pushUnreadableMeta = ({
 export const scanArtboardFiles = async ({
 	page,
 	tolerateHtmlDiskError,
+	knownMeta,
 }: {
 	page: PageLocation;
 	tolerateHtmlDiskError: boolean;
+	knownMeta?: { artboardId: string; meta: ArtboardMeta | undefined };
 }): Promise<ScannedArtboards> => {
 	await assertLayoutDirsOwned(page);
 	const artboardsDirectory = workspaceJoin(page.workspaceRoot, artboardsDirSegments(page.pageId));
@@ -196,12 +199,19 @@ export const scanArtboardFiles = async ({
 
 		let storedMeta: ArtboardMeta | undefined;
 		try {
-			storedMeta = await readStoredMeta(page, candidateId);
+			storedMeta =
+				candidateId === knownMeta?.artboardId
+					? knownMeta.meta
+					: await readStoredMeta(page, candidateId);
 		} catch (error: unknown) {
 			if (error instanceof DiskError || error instanceof CorruptMetaError) {
-				// ponytail: an unreadable meta (symlink, corrupt, foreign id) lists the artboard
-				// without a generation instead of failing the list; read_artboard still errors on
-				// it. Upgrade path: carry the meta error on the listed entry.
+				// ponytail: a symlinked or foreign-id meta lists the artboard without a generation
+				// instead of failing the list; read_artboard still errors on it (a corrupt meta reads
+				// as defaults and never gets here). Upgrade path: carry the meta error on the entry.
+				logStderr(
+					`${artboardMetaPathSegments(page.pageId, candidateId).join('/')} read`,
+					error.cause ?? error,
+				);
 				pushUnreadableMeta({
 					artboards,
 					candidateId,

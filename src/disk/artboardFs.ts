@@ -13,7 +13,6 @@ import {
 	ArtboardExistsError,
 	ArtboardNotFoundError,
 	ConflictError,
-	CorruptManifestError,
 	DiskError,
 	FrameMovedError,
 	InvalidArgsError,
@@ -337,10 +336,13 @@ export const updateArtboard = async ({
 	});
 };
 
-export const readArtboard = async ({
+export const readArtboardWithStoredMeta = async ({
 	page,
 	artboardId,
-}: ReadArtboardArgs): Promise<ReadArtboardResult> => {
+}: ReadArtboardArgs): Promise<{
+	read: ReadArtboardResult;
+	storedMeta: ArtboardMeta | undefined;
+}> => {
 	await assertLayoutDirsOwned(page);
 	const manifest =
 		artboardId === undefined ? await readManifestFile(page) : await readManifestFileLenient(page);
@@ -350,22 +352,25 @@ export const readArtboard = async ({
 			: parseArtboardId(artboardId);
 
 	const html = await requireArtboardHtml(page, resolvedId);
-	const meta = effectiveArtboardMeta({
-		html,
-		meta: await readStoredMeta(page, resolvedId),
-		artboardId: resolvedId,
-	});
+	const storedMeta = await readStoredMeta(page, resolvedId);
+	const meta = effectiveArtboardMeta({ html, meta: storedMeta, artboardId: resolvedId });
 	return {
-		artboardId: resolvedId,
-		title: meta.title,
-		generation: meta.generation,
-		hash: meta.hash,
-		viewport: meta.viewport,
-		html,
-		updatedAt: meta.updatedAt,
-		active: manifest?.activeArtboardId === resolvedId,
+		read: {
+			artboardId: resolvedId,
+			title: meta.title,
+			generation: meta.generation,
+			hash: meta.hash,
+			viewport: meta.viewport,
+			html,
+			updatedAt: meta.updatedAt,
+			active: manifest?.activeArtboardId === resolvedId,
+		},
+		storedMeta,
 	};
 };
+
+export const readArtboard = async (args: ReadArtboardArgs): Promise<ReadArtboardResult> =>
+	(await readArtboardWithStoredMeta(args)).read;
 
 // Backs place_frame and the panel drag commit; writes only this frame's canvas.json entry.
 export const placeFrame = async ({
@@ -428,16 +433,7 @@ export const setActiveArtboard = async ({
 	await assertLayoutDirsOwned(page);
 	await requireHtmlFile(page, resolvedId);
 	await requireExactHtmlFileName(page, resolvedId);
-	let existing: ArtboardManifest | undefined;
-	try {
-		existing = await readManifestFile(page);
-	} catch (error: unknown) {
-		// ponytail: a corrupt manifest is overwritten here (git can restore it). Upgrade path:
-		// keep a .bak copy before overwriting.
-		if (!(error instanceof CorruptManifestError)) {
-			throw error;
-		}
-	}
+	const existing = await readManifestFileLenient(page);
 	await writeManifestActive({ page, artboardId: resolvedId, existing });
 	return { activeArtboardId: resolvedId };
 };

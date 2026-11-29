@@ -9,6 +9,7 @@ import {
 import {
 	commentBodyString,
 	commentIdString,
+	commentStylesSchema,
 	createdAtString,
 	pickTextString,
 	pinShape,
@@ -25,8 +26,6 @@ import {
 	MAX_COMMENT_BODY_CHARS,
 	MAX_COMMENT_REPLIES,
 	MAX_COMMENTS,
-	type CommentStatus,
-	type ReplyAuthor,
 	commentsPathSegments,
 	isArtboardHash,
 } from './layout';
@@ -38,32 +37,6 @@ import {
 	type FrameRect,
 	isSafeStyleValue,
 } from '../webview/frame/frameMessages';
-
-type CommentReply = {
-	id: string;
-	author: ReplyAuthor;
-	body: string;
-	createdAt: string;
-};
-
-export type Comment = {
-	id: string;
-	frameId: string;
-	artboard: string;
-	version: number;
-	selector: string;
-	tagName: string;
-	text: string;
-	rect: FrameRect | null;
-	pin: FramePoint;
-	styles: CommentStyles;
-	body: string;
-	isPage: boolean;
-	targetFingerprint?: string;
-	status: CommentStatus;
-	createdAt: string;
-	replies: CommentReply[];
-};
 
 export type CommentsFile = {
 	version: typeof COMMENTS_SCHEMA_VERSION;
@@ -116,7 +89,7 @@ const target = {
 	text: pickTextString,
 	rect: z.nullable(rectSchema),
 	pin: z.object(pinShape),
-	styles: z.record(z.string(), z.string()),
+	styles: commentStylesSchema,
 	body: commentBodyString,
 	isPage: z.boolean(),
 };
@@ -142,6 +115,8 @@ const commentSchema = z.object({
 	createdAt: createdAtString,
 	replies: z.array(replySchema).check(z.maxLength(MAX_COMMENT_REPLIES)),
 });
+
+export type Comment = z.output<typeof commentSchema>;
 
 type TargetFields = z.infer<typeof targetSchema>;
 

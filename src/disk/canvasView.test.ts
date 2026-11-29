@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'vite-plus/test';
+import { afterEach, test, vi } from 'vite-plus/test';
 
 import { createArtboard, setActiveArtboard } from './artboardFs';
 import { listArtboards, readCanvasView } from './canvasView';
@@ -295,19 +295,29 @@ test('unreadable meta maps generation to 0 and keeps the active flag', async () 
 		}),
 	);
 
-	const view = await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(view.frames.length, 1);
-	assert.equal(view.frames[0]?.generation, 0);
-	assert.equal(view.frames[0]?.html, html);
+	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	try {
+		const view = await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+		assert.equal(
+			stderr.mock.calls.filter(([line]) => String(line).includes('hero.meta.json read failed'))
+				.length,
+			1,
+		);
+		assert.equal(view.frames.length, 1);
+		assert.equal(view.frames[0]?.generation, 0);
+		assert.equal(view.frames[0]?.html, html);
 
-	// list_artboards' active flag holds on both the readable and the unreadable-meta entry.
-	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
-	await createArtboard({ page, artboardId: 'mobile', html, writeEnsurePanelMarker: false });
-	const activeFlags = async (): Promise<boolean[]> =>
-		(await listArtboards({ page })).artboards.map((entry) => entry.active);
-	assert.deepEqual(await activeFlags(), [false, true]);
-	await setActiveArtboard({ page, artboardId: 'hero' });
-	assert.deepEqual(await activeFlags(), [true, false]);
+		// list_artboards' active flag holds on both the readable and the unreadable-meta entry.
+		const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+		await createArtboard({ page, artboardId: 'mobile', html, writeEnsurePanelMarker: false });
+		const activeFlags = async (): Promise<boolean[]> =>
+			(await listArtboards({ page })).artboards.map((entry) => entry.active);
+		assert.deepEqual(await activeFlags(), [false, true]);
+		await setActiveArtboard({ page, artboardId: 'hero' });
+		assert.deepEqual(await activeFlags(), [true, false]);
+	} finally {
+		stderr.mockRestore();
+	}
 });
 
 test('the frame hash is hashHtml of the disk html even when the stored meta hash is upper-case', async () => {
@@ -380,6 +390,35 @@ test('unreadable html tiles FRAME_READ_ERROR_MESSAGE and keeps siblings', async 
 		assert.equal(view.frames.find((frame) => frame.id === 'mobile')?.html, '<p>mobile</p>');
 	} finally {
 		await chmod(brokenPath, 0o644);
+	}
+});
+
+test('an unreadable meta logs its errno once from the list', async (context) => {
+	if (process.getuid?.() === 0) {
+		context.skip('root ignores chmod');
+		return;
+	}
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createArtboard({
+		page,
+		artboardId: 'hero',
+		html: '<p>hero</p>',
+		writeEnsurePanelMarker: false,
+	});
+	const metaPath = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
+	await chmod(metaPath, 0o000);
+	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	try {
+		const listed = await listArtboards({ page });
+		assert.equal(listed.artboards[0]?.generation, undefined);
+		const lines = stderr.mock.calls.map(([line]) => String(line));
+		assert.equal(lines.length, 1);
+		// The logged detail is the fs cause, not the authored DiskError text.
+		assert.match(lines[0] ?? '', /hero\.meta\.json read failed: .*EACCES/);
+	} finally {
+		stderr.mockRestore();
+		await chmod(metaPath, 0o644);
 	}
 });
 

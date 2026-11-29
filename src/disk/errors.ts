@@ -1,4 +1,5 @@
 import type { EditRefusal } from './editValues';
+import { toOneLine } from '../webview/frame/frameMessages';
 import {
 	ARTBOARDS_DIR,
 	CANVAS_SCHEMA_VERSION,
@@ -464,16 +465,17 @@ export class MigrationConflictError extends VibeboardError {
 }
 
 // The disk lib has no OutputChannel, so disk-lib failures (and the MCP's ROOTS parse) go to stderr.
+// One line per call (a zod error's message is multi-line JSON), with no control or ANSI escape
+// bytes: a JSON SyntaxError quotes the corrupt file.
 export const logStderr = (scope: string, error: unknown): void => {
 	try {
-		process.stderr.write(
-			`vibeboard: ${scope} failed: ${error instanceof Error ? error.message : String(error)}\n`,
-		);
+		const message = String(error instanceof Error ? error.message : error);
+		process.stderr.write(`vibeboard: ${scope} failed: ${toOneLine(message, message.length)}\n`);
 	} catch {
 		// ponytail: a sync throw (a throwing message getter or toString, a sync write failure) is
 		// dropped so the caller's original failure wins; an async EPIPE is a stream 'error' event and is
-		// not covered. In the extension host this lands in the Extension Host log, not the Cursor
-		// Design Output channel. Upgrade path: host callers log through logDiskError.
+		// not covered. In the extension host this lands in the Extension Host log, not the Vibeboard
+		// Output channel. Upgrade path: host callers log through logDiskError.
 	}
 };
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'vite-plus/test';
+import { afterEach, test, vi } from 'vite-plus/test';
 
 import { registerArtboardTools } from './artboardTools';
 import {
@@ -588,10 +588,14 @@ test('CORRUPT_META results still carry artboardId and name the page meta path', 
 			join(workspaceRoot, '.vibeboard/pages/page-1/artboards/hero.meta.json'),
 			'{ not json',
 		);
-		const body = requireErrorCode(
-			await callArtboardTool(client, EXPORT_ARTBOARD_TOOL),
-			'CORRUPT_META',
-		);
+		const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+		let result: Awaited<ReturnType<typeof callArtboardTool>>;
+		try {
+			result = await callArtboardTool(client, EXPORT_ARTBOARD_TOOL);
+		} finally {
+			stderr.mockRestore();
+		}
+		const body = requireErrorCode(result, 'CORRUPT_META');
 		assert.equal(body.artboardId, 'hero');
 		assert.equal(
 			body.message,

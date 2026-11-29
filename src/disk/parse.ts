@@ -32,7 +32,7 @@ const nonEmptyString = z.string().check(z.minLength(1));
 
 const artboardHashString = z.string().check(z.refine(isArtboardHash));
 
-const artboardIdString = z.string().check(z.regex(ARTBOARD_ID_PATTERN));
+export const artboardIdString = z.string().check(z.regex(ARTBOARD_ID_PATTERN));
 
 const exportedFrameSchema = z.object({
 	artboardId: artboardIdString,
@@ -69,7 +69,7 @@ const manifestSchema = z.object({
 });
 
 const metaSchema = z.object({
-	id: z.string(),
+	id: artboardIdString,
 	title: z.string(),
 	generation: z.int().check(z.gte(1)),
 	hash: artboardHashString,
@@ -133,16 +133,22 @@ export const parseManifest = (value: unknown, pageId: string): ArtboardManifest 
 	return parsed.data;
 };
 
+// Every failure keeps its authored error and carries the zod issues as cause, the reason the
+// tolerant meta read logs.
 export const parseMeta = (value: unknown, pageId: string): ArtboardMeta => {
-	if (!isJsonRecord(value)) {
-		throw new CorruptMetaError({ pageId, artboardId: '' });
-	}
-	const artboardId = parseArtboardId(value.id);
 	const parsed = metaSchema.safeParse(value);
-	if (!parsed.success) {
-		throw new CorruptMetaError({ pageId, artboardId }, { cause: parsed.error });
+	if (parsed.success) {
+		return parsed.data;
 	}
-	return parsed.data;
+	const cause = { cause: parsed.error };
+	if (!isJsonRecord(value)) {
+		throw new CorruptMetaError({ pageId, artboardId: '' }, cause);
+	}
+	const storedId = typeof value.id === 'string' ? value.id : '';
+	if (!artboardIdString.safeParse(value.id).success) {
+		throw new InvalidArtboardIdError(storedId, cause);
+	}
+	throw new CorruptMetaError({ pageId, artboardId: storedId }, cause);
 };
 
 export const parseProject = (value: unknown): Project => {

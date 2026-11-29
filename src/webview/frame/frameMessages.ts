@@ -133,12 +133,12 @@ const CONTROL_CHARS = /[\p{Cc}\u2028\u2029]/u;
 export const hasControlChars = (value: string): boolean => CONTROL_CHARS.test(value);
 
 // Must cover every line breaker CONTROL_CHARS does (\s covers U+2028 / U+2029), plus format
-// characters (bidi overrides such as U+202E) that would visually reorder a pasted prompt.
+// characters (bidi overrides such as U+202E) that would visually reorder a pasted prompt or log.
 const ONE_LINE_BREAKERS = /[\p{Cc}\p{Cf}\s]+/gu;
 
 const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
 
-// One Agent-prompt line of at most `cap` UTF-16 units; a cut never leaves a lone high surrogate.
+// One prompt or log line of at most `cap` UTF-16 units; a cut never leaves a lone high surrogate.
 export const toOneLine = (value: string, cap: number): string => {
 	const collapsed = value.replace(ONE_LINE_BREAKERS, ' ').trim();
 	const cut = collapsed.slice(0, cap);

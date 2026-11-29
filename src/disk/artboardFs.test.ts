@@ -12,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, test } from 'vite-plus/test';
+import { afterEach, test, vi } from 'vite-plus/test';
 
 import {
 	createArtboard,
@@ -55,6 +55,7 @@ import {
 	canvasPathSegments,
 	manifestPathSegments,
 } from './layout';
+import { readStoredMeta } from './layoutFs';
 import { resolveOpenPage } from './openPage';
 
 const tempRoots: string[] = [];
@@ -71,6 +72,11 @@ afterEach(async () => {
 		tempRoots.splice(0).map((workspaceRoot) => rm(workspaceRoot, { recursive: true, force: true })),
 	);
 });
+
+const spyStderr = () => vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+const readFailedLines = (stderr: ReturnType<typeof spyStderr>, fileName: string): number =>
+	stderr.mock.calls.filter(([line]) => String(line).includes(`${fileName} read failed`)).length;
 
 test('wrong generation does not change HTML', async () => {
 	const workspaceRoot = await makeTempRoot();
@@ -209,9 +215,15 @@ test('meta id mismatch reads as corrupt meta', async () => {
 			return true;
 		},
 	);
-	const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(listed.artboards[0]?.title, '');
-	assert.equal(listed.artboards[0]?.generation, undefined);
+	const stderr = spyStderr();
+	try {
+		const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+		assert.equal(readFailedLines(stderr, 'hero.meta.json'), 1);
+		assert.equal(listed.artboards[0]?.title, '');
+		assert.equal(listed.artboards[0]?.generation, undefined);
+	} finally {
+		stderr.mockRestore();
+	}
 });
 
 test('corrupt manifest does not block create or explicit read', async () => {
@@ -223,21 +235,123 @@ test('corrupt manifest does not block create or explicit read', async () => {
 		writeEnsurePanelMarker: false,
 	});
 	await writeFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), '{not json', 'utf8');
-	const read = await readArtboard({
-		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+	const stderr = spyStderr();
+	try {
+		const read = await readArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			artboardId: 'hero',
+		});
+		assert.equal(read.html, '<p>hero</p>');
+		assert.equal(read.active, false);
+		const created = await createArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			artboardId: 'second',
+			html: '<p>second</p>',
+			writeEnsurePanelMarker: false,
+		});
+		assert.equal(created.generation, 1);
+		const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+		assert.equal(listed.activeArtboardId, 'second');
+	} finally {
+		stderr.mockRestore();
+	}
+});
+
+test('a corrupt manifest read by create or set-active logs one line each', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createArtboard({
+		page,
 		artboardId: 'hero',
-	});
-	assert.equal(read.html, '<p>hero</p>');
-	assert.equal(read.active, false);
-	const created = await createArtboard({
-		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
-		artboardId: 'second',
-		html: '<p>second</p>',
+		html: '<p>hero</p>',
 		writeEnsurePanelMarker: false,
 	});
-	assert.equal(created.generation, 1);
-	const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(listed.activeArtboardId, 'second');
+	const manifestPath = join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID));
+	const stderr = spyStderr();
+	try {
+		await writeFile(manifestPath, '{not json', 'utf8');
+		await createArtboard({
+			page,
+			artboardId: 'second',
+			html: '<p>second</p>',
+			writeEnsurePanelMarker: false,
+		});
+		assert.equal(readFailedLines(stderr, 'manifest.json'), 1);
+		await writeFile(manifestPath, '{not json', 'utf8');
+		await setActiveArtboard({ page, artboardId: 'hero' });
+		assert.equal(readFailedLines(stderr, 'manifest.json'), 2);
+	} finally {
+		stderr.mockRestore();
+	}
+});
+
+const seedCorruptHeroMeta = async (metaText = '{') => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createArtboard({
+		page,
+		artboardId: 'hero',
+		html: '<p>hero</p>',
+		writeEnsurePanelMarker: false,
+	});
+	await writeFile(
+		join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero')),
+		metaText,
+	);
+	return page;
+};
+
+test('a null or bad-id meta logs the zod reason under the right meta path', async () => {
+	const page = await seedCorruptHeroMeta('null');
+	const stderr = spyStderr();
+	try {
+		await readArtboard({ page, artboardId: 'hero' });
+		const lines = stderr.mock.calls.map(([line]) => String(line));
+		assert.equal(lines.length, 1);
+		assert.match(
+			lines[0] ?? '',
+			/^vibeboard: \.vibeboard\/pages\/page-1\/artboards\/hero\.meta\.json read failed: .*"expected": "object"/,
+		);
+		assert.ok(!lines[0]?.includes('Artboard ""'));
+		const badIdPage = await seedCorruptHeroMeta('{"id":"bad id"}');
+		await readArtboard({ page: badIdPage, artboardId: 'hero' });
+		const badIdLines = stderr.mock.calls.slice(1).map(([line]) => String(line));
+		assert.equal(badIdLines.length, 1);
+		assert.match(
+			badIdLines[0] ?? '',
+			/hero\.meta\.json read failed: .*"format": "regex".*"path": \[ "id" \]/,
+		);
+		assert.ok(!badIdLines[0]?.includes('Artboard id is invalid'));
+	} finally {
+		stderr.mockRestore();
+	}
+});
+
+test('a corrupt meta read tolerantly logs one line and reads as defaults', async () => {
+	const page = await seedCorruptHeroMeta();
+	const stderr = spyStderr();
+	try {
+		const read = await readArtboard({ page, artboardId: 'hero' });
+		assert.equal(read.generation, 1);
+		assert.equal(read.title, DEFAULT_ARTBOARD_TITLE);
+		assert.equal(readFailedLines(stderr, 'hero.meta.json'), 1);
+	} finally {
+		stderr.mockRestore();
+	}
+});
+
+test('a corrupt meta read strictly throws CORRUPT_META and logs nothing', async () => {
+	const page = await seedCorruptHeroMeta();
+	const stderr = spyStderr();
+	try {
+		await assert.rejects(
+			readStoredMeta(page, 'hero', { rejectUnparsable: true }),
+			CorruptMetaError,
+		);
+		assert.equal(readFailedLines(stderr, ''), 0);
+	} finally {
+		stderr.mockRestore();
+	}
 });
 
 test('corrupt manifest still fails list and default read', async () => {
@@ -266,7 +380,12 @@ test('corrupt manifest still fails list and default read', async () => {
 		},
 	);
 	// set_active_artboard is the documented recovery: it overwrites the corrupt manifest.
-	await setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'hero' });
+	const stderr = spyStderr();
+	try {
+		await setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'hero' });
+	} finally {
+		stderr.mockRestore();
+	}
 	const read = await readArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	assert.equal(read.artboardId, 'hero');
 	assert.equal(read.active, true);
@@ -546,15 +665,21 @@ test('an unparsable or foreign-id meta reads as defaults and the next update rew
 		});
 		const metaPath = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
 		await writeFile(metaPath, brokenMeta, 'utf8');
-		const read = await readArtboard({ page, artboardId: 'hero' });
-		assert.equal(read.generation, 1);
-		assert.equal(read.title, DEFAULT_ARTBOARD_TITLE);
-		const updated = await updateArtboard({
-			page,
-			artboardId: 'hero',
-			html: '<p>next</p>',
-			baseGeneration: 1,
-		});
+		const stderr = spyStderr();
+		let updated: Awaited<ReturnType<typeof updateArtboard>>;
+		try {
+			const read = await readArtboard({ page, artboardId: 'hero' });
+			assert.equal(read.generation, 1);
+			assert.equal(read.title, DEFAULT_ARTBOARD_TITLE);
+			updated = await updateArtboard({
+				page,
+				artboardId: 'hero',
+				html: '<p>next</p>',
+				baseGeneration: 1,
+			});
+		} finally {
+			stderr.mockRestore();
+		}
 		assert.equal(updated.generation, 2);
 		const stored = JSON.parse(await readFile(metaPath, 'utf8')) as {
 			id: string;
@@ -757,7 +882,14 @@ test('listArtboards keeps other ids when one meta is a symlink', async () => {
 	const heroMeta = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
 	await rm(heroMeta);
 	await symlink(outsidePath, heroMeta);
-	const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+	const stderr = spyStderr();
+	let listed: Awaited<ReturnType<typeof listArtboards>>;
+	try {
+		listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
+		assert.equal(readFailedLines(stderr, 'hero.meta.json'), 1);
+	} finally {
+		stderr.mockRestore();
+	}
 	assert.deepEqual(
 		listed.artboards.map((entry) => entry.artboardId),
 		['hero', 'other'],

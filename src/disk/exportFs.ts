@@ -319,16 +319,21 @@ export const readHandoffStatus = async ({
 	const manifest = requireActiveManifest(await readManifestFile(page));
 	const activeArtboardId = manifest.activeArtboardId;
 	const activeHtml = await requireArtboardHtml(page, activeArtboardId);
+	const storedActiveMeta = await readStoredMeta(page, activeArtboardId);
 	const activeMeta = effectiveArtboardMeta({
 		html: activeHtml,
-		meta: await readStoredMeta(page, activeArtboardId),
+		meta: storedActiveMeta,
 		artboardId: activeArtboardId,
 	});
 
 	// Never exported stays stale. Layout never affects staleness, so canvas.json is not read.
 	let stale = true;
 	if (manifest.lastExport !== undefined) {
-		const scanned = await scanArtboardFiles({ page, tolerateHtmlDiskError: true });
+		const scanned = await scanArtboardFiles({
+			page,
+			tolerateHtmlDiskError: true,
+			knownMeta: { artboardId: activeArtboardId, meta: storedActiveMeta },
+		});
 		stale = compareScannedHandoff(scanned).stale;
 	}
 

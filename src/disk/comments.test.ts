@@ -327,6 +327,27 @@ test('artboard title, empty title, missing meta, newline title and version', asy
 	assert.equal(stored.version, 1);
 });
 
+test('a corrupt meta labels the comment by its id and logs one read failed line', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await seedHero(workspaceRoot, { title: 'Landing page' });
+	await writeFile(join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero')), '{');
+	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	try {
+		const stored = await addComment({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			comment: pick(),
+		});
+		assert.equal(stored.artboard, 'hero');
+		assert.equal(
+			stderr.mock.calls.filter(([line]) => String(line).includes('hero.meta.json read failed'))
+				.length,
+			1,
+		);
+	} finally {
+		stderr.mockRestore();
+	}
+});
+
 test('corrupt and version-2 files are never overwritten', async () => {
 	const payloads = ['{', commentsFileOf([]).replace('"version": 1', '"version": 2')];
 	for (const payload of payloads) {
