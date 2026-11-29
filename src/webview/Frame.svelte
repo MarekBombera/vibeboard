@@ -22,6 +22,8 @@
 		nonce: string;
 		runtimeSource: string;
 		lifted: boolean;
+		// False until this frame's first cd:frame-height: concealed, so no white placeholder box shows.
+		revealed: boolean;
 		// From Stage: CSS cannot see an out-of-process iframe's focus.
 		focused: boolean;
 		onIframe: (id: string, iframe: HTMLIFrameElement | undefined) => void;
@@ -43,6 +45,7 @@
 		nonce,
 		runtimeSource,
 		lifted,
+		revealed,
 		focused,
 		onIframe,
 		onRenderError,
@@ -86,7 +89,7 @@
 </script>
 
 <div
-	class={['frame', { lifted, 'has-tile': kind === 'tile' }]}
+	class={['frame', { lifted, 'has-tile': kind === 'tile', concealed: !revealed }]}
 	data-cd-frame-id={id}
 	style:left="{x}px"
 	style:top="{y}px"
@@ -100,11 +103,14 @@
 			<span>{tileText}</span>
 		</div>
 	{:else}
+		<!-- Only ever -1 (a concealed frame leaves Tab order), never a positive tabindex. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<iframe
 			class={{ focused }}
 			sandbox="allow-scripts"
 			scrolling="no"
 			title="Frame: {label}"
+			tabindex={revealed ? undefined : -1}
 			{@attach attachIframe}
 		></iframe>
 	{/if}
@@ -135,6 +141,20 @@
 		color-scheme: light;
 		background: Canvas;
 		pointer-events: auto;
+		transition: opacity var(--cd-dur) var(--cd-ease);
+	}
+	/* Until the first height report: no 800 px placeholder box, out of Tab order. Opacity, never
+	   visibility or display: Chromium throttles rendering of a hidden cross-origin iframe, which
+	   would stall its ResizeObserver report. The token's delayed reveal shows a frame that never
+	   reports, but leaves it click-through: animating pointer-events would beat Stage's
+	   drag-time pointer-events backup. After `.frame > iframe`, so its pointer-events wins. */
+	.concealed {
+		box-shadow: none;
+	}
+	.concealed > iframe {
+		opacity: 0;
+		pointer-events: none;
+		animation: var(--cd-frame-reveal);
 	}
 	/* Drawn inside: the frame clips anything outside its box. The ring follows
 	   document.activeElement (Stage's focusedFrameId), so it also shows after a mouse click into

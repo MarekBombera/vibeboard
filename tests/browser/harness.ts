@@ -278,11 +278,13 @@ export const lastPick = async (page: Page, frameId: string): Promise<FramePickMe
 	return pick;
 };
 
-// A frame has laid out once it reports its height.
+// A frame has laid out once it reports its height, and is clickable once the chrome stops
+// concealing it (harness clicks are coordinate clicks, which never wait).
 export const untilHeightReported = async (page: Page, frameId: string): Promise<void> => {
 	await expect
 		.poll(async () => (await messagesOfType({ page, frameId, type: FRAME_HEIGHT_MESSAGE })).length)
 		.toBeGreaterThan(0);
+	await expect(page.locator(`[data-cd-frame-id="${frameId}"]`)).not.toHaveClass(/\bconcealed\b/);
 };
 
 // One cd:ready per document the frame loaded.

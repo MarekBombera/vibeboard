@@ -51,6 +51,8 @@ const frame = (overrides: Partial<FrameRecord> = {}): FrameRecord => ({
 	replacedHashes: [],
 	group: undefined,
 	measuredHeight: 300,
+	measuredHash: '',
+	measuredWidth: 400,
 	heightReported: true,
 	guard: { lastGrowth: 0, frozen: false },
 	...overrides,

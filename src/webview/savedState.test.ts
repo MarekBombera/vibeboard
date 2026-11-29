@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
-import { MAX_COMMENTS } from '../disk/layout';
-import { parseSavedCommentUi, parseSavedStageView } from './savedState';
+import { MAX_COMMENTS, MAX_FRAME_HEIGHT } from '../disk/layout';
+import { parseSavedCommentUi, parseSavedFrameHeights, parseSavedStageView } from './savedState';
 
 test('saved stage view needs finite x, y, a zoom in the stage range and a page id', () => {
 	for (const zoom of [0.05, 10]) {
@@ -173,5 +173,45 @@ test('saved reply drafts drop bad entries one by one and keep at most MAX_COMMEN
 		Object.create({ c1: 'x' }) as unknown,
 	]) {
 		assert.deepEqual(parseSavedCommentUi({ replyDrafts }).replyDrafts, {});
+	}
+});
+
+test('saved frame heights: only the page asked for, bad pairs dropped alone, prototype ids kept', () => {
+	const at = (height: unknown, hash: unknown = 'sha256:x', width: unknown = 400): unknown => ({
+		height,
+		hash,
+		width,
+	});
+	const page = JSON.parse(
+		JSON.stringify({ hero: at(640), constructor: at(900), top: at(MAX_FRAME_HEIGHT) }).replace(
+			'{',
+			`{"__proto__":${JSON.stringify(at(1200))},"":${JSON.stringify(at(300))},"nan":${JSON.stringify(at(null))},"zero":${JSON.stringify(at(0))},"huge":${JSON.stringify(at(MAX_FRAME_HEIGHT + 1))},"text":${JSON.stringify(at('640'))},"nohash":${JSON.stringify(at(640, ''))},"numhash":${JSON.stringify(at(640, 7))},"narrow":${JSON.stringify(at(640, 'sha256:x', 119))},"nowidth":${JSON.stringify(at(640, 'sha256:x', null))},"bare":640,`,
+		),
+	) as unknown;
+	const state = { frameHeights: { 'page-1': page, 'page-2': { other: at(500) } } };
+	assert.deepEqual(
+		[...parseSavedFrameHeights(state, 'page-1')],
+		[
+			['__proto__', { height: 1200, hash: 'sha256:x', width: 400 }],
+			['hero', { height: 640, hash: 'sha256:x', width: 400 }],
+			['constructor', { height: 900, hash: 'sha256:x', width: 400 }],
+			['top', { height: MAX_FRAME_HEIGHT, hash: 'sha256:x', width: 400 }],
+		],
+	);
+	assert.deepEqual(
+		[...parseSavedFrameHeights(state, 'page-2')],
+		[['other', { height: 500, hash: 'sha256:x', width: 400 }]],
+	);
+	for (const [value, pageId] of [
+		[state, 'page-3'],
+		[state, ''],
+		[state, 'constructor'],
+		[{ frameHeights: { 'page-1': 'tall' } }, 'page-1'],
+		[{ frameHeights: { 'page-1': [at(640)] } }, 'page-1'],
+		[{ frameHeights: null }, 'page-1'],
+		[{}, 'page-1'],
+		[undefined, 'page-1'],
+	] as const) {
+		assert.equal(parseSavedFrameHeights(value, pageId).size, 0, JSON.stringify([value, pageId]));
 	}
 });

@@ -22,7 +22,8 @@ export type CanvasChromeLayout = {
 
 export type FrameHeightGuard = { lastGrowth: number; frozen: boolean };
 
-// A frame's height before its first cd:frame-height, in the panel and the exported canvas.html alike.
+// A frame's height before its first cd:frame-height in the exported canvas.html, and in the panel
+// when webview state holds no height for that content (canvasFrames.ts seeds).
 export const PROVISIONAL_FRAME_HEIGHT = 800;
 
 export const MIN_STAGE_ZOOM = 0.05;
@@ -226,7 +227,7 @@ export const layoutCanvasChrome = ({
 	return { labels, headings, bounds: frameBounds({ frames: boxes }) };
 };
 
-const MIN_FRAME_HEIGHT = 1;
+export const MIN_FRAME_HEIGHT = 1;
 
 export const nextFrameHeight = ({
 	current,

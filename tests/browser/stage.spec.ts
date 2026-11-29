@@ -719,3 +719,140 @@ test('a pointer drag on the empty stage pans, and stops on release', async ({ pa
 	await nextAnimationFrame(page);
 	expectBoxNear(await frameBox(page, 'a'), panned);
 });
+
+// Read in one evaluate, right after the post: a height report needs the load plus 100 ms.
+const frameAtMount = (page: Page, frameId: string) =>
+	page.evaluate((id) => {
+		const wrapper = document.querySelector<HTMLElement>(`[data-cd-frame-id="${id}"]`);
+		const iframe = wrapper?.querySelector('iframe');
+		return {
+			concealed: wrapper?.classList.contains('concealed'),
+			height: wrapper?.style.height,
+			opacity: iframe === null || iframe === undefined ? '' : getComputedStyle(iframe).opacity,
+			reports: window.__cdHarness.frameMessages.filter(
+				(entry) =>
+					entry.frameId === id &&
+					typeof entry.data === 'object' &&
+					entry.data !== null &&
+					(entry.data as { type?: unknown }).type === 'cd:frame-height',
+			).length,
+		};
+	}, frameId);
+
+test('a frame is concealed until its first height report, which reveals it', async ({ page }) => {
+	await openHarness(page);
+	// The safety reveal cannot fire inside the test, so only the report can reveal.
+	await page.evaluate(() => {
+		document.body.style.setProperty('--cd-frame-reveal', 'cd-frame-reveal 0s linear 60s forwards');
+	});
+	await postToChrome(page, canvasUpdated([frameA()]));
+	expect(await frameAtMount(page, 'a')).toEqual({
+		concealed: true,
+		height: '800px',
+		opacity: '0',
+		reports: 0,
+	});
+	await untilHeightReported(page, 'a');
+	await expect
+		.poll(() =>
+			page
+				.locator('[data-cd-frame-id="a"] iframe')
+				.evaluate((iframe) => getComputedStyle(iframe).opacity),
+		)
+		.toBe('1');
+});
+
+test('a page seen before mounts at its saved heights, and a report saves the new one', async ({
+	page,
+}) => {
+	const other = { 'page-9': { x: { height: 500, hash: 'sha256:x', width: 400 } } };
+	await openHarness(page, {
+		state: {
+			commentsPanelOpen: true,
+			frameHeights: {
+				...other,
+				'page-1': {
+					a: { height: 1234, hash: frameA().hash, width: frameA().width },
+					// Measured on content that has since changed: no seed.
+					b: { height: 1500, hash: 'sha256:before-edit', width: frameB().width },
+				},
+			},
+		},
+	});
+	await postToChrome(page, canvasUpdated([frameA(), frameB()]));
+	expect(await frameAtMount(page, 'a')).toMatchObject({ height: '1234px', reports: 0 });
+	expect(await frameAtMount(page, 'b')).toMatchObject({ height: '800px', reports: 0 });
+	await untilHeightReported(page, 'a');
+	const [report] = await messagesOfType({ page, frameId: 'a', type: 'cd:frame-height' });
+	const reported = report?.height;
+	expect(reported).not.toBe(1234);
+	await expect(page.locator('[data-cd-frame-id="a"]')).toHaveCSS('height', `${String(reported)}px`);
+	await expect
+		.poll(async () => {
+			const state = (await savedState(page)) as { frameHeights?: Record<string, unknown> };
+			return (state.frameHeights?.['page-1'] as Record<string, unknown> | undefined)?.a;
+		})
+		.toEqual({ height: reported, hash: frameA().hash, width: frameA().width });
+	expect(await savedState(page)).toMatchObject({ commentsPanelOpen: true, frameHeights: other });
+});
+
+test('a frame that never reports is revealed by the safety timeout', async ({ page }) => {
+	await openHarness(page);
+	await page.evaluate(() => {
+		document.body.style.setProperty('--cd-frame-reveal', 'cd-frame-reveal 0s linear 0s forwards');
+	});
+	await postToChrome(page, canvasUpdated([frameA()]));
+	expect(await frameAtMount(page, 'a')).toEqual({
+		concealed: true,
+		height: '800px',
+		opacity: '1',
+		reports: 0,
+	});
+});
+
+test('a height is saved at the width the frame measured it at, not the stored width', async ({
+	page,
+}) => {
+	await openHarness(page);
+	// Resized at a zoom: a fractional width on disk, an integer clientWidth in the frame.
+	await postToChrome(page, canvasUpdated([frameA({ width: 400.6 })]));
+	await untilHeightReported(page, 'a');
+	const [report] = await messagesOfType({ page, frameId: 'a', type: 'cd:frame-height' });
+	expect(Number.isInteger(report?.width)).toBe(true);
+	await expect
+		.poll(async () => {
+			const state = (await savedState(page)) as { frameHeights?: Record<string, unknown> };
+			return (state.frameHeights?.['page-1'] as Record<string, { width?: unknown }> | undefined)?.a
+				?.width;
+		})
+		.toBe(report?.width);
+});
+
+test('a width change at the same height still reports, and re-labels the saved height', async ({
+	page,
+}) => {
+	await openHarness(page);
+	await postToChrome(page, canvasUpdated([frameA()]));
+	await untilHeightReported(page, 'a');
+	const [first] = await messagesOfType({ page, frameId: 'a', type: 'cd:frame-height' });
+	// Frame A's body has a fixed height, so only the width changes.
+	await postToChrome(page, canvasUpdated([frameA({ width: 600 })]));
+	await expect
+		.poll(async () =>
+			(await messagesOfType({ page, frameId: 'a', type: 'cd:frame-height' })).map((report) => [
+				report.height,
+				report.width,
+			]),
+		)
+		.toEqual([
+			[first?.height, 400],
+			[first?.height, 600],
+		]);
+	await expect
+		.poll(async () => {
+			const state = (await savedState(page)) as { frameHeights?: Record<string, unknown> };
+			return (state.frameHeights?.['page-1'] as Record<string, { width?: unknown }> | undefined)?.a
+				?.width;
+		})
+		.toBe(600);
+});

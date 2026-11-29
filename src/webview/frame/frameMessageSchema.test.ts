@@ -15,13 +15,21 @@ import {
 
 const wheel = { type: FRAME_WHEEL_MESSAGE, deltaX: 1, deltaY: -2, ctrlKey: false, x: 3, y: 4 };
 
-test('frame height needs a finite height', () => {
-	assert.deepEqual(parseFrameMessage({ type: FRAME_HEIGHT_MESSAGE, height: 900 }), {
+test('frame height needs a finite height and the width it was measured at', () => {
+	assert.deepEqual(parseFrameMessage({ type: FRAME_HEIGHT_MESSAGE, height: 900, width: 400 }), {
 		type: FRAME_HEIGHT_MESSAGE,
 		height: 900,
+		width: 400,
 	});
-	for (const height of [undefined, '900', Number.NaN, Number.POSITIVE_INFINITY]) {
-		assert.equal(parseFrameMessage({ type: FRAME_HEIGHT_MESSAGE, height }), undefined);
+	for (const value of [undefined, '900', Number.NaN, Number.POSITIVE_INFINITY]) {
+		assert.equal(
+			parseFrameMessage({ type: FRAME_HEIGHT_MESSAGE, height: value, width: 400 }),
+			undefined,
+		);
+		assert.equal(
+			parseFrameMessage({ type: FRAME_HEIGHT_MESSAGE, height: 900, width: value }),
+			undefined,
+		);
 	}
 });
 
@@ -75,7 +83,7 @@ test('cd:ready, cd:hover and cd:pick parse; an extra key anywhere rejects the wh
 	assert.deepEqual(parseFrameMessage(pagePick), pagePick);
 	const anchors = { type: FRAME_ANCHOR_RECTS_MESSAGE, anchors: [] };
 	const key = { type: FRAME_KEY_MESSAGE, key: 'c' };
-	const height = { type: FRAME_HEIGHT_MESSAGE, height: 1 };
+	const height = { type: FRAME_HEIGHT_MESSAGE, height: 1, width: 400 };
 	for (const message of [
 		height,
 		wheel,

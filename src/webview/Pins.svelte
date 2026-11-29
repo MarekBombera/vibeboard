@@ -26,11 +26,12 @@
 		};
 	};
 
-	// PinThread calls this when the thread closes by Escape or Close.
-	export const focusPin = (id: string): void => {
-		wrapper
-			?.querySelector<HTMLButtonElement>(`[data-cd-pin="${CSS.escape(id)}"]`)
-			?.focus({ preventScroll: true });
+	// PinThread calls this when the thread closes by Escape or Close. False when the pin cannot take
+	// focus: gone, or concealed with its frame (visibility: hidden).
+	export const focusPin = (id: string): boolean => {
+		const pin = wrapper?.querySelector<HTMLButtonElement>(`[data-cd-pin="${CSS.escape(id)}"]`);
+		pin?.focus({ preventScroll: true });
+		return pin !== null && pin !== undefined && document.activeElement === pin;
 	};
 </script>
 
@@ -41,7 +42,7 @@
 		<!-- A missing target draws a ghost pin; stale and unchecked add a flag. The label says it. -->
 		<button
 			type="button"
-			class={['pin', pin.status, { missing: pin.badge === 'missing' }]}
+			class={['pin', pin.status, { missing: pin.badge === 'missing', concealed: pin.concealed }]}
 			data-cd-pin={pin.id}
 			aria-label={pin.label}
 			aria-haspopup="dialog"
@@ -95,12 +96,24 @@
 			0 2px 6px var(--cd-shadow);
 		transform: translate(-100%, -100%);
 		transform-origin: bottom right;
-		transition: transform var(--cd-dur) var(--cd-ease);
+		transition:
+			transform var(--cd-dur) var(--cd-ease),
+			opacity var(--cd-dur) var(--cd-ease),
+			visibility var(--cd-dur);
 		pointer-events: auto;
 		cursor: pointer;
 	}
 	.pin:hover {
 		transform: translate(-100%, -100%) scale(1.08);
+	}
+	/* Its frame is still concealed (Frame.svelte): placed, not shown, so it fades in with it.
+	   visibility also keeps it out of Tab order and hit-testing. ponytail: its safety reveal
+	   timer starts when this pin is created, so on a frame that never reports, a pin created
+	   later shows up to 2 s after its frame. Upgrade: reveal pins from the frame's state. */
+	.concealed {
+		visibility: hidden;
+		opacity: 0;
+		animation: var(--cd-frame-reveal);
 	}
 	.sent {
 		--cd-pin-fill: var(--cd-agent);

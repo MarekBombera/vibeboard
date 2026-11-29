@@ -164,8 +164,9 @@ export const nextSend = ({
 
 export type EditAnswerStep = {
 	state: EditRequestsState;
-	// Success only.
-	adopt: { answer: ArtboardEditedMessage; baseHash: string } | undefined;
+	// Success only. `previewed`: the iframe already shows the answer (an edit); a step shows it only
+	// after its reload, so its measured height is not the answer's.
+	adopt: { answer: ArtboardEditedMessage; baseHash: string; previewed: boolean } | undefined;
 	// Refusal: frames whose previews must go (an in-flight edit's and every dropped waiting edit's).
 	reloadFrameIds: string[];
 	// A written step: the caller reloads the frame if the adopt applied, and announces it.
@@ -189,7 +190,7 @@ export const answerEdit = (
 		}
 		return {
 			state: { ...state, inFlight: undefined },
-			adopt: { answer: message, baseHash: inFlight.baseHash },
+			adopt: { answer: message, baseHash: inFlight.baseHash, previewed: inFlight.kind === 'edit' },
 			reloadFrameIds: [],
 			stepDone: inFlight.kind === 'step' ? { frameId, step: inFlight.step } : undefined,
 		};

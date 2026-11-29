@@ -29,6 +29,7 @@ import {
 	requestsOf,
 	thread,
 	threadButton,
+	untilHeightReported,
 } from './harness';
 
 // Two pages, each holding an identical frame `artboard`: only the page id tells them apart, so
@@ -72,11 +73,13 @@ const commentsOf = (pageId: string, comments: PostedComment[]) => ({
 	comments,
 });
 
-// Stages a page and waits for its frame's new document.
+// Stages a page and waits for its frame's new document, then for its reveal: a remounted page
+// conceals the frame until it reports, and a coordinate click would miss it.
 const stagePage = async (page: Page, pageId: string): Promise<void> => {
 	const loads = await loadsOf(page, FRAME.id);
 	await postToChrome(page, stageOf(pageId));
 	await expect.poll(() => loadsOf(page, FRAME.id)).toBeGreaterThan(loads);
+	await untilHeightReported(page, FRAME.id);
 };
 
 const openPageA = async (page: Page, comments: PostedComment[] = []): Promise<void> => {

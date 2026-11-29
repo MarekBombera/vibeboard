@@ -402,8 +402,13 @@ test('with the comment UI closed again, the saved record holds only the view and
 	await openThread(page, TITLE.id);
 	await openComposer(page);
 	await page.keyboard.type('x');
+	// frameHeights is the stage's own key (saved on the frame's height report), not comment UI.
+	const commentUiRecord = async (): Promise<Record<string, unknown>> => {
+		const { frameHeights: _frameHeights, ...record } = await savedRecord(page);
+		return record;
+	};
 	await expect
-		.poll(async () => Object.keys(await savedRecord(page)).sort())
+		.poll(async () => Object.keys(await commentUiRecord()).sort())
 		.toEqual(['commentsPanelOpen', 'openThreadId', 'replyDrafts', 'stageView']);
 
 	// The first Escape closes the composer (dropping its text), the second the thread.
@@ -411,7 +416,7 @@ test('with the comment UI closed again, the saved record holds only the view and
 	await page.keyboard.press('Escape');
 	await expect(thread(page)).toHaveCount(0);
 	await expect
-		.poll(async () => savedRecord(page))
+		.poll(commentUiRecord)
 		.toEqual({ stageView: expect.any(Object), commentsPanelOpen: true });
 });
 

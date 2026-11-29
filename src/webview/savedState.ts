@@ -1,4 +1,11 @@
-import { isPageId, MAX_COMMENT_BODY_CHARS, MAX_COMMENTS } from '../disk/layout';
+import {
+	isPageId,
+	MAX_COMMENT_BODY_CHARS,
+	MAX_COMMENTS,
+	MAX_FRAME_HEIGHT,
+	MAX_FRAME_WIDTH,
+	MIN_FRAME_WIDTH,
+} from '../disk/layout';
 import type { CommentDraft, CommentDraftSlot } from './commentPopover';
 import {
 	type FrameMode,
@@ -8,7 +15,7 @@ import {
 	isRecord,
 } from './frame/frameMessages';
 import { pickFieldsSchema } from './frame/frameMessageSchema';
-import { MAX_STAGE_ZOOM, MIN_STAGE_ZOOM, type StageView } from './stageGeometry';
+import { MAX_STAGE_ZOOM, MIN_FRAME_HEIGHT, MIN_STAGE_ZOOM, type StageView } from './stageGeometry';
 
 // Webview state (getState / setState) survives a tab switch, which reloads the webview. Read it
 // through these parsers only; the host never sees it.
@@ -31,6 +38,43 @@ export const parseSavedStageView = (value: unknown): SavedStageView | undefined 
 		return undefined;
 	}
 	return { x: value.x, y: value.y, zoom: value.zoom, pageId: value.pageId };
+};
+
+// One page's last measured frame heights, frame id → px plus the disk `hash` and frame `width` it
+// was measured at: a seed applies only to unchanged content at an unchanged width. A Map, never a
+// plain-object lookup: an artboard id may be `constructor` or `__proto__`.
+export type SavedFrameHeight = { height: number; hash: string; width: number };
+export type SavedFrameHeights = ReadonlyMap<string, SavedFrameHeight>;
+
+const parseSavedFrameHeight = (value: unknown): SavedFrameHeight | undefined =>
+	isRecord(value) &&
+	isFiniteNumber(value.height) &&
+	value.height >= MIN_FRAME_HEIGHT &&
+	value.height <= MAX_FRAME_HEIGHT &&
+	typeof value.hash === 'string' &&
+	value.hash !== '' &&
+	isFiniteNumber(value.width) &&
+	value.width >= MIN_FRAME_WIDTH &&
+	value.width <= MAX_FRAME_WIDTH
+		? { height: value.height, hash: value.hash, width: value.width }
+		: undefined;
+
+// Only `pageId`'s entry of the `frameHeights` key
+// ({ [pageId]: { [frameId]: { height, hash, width } } });
+// a bad pair drops alone, and anything malformed reads as no heights. `isPageId` admits no
+// prototype name, so the page lookup needs no own-key check.
+export const parseSavedFrameHeights = (state: unknown, pageId: string): SavedFrameHeights => {
+	const all = isRecord(state) ? state.frameHeights : undefined;
+	const page = isPageId(pageId) && isRecord(all) ? all[pageId] : undefined;
+	if (!isRecord(page) || Array.isArray(page)) {
+		return new Map();
+	}
+	return new Map(
+		Object.entries(page).flatMap(([frameId, value]): [string, SavedFrameHeight][] => {
+			const saved = parseSavedFrameHeight(value);
+			return frameId === '' || saved === undefined ? [] : [[frameId, saved]];
+		}),
+	);
 };
 
 export type SavedCommentUi = {

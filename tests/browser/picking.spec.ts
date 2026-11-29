@@ -507,8 +507,9 @@ test('a nested iframe inside a design cannot post as its frame', async ({ page }
 	).evaluate(() => {
 		const nested = document.createElement('iframe');
 		nested.style.cssText = 'position:absolute;left:0;top:0;width:10px;height:10px;border:0';
+		// Well-formed (width included), so only the source-window check can reject it.
 		nested.srcdoc =
-			'<script>window.top.postMessage({ type: "cd:frame-height", height: 5000 }, "*");</script>';
+			'<script>window.top.postMessage({ type: "cd:frame-height", height: 5000, width: 800 }, "*");</script>';
 		document.body.append(nested);
 	});
 	await expect

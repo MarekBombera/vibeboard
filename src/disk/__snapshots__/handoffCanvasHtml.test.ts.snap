@@ -1035,7 +1035,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/runtime.ts
 	var host = window.parent;
-	var lastSentHeight;
+	var lastSent = &quot;&quot;;
 	var heightTimer;
 	var measureHeight = () =&gt; {
 		const htmlHeight = document.documentElement.getBoundingClientRect().height;
@@ -1046,11 +1046,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		heightTimer = void 0;
 		const measured = measureHeight();
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
-		if (height === lastSentHeight) return;
-		lastSentHeight = height;
+		const width = document.documentElement.clientWidth;
+		const sent = \`\${String(height)}x\${String(width)}\`;
+		if (sent === lastSent) return;
+		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
-			height
+			height,
+			width
 		});
 	};
 	var scheduleHeight = () =&gt; {
@@ -2144,7 +2147,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/runtime.ts
 	var host = window.parent;
-	var lastSentHeight;
+	var lastSent = &quot;&quot;;
 	var heightTimer;
 	var measureHeight = () =&gt; {
 		const htmlHeight = document.documentElement.getBoundingClientRect().height;
@@ -2155,11 +2158,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		heightTimer = void 0;
 		const measured = measureHeight();
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
-		if (height === lastSentHeight) return;
-		lastSentHeight = height;
+		const width = document.documentElement.clientWidth;
+		const sent = \`\${String(height)}x\${String(width)}\`;
+		if (sent === lastSent) return;
+		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
-			height
+			height,
+			width
 		});
 	};
 	var scheduleHeight = () =&gt; {
@@ -3253,7 +3259,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/runtime.ts
 	var host = window.parent;
-	var lastSentHeight;
+	var lastSent = &quot;&quot;;
 	var heightTimer;
 	var measureHeight = () =&gt; {
 		const htmlHeight = document.documentElement.getBoundingClientRect().height;
@@ -3264,11 +3270,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		heightTimer = void 0;
 		const measured = measureHeight();
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
-		if (height === lastSentHeight) return;
-		lastSentHeight = height;
+		const width = document.documentElement.clientWidth;
+		const sent = \`\${String(height)}x\${String(width)}\`;
+		if (sent === lastSent) return;
+		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
-			height
+			height,
+			width
 		});
 	};
 	var scheduleHeight = () =&gt; {
@@ -4362,7 +4371,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/runtime.ts
 	var host = window.parent;
-	var lastSentHeight;
+	var lastSent = &quot;&quot;;
 	var heightTimer;
 	var measureHeight = () =&gt; {
 		const htmlHeight = document.documentElement.getBoundingClientRect().height;
@@ -4373,11 +4382,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		heightTimer = void 0;
 		const measured = measureHeight();
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
-		if (height === lastSentHeight) return;
-		lastSentHeight = height;
+		const width = document.documentElement.clientWidth;
+		const sent = \`\${String(height)}x\${String(width)}\`;
+		if (sent === lastSent) return;
+		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
-			height
+			height,
+			width
 		});
 	};
 	var scheduleHeight = () =&gt; {
@@ -4601,7 +4613,7 @@ var stageGeometry = (function(exports) {
 		};
 		const clamped = clampNumber({
 			value: reported,
-			min: MIN_FRAME_HEIGHT,
+			min: 1,
 			max: MAX_FRAME_HEIGHT
 		});
 		const growth = clamped - current;
@@ -4713,6 +4725,7 @@ var stageGeometry = (function(exports) {
 	var placementChanged = ({ base, next }) => base.x !== next.x || base.y !== next.y || base.width !== next.width;
 	exports.FIT_PADDING = FIT_PADDING;
 	exports.MAX_STAGE_ZOOM = MAX_STAGE_ZOOM;
+	exports.MIN_FRAME_HEIGHT = MIN_FRAME_HEIGHT;
 	exports.MIN_STAGE_ZOOM = MIN_STAGE_ZOOM;
 	exports.NUDGE_STEP = NUDGE_STEP;
 	exports.NUDGE_STEP_LARGE = NUDGE_STEP_LARGE;

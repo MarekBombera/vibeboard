@@ -88,6 +88,7 @@ test('two commits: one in flight, the second goes out after the answer with its 
 		html: '<p>1</p>',
 	});
 	assert.equal(answered.adopt?.baseHash, 'sha256:a0');
+	assert.equal(answered.adopt?.previewed, true);
 	// CanvasState adopts the answer before the next send reads the hash.
 	const second = nextSend({
 		state: answered.state,
@@ -284,6 +285,8 @@ test('a written step adopts, names the step and asks for no reload by itself', (
 	});
 	const answered = answerEdit(sent.state, edited(sent.send?.requestId ?? ''));
 	assert.equal(answered.adopt?.baseHash, 'sha256:a0');
+	// The iframe shows the step only after its reload.
+	assert.equal(answered.adopt?.previewed, false);
 	assert.deepEqual(answered.stepDone, { frameId: 'a', step: 'redo' });
 	assert.deepEqual(answered.reloadFrameIds, []);
 	assert.equal(answered.state.inFlight, undefined);

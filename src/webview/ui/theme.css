@@ -166,6 +166,9 @@ body {
 	--cd-ease: cubic-bezier(0.2, 0, 0, 1);
 	--cd-dur: 120ms;
 	--cd-spin: cd-spin 0.9s linear infinite;
+	/* A concealed frame (and its pins) shows after 2 s even with no height report. A delayed
+	   switch, not motion, so reduced motion keeps it. */
+	--cd-frame-reveal: cd-frame-reveal 0s linear 2s forwards;
 }
 
 /* 2. Theme overrides. Dark themes: purple is light, so marks on it take dark ink. */
@@ -324,5 +327,12 @@ select:focus {
 @keyframes cd-spin {
 	to {
 		transform: rotate(360deg);
+	}
+}
+/* Opacity and visibility only: an animated pointer-events would beat Stage's drag-time backup. */
+@keyframes cd-frame-reveal {
+	to {
+		opacity: 1;
+		visibility: visible;
 	}
 }

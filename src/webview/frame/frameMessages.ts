@@ -49,6 +49,7 @@ export type FrameMessage = z.output<typeof frameMessageSchema>;
 
 type FrameMessageOf<Type extends FrameMessage['type']> = Extract<FrameMessage, { type: Type }>;
 
+export type FrameHeightMessage = FrameMessageOf<typeof FRAME_HEIGHT_MESSAGE>;
 export type FrameWheelMessage = FrameMessageOf<typeof FRAME_WHEEL_MESSAGE>;
 
 export type FrameReadyMessage = FrameMessageOf<typeof FRAME_READY_MESSAGE>;

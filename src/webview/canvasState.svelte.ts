@@ -2,7 +2,9 @@ import {
 	adoptEditAnswer,
 	applyFrameHeight,
 	demoteToTile,
+	frameHeightsToSave,
 	type FrameRecord,
+	heightSaveNeeded,
 	frameSizeText,
 	liveIframeIds,
 	mergeCanvasFrames,
@@ -10,7 +12,11 @@ import {
 	toChromeFrames,
 	withGestureOverride,
 } from './canvasFrames';
-import type { ChromeFrameMessage, FrameWheelMessage } from './frame/frameMessages';
+import type {
+	ChromeFrameMessage,
+	FrameHeightMessage,
+	FrameWheelMessage,
+} from './frame/frameMessages';
 import {
 	failFrameGesture,
 	type FrameGesture,
@@ -23,7 +29,13 @@ import {
 	type StageWheel,
 	wheelToView,
 } from './frameGesture';
-import { postToFrame, readSavedStageView, saveStageView } from './hostBridge.svelte';
+import {
+	postToFrame,
+	readSavedFrameHeights,
+	readSavedStageView,
+	saveFrameHeights,
+	saveStageView,
+} from './hostBridge.svelte';
 import type {
 	ArtboardEditedMessage,
 	CanvasUpdatedMessage,
@@ -32,6 +44,7 @@ import type {
 	PagePost,
 	PostedComment,
 } from './hostMessages';
+import type { SavedFrameHeights } from './savedState';
 import {
 	clampStageView,
 	fitStageView,
@@ -64,6 +77,9 @@ export class CanvasState {
 	// The saved view, only when it is this page's: another page's fits all instead.
 	readonly #savedView: StageView | undefined;
 	#stageView: StageView;
+	// This page's heights from webview state at mount: new records of unchanged content start at
+	// them, not at 800 (records then carry the seed as their measuredHeight / measuredHash).
+	readonly #seedHeights: SavedFrameHeights;
 	#initialViewApplied = false;
 	// Scroll sink: where the last recentre landed, and the last frame wheel or sink pan.
 	#sinkRestX = 0;
@@ -97,6 +113,7 @@ export class CanvasState {
 		this.#savedView =
 			saved?.pageId === pageId ? { x: saved.x, y: saved.y, zoom: saved.zoom } : undefined;
 		this.#stageView = this.#savedView ?? { x: 0, y: 0, zoom: 1 };
+		this.#seedHeights = pageId === '' ? new Map() : readSavedFrameHeights(pageId);
 	}
 
 	jumpFrame = (comment: PostedComment): FrameRecord | undefined =>
@@ -143,7 +160,11 @@ export class CanvasState {
 	applyCanvasUpdated = (message: CanvasUpdatedMessage): void => {
 		this.artboardId = message.activeArtboardId;
 		this.nonce = message.cspNonce;
-		this.frames = mergeCanvasFrames({ records: this.frames, frames: message.frames });
+		this.frames = mergeCanvasFrames({
+			records: this.frames,
+			frames: message.frames,
+			seedHeights: this.#seedHeights,
+		});
 		// From the merged record, so a skipped stale pre-write post cannot move the label back.
 		const active = this.frames.find((frame) => frame.id === message.activeArtboardId);
 		this.generation =
@@ -184,9 +205,28 @@ export class CanvasState {
 		this.frames = this.frames.map((record) => (record.id === id ? update(record) : record));
 	};
 
-	handleFrameHeight = (frameId: string, height: number): void => {
-		this.#updateFrame(frameId, (record) => applyFrameHeight({ record, reported: height }));
+	handleFrameHeight = (frameId: string, message: FrameHeightMessage): void => {
+		const before = this.frames.find((record) => record.id === frameId);
+		this.#updateFrame(frameId, (record) =>
+			applyFrameHeight({ record, reported: message.height, measuredAt: message.width }),
+		);
 		this.commitStageView(this.#stageView);
+		this.#saveFrameHeights({
+			before,
+			after: this.frames.find((record) => record.id === frameId),
+		});
+	};
+
+	#saveFrameHeights = ({
+		before,
+		after,
+	}: {
+		before: FrameRecord | undefined;
+		after: FrameRecord | undefined;
+	}): void => {
+		if (this.#pageId !== '' && heightSaveNeeded({ before, after })) {
+			saveFrameHeights(this.#pageId, frameHeightsToSave(this.frames));
+		}
 	};
 
 	handleFrameWheel = (frame: FrameRecord, message: FrameWheelMessage): void => {
@@ -309,14 +349,22 @@ export class CanvasState {
 		this.#updateFrame(id, demoteToTile);
 	};
 
-	// The host's answer to an edit or undo / redo based on `baseHash`; no reload. False when a newer
-	// post already won and the record is unchanged.
-	adoptEditAnswer = (answer: ArtboardEditedMessage, baseHash: string): boolean => {
+	// The host's answer to an edit (`previewed`) or undo / redo based on `baseHash`; no reload. False
+	// when a newer post already won and the record is unchanged.
+	adoptEditAnswer = ({
+		answer,
+		baseHash,
+		previewed,
+	}: {
+		answer: ArtboardEditedMessage;
+		baseHash: string;
+		previewed: boolean;
+	}): boolean => {
 		const record = this.frames.find((frame) => frame.id === answer.frameId);
 		if (record === undefined) {
 			return false;
 		}
-		const adopted = adoptEditAnswer({ record, answer, baseHash });
+		const adopted = adoptEditAnswer({ record, answer, baseHash, previewed });
 		if (adopted === record) {
 			return false;
 		}
@@ -324,6 +372,7 @@ export class CanvasState {
 		if (answer.frameId === this.artboardId) {
 			this.generation = String(adopted.generation);
 		}
+		this.#saveFrameHeights({ before: record, after: adopted });
 		return true;
 	};
 

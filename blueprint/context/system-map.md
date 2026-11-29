@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-11-29, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-11-29, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -61,7 +61,7 @@ flowchart LR
   end
   Disk[(".vibeboard/<br/>project.json (openPageId, pages), artboards (tombstone file),<br/>pages/id/: manifest.json, canvas.json, comments.json,<br/>artboards/id.html + meta<br/>root: .ensure-panel, .lock, handoff/, tokens.json, assets/")]
   Home[("~/.cursor/skills/vibeboard/SKILL.md")]
-  State[("webview state<br/>stageView, commentsPanelOpen,<br/>mode, commentDraft, openThreadId, replyDrafts")]
+  State[("webview state<br/>stageView, commentsPanelOpen, frameHeights,<br/>mode, commentDraft, openThreadId, replyDrafts")]
   Clip[("system clipboard")]
 
   Agent -->|MCP tool calls| Tools
@@ -509,7 +509,8 @@ sequenceDiagram
   H->>C: ui:status + canvas:updated
   C->>C: html changed: new blob URL, height guard reset
   C->>F: load stamped document (runtime first in head)
-  F->>C: cd:frame-height {height} (debounced, clamped 20000)
+  F->>C: cd:frame-height {height, width} (debounced, clamped 20000, width measured at)
+  C->>C: first report reveals the frame and its pins, saveFrameHeights (page map)
   F->>C: cd:frame-wheel {deltaX, deltaY, ctrlKey, x, y} (when nothing inside can scroll)
 ```
 
@@ -1040,6 +1041,17 @@ sequenceDiagram
   id, so a reply box open in one is open in the other with the same text. The panel is always
   mounted and renders its list only while open. When an update rebuilds the focused item and focus
   fell to body, it goes back to the same control, but only while the webview has focus.
+- Frame heights across a remount (fix, chrome-only): `CanvasState` seeds new records from
+  `frameHeights[pageId]` (`readSavedFrameHeights`, parsed into a `Map` of `{ height, hash, width }`
+  by `parseSavedFrameHeights`) instead of `PROVISIONAL_FRAME_HEIGHT`, only when the posted `hash`
+  matches and `width` is within 1 px (content and width unchanged). After a report or an adopted edit answer
+  that `heightSaveNeeded` says changed a record, it saves the page's map (`frameHeightsToSave`:
+  each current frame's height whose `measuredHash` is its current hash, at the `measuredWidth` the
+  report's `width` says it was measured at; never a frozen guard's).
+  Until its first `cd:frame-height` an iframe frame is concealed: opacity 0, no pointer events,
+  out of Tab order, never `visibility` on the iframe (a hidden cross-origin iframe is
+  render-throttled). Its pins also take `visibility: hidden`. `--cd-frame-reveal` shows both after
+  2 s regardless (opacity and visibility only). Nothing new on disk.
 - Panel state: the toolbar toggle saves `commentsPanelOpen` (`saveCommentsPanelOpen`) in the one
   webview state record beside `stageView`; each save keeps the other keys. A missing or
   non-boolean value reads as closed. Nothing new on disk.
@@ -1183,7 +1195,7 @@ settles the gesture to disk (the Agent wins).
 | host → chrome | `artboard:edited` | `{requestId, frameId, hash, generation, html, canUndo, canRedo}` (9c answer to `artboard:edit`, 9f also to `artboard:history`; `html` = the tagged copy the echo will post; the chrome adopts it without a reload, 9e, and reloads the frame after a step, 9f) |
 | host → chrome | `page:saved` | `{requestId}` (10d answer to any `page:*`, a cancelled delete modal included; posted before the refresh it causes, never held or replayed) |
 | host → chrome | `ui:error` | `{message, requestId?}` (safe copy) |
-| frame → chrome | `cd:frame-height` | `{height}` |
+| frame → chrome | `cd:frame-height` | `{height, width}` |
 | frame → chrome | `cd:frame-wheel` | `{deltaX, deltaY, ctrlKey, x, y}` (frame-local CSS px) |
 | frame → chrome | `cd:ready` | none |
 | frame → chrome | `cd:hover` | `{rect \| null}` (frame-local CSS px) |

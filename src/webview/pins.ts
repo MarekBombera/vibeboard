@@ -33,6 +33,8 @@ export type PlacedPin = {
 	status: PostedComment['status'];
 	badge: PinBadge | undefined;
 	label: string;
+	// Its frame has not reported a height yet: placed, but drawn concealed with the frame.
+	concealed: boolean;
 };
 
 // A genuine answer never puts a pin outside `visible` or the frame; this is rounding room.
@@ -275,6 +277,7 @@ export const layoutPins = ({
 				status: comment.status,
 				badge,
 				label: pinLabel({ comment, badge, number }),
+				concealed: !frame.heightReported,
 			},
 		];
 	});

@@ -13,8 +13,10 @@ import {
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 import {
 	parseSavedCommentUi,
+	parseSavedFrameHeights,
 	parseSavedStageView,
 	type SavedCommentUi,
+	type SavedFrameHeights,
 	type SavedStageView,
 } from './savedState';
 
@@ -39,6 +41,24 @@ export const readSavedStageView = (): SavedStageView | undefined =>
 
 export const saveStageView = (stageView: SavedStageView): void => {
 	vscodeApi.setState({ ...savedRecord(), stageView });
+};
+
+export const readSavedFrameHeights = (pageId: string): SavedFrameHeights =>
+	parseSavedFrameHeights(vscodeApi.getState(), pageId);
+
+// Replaces only this page's entry. Object.fromEntries defines own keys, so `__proto__` stays a key.
+// ponytail: a deleted page's entry stays until the panel closes (a few numbers per page). Upgrade:
+// prune keys not in the posted page list.
+export const saveFrameHeights = (pageId: string, heights: SavedFrameHeights): void => {
+	const record = savedRecord();
+	const pages = isRecord(record.frameHeights) ? record.frameHeights : {};
+	vscodeApi.setState({
+		...record,
+		frameHeights: Object.fromEntries([
+			...Object.entries(pages).filter(([key]) => key !== pageId),
+			[pageId, Object.fromEntries(heights)],
+		]),
+	});
 };
 
 export const readSavedCommentsPanelOpen = (): boolean => savedRecord().commentsPanelOpen === true;

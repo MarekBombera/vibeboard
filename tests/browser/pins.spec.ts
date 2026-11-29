@@ -614,3 +614,37 @@ test('a body with markup shows as literal text', async ({ page }) => {
 	await expect(thread(page).locator('.body')).toHaveText(body);
 	await expect(thread(page).locator('img')).toHaveCount(0);
 });
+
+test('a pin is hidden with its frame until the frame first reports, then shows', async ({
+	page,
+}) => {
+	await openHarness(page);
+	// The safety reveal cannot fire inside the test, so only the report can reveal.
+	await page.evaluate(() => {
+		document.body.style.setProperty('--cd-frame-reveal', 'cd-frame-reveal 0s linear 60s forwards');
+	});
+	// Comments first: App holds them for the page, so the pin is placed with the frame's first view,
+	// not one round trip later (a report in between would place it already revealed).
+	await postToChrome(page, { type: 'comments:updated', pageId: 'page-1', comments: [PAGE] });
+	await postToChrome(page, canvasUpdated([FRAME]));
+	// Polled until the pin is placed (it may take a render), each read one evaluate: a height report
+	// needs the load plus 100 ms, so the placed pin is seen before it.
+	await expect
+		.poll(() =>
+			page.evaluate((id) => {
+				const pin = document.querySelector(`[data-cd-pin="${id}"]`);
+				return {
+					visibility: pin === null ? 'missing' : getComputedStyle(pin).visibility,
+					reports: window.__cdHarness.frameMessages.filter(
+						(entry) =>
+							typeof entry.data === 'object' &&
+							entry.data !== null &&
+							(entry.data as { type?: unknown }).type === 'cd:frame-height',
+					).length,
+				};
+			}, PAGE.id),
+		)
+		.toEqual({ visibility: 'hidden', reports: 0 });
+	await untilHeightReported(page, 'a');
+	await expect(pinOf(page, PAGE.id)).toBeVisible();
+});

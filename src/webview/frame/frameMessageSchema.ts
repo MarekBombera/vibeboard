@@ -102,7 +102,7 @@ const anchorRect = z
 	.check(z.refine((anchor) => anchor.box !== null || anchor.visible === null));
 
 export const frameMessageSchema = z.discriminatedUnion('type', [
-	z.strictObject({ type: z.literal(FRAME_HEIGHT_MESSAGE), height: z.number() }),
+	z.strictObject({ type: z.literal(FRAME_HEIGHT_MESSAGE), height: z.number(), width: z.number() }),
 	z.strictObject({
 		type: z.literal(FRAME_WHEEL_MESSAGE),
 		deltaX: z.number(),

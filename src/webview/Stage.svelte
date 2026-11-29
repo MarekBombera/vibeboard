@@ -197,6 +197,7 @@
 				tileText={frame.tileText}
 				documentHtml={frame.documentHtml}
 				documentVersion={frame.documentVersion}
+				revealed={frame.kind !== 'iframe' || frame.heightReported}
 				{nonce}
 				{runtimeSource}
 				lifted={gestures.captured?.id === frame.id}

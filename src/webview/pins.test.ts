@@ -57,6 +57,8 @@ const frame = (overrides: Partial<FrameRecord> = {}): FrameRecord => ({
 	replacedHashes: [],
 	group: undefined,
 	measuredHeight: 300,
+	measuredHash: '',
+	measuredWidth: 400,
 	heightReported: true,
 	guard: { lastGrowth: 0, frozen: false },
 	...overrides,
@@ -191,6 +193,7 @@ test('layoutPins: screen point on the drawn frame at the committed view, numbere
 			status: 'open',
 			badge: undefined,
 			label: 'Open comment 2: Make this bolder',
+			concealed: false,
 		},
 	]);
 	assert.deepEqual(
@@ -445,4 +448,14 @@ test('resolveHeldThread: open on its pin, drop once it cannot come back, hold ot
 	);
 	// The frame answered and no pin was placed.
 	assert.equal(resolveHeldThread({ held: 'c1', pins: [], ...known, anchorAnswered: true }), 'drop');
+});
+
+test('layoutPins: a pin on a frame with no height report yet is placed but concealed', () => {
+	const [pin] = layoutPins({
+		comments: [comment()],
+		anchors: new Map(),
+		frames: [frame({ heightReported: false })],
+		view,
+	});
+	assert.equal(pin?.concealed, true);
 });

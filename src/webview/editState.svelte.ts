@@ -359,7 +359,7 @@ export class EditState {
 		}
 		this.requests = step.state;
 		if (step.adopt !== undefined) {
-			const adopted = this.#canvas.adoptEditAnswer(step.adopt.answer, step.adopt.baseHash);
+			const adopted = this.#canvas.adoptEditAnswer(step.adopt);
 			if (step.stepDone !== undefined) {
 				// Written either way; when a newer post won, it already reloaded the frame.
 				if (adopted) {

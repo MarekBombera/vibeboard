@@ -13,7 +13,9 @@ import { installPinAnchors } from './pinAnchors';
 // Runs in each artboard iframe ahead of every artboard script: `parent` is a replaceable global, so
 // it is captured first.
 const host = window.parent;
-let lastSentHeight: number | undefined;
+// The last posted pair: a width change at the same height still posts, so the chrome re-labels
+// the saved height with the width it now belongs to.
+let lastSent = '';
 let heightTimer: ReturnType<typeof setTimeout> | undefined;
 
 const measureHeight = (): number => {
@@ -26,11 +28,15 @@ const postHeight = (): void => {
 	heightTimer = undefined;
 	const measured = measureHeight();
 	const height = measured > MAX_FRAME_HEIGHT ? MAX_FRAME_HEIGHT : measured;
-	if (height === lastSentHeight) {
+	// The width this height was measured at, read in the same layout: the chrome saves the pair, and
+	// its own drawn width may already have moved on (a resize drag ending inside this debounce).
+	const width = document.documentElement.clientWidth;
+	const sent = `${String(height)}x${String(width)}`;
+	if (sent === lastSent) {
 		return;
 	}
-	lastSentHeight = height;
-	postToChrome(host, { type: FRAME_HEIGHT_MESSAGE, height });
+	lastSent = sent;
+	postToChrome(host, { type: FRAME_HEIGHT_MESSAGE, height, width });
 };
 
 const scheduleHeight = (): void => {

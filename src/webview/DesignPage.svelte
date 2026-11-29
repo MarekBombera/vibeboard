@@ -154,7 +154,7 @@
 			return;
 		}
 		if (message.type === 'cd:frame-height') {
-			canvas.handleFrameHeight(frameId, message.height);
+			canvas.handleFrameHeight(frameId, message);
 			return;
 		}
 		if (message.type === 'cd:key') {

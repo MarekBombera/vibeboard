@@ -38,7 +38,7 @@ export class PinThread {
 	// pin; a user pick or pin open ends it.
 	#heldThreadId: string | undefined = $state();
 	// bind:this targets: raw (no proxy of the exports), not plain (binding_property_non_reactive).
-	pinsView: { focusPin: (id: string) => void } | undefined = $state.raw();
+	pinsView: { focusPin: (id: string) => boolean } | undefined = $state.raw();
 	stage: { focusViewport: () => void } | undefined = $state.raw();
 	#flash: { commentId: string; sequence: number } | undefined = $state.raw();
 
@@ -208,8 +208,10 @@ export class PinThread {
 	handleThreadClose = (): void => {
 		const id = this.openThreadId;
 		this.openThreadId = undefined;
-		if (id !== undefined) {
-			this.pinsView?.focusPin(id);
+		// A pin that cannot take focus (concealed with its frame, or gone) hands it to the stage
+		// viewport, never body.
+		if (id !== undefined && this.pinsView?.focusPin(id) !== true) {
+			this.stage?.focusViewport();
 		}
 	};
 
