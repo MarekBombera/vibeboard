@@ -543,10 +543,18 @@ change.
 **Suggested fix:** Name the F-33 guard in Out of scope and in the overview.
 **Resolution:** Spec Out of scope now reads "beyond its one-line cause (F-32) and its never-throws guard (F-33)"; overview In and Out bullets name the guard. Text only. Closed 2026-11-28 by close-out review (sonnet): wording matches hostFs.ts and Audit fixes; no contradiction in spec, overview or rules 05/06/08. Its one note (Files / areas tagged hostFs as F-32 only) applied: now "(F-32, F-33)".
 
+### F-11 [P3] invalid - Real clients may reject the 2020-12 advertised schema
+
+**File:** src/mcp/mcpToolResult.ts
+**Found:** 2026-11-28 by /audit (scope: current; lens: all) (found by: both)
+**Why it matters:** `$schema` draft 2020-12, `additionalProperties: false`, `maximum` 2^53-1 reach Cursor / Copilot validators; untested in a real client.
+**Suggested fix:** Settle at `/check` (Cursor F5). If it bites, delete `$schema` in `zodToolInput`'s `jsonSchema()`.
+**Resolution:** Re-examined 2026-11-28 by independent review (claude-opus-5-5): SDK 2.4.0 itself requests `target: 'draft-2020-12'`, and the emitted schema carries `$schema` 2020-12, `additionalProperties: false` and `maximum` 2^53-1 as described; still no real-client evidence, stays unverified until `/check`. Invalid 2026-11-29: Bombic's real Cursor run shows the client accepts the strict 2020-12 schemas ("F-11 looks good").
+
 ## Gates
 
 - Verify: `pnpm verify` passed at completion (961 tests).
 - Spec review: dual (Breaker + Literalist), both NEEDS-FIXES, applied by /feature-review-fix.
-- Audit: `/audit current`, dual (breaker + literalist), plus re-review rounds 2-7 and a close-out review; 0 P0/P1; F-12..F-35 closed. F-11 (P3, unverified) stays in the live ledger until `/check` in Cursor.
+- Audit: `/audit current`, dual (breaker + literalist), plus re-review rounds 2-7 and a close-out review; 0 P0/P1; F-12..F-35 closed. F-11 (P3) invalid 2026-11-29 after Bombic's real Cursor run; archived under Findings.
 - Independent review: not requested (review.md holds the stub).
 - Try guide: skipped; the only observable change is new one-line stderr diagnostics on corrupt disk reads.
