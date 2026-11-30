@@ -716,7 +716,10 @@ test('read failures write no handoff leaf and keep their codes', async () => {
 		(error: unknown) => {
 			assert.ok(error instanceof NoArtboardsToExportError);
 			assert.equal(error.code, 'ARTBOARD_NOT_FOUND');
-			assert.equal(error.message, 'No artboards to export. Ask the agent to `set_artboard` first.');
+			assert.equal(
+				error.message,
+				'No artboards to export. Create an artboard first (your agent does this with `set_artboard`).',
+			);
 			return true;
 		},
 	);

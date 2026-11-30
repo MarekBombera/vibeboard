@@ -48,7 +48,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Quick start
 
-1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.1.0.vsix`.
+1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.0.vsix`.
 2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette.
 3. **Connect your agent.**
    - Cursor: allowlist `vibeboard` in Settings → MCP.
@@ -159,7 +159,7 @@ The server is `dist/mcp.js` inside the installed extension (`~/.vscode/extension
 From the workspace folder:
 
 ```bash
-claude mcp add vibeboard -e VIBEBOARD_WORKSPACE_ROOT="$PWD" -- node ~/.vscode/extensions/bombic.vibeboard-0.1.0/dist/mcp.js
+claude mcp add vibeboard -e VIBEBOARD_WORKSPACE_ROOT="$PWD" -- node ~/.vscode/extensions/bombic.vibeboard-0.5.0/dist/mcp.js
 ```
 
 </details>
@@ -172,7 +172,7 @@ In `~/.codex/config.toml` (absolute paths):
 ```toml
 [mcp_servers.vibeboard]
 command = "node"
-args = ["/Users/you/.vscode/extensions/bombic.vibeboard-0.1.0/dist/mcp.js"]
+args = ["/Users/you/.vscode/extensions/bombic.vibeboard-0.5.0/dist/mcp.js"]
 env = { VIBEBOARD_WORKSPACE_ROOT = "/Users/you/projects/my-app" }
 ```
 

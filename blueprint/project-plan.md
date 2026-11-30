@@ -1,6 +1,6 @@
 # Project Plan
 
-Product SoT is the Notion spec and `.claude/rules/`. This plan is the Blueprint-owned distill, not a second product spec. Do not invent features outside that spec.
+Shipped code is the source of truth, then the plan (the Notion spec, distilled here), then chat: code > plan > chat (rule 00). This plan is the Blueprint-owned distill, not a second product spec. Do not invent features outside the plan.
 
 Spec: https://app.notion.com/p/3d5500344e0881019a9fd659ccb7ffb4
 
@@ -56,9 +56,9 @@ No database. User-workspace disk under `.vibeboard/` (gitignored by default):
 
 0.5 (10a): the first call or panel open moves a 0.4 root layout into `pages/page-1/` ("Page 1") once, resumable and never overwriting; an entry in both places stops with `MIGRATION_CONFLICT`. A lost `project.json` is rebuilt from the page folders.
 
-Multi-artboard, one active. No gallery. MCP serializes writes per artboard id.
+Multi-artboard, one active. No gallery. MCP runs every tool through one process-wide queue (`enqueueDiskOp`, `src/mcp/mcpQueue.ts`).
 
-0.4: the panel becomes a second writer of `artboards/<id>.html` (Edit-lite), through `updateArtboard`'s compare-and-write, checked by content hash; 0.4 puts that compare-and-write under the workspace lock for both writers (it is unlocked today). Undo snapshots live in extension memory for the panel session only, never on disk.
+0.4: the panel becomes a second writer of `artboards/<id>.html` (Edit-lite), through `updateArtboard`'s compare-and-write, checked by content hash; 0.4 puts that compare-and-write under the workspace lock for both writers. Undo snapshots live in extension memory for the panel session only, never on disk.
 
 ## 5. Tech - What stack are we using?
 
@@ -68,7 +68,7 @@ Multi-artboard, one active. No gallery. MCP serializes writes per artboard id.
 - **Artboard:** nested sandboxed HTML iframe (`sandbox="allow-scripts"`). Scripts allowed; parent never `eval`s artboard HTML.
 - **MCP:** `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`, server name `vibeboard`, 14 tools. Two `vp pack` outputs: `dist/extension.js` and `dist/mcp.js`. The server takes its workspace folders from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`.
 - **Brain:** the user's agent over MCP; the extension never calls an LLM. Disk is SoT. Brand: `vibeboard`.
-- **Verify:** `pnpm verify` (check and the agent rules check, knip, svelte-check, the webview-tests typecheck, test, pack, chrome build) run locally and by GitHub CI on push/PR; `pnpm test:browser` (Playwright over the built chrome, local only); F5 Extension Development Host (`fixtures/dev-workspace`) for Cursor-only checks.
+- **Verify:** `pnpm verify` (check, the agent rules check, the architecture gate, knip and `knip --production`, svelte-check, the webview-tests typecheck, test, pack, chrome build) run locally and by GitHub CI on push/PR; `pnpm test:browser` (Playwright over the built chrome, local only); F5 Extension Development Host (`fixtures/dev-workspace`) for Cursor-only checks.
 - **Coding SoT:** `.claude/rules/` (00, 02-09), skills `vibeboard-build` (repo) and the shipped Agent skill `vibeboard` (`skills/vibeboard/SKILL.md`).
 
 ## 6. Monetize - How will this make money?
@@ -91,7 +91,7 @@ Artboard HTML is user/Agent content, not themed as chrome. No gallery. Variants 
 
 This is a VS Code/Cursor extension, not a Vercel/Render web app.
 
-- Develop: `pnpm compile` or `pnpm watch`, then **F5** (Extension Development Host opens `fixtures/dev-workspace`). Confirm `dist/mcp.js` exists before testing MCP.
-- Package: `pnpm package` -> `.vsix`.
+- Develop: `pnpm compile` or `pnpm watch`, then **F5** (Extension Development Host opens `fixtures/dev-workspace`). F5 runs `compile` first (`.vscode/launch.json` `preLaunchTask`); check `dist/mcp.js` only if compile failed.
+- Package: `pnpm vsix` -> `.vsix`.
 - No app start command, no health check path, no database, no env API keys.
 - `/release` Render/Vercel is not the v1 ship path.

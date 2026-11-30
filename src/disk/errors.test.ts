@@ -83,7 +83,7 @@ test('CommentNotFoundError names the page holding the id when found elsewhere', 
 	assert.equal(found.code, 'COMMENT_NOT_FOUND');
 	assert.equal(
 		found.message,
-		'Comment "c1" is on page page-2, which is not open. Call open_page("page-2"), then resolve_comment again.',
+		'Comment "c1" is on page page-2, which is not open. Call open_page({ pageId: "page-2" }), then resolve_comment again.',
 	);
 });
 

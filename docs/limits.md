@@ -1,4 +1,4 @@
-# Known limits (v1)
+# Known limits
 
 Facts, not a roadmap. The ones most people meet are in the [README](../README.md#limits); this is the full list.
 
@@ -21,7 +21,7 @@ Facts, not a roadmap. The ones most people meet are in the [README](../README.md
 
 ## Writes and locking
 
-- **Queue:** one process-wide MCP queue for every tool, reads included (`mcpQueue.ts`; recorded drift vs the overview's "MCP serializes writes per artboard id").
+- **Queue:** one process-wide MCP queue for every tool, reads included (`mcpQueue.ts`).
 - **Lock:** `update_artboard`, panel edits and Undo / Redo (HTML + meta), and every `canvas.json` and `comments.json` read-modify-write run under a cross-process lock (`.vibeboard/.lock`, `workspaceLock.ts`) shared by every MCP process and the panel.
 - **Older server:** after an update, until Cursor is quit, the older MCP server keeps running (see **Updating in Cursor** above). A cursor-design server writes only to `.cursor-design/`. A stale server that still expects a root `artboards/` folder in `.vibeboard/` (a development build) fails on the `artboards` file there (`DISK_ERROR`) instead of writing artboards.
 - **Unlocked writes:** a write that skips the lock (an editor save, the Agent's direct file edit) can still land between `update_artboard`'s compare and its write and be overwritten (`artboardFs.ts` ponytail). `manifest.json` writes from `set_artboard` and `set_active_artboard` take no lock: across windows the last writer wins (`artboardFs.ts`).
@@ -31,5 +31,5 @@ Facts, not a roadmap. The ones most people meet are in the [README](../README.md
 ## Artboards, handoff and comments
 
 - **Artboard sandbox:** `sandbox="allow-scripts"`. CSP blocks inline event handlers and external subresources in the artboard (`artboardChromeHtml.ts`); `style=""` attributes render (`style-src-attr 'unsafe-inline'`, 0.4). Each frame also gets a second, inline-only policy (`FRAME_CSP` in `stampArtboardHtml.ts`), so even a `<script src>` that carries the stamped nonce, or one artboard JS adds at runtime, never loads. Chromium's CSP does not govern WebRTC or DNS prefetch hints. The exported `canvas.html` preview is opened in your own browser and is not restricted.
-- **Handoff:** each frame's `index.html` carries its whole document (no CSS/JS split; recorded Phase 3 lock vs overview "HTML+CSS+JS"); `.vibeboard/assets/` is copied manually; `tokens.json` is passed through without validation.
+- **Handoff:** each frame's `index.html` carries its whole document (no CSS/JS split); `.vibeboard/assets/` is copied manually; `tokens.json` is passed through without validation.
 - **Comment flags** are checked against the static artboard HTML on disk. A target that the artboard's own script creates at runtime reads as unchecked (`null`), never guessed (`commentTarget.ts`).

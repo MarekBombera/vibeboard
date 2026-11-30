@@ -181,7 +181,10 @@ export class NoArtboardsToExportError extends VibeboardError {
 	readonly code = 'ARTBOARD_NOT_FOUND' as const;
 
 	constructor(options?: { cause?: unknown }) {
-		super('No artboards to export. Ask the agent to `set_artboard` first.', options);
+		super(
+			'No artboards to export. Create an artboard first (your agent does this with `set_artboard`).',
+			options,
+		);
 		this.name = 'NoArtboardsToExportError';
 	}
 }
@@ -321,7 +324,7 @@ export class CommentNotFoundError extends VibeboardError {
 		super(
 			found === undefined
 				? 'Comment not found. Call list_comments to see current comment ids.'
-				: `Comment "${found.id}" is on page ${found.pageId}, which is not open. Call open_page("${found.pageId}"), then ${found.tool} again.`,
+				: `Comment "${found.id}" is on page ${found.pageId}, which is not open. Call open_page({ pageId: "${found.pageId}" }), then ${found.tool} again.`,
 			options,
 		);
 		this.name = 'CommentNotFoundError';

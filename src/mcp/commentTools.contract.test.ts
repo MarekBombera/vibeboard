@@ -490,7 +490,7 @@ test('get_comment and resolve_comment name the page holding a comment missing fr
 			const body = requireErrorCode(await callTool(client, name, args), 'COMMENT_NOT_FOUND');
 			assert.equal(
 				body.message,
-				`Comment "${commentId}" is on page page-2, which is not open. Call open_page("page-2"), then ${name} again.`,
+				`Comment "${commentId}" is on page page-2, which is not open. Call open_page({ pageId: "page-2" }), then ${name} again.`,
 			);
 		}
 		assert.equal(

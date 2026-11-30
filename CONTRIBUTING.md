@@ -45,7 +45,7 @@ Then copy `canvas.png`, `comments.png` and `edit.png` to `media/screenshot-*.png
 
 ## Package
 
-`pnpm vsix` writes `vibeboard-0.1.0.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
+`pnpm vsix` writes `vibeboard-0.5.0.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
 
 ## Export to implement trial
 
@@ -55,7 +55,7 @@ F5 in the Extension Development Host with `fixtures/dev-workspace` open:
 2. Design at least two frames via your agent (`set_artboard` / `update_artboard`), for example a desktop page and a mobile page, and lay them out with `place_frame` (with `group`).
 3. Call `export_artboard` (or Command Palette → **Vibeboard: Export Handoff**). Confirm `.vibeboard/handoff/<exportId>/` holds `IMPLEMENT.md`, `canvas.html`, `tokens.json`, and one `<group-folder>/<frame-id>/index.html` per frame, and that `.vibeboard/pages/page-1/manifest.json` `lastExport.frames` lists every frame. Badge still hidden. `canvas.html` opens in a browser as a view-only preview of the canvas.
 4. In a second Agent session, open `.vibeboard/handoff/<exportId>/IMPLEMENT.md` (from `lastExport.exportId` in `.vibeboard/pages/page-1/manifest.json`) and implement into `fixtures/dev-workspace/sample-app/`: one responsive page from the desktop and mobile variants. Do not copy `.vibeboard/` into the app.
-5. Edit any frame's `.vibeboard/pages/page-1/artboards/<id>.html` and save. Within ~200ms the panel badge shows `Handoff out of date. Re-export.`
+5. Edit any frame's `.vibeboard/pages/page-1/artboards/<id>.html` and save. Within ~200ms the panel shows **Handoff out of date**.
 6. Re-export. Badge clears. The previous handoff directory stays on disk.
 
 Then `cd fixtures/dev-workspace/sample-app && pnpm install --ignore-workspace && pnpm dev` to view the implemented page. (`--ignore-workspace` is required because this repo has a root `pnpm-workspace.yaml`; without it, `pnpm install` no-ops and `vite` is missing.) 0.1 trial, observed 2026-09-12: Vite 8.3.0 served `index.html` at `http://localhost:5173/` (`Implement the exported artboard here.`).
@@ -69,9 +69,10 @@ Then `cd fixtures/dev-workspace/sample-app && pnpm install --ignore-workspace &&
 
 ## Release history
 
-- **0.1.0:** installable `.vsix` with an artboard panel, seven MCP tools, export handoff + stale badge, and documented v1 limits.
+- **0.1.0:** installable `.vsix` with an artboard panel, seven MCP tools, export handoff + stale badge, and documented limits.
 - **0.3:** Svelte chrome, frame drag and resize, and comments for the Agent (Comment mode, pins, Comments panel, Copy for Agent). 11 MCP tools.
 - **0.4:** Edit mode with Undo / Redo. 11 MCP tools, unchanged.
-- **0.5 (in progress):** pages (Pages menu, `list_pages`, `create_page`, `open_page`). 14 MCP tools.
+- **0.5.0:** pages (Pages menu, `list_pages`, `create_page`, `open_page`). 14 MCP tools.
+- **0.5.0 quality pass (11a–11h):** one panel refresh path, host code on small ports with real-disk tests, a smaller comments module, zod parsing at every trust boundary, and a gated architecture diagram.
 
 See also [CHANGELOG.md](./CHANGELOG.md).

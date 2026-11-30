@@ -2,13 +2,13 @@
 
 **vibeboard** is a Cursor/VS Code extension (WebviewPanel + local MCP), not a Next.js app. Brain = the user's agent over MCP (Cursor Agent, Copilot, Claude Code, Codex, ...); the extension never calls an LLM. Disk SoT = `.vibeboard/`.
 
-**Notion:** hub (locks, MCP/disk, Interact vs Edit) https://app.notion.com/p/3d5500344e0881019a9fd659ccb7ffb4 . The active plan is named in `blueprint/build-plan.md` (0.5: `blueprint/reference/0.5-pages-plan.md`).
+**Notion:** hub (locks, MCP/disk, Interact vs Edit) https://app.notion.com/p/3d5500344e0881019a9fd659ccb7ffb4 . The active plan is named in `blueprint/build-plan.md`.
 
 **After work:** run `pnpm verify`; never skip it.
 
 **Architecture diagram:** `docs/architecture/architecture.html` mirrors the Runtime map in `blueprint/context/system-map.md`. Verify's `scripts/check-architecture.mjs` fails when a watched map section changed without a recorded review, the diagram and the Runtime map differ in a node, edge or region, a cited file is gone, or the HTML is stale; each failure names its fix. Never edit the HTML or `stamp.json` by hand, and never record a review you did not do. Workflow: `docs/architecture/README.md`.
 
-**Agent skill:** a change to an MCP tool or its args, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards: frontmatter, every registered tool named and no unknown snake_case name, every Agent-visible error code in `src/disk/errors.ts` named and no unknown code, the frame width / gap / height / posted-HTML limits, the `Frame.svelte` `sandbox` value, and no `.vibeboard/artboards/` path. The CSP and all other prose are on you.
+**Agent skill:** a change to an MCP tool or its args, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards: frontmatter, every registered tool named and no unknown snake_case name, every Agent-visible error code in `src/disk/errors.ts` named and no unknown code, the frame width range and default width, gap, height and posted-HTML limits, the `Frame.svelte` `sandbox` value, no `.vibeboard/artboards/` path, and that the MCP instructions start at the skill heading with the Essentials section ending within about 2 KB. The CSP and all other prose are on you.
 
 Claude Code, Codex, and every other AI tool must not add AI attribution to
 commits or pull requests, including AI `Co-Authored-By` trailers or generated-by
@@ -67,7 +67,7 @@ Approval boundaries:
 - Verify: `pnpm verify`
 - Test: `pnpm test` (`vp test`: Vitest over `src/**/*.test.ts` and `scripts/**/*.test.mjs`). No Electron suite (plain VS Code lacks the Cursor API).
 - Fix: `pnpm exec vp check --fix`
-- Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). Confirm `dist/mcp.js` exists first.
+- Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). F5 runs `compile` first (`.vscode/launch.json` `preLaunchTask`); check `dist/mcp.js` only if compile failed.
 - Architecture diagram: `pnpm architecture:render` (fetches Archify at its pinned commit, needs GitHub access and a local Chrome; local only) and `pnpm architecture:reviewed` (records a review of the watched map sections, offline)
 - Package `.vsix`: `pnpm vsix`
 - Other scripts: `package.json` (coverage, compile, watch, package, knip; Verify also runs `knip` and `knip --production`).

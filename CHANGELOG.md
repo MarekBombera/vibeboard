@@ -6,11 +6,34 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [0.5.0]
+
+- Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.1.0` to `bombic.vibeboard-0.5.0` in that agent's config.
+- Pages: several designs per workspace, each with its own frames, layout and comments. A Pages menu switches the stage; new MCP tools `list_pages`, `create_page` and `open_page` (14 tools). An existing `.vibeboard/` moves into `pages/page-1/` once.
+- Quality pass (11a–11h): one panel refresh path, host code on small ports with real-disk tests, a smaller comments module, zod parsing at every trust boundary, and a gated architecture diagram.
 - Renamed from cursor-design to Vibeboard Design (extension id `bombic.vibeboard`): commands `vibeboard.*`, MCP server `vibeboard`, env `VIBEBOARD_WORKSPACE_ROOT(S)`, Agent skill `skills/vibeboard/`, workspace folder `.vibeboard/`. On activation a trusted workspace's `.cursor-design/` is moved to `.vibeboard/` once; when both exist, `.vibeboard/` is used and a warning says the old folder was ignored.
-- README: VS Code setup (add the bundled MCP server to your agent by hand).
+- README: setup for agents other than Cursor and VS Code.
 - Agent-agnostic: any MCP-capable agent drives the artboard. VS Code now registers the MCP server itself (`mcpServerDefinitionProviders`, Cursor keeps its own API, never both); the server sends the Agent skill as MCP instructions to every agent; panel copy says "your agent" instead of Cursor Agent.
 - MCP server takes the workspace folder from the client (MCP roots), so with several Cursor windows open the agent writes into its own window's folder; `VIBEBOARD_WORKSPACE_ROOT(S)` is now the fallback for clients without roots support. A window with no folder open no longer replaces the server registration, and closing a Cursor window no longer unregisters the server the other windows use.
 - Upgrading from cursor-design: uninstall the old `cursor-design.cursor-design` extension and quit Cursor first (an old extension or MCP process recreates `.cursor-design/`), delete `~/.cursor/skills/cursor-design/`, and allowlist the `vibeboard` MCP server. If you committed `.cursor-design/`, commit the move to `.vibeboard/`.
+
+## [0.4] - 2026-11-20
+
+- Edit mode: click an element and change its text, font size, colour, padding or margin in the inspector; the save changes only that spot of the artboard HTML.
+- Undo / Redo for panel edits.
+- 11 MCP tools, unchanged.
+
+## [0.3] - 2026-11-18
+
+- Svelte chrome, frame drag and resize.
+- Comments for the Agent: Comment mode, pins, Comments panel, Copy for Agent.
+- MCP tools `list_comments`, `get_comment`, `resolve_comment` (11 tools).
+
+## [0.2] - 2026-10-18
+
+- Multi-frame canvas: many fixed-width frames on a zoomable, pannable stage.
+- MCP tool `place_frame`; `list_artboards` returns the layout.
+- Export writes every frame, an `IMPLEMENT.md` index and a view-only `canvas.html`.
 
 ## [0.1.0] - 2026-09-13
 

@@ -18,7 +18,7 @@ alwaysApply: false
 
 - Never `"activationEvents": ["*"]`. Activation is `onStartupFinished` (MCP registers on activate); contributed `commands` already activate. Add `onWebviewPanel:<viewType>` only if you register a serializer.
 - `activate` registers commands, MCP and watchers, then returns: no workspace walk, network or waiting on the MCP handshake.
-- Never open the panel on activate, update or per window; only from the command or MCP `set_artboard`.
+- Never open the panel on activate, update or per window; only from the command or MCP `set_artboard` / `create_page`.
 - Push every command, watcher, `OutputChannel`, status item and MCP registration to `context.subscriptions`. Panel-local timers and listeners die in `onDidDispose`. One panel: a second open reveals it, never creates another.
 
 ## Commands
