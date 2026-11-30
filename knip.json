@@ -3,6 +3,7 @@
 		"src/extension.ts!",
 		"src/mcp/server.ts!",
 		"src/**/*.test.ts",
+		"scripts/**/*.test.mjs",
 		"vite.webview.config.ts",
 		"src/webview/main.ts!",
 		"tests/browser/playwright.config.ts",

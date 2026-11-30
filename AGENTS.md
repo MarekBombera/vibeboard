@@ -6,6 +6,8 @@
 
 **After work:** run `pnpm verify`; never skip it.
 
+**Architecture diagram:** `docs/architecture/architecture.html` mirrors the Runtime map in `blueprint/context/system-map.md`. Verify's `scripts/check-architecture.mjs` fails when a watched map section changed without a recorded review, the diagram and the Runtime map differ in a node, edge or region, a cited file is gone, or the HTML is stale; each failure names its fix. Never edit the HTML or `stamp.json` by hand, and never record a review you did not do. Workflow: `docs/architecture/README.md`.
+
 **Agent skill:** a change to an MCP tool or its args, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards: frontmatter, every registered tool named and no unknown snake_case name, every Agent-visible error code in `src/disk/errors.ts` named and no unknown code, the frame width / gap / height / posted-HTML limits, the `Frame.svelte` `sandbox` value, and no `.vibeboard/artboards/` path. The CSP and all other prose are on you.
 
 Claude Code, Codex, and every other AI tool must not add AI attribution to
@@ -61,11 +63,12 @@ Approval boundaries:
 ## Commands
 
 - Install: `pnpm install`
-- Check: `pnpm run check` (`vp check`, then the agent rules check)
+- Check: `pnpm run check` (`vp check`, then the agent rules check and the architecture gate)
 - Verify: `pnpm verify`
-- Test: `pnpm test` (`vp test`: Vitest over `src/**/*.test.ts`). No Electron suite (plain VS Code lacks the Cursor API).
+- Test: `pnpm test` (`vp test`: Vitest over `src/**/*.test.ts` and `scripts/**/*.test.mjs`). No Electron suite (plain VS Code lacks the Cursor API).
 - Fix: `pnpm exec vp check --fix`
 - Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). Confirm `dist/mcp.js` exists first.
+- Architecture diagram: `pnpm architecture:render` (fetches Archify at its pinned commit, needs GitHub access and a local Chrome; local only) and `pnpm architecture:reviewed` (records a review of the watched map sections, offline)
 - Package `.vsix`: `pnpm vsix`
 - Other scripts: `package.json` (coverage, compile, watch, package, knip; Verify also runs `knip` and `knip --production`).
 

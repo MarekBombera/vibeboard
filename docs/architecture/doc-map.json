@@ -1,0 +1,37 @@
+{
+	"watched": [
+		"blueprint/context/system-map.md#runtime-map",
+		"blueprint/context/system-map.md#message-contract-shipped"
+	],
+	"flowchartSource": "blueprint/context/system-map.md#runtime-map",
+	"docIds": {
+		"Agent": ["agent"],
+		"MCP": ["mcp-tools"],
+		"Tools": ["mcp-tools"],
+		"Host": ["register", "migrate", "commands", "watcher", "skill", "panel"],
+		"Watcher": ["watcher"],
+		"Panel": ["panel"],
+		"Cmds": ["commands"],
+		"Skill": ["skill"],
+		"Register": ["register"],
+		"Migrate": ["migrate"],
+		"Webview": ["chrome", "frames"],
+		"Chrome": ["chrome"],
+		"Frames": ["frames"],
+		"Disk": ["disk"],
+		"Home": ["home-skill"],
+		"State": ["webview-state"],
+		"Clip": ["clipboard"],
+		"User": ["user"]
+	},
+	"notDrawn": [
+		{
+			"edge": "User --> Agent",
+			"reason": "The chat between the user and the agent happens outside the extension; the Agent and MCP card states it, and the line would cross the whole diagram."
+		},
+		{
+			"edge": "User --> Cmds",
+			"reason": "Starting a command from the Command Palette is the editor's own UI; the Commands box names the three commands, and the line would cross the host region."
+		}
+	]
+}

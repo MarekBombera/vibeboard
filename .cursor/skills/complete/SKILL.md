@@ -338,6 +338,10 @@ shipped data flow:
   map's **Chart checklist**.
 - Keep rule 02's message invariants and the map's message contract table in
   step with the code.
+- A change to a section the architecture diagram watches fails Verify until
+  the diagram is reviewed against it: follow `docs/architecture/README.md`
+  (edit `diagram.json` and `pnpm architecture:render` when the picture no
+  longer matches, then `pnpm architecture:reviewed`).
 - Set **Last verified against code** to this work item.
 - When the work item changed no cross-process or cross-document flow, change
   only that line.

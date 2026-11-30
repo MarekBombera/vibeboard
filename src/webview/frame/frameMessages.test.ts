@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 
@@ -9,7 +9,9 @@ import {
 	MAX_PICK_STYLE_CHARS,
 	MAX_SELECTOR_CHARS,
 } from '../../disk/layout';
+import * as toolNames from '../../mcp/toolNames';
 import type { ChromeMessage, HostMessage } from '../hostMessages';
+import type { ChromeFrameMessage, FrameMessage } from './frameMessages';
 import {
 	EDIT_APPLY_MESSAGE,
 	FRAME_ANCHORS_MESSAGE,
@@ -221,4 +223,79 @@ test('system map message contract names exactly the host and chrome messages', (
 	}
 	assert.deepEqual(named.get('host → chrome'), new Set(Object.keys(HOST_TO_CHROME)));
 	assert.deepEqual(named.get('chrome → host'), new Set(Object.keys(CHROME_TO_HOST)));
+});
+
+// Same type-pinned lists for the frame: a new or removed message type fails type-checking here.
+const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
+	'cd:frame-height': true,
+	'cd:frame-wheel': true,
+	'cd:ready': true,
+	'cd:hover': true,
+	'cd:pick': true,
+	'cd:key': true,
+	'cd:anchor-rects': true,
+};
+const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
+	'cd:mode': true,
+	'cd:pick-parent': true,
+	'cd:pick-child': true,
+	'cd:anchors': true,
+	'cd:pick-refresh': true,
+	'cd:edit-apply': true,
+};
+
+const runtimeMapSection = (): string => {
+	const map = readFileSync(join(process.cwd(), 'blueprint/context/system-map.md'), 'utf8');
+	const start = map.indexOf('## Runtime map');
+	assert.ok(start >= 0);
+	return map.slice(start, map.indexOf('\n## ', start + 1));
+};
+
+/** Wire names (`scope:name`) on every Runtime map edge from one node to another. */
+const namesOnEdges = (from: string, to: string): Set<string> => {
+	const names = new Set<string>();
+	for (const line of runtimeMapSection().split('\n')) {
+		const edge = line.trim();
+		if (edge.startsWith(`${from} -->`) && edge.endsWith(`| ${to}`)) {
+			for (const name of edge.match(/\b[a-z]+:[a-z][a-z-]*/g) ?? []) {
+				names.add(name);
+			}
+		}
+	}
+	return names;
+};
+
+// The architecture diagram (docs/architecture) is gated against the Runtime map, so the map's
+// wire names must be the code's: a new message or tool fails here until the map names it.
+test('system map Runtime map names exactly the messages on each edge', () => {
+	assert.deepEqual(namesOnEdges('Panel', 'Chrome'), new Set(Object.keys(HOST_TO_CHROME)));
+	assert.deepEqual(namesOnEdges('Chrome', 'Panel'), new Set(Object.keys(CHROME_TO_HOST)));
+	assert.deepEqual(namesOnEdges('Frames', 'Chrome'), new Set(Object.keys(FRAME_TO_CHROME)));
+	assert.deepEqual(namesOnEdges('Chrome', 'Frames'), new Set(Object.keys(CHROME_TO_FRAME)));
+});
+
+test('system map Runtime map names exactly the MCP tools', () => {
+	const toolsNode = runtimeMapSection()
+		.split('\n')
+		.find((line) => line.trim().startsWith('Tools['));
+	assert.ok(toolsNode);
+	assert.deepEqual(
+		new Set(toolsNode.match(/\b[a-z]+(?:_[a-z]+)+\b/g)),
+		new Set(Object.values(toolNames)),
+	);
+});
+
+test('system map Runtime map names only identifiers that still exist in the code', () => {
+	const source = readdirSync(join(process.cwd(), 'src'), { recursive: true, encoding: 'utf8' })
+		.filter((name) => /\.(?:ts|svelte)$/.test(name) && !name.endsWith('.test.ts'))
+		.map((name) => readFileSync(join(process.cwd(), 'src', name), 'utf8'))
+		.join('\n');
+	const chart = runtimeMapSection().split('```')[1] ?? '';
+	const named = new Set(chart.match(/\b[a-z]+[A-Z][A-Za-z]*\b/g));
+	assert.ok(named.size > 10);
+	assert.deepEqual(
+		// Whole words: `updateArtboard` must not pass because `updateArtboardInputSchema` exists.
+		[...named].filter((name) => !new RegExp(String.raw`\b${name}\b`).test(source)),
+		[],
+	);
 });

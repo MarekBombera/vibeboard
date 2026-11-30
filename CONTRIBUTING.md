@@ -26,6 +26,8 @@ Then in the **Extension Development Host** window (not this repo window):
 
 Output: **View → Output → Vibeboard**.
 
+The architecture diagram (`docs/architecture/architecture.html`, open it from disk) is generated and gated by Verify: when the gate fails, follow [`docs/architecture/README.md`](./docs/architecture/README.md).
+
 Browser tests (`pnpm test:browser`) and the chrome gallery (`pnpm gallery`) are described in [`AGENTS.md`](./AGENTS.md#commands).
 
 ## Showcase media

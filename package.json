@@ -28,8 +28,8 @@
 	"main": "./dist/extension.js",
 	"scripts": {
 		"vscode:prepublish": "pnpm run package",
-		"check": "vp check && node scripts/check-agent-rules.mjs",
-		"verify": "vp check && node scripts/check-agent-rules.mjs && knip && knip --production && svelte-check --tsconfig ./tsconfig.webview.json --fail-on-warnings && tsc -p tsconfig.webview-tests.json && vp test && vp pack && vp build -c vite.webview.config.ts",
+		"check": "vp check && node scripts/check-agent-rules.mjs && node scripts/check-architecture.mjs",
+		"verify": "vp check && node scripts/check-agent-rules.mjs && node scripts/check-architecture.mjs && knip && knip --production && svelte-check --tsconfig ./tsconfig.webview.json --fail-on-warnings && tsc -p tsconfig.webview-tests.json && vp test && vp pack && vp build -c vite.webview.config.ts",
 		"compile": "vp check --no-fmt && vp pack && vp build -c vite.webview.config.ts",
 		"watch": "pnpm run --parallel \"/^watch:/\"",
 		"watch:pack": "vp pack --watch",
@@ -41,7 +41,9 @@
 		"gallery": "CD_GALLERY=1 pnpm test:browser gallery --no-deps",
 		"showcase": "CD_SHOWCASE=1 pnpm test:browser showcase",
 		"coverage": "vp test --coverage",
-		"knip": "knip"
+		"knip": "knip",
+		"architecture:render": "node scripts/render-architecture.mjs",
+		"architecture:reviewed": "node scripts/render-architecture.mjs --reviewed"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/server": "^2.4.0",

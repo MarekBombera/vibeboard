@@ -1,0 +1,456 @@
+{
+	"schema_version": 1,
+	"diagram_type": "architecture",
+	"meta": {
+		"title": "Vibeboard runtime architecture",
+		"output": "architecture.html",
+		"locale": "en",
+		"quality_profile": "showcase"
+	},
+	"components": [
+		{
+			"id": "agent",
+			"type": "external",
+			"label": "Agent",
+			"sublabel": "Cursor, Copilot, Claude Code",
+			"pos": [40, 40],
+			"size": [170, 64]
+		},
+		{
+			"id": "mcp-tools",
+			"type": "backend",
+			"label": "MCP tools",
+			"sublabel": "stdio, one disk queue",
+			"pos": [330, 40],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/mcp/vibeboardMcpServer.ts",
+					"label": "server and instructions"
+				},
+				{
+					"path": "src/mcp/mcpToolResult.ts",
+					"label": "runQueued: args, roots, queue, open page"
+				},
+				{
+					"path": "src/mcp/mcpQueue.ts",
+					"label": "one disk operation at a time"
+				}
+			]
+		},
+		{
+			"id": "disk",
+			"type": "database",
+			"label": ".vibeboard/ on disk",
+			"sublabel": "project.json, pages/<id>/ (manifest, canvas, comments, artboards), handoff/, deleted/, .lock, .ensure-panel",
+			"pos": [620, 40],
+			"size": [750, 64],
+			"sources": [
+				{
+					"path": "src/disk/layout.ts",
+					"label": "folder and file names"
+				},
+				{
+					"path": "src/disk/openPage.ts",
+					"label": "open-page resolver, 0.4 layout migration"
+				},
+				{
+					"path": "src/disk/workspaceLock.ts",
+					"label": "cross-process lock"
+				}
+			]
+		},
+		{
+			"id": "register",
+			"type": "backend",
+			"label": "MCP registration",
+			"sublabel": "Cursor or VS Code API",
+			"pos": [330, 230],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/mcp/registerVibeboardMcp.ts",
+					"label": "Cursor or VS Code API"
+				}
+			]
+		},
+		{
+			"id": "migrate",
+			"type": "backend",
+			"label": "Folder migration",
+			"sublabel": ".cursor-design/, once",
+			"pos": [620, 230],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/host/hostFs.ts",
+					"label": "migrateLegacyDesignFolders"
+				},
+				{
+					"path": "src/disk/layoutFs.ts",
+					"label": "migrateLegacyDesignDir: the rename"
+				}
+			]
+		},
+		{
+			"id": "commands",
+			"type": "backend",
+			"label": "Commands",
+			"sublabel": "Open, Export, Reveal",
+			"pos": [830, 230],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/commands/commandIds.ts",
+					"label": "command ids"
+				},
+				{
+					"path": "src/host/handleOpenArtboard.ts",
+					"label": "Open Artboard"
+				},
+				{
+					"path": "src/commands/exportHandoff.ts",
+					"label": "Export Handoff"
+				}
+			]
+		},
+		{
+			"id": "watcher",
+			"type": "backend",
+			"label": "Disk watcher",
+			"sublabel": "debounced fs events",
+			"pos": [1200, 230],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/host/watchArtboardDisk.ts",
+					"label": "vscode watcher shell"
+				},
+				{
+					"path": "src/host/watchStep.ts",
+					"label": "pure event step"
+				}
+			]
+		},
+		{
+			"id": "skill",
+			"type": "backend",
+			"label": "Agent skill sync",
+			"sublabel": "Cursor only",
+			"pos": [330, 400],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/host/agentSkill.ts",
+					"label": "syncAgentSkill"
+				}
+			]
+		},
+		{
+			"id": "panel",
+			"type": "backend",
+			"label": "Artboard panel",
+			"sublabel": "posts and request handlers",
+			"pos": [1010, 400],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/panel/openArtboardPanel.ts",
+					"label": "WebviewPanel and ports"
+				},
+				{
+					"path": "src/host/refreshPanel.ts",
+					"label": "last-started-wins refresh"
+				},
+				{
+					"path": "src/host/chromeMessageSchema.ts",
+					"label": "chrome to host schema"
+				}
+			]
+		},
+		{
+			"id": "home-skill",
+			"type": "database",
+			"label": "~/.cursor/skills",
+			"sublabel": "vibeboard/SKILL.md",
+			"pos": [40, 400],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "skills/vibeboard/SKILL.md",
+					"label": "the shipped skill"
+				}
+			]
+		},
+		{
+			"id": "clipboard",
+			"type": "external",
+			"label": "System clipboard",
+			"sublabel": "Copy for Agent",
+			"pos": [1460, 400],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/host/commentPrompt.ts",
+					"label": "the locked prompt"
+				}
+			]
+		},
+		{
+			"id": "chrome",
+			"type": "frontend",
+			"label": "Svelte chrome",
+			"sublabel": "stage, toolbar, panels",
+			"pos": [1010, 590],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/webview/hostBridge.svelte.ts",
+					"label": "the one host bridge"
+				},
+				{
+					"path": "src/webview/frame/frameMessageSchema.ts",
+					"label": "parses frame to chrome messages"
+				},
+				{
+					"path": "src/webview/stampArtboardHtml.ts",
+					"label": "builds each frame document"
+				}
+			]
+		},
+		{
+			"id": "frames",
+			"type": "frontend",
+			"label": "Artboard frames",
+			"sublabel": "sandboxed blob iframes",
+			"pos": [1300, 590],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/webview/Frame.svelte",
+					"label": "iframe and sandbox"
+				},
+				{
+					"path": "src/webview/frame/runtime.ts",
+					"label": "injected runtime"
+				},
+				{
+					"path": "src/webview/frame/frameMessages.ts",
+					"label": "parseChromeFrameMessage: chrome to frame guard"
+				}
+			]
+		},
+		{
+			"id": "webview-state",
+			"type": "database",
+			"label": "Webview state",
+			"sublabel": "view, drafts, heights",
+			"pos": [720, 590],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/webview/savedState.ts",
+					"label": "parse and save"
+				}
+			]
+		},
+		{
+			"id": "user",
+			"type": "external",
+			"icon": "person",
+			"label": "User",
+			"sublabel": "panel and agent chat",
+			"pos": [1010, 780],
+			"size": [170, 64]
+		}
+	],
+	"boundaries": [
+		{
+			"kind": "region",
+			"label": "MCP process (dist/mcp.js, stdio)",
+			"wraps": ["mcp-tools"]
+		},
+		{
+			"kind": "region",
+			"label": "Extension host (dist/extension.js)",
+			"wraps": ["register", "migrate", "commands", "watcher", "skill", "panel"]
+		},
+		{
+			"kind": "region",
+			"label": "Webview (chrome CSP, nonce)",
+			"wraps": ["chrome", "frames"]
+		}
+	],
+	"connections": [
+		{
+			"id": "agent-calls-tools",
+			"from": "agent",
+			"to": "mcp-tools",
+			"label": "tool calls",
+			"variant": "emphasis"
+		},
+		{
+			"id": "tools-answer-agent",
+			"from": "mcp-tools",
+			"to": "agent",
+			"label": "results, roots/list"
+		},
+		{
+			"id": "register-launches-tools",
+			"from": "register",
+			"to": "mcp-tools",
+			"label": "launch definition",
+			"variant": "dashed"
+		},
+		{
+			"id": "tools-use-disk",
+			"from": "mcp-tools",
+			"to": "disk",
+			"label": "read, write",
+			"variant": "emphasis"
+		},
+		{
+			"id": "migrate-renames-folder",
+			"from": "migrate",
+			"to": "disk",
+			"label": "rename once"
+		},
+		{
+			"id": "skill-copies-home",
+			"from": "skill",
+			"to": "home-skill",
+			"label": "copy if changed"
+		},
+		{
+			"id": "disk-notifies-watcher",
+			"from": "disk",
+			"to": "watcher",
+			"label": "fs events",
+			"variant": "emphasis"
+		},
+		{
+			"id": "watcher-refreshes-panel",
+			"from": "watcher",
+			"to": "panel",
+			"label": "refresh, open on .ensure-panel"
+		},
+		{
+			"id": "commands-open-panel",
+			"from": "commands",
+			"to": "panel",
+			"label": "open"
+		},
+		{
+			"id": "commands-export",
+			"from": "commands",
+			"to": "disk",
+			"label": "export"
+		},
+		{
+			"id": "panel-posts-chrome",
+			"from": "panel",
+			"to": "chrome",
+			"label": "snapshots, answers",
+			"variant": "emphasis"
+		},
+		{
+			"id": "chrome-asks-panel",
+			"from": "chrome",
+			"to": "panel",
+			"label": "requests"
+		},
+		{
+			"id": "panel-uses-disk",
+			"from": "panel",
+			"to": "disk",
+			"label": "reads, writes"
+		},
+		{
+			"id": "panel-copies-prompt",
+			"from": "panel",
+			"to": "clipboard",
+			"label": "prompt"
+		},
+		{
+			"id": "chrome-saves-state",
+			"from": "chrome",
+			"to": "webview-state",
+			"label": "get, set"
+		},
+		{
+			"id": "chrome-builds-frames",
+			"from": "chrome",
+			"to": "frames",
+			"label": "blob URL, cd:*",
+			"variant": "emphasis"
+		},
+		{
+			"id": "frames-report-chrome",
+			"from": "frames",
+			"to": "chrome",
+			"label": "cd:* reports"
+		},
+		{
+			"id": "watcher-deletes-marker",
+			"from": "watcher",
+			"to": "disk",
+			"label": "delete .ensure-panel",
+			"variant": "dashed"
+		},
+		{
+			"id": "user-drives-chrome",
+			"from": "user",
+			"to": "chrome",
+			"label": "pointer, keys"
+		},
+		{
+			"id": "clipboard-to-user",
+			"from": "clipboard",
+			"to": "user",
+			"label": "paste into chat",
+			"variant": "dashed"
+		}
+	],
+	"cards": [
+		{
+			"dot": "cyan",
+			"title": "Agent and MCP",
+			"items": [
+				"The brain is the agent the user chats with; the extension never calls a model",
+				"The extension only registers a launch definition: the editor spawns dist/mcp.js; other agents add the stdio server by hand (README)",
+				"On initialize the server sends the shipped skill body as its instructions",
+				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env",
+				"Every tool parses its args with a strict schema, then resolves the open page once"
+			]
+		},
+		{
+			"dot": "violet",
+			"title": "Disk is the source of truth",
+			"items": [
+				"project.json names the open page; each page folder holds its manifest, canvas, comments and artboards",
+				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard and the export tail; set_artboard and set_active_artboard write without it",
+				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel, and the watcher opens the panel on it"
+			]
+		},
+		{
+			"dot": "emerald",
+			"title": "Extension host",
+			"items": [
+				"Registers the MCP server in Cursor or in VS Code, never both, on activate, trust grant and folder change",
+				"The watcher refreshes only while a panel is open; one refresh posts a snapshot, then the comments",
+				"Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now",
+				"Edits and undo go through the same checked write as the Agent's update_artboard"
+			]
+		},
+		{
+			"dot": "rose",
+			"title": "Webview and frames",
+			"items": [
+				"The chrome never touches disk or MCP; it talks to the host (postMessage, getState and setState) and to its frames",
+				"Each frame is a sandboxed blob iframe with an inline-only CSP: no script, style, image, font or fetch loads from outside",
+				"Host to chrome, chrome to host and frame to chrome are strict zod schemas: an unknown key rejects the message",
+				"Chrome to frame (cd:mode, picking, anchors, the Edit-mode preview) goes through the runtime's hand guard, accepted only from the parent it captured"
+			]
+		}
+	]
+}
