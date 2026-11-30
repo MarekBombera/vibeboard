@@ -19,6 +19,7 @@ Names: `src/mcp/toolNames.ts`; Agent-facing contract: shipped `skills/vibeboard/
 - `export_artboard` writes every frame to `handoff/<exportId>/` and takes no `artboardId` (a stray one is an unknown key). `handoff_status` is stale when a frame's HTML changed or a frame was added or removed since the last export.
 - Pages (10c): `list_pages`, `create_page` (blank `artboard`, opens the page; a never-opened folder's blank page-1 is adopted), `open_page` in `pageTools.ts`, on plain `runQueued`. Every other tool runs through `runOnOpenPage`, which resolves once, reads the title before the op and adds `page: { id, title } | null` to success results. A malformed `pageId` is `INVALID_ARGS`; an unknown one `PAGE_NOT_FOUND`. `get_comment` / `resolve_comment` name the page that holds a comment missing from the open page.
 - `place_frame` returns every frame. `list_comments` defaults to every unresolved comment and returns `replyCount`, not `replies` (`targetMissing: null` = unchecked); `get_comment` has replies, flags checked against disk; `resolve_comment`'s `note` is stored as an agent reply.
+- Prompts (12a): `design` and `handoff` in `prompts.ts`, no arguments, fixed text, no disk, roots or `runQueued`. The skill names every prompt (`agentSkill.test.ts`).
 
 ## Disk and lock
 

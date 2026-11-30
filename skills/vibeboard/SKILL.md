@@ -31,6 +31,7 @@ The sections below give every tool, limit, workflow and error code.
 - `.vibeboard/artboards` is a file, not a folder. Never delete or replace it. A tool failing with `.vibeboard/artboards must be a directory (symlinks rejected).` means an older vibeboard MCP server is still running: ask the user to restart whatever started it (quit and reopen Cursor or VS Code, or restart the agent).
 - If none of these tools exist here, vibeboard is not set up: ignore this skill. If the server is set up but disabled or failing, see the last paragraph of Errors.
 - **Tool descriptions can be out of date.** After the extension updates, the old vibeboard server keeps running, with its old tools and descriptions, until whatever started it restarts (in Cursor: until Cursor is quit). If a vibeboard tool's description disagrees with this skill, follow this skill and tell the user once to quit and reopen their editor or restart the agent. What a tool actually returns (results and errors) always wins.
+- The server also offers two prompts, which clients that support MCP prompts show as slash commands: `design` (start designing in Vibeboard) and `handoff` (run the hand-off workflow). A user who starts with one wants that workflow from this skill.
 
 ## Tools
 
@@ -128,7 +129,7 @@ Rules:
 ### Hand off to code
 
 1. `handoff_status()`. Check its `page` is the design the user means; if not, `open_page` first. If `stale` is true, call `export_artboard()`. Each page exports on its own.
-2. Open `IMPLEMENT.md` in the returned `handoffPath` (`.vibeboard/handoff/<exportId>/`) and follow it. Its `page` line names the page it came from. Implement each frame from its own `index.html`, never from screenshots or `canvas.html`.
+2. Open `IMPLEMENT.md` in the export's folder and follow it: the returned `handoffPath` when you just exported, else `.vibeboard/handoff/<lastExport.exportId>/` from `handoff_status`. Its `page` line names the page it came from. Implement each frame from its own `index.html`, never from screenshots or `canvas.html`.
 3. Frames that show one page at different widths are variants of one responsive page: combine them with media queries.
 4. The design uses system fonts and placeholder boxes only because of the panel's sandbox. In the real app, use the project's real fonts, images and icons.
 5. You write the app code yourself. The tools never touch it, and nothing under `.vibeboard/` is copied into the app.

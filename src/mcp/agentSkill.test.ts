@@ -1,6 +1,8 @@
-import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { Client, InMemoryTransport, type CallToolResult } from '@modelcontextprotocol/client';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 
@@ -14,12 +16,14 @@ import {
 } from '../disk/layout';
 import { artboardToolInputSchemas } from './artboardTools';
 import { commentToolInputSchemas } from './commentTools';
+import { VIBEBOARD_WORKSPACE_ROOT_ENV } from './mcpIdentity';
 import { pageToolInputSchemas } from './pageTools';
+import { EXPORT_ARTBOARD_TOOL, HANDOFF_STATUS_TOOL, SET_ARTBOARD_TOOL } from './toolNames';
 import { createVibeboardMcpServer } from './vibeboardMcpServer';
 
-// Drift guard for the shipped Agent skill (skills/vibeboard/SKILL.md): a tool, Agent-visible
-// error code, frame limit or sandbox change that lands without the skill fails here. AGENTS.md
-// covers the prose a test cannot see.
+// Drift guard for the shipped Agent skill (skills/vibeboard/SKILL.md): a tool, prompt,
+// Agent-visible error code, frame limit or sandbox change that lands without the skill fails
+// here. AGENTS.md covers the prose a test cannot see.
 
 const readRepoFile = (path: string): string => readFileSync(join(process.cwd(), path), 'utf8');
 
@@ -98,13 +102,23 @@ test('the skill never names the old artboards folder', () => {
 	assert.ok(!skill.includes('.vibeboard/artboards/'));
 });
 
-test('the server advertises the skill body as MCP instructions, essentials first', async () => {
+// The real server over an in-memory link (rule 09: never hand-built JSON-RPC).
+const withClient = async (run: (client: Client) => Promise<void>): Promise<void> => {
 	// The pack outDir: dist/mcp.js runs with __dirname = <extension>/dist.
 	const server = createVibeboardMcpServer(join(process.cwd(), 'dist'));
-	const client = new Client({ name: 'vibeboard-instructions', version: '0.0.0' });
+	const client = new Client({ name: 'vibeboard-skill-test', version: '0.0.0' });
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
 	try {
+		await run(client);
+	} finally {
+		await client.close();
+		await server.close();
+	}
+};
+
+test('the server advertises the skill body as MCP instructions, essentials first', async () => {
+	await withClient(async (client) => {
 		const instructions = client.getInstructions() ?? '';
 		// No frontmatter and no Cursor-only managed-file note.
 		assert.ok(instructions.startsWith('# vibeboard\n'), 'instructions start at the skill heading');
@@ -112,8 +126,110 @@ test('the server advertises the skill body as MCP instructions, essentials first
 		const essentialsEnd = instructions.indexOf('The sections below give every tool');
 		assert.ok(essentialsEnd > 0 && essentialsEnd < 2048, `essentials end at ${essentialsEnd}`);
 		assert.ok(instructions.includes('`DISK_ERROR`'), 'the full skill follows the essentials');
+	});
+});
+
+// Every prompt test first asserts a non-empty list: a server with no prompts must not pass.
+const listPromptNames = async (client: Client): Promise<string[]> => {
+	const { prompts } = await client.listPrompts();
+	assert.ok(prompts.length > 0, 'the server lists no prompts');
+	return prompts.map((prompt) => prompt.name);
+};
+
+const promptText = async (client: Client, name: string): Promise<string> => {
+	const { messages } = await client.getPrompt({ name });
+	assert.equal(messages.length, 1, `prompt ${name} returns one message`);
+	const [message] = messages;
+	assert.equal(message?.role, 'user');
+	assert.equal(message?.content.type, 'text');
+	return message?.content.type === 'text' ? message.content.text : '';
+};
+
+test('every registered prompt is named in the skill', async () => {
+	await withClient(async (client) => {
+		for (const name of await listPromptNames(client)) {
+			assert.ok(skill.includes(`\`${name}\``), `skill does not mention prompt \`${name}\``);
+		}
+	});
+});
+
+test('prompt text names only real tools', async () => {
+	await withClient(async (client) => {
+		for (const name of await listPromptNames(client)) {
+			const words = (await promptText(client, name)).match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [];
+			assert.ok(words.length > 0, `prompt ${name} names no tool`);
+			for (const word of words) {
+				assert.ok(DOCUMENTED_TOOLS.has(word), `prompt ${name} mentions unknown tool \`${word}\``);
+			}
+		}
+	});
+});
+
+// ponytail: a length guard, not a duplication check. A prompt that needs more raises the cap in
+// the same change, with the reason.
+const MAX_PROMPT_TEXT_UNITS = 600;
+
+test('each prompt stays short', async () => {
+	await withClient(async (client) => {
+		for (const name of await listPromptNames(client)) {
+			const { length } = await promptText(client, name);
+			assert.ok(length <= MAX_PROMPT_TEXT_UNITS, `prompt ${name} is ${length} units`);
+		}
+	});
+});
+
+const toolBody = (result: CallToolResult): unknown => {
+	assert.notEqual(result.isError, true, 'tool call failed');
+	const [block] = result.content;
+	assert.ok(block?.type === 'text');
+	const body: unknown = JSON.parse(block.text);
+	assert.ok(body !== null && typeof body === 'object', 'tool result body is not an object');
+	return body;
+};
+
+const keysDeep = (value: unknown, keys = new Set<string>()): Set<string> => {
+	if (value !== null && typeof value === 'object') {
+		for (const [key, child] of Object.entries(value)) {
+			keys.add(key);
+			keysDeep(child, keys);
+		}
+	}
+	return keys;
+};
+
+test('the handoff prompt names only fields the export and status results carry', async () => {
+	const workspaceRoot = await mkdtemp(join(tmpdir(), 'vibeboard-prompt-'));
+	const previousRoot = process.env[VIBEBOARD_WORKSPACE_ROOT_ENV];
+	process.env[VIBEBOARD_WORKSPACE_ROOT_ENV] = workspaceRoot;
+	try {
+		await withClient(async (client) => {
+			await client.callTool({
+				name: SET_ARTBOARD_TOOL,
+				arguments: { artboardId: 'hero', html: '<p>hero</p>' },
+			});
+			const exported = toolBody(
+				await client.callTool({ name: EXPORT_ARTBOARD_TOOL, arguments: {} }),
+			);
+			const status = toolBody(await client.callTool({ name: HANDOFF_STATUS_TOOL, arguments: {} }));
+			const resultKeys = keysDeep([exported, status]);
+			const text = await promptText(client, 'handoff');
+			// camelCase anywhere, bare backticked words and path placeholders (`<lastExport.exportId>`).
+			const fields = [
+				...(text.match(/\b[a-z]+[A-Z][A-Za-z]*\b/g) ?? []),
+				...[...text.matchAll(/`([a-z]+)`/g)].map((match) => match[1] ?? ''),
+				...[...text.matchAll(/<([A-Za-z.]+)>/g)].flatMap((match) => (match[1] ?? '').split('.')),
+			];
+			assert.ok(fields.length > 0, 'the handoff prompt names no result field');
+			for (const field of fields) {
+				assert.ok(resultKeys.has(field), `no tool result carries \`${field}\``);
+			}
+		});
 	} finally {
-		await client.close();
-		await server.close();
+		if (previousRoot === undefined) {
+			delete process.env[VIBEBOARD_WORKSPACE_ROOT_ENV];
+		} else {
+			process.env[VIBEBOARD_WORKSPACE_ROOT_ENV] = previousRoot;
+		}
+		await rm(workspaceRoot, { recursive: true, force: true });
 	}
 });

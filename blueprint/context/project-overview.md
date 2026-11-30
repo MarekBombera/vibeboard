@@ -1,8 +1,8 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash b07a70c3f70f6fc3ab35abb2f676beeed5dd702c94c91df1dd8ee49c1c601cba -->
+<!-- blueprint:source-hash d1602b18ff213974b1cef09dfaef6e3d121c6ee6b82c9019f2fbee053abf0eaf -->
 
-> Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. 0.2 made the panel a Figma-style multi-frame stage; 0.2.1 moved the repo onto Vite+; 0.3 shipped Svelte chrome, frame drag/resize, element picking and comments for the Agent; 0.4 Edit-lite shipped an Edit mode that saves text and inline styles straight to disk; 0.5 added pages: several designs per workspace, each with its own frames, layout and comments. A quality pass (item 11) followed.
+> Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. 0.2 made the panel a Figma-style multi-frame stage; 0.2.1 moved the repo onto Vite+; 0.3 shipped Svelte chrome, frame drag/resize, element picking and comments for the Agent; 0.4 Edit-lite shipped an Edit mode that saves text and inline styles straight to disk; 0.5 added pages: several designs per workspace, each with its own frames, layout and comments. A quality pass (item 11) followed. Next: 0.5.1 Front door (MCP prompts, sidebar, Open VSX, one-click agent connect).
 
 Coding SoT: `.claude/rules/` (00, 02-09; `.cursor/rules/*.mdc` link to them) and skills `vibeboard-build` (repo) and the shipped Agent skill `vibeboard` (`skills/vibeboard/SKILL.md`). Notion hub: https://app.notion.com/p/3d5500344e0881019a9fd659ccb7ffb4
 
@@ -37,18 +37,19 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
    - 9h **More edit fields: saving** - weight, italic, decoration, align, leading, case, tracking, background, radius, overflow, opacity, gap, border width/style/colour; one save can set or clear several properties as one write and one undo step; frame reports text-only / mixed / elements-only.
    - 9i **Inspector redesign** - sections by selection, compact two-column fields with a set-here dot, per-section Reset, Add border; notes `blueprint/reference/9i-inspector-notes.md`.
 10. **0.5 Projects + pages** (done) - several designs per workspace, each a page with its own frames, layout and comments; a Pages menu switches the stage; the Agent lists, creates and opens pages; existing folders migrate to page one; disk and export HTML stay pristine; zero new dependencies. Notion outline: https://app.notion.com/p/405500344e088195914ed9092813184c. Decisions D1-D13, error table, per-step contracts (read before each `/feature`): `blueprint/reference/0.5-pages-plan.md`. Order: 10a, 10b, quality wave 1 `/fix`, 11f, 11a, then 10c, 10d, 10e, then 11b-11e.
-   - 10a. **Pages on disk + migration** (shipped) - `project.json` + `pages/<id>/`; `resolveOpenPage` at every entry point (migrate, rebuild, fresh create); tombstone file `artboards`; per-page helpers take `PageLocation`; new error codes in the Agent skill. No new tool, message or UI. Contract: `blueprint/history/features/10a-pages-on-disk-migration.md`.
-   - 10b. **Page-scoped panel** (shipped) - `canvas:updated` / `comments:updated` carry `pageId`; chrome recreates per-page state on a page change; comment list shown only for its page; the comment draft and saved stage view carry their page; page-bound chrome requests carry `pageId` (host acts on that page or answers it no longer exists); undo history keyed by page.
-   - 10c. **Page ops + MCP tools** (shipped) - disk `listPages` (mtime), `createPage`, `openPage`, `renamePage`, `deletePage` (index first, folder to `deleted/`, open the neighbour, never the last page), ids never reused; MCP `list_pages`, `create_page` (default artboard, opens it), `open_page`; `page` in every success result; `COMMENT_NOT_FOUND` names the page holding the id; `IMPLEMENT.md` names its page.
-   - 10d. **Pages menu** (shipped) - toolbar page button + menu: pages with last-edited times, open, New blank page, inline rename, delete behind a host modal; page list rides on `canvas:updated`; `page:*` messages answered once by `page:saved` or `ui:error`, then a direct snapshot post; keyboard and focus; gallery states.
-   - 10e. **Verify** (done) - agent-run real Cursor on the `.vsix`: 0.4 migration, tombstone, Agent page tools, no cross-page leaks, per-page edits, undo and export; docs checked.
-11. **Quality pass** (shipped; 2026-11-23 deep-modules review, Bombic approved the waves) - one way to do each job, smaller interfaces, the panel refresh race fixed, host and chrome state testable without module mocks. No new dependencies; behavior unchanged unless an item names a bug. Dropped: branded ids, host singleton factories (except the watcher), clock and id injection.
+   - 10a pages on disk + migration (`project.json`, `pages/<id>/`, `resolveOpenPage`, tombstone; contract `blueprint/history/features/10a-pages-on-disk-migration.md`); 10b page-scoped panel (`pageId` on `canvas:updated` / `comments:updated` and page-bound requests; per-page chrome state and undo); 10c disk page ops + MCP `list_pages` / `create_page` / `open_page`, `page` in every success result; 10d Pages menu (`page:*` answered once by `page:saved` or `ui:error`); 10e agent-run real-Cursor verify on the `.vsix`.
+11. **Quality pass** (shipped; 2026-11-23 deep-modules review, Bombic approved the waves) - one way to do each job, smaller interfaces, the panel refresh race fixed, host and chrome state testable without module mocks. No new dependencies.
    - Shipped: 11f test effectiveness review (one-off StrykerJS run, ranked report); 11a one last-started-wins `refreshPanel()`, page in the frame cache key; 11b one request preamble, one comments write shell, one handlers object; 11c host ports object, host tests on real disk, watcher pure step, page-bound post port; 11d smaller `parseHostMessage`; 11e comments review and module, `Stage` / `Inspector` helpers; 11g every trust boundary parsed once by a strict `zod/mini` schema with inferred types (`blueprint/reference/11g-zod-boundaries.md`).
-   - 11h. **Architecture diagram** (shipped) - one interactive runtime diagram (no drill-down pages) rendered by Archify (https://github.com/tt-a1i/archify) at a pinned commit from an authored `docs/architecture/diagram.json`; the HTML is committed, opened locally, never hand-edited, not in the `.vsix`; an offline gate in Verify fails when a watched `system-map.md` section changed without a recorded review, a Runtime map node or edge is not drawn, a cited file is missing, or the HTML does not match its sources; Archify runs only on a developer machine at render, no dependency added.
+   - 11h. **Architecture diagram** (shipped) - one Archify-rendered runtime diagram (`docs/architecture/`, pinned commit, never hand-edited, not in the `.vsix`); an offline Verify gate keeps it in step with the Runtime map in `system-map.md` (`docs/architecture/README.md`).
+12. **0.5.1 Front door** (planned; Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. Items are independent; order 12a-12d; 12d may slip to 0.5.2.
+   - 12a. **MCP prompts** - server registers `design` and `handoff` prompts (slash commands such as `/vibeboard/design` where clients support prompts); short, point to the skill, never repeat it; the skill names both; `agentSkill.test.ts` fails when a registered prompt is not named in the skill.
+   - 12b. **Sidebar** - Activity Bar icon; native view container, tree view and welcome content (no webview): Open Vibeboard, agent connection status, page list opening a page through the panel's switcher path, issue and changelog links.
+   - 12c. **Open VSX publishing** - claim the `bombic` namespace; publish script for the same `.vsix`; every publish needs a separate yes.
+   - 12d. **One-click agent connect** - Connect for the Claude Code and Codex CLIs opens a terminal with the `mcp add` command; stable server copy at `~/.vibeboard/mcp.js` refreshed on activate; MCP roots instead of a folder in the entry; Reconnect for stale entries; Copy setup for other agents. The extension never edits an agent's config silently.
 
 **0.5 decisions (Bombic, 2026-11-21):** one open page stored on disk; the Agent's `open_page` / `create_page` move the user's stage; delete goes to `.vibeboard/deleted/`; migrated page titled "Page 1"; no `pageId` argument on existing tools (they act on the open page, resolved once per call).
 
-**Out of scope:** 0.4: classes and style blocks, per-side spacing, editing one text piece inside mixed content, layers, drag-reordering, GrapesJS/Webstudio/Puck, brand kit; 0.4.1 (mode switch opens the matching panel) is separate. 0.5: duplicate page, brand kit, whole-project export, page search and frame links (0.5.1), MCP rename or delete of pages, emptying `deleted/`.
+**Out of scope:** 0.4: classes and style blocks, per-side spacing, editing one text piece inside mixed content, layers, drag-reordering, GrapesJS/Webstudio/Puck, brand kit; 0.4.1 (mode switch opens the matching panel) is separate. 0.5: duplicate page, brand kit, whole-project export, page search and frame links (post-launch polish), MCP rename or delete of pages, emptying `deleted/`. 0.5.1: agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
 
 ### Canvas model (0.2+)
 
@@ -57,7 +58,7 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 - **Gestures:** pinch / ctrl+wheel zooms around the cursor; plain wheel and empty-stage drag pan. Over a frame the runtime forwards wheel/pinch as a typed message; scroll boxes in a design scroll first. Frames stay clickable.
 - **Frame -> chrome messages** (untrusted, allowlisted): `cd:frame-height` (clamped to 20000px), `cd:frame-wheel`, plus the 0.3/0.4 picking and edit reports.
 - **Active artboard:** exactly one per page (badge, highlight, `set_active_artboard`). Not the export target.
-- **Modes:** Interact (default), Comment (`C`), Edit. Toolbar: zoom presets, fit-all. No frame list or sidebar.
+- **Modes:** Interact (default), Comment (`C`), Edit. Toolbar: zoom presets, fit-all. No frame list or sidebar inside the panel.
 
 **v1 non-goals:** in-panel chat, `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) / external model keys, Next.js / TanStack Start / SvelteKit / Chrome extension, CustomTextEditor, OS auxiliary window, gallery UI, Grok Build messaging, MCP writing production app source.
 
@@ -97,14 +98,14 @@ A regular file where 0.4 kept its artboards folder, written whenever `project.js
 
 ### Open-page resolver (`resolveOpenPage`, 10a)
 
-Runs once per call at every MCP tool and host entry point (after the trust check, outside `withWorkspaceLock`). Lock-free classification, first match wins:
+Runs once per call at every MCP tool and host entry point (after the trust check, outside the lock). Lock-free, first match wins:
 
-- **Indexed** (`project.json` exists) - return the open page; a real root `artboards/` directory -> `MIGRATION_CONFLICT`.
-- **Legacy** (root `artboards/` directory or any root `manifest.json` / `canvas.json` / `comments.json`) - under the lock: conflict check, `mkdir pages/page-1`, move `artboards/`, write tombstone, move the JSON files, write `project.json` ("Page 1"). Resumable, never overwrites; an entry in both places -> `MIGRATION_CONFLICT`, nothing moves. Unknown entries stay.
-- **Index lost** (page folders, no index) - rebuild `project.json` from folder names, titles `Page <n>`, open = lowest.
-- **Fresh** - reads write nothing and create no folder; only `createIfFresh` callers (`set_artboard`, `create_page`, Open Artboard) create the tombstone, `pages/page-1` and `project.json`.
+- **Indexed** (`project.json` exists) - the open page; a real root `artboards/` directory -> `MIGRATION_CONFLICT`.
+- **Legacy** (root `artboards/` directory or root `manifest.json` / `canvas.json` / `comments.json`) - under the lock, move them into `pages/page-1` ("Page 1"), write tombstone and `project.json`. Resumable, never overwrites; an entry in both places -> `MIGRATION_CONFLICT`. Unknown entries stay.
+- **Index lost** - rebuild `project.json` from page folders (`Page <n>`, open = lowest).
+- **Fresh** - reads write nothing; only `createIfFresh` callers (`set_artboard`, `create_page`, Open Artboard) create the tombstone, `pages/page-1` and `project.json`.
 
-Page-scoped writes never recreate a missing page folder (`createArtboard` makes only `artboards/`, non-recursively; no folder -> `PAGE_NOT_FOUND`). Per-page helpers take `PageLocation = { workspaceRoot, pageId }`; root files and the lock keep `workspaceRoot`. Untrusted workspaces never migrate or create. Accepted (F-08): reads may migrate or restore the tombstone; a read-only `.vibeboard/` is unsupported.
+Page-scoped writes never recreate a missing page folder (`PAGE_NOT_FOUND`). Per-page helpers take `PageLocation = { workspaceRoot, pageId }`. Untrusted workspaces never migrate or create. Accepted (F-08): reads may migrate or restore the tombstone.
 
 New codes (10a): `PAGE_NOT_FOUND`, `CORRUPT_PROJECT`, `UNSUPPORTED_PROJECT_VERSION`, `MIGRATION_CONFLICT`. Per-page error messages name `.vibeboard/pages/<id>/...`.
 
@@ -126,11 +127,11 @@ New codes (10a): `PAGE_NOT_FOUND`, `CORRUPT_PROJECT`, `UNSUPPORTED_PROJECT_VERSI
 - **Host** - TypeScript Cursor/VS Code extension, `pnpm`, bundled by `vp pack` (tsdown). MCP registers on activate: `vscode.cursor.mcp.registerServer` (stdio) in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider` in VS Code, never both; other agents add the stdio server by hand (README). The server sends the shipped skill body as MCP `instructions`.
 - **Chrome** - Svelte 5 + Vite under `src/webview/`; the host keeps only the shell `src/panel/artboardChromeHtml.ts` (CSP, `chrome.css`, `chrome.js`). Theme: `--cd-*` tokens in `src/webview/ui/theme.css`, built from `var(--vscode-*)` (the only file that reads them).
 - **Artboard frames** - sandboxed blob iframes (`sandbox="allow-scripts"`, null origin, CSP nonce, inline-only frame CSP); the parent never `eval`s artboard HTML.
-- **MCP** - `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`; server `vibeboard`, 14 tools. Workspace folders come from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`. Outfiles: `dist/extension.js`, `dist/mcp.js`.
+- **MCP** - `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`; server `vibeboard`, 14 tools; 0.5.1 adds the `design` and `handoff` prompts. Workspace folders come from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`. Outfiles: `dist/extension.js`, `dist/mcp.js`.
 - **State** - disk `.vibeboard/` is SoT. Brain = the user's agent over MCP; the extension never calls an LLM. Brand: `vibeboard`.
 - **Tooling** - Vite+ (`vp check` lint/fmt/types, `vp test` on Vitest, `vp pack`), `svelte-check`; `pnpm verify` locally and in GitHub CI. Browser tests (`pnpm test:browser`) and gallery local only. Cursor-only checks: F5 (`fixtures/dev-workspace`) or the agent-run real-Cursor rig.
 
-Notion still mentions `@modelcontextprotocol/sdk`; this repo and rule 02 lock v2 `@modelcontextprotocol/server`. Follow the repo.
+Notion's `@modelcontextprotocol/sdk` is stale; rule 02 locks v2 `@modelcontextprotocol/server`.
 
 ## Monetization
 
@@ -138,7 +139,7 @@ Not in v1. MIT open-source core; paid kits only if traction, later.
 
 ## UI/UX
 
-Panel-only. Chat stays in the agent.
+Panel plus, from 0.5.1, a native sidebar launcher. Chat stays in the agent.
 
 - Panel chrome + stage, or the empty state
 - Toolbar - page button, active artboard id and generation, handoff-stale badge, Interact / Edit / Comment switch, zoom presets, fit-all, Comments panel toggle; an MCP-unavailable banner still renders disk
@@ -148,6 +149,7 @@ Panel-only. Chat stays in the agent.
 - 0.3: Comment mode (`C`), pins, comments panel, Copy prompt
 - 0.4: Edit mode beside Interact (default) and Comment; inspector with sections by selection, Reset, Add border, Undo, Redo, visible only in Edit mode
 - 0.5: page button shows the open page's title; menu (arrows, Home, End, Escape) with last-edited times, New blank page, inline rename, delete behind a native modal (not on the last page). A page switch (or the Agent's `open_page` / `create_page`) remounts the stage and fits all; no frame, comment, pin, inspector or Undo target carries over (undo history is per page)
+- 0.5.1: Activity Bar icon and native sidebar (Open Vibeboard, agent connection, pages, links); keyboard-only and both editor themes; MCP prompts as agent slash commands
 
 ## Deployment
 
@@ -155,6 +157,7 @@ VS Code/Cursor extension, not a web host.
 
 - Develop: `pnpm compile` or `pnpm watch`, then **F5**. Confirm `dist/mcp.js` before MCP tests.
 - Package: `pnpm package` / `pnpm vsix` -> `.vsix`
+- 0.5.1: the same `.vsix` is published to Open VSX (`bombic`; Cursor and Windsurf install from there); every publish needs a separate yes
 - No start command, health path, database, or model API keys
 - After an update Cursor keeps the old MCP process until a full quit and reopen (F-135); that old server already knows pages. A cursor-design 0.4 downgrade sees an empty workspace.
 - Blueprint `/release` Vercel/Render is not the v1 ship path

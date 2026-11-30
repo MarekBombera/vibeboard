@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-11-30, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-11-30, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -46,7 +46,7 @@ flowchart LR
   User["User: looks at the panel, talks to the agent in chat"]
   Agent["Agent: Cursor Agent, Copilot, Claude Code, Codex, ..."]
   subgraph MCP["MCP process (dist/mcp.js, stdio)"]
-    Tools["tools: set_artboard, update_artboard, read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>export_artboard, handoff_status,<br/>list_comments, get_comment, resolve_comment,<br/>list_pages, create_page, open_page (10c)<br/>serialized by enqueueDiskOp"]
+    Tools["tools: set_artboard, update_artboard, read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>export_artboard, handoff_status,<br/>list_comments, get_comment, resolve_comment,<br/>list_pages, create_page, open_page (10c)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
   end
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]
@@ -65,7 +65,7 @@ flowchart LR
   State[("webview state<br/>stageView, commentsPanelOpen, frameHeights,<br/>mode, commentDraft, openThreadId, replyDrafts")]
   Clip[("system clipboard")]
 
-  Agent -->|MCP tool calls| Tools
+  Agent -->|"MCP tool calls, prompts/list, prompts/get"| Tools
   Tools -->|"initialize: instructions = skills/vibeboard/SKILL.md body"| Agent
   Register -->|"stdio launch: process.execPath dist/mcp.js, VIBEBOARD_WORKSPACE_ROOT(S) (fallback roots); a folder-less window does not register"| Tools
   Tools -->|"roots/list after initialize and after roots/list_changed (fallback: env roots)"| Agent

@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- MCP prompts `design` and `handoff`: clients that support MCP prompts show them as slash commands. Each one points the agent to the vibeboard skill.
+
 ## [0.5.0]
 
 - Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.1.0` to `bombic.vibeboard-0.5.0` in that agent's config.

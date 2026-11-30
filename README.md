@@ -210,6 +210,11 @@ Server name: `vibeboard`, 14 tools. Exact arguments and error codes are in the [
 | `create_page`         | Create a page with one blank artboard and open it                         |
 | `open_page`           | Open a page; every other tool then acts on it                             |
 
+The server also offers two prompts, which clients that support MCP prompts show as slash commands:
+
+- `design`: start designing in Vibeboard.
+- `handoff`: export the open page and implement it from `IMPLEMENT.md`.
+
 > **Tip:** agents should use the tools, not edit `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied, allowlist the server; until then an agent can edit the open page's files under `.vibeboard/pages/<pageId>/` (`openPageId` in `.vibeboard/project.json`).
 
 ## Commands

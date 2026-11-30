@@ -1,28 +1,67 @@
-# Docs staleness pass - Overview for review
+# MCP prompts (12a) - Overview for review
 
-Source of truth: `blueprint/history/fixes/docs-staleness-pass.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/12a-mcp-prompts.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-A 30 Nov audit found 31 places where docs, the agent skill, rules or blueprint files no longer matched the shipped code. This fix makes them match, bumps the version to 0.5.0 and deletes the stale local `notes.md`. No product behaviour changed.
+Shipped. The vibeboard MCP server now offers two prompts, `design` and `handoff`, which clients
+with MCP prompt support show as slash commands (Claude Code: `/vibeboard:design`,
+`/vibeboard:handoff`). Each is a short fixed text that sends the agent to the vibeboard skill. Tests
+fail if a prompt is missing from the skill, names a tool or result field that does not exist, or
+grows past 600 characters. First item of 0.5.1 Front door.
 
 ## What you will see
 
-- The agent skill lists the real optional arguments (`viewport`, `title`, `baseHash`) and says `read_artboard` returns `hash`. It says a placed frame is renamed with `place_frame({ id, label })`, not `title`.
-- Clearer skill guidance for the caps that need the user (100 pages, a full thread), `NO_WORKSPACE`, the panel-open flag, and page tools moving the user's panel. Fewer repeated lines, so fewer tokens per chat.
-- Two error messages read right: export with no artboards ("Create an artboard first (your agent does this with `set_artboard`)") and the wrong-page comment (`open_page({ pageId: "page-2" })`).
-- `pnpm vsix` writes `vibeboard-0.5.0.vsix`. The CHANGELOG has 0.2–0.5.0 entries and an upgrade note for hand-added MCP server paths.
-- Rules and blueprint context match the code (MCP registration, queue, lock, panel-open triggers, parser files, F5 compile).
+- Typing `/` in a client with MCP prompts lists a vibeboard **design** and **handoff** command.
+- **design**: design in Vibeboard by the skill, start with `list_artboards()`, ask what to design
+  if you have not said.
+- **handoff**: run `handoff_status()`; if the open page is the wrong one, `open_page` first; export
+  when stale (never exported counts as stale); then open `IMPLEMENT.md` in the export's folder:
+  `handoffPath` from the export, else `.vibeboard/handoff/<lastExport.exportId>/`.
+- The skill's hand-off section now names both folders too (audit F-35).
 
-## Review
+## Key loop
 
-- Dual audit (Opus 5.5 breaker, Sonnet 5.5 literalist) raised F-38 to F-46 (one P2, eight P3). All fixed and closed after two re-review rounds.
-- `pnpm verify` green: 1012 tests.
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Agent client
+  participant M as MCP process (dist/mcp.js)
+  A->>M: initialize
+  M-->>A: capabilities incl. prompts, instructions = skill body
+  A->>M: prompts/list
+  M-->>A: design, handoff (title, description)
+  U->>A: runs the handoff slash command
+  A->>M: prompts/get handoff
+  M-->>A: one fixed user message, no disk read
+  A->>M: tools/call handoff_status
+  M-->>A: stale, lastExport, page
+  alt stale
+    A->>M: tools/call export_artboard
+    M-->>A: handoffPath
+  else not stale
+    Note over A: folder is .vibeboard/handoff/lastExport.exportId
+  end
+  Note over A: opens IMPLEMENT.md there and follows it
+```
+
+Prompts never touch disk, roots or the workspace lock. An unknown prompt name is a protocol error
+(`-32602`). A server started before the update lists no prompts until it restarts.
+
+## Decisions locked
+
+- **No arguments.** You type the request in chat; `design` asks if it is missing.
+- **No client-specific syntax** in the skill or README.
+- **System map:** the Tools node lists the prompts above "serialized by enqueueDiskOp"; the
+  architecture diagram is unchanged (reviewed, not re-rendered).
 
 ## Out of scope
 
-The new roadmap (0.5.1 Front door, 0.6 Codebase-first) in the build plan, project plan and rule 00. That comes with the 0.5.1 `/feature`.
+Prompt arguments, `get_design_system` (0.6a), MCP resources, sidebar / connect / Open VSX
+(12b–12d), any tool or error-code change.
 
 ## Done means
 
-Every doc, rule and skill line the audit named matches the code, and `pnpm verify` passes.
+- `pnpm verify` green (1016 tests); stdio probe of `dist/mcp.js` returns the exact texts.
+- Audit: F-35 to F-40 (all P3) fixed and closed by fresh review.
+- Bombic saw `/vibeboard:design (MCP)` and `/vibeboard:handoff (MCP)` in Claude Code.

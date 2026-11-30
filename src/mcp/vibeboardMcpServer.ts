@@ -6,6 +6,7 @@ import { registerArtboardTools } from './artboardTools';
 import { registerCommentTools } from './commentTools';
 import { VIBEBOARD_MCP_SERVER_NAME } from './mcpIdentity';
 import { registerPageTools } from './pageTools';
+import { registerVibeboardPrompts } from './prompts';
 
 // `bundleDir` is the folder holding dist/mcp.js; skills/ sits beside it in the extension root.
 export const createVibeboardMcpServer = (bundleDir: string): McpServer => {
@@ -19,5 +20,6 @@ export const createVibeboardMcpServer = (bundleDir: string): McpServer => {
 	registerArtboardTools(server);
 	registerCommentTools(server);
 	registerPageTools(server);
+	registerVibeboardPrompts(server);
 	return server;
 };
