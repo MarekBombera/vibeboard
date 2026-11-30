@@ -52,17 +52,17 @@
 		"@medv/finder": "4.0.2",
 		"@modelcontextprotocol/client": "^2.4.0",
 		"@playwright/test": "^1.65.1",
-		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.2",
 		"@types/node": "24.x",
 		"@types/vscode": "~1.125.0",
-		"@vitest/coverage-v8": "^5.1.0",
-		"fast-check": "^4.10.2",
+		"@vitest/coverage-v8": "^5.1.1",
+		"fast-check": "^4.11.0",
 		"happy-dom": "^21.0.4",
-		"knip": "^6.45.1",
-		"svelte": "^5.57.3",
+		"knip": "^6.49.0",
+		"svelte": "^5.59.2",
 		"svelte-check": "^4.7.8",
 		"typescript": "~6.0.3",
-		"vite-plus": "1.7.0"
+		"vite-plus": "1.8.0"
 	},
 	"contributes": {
 		"commands": [
