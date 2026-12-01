@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import {
 	EXPORT_HANDOFF_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
+	OPEN_PAGE_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
 } from './commands/commandIds';
 import { exportHandoff } from './commands/exportHandoff';
@@ -16,6 +17,8 @@ import { answerCommentRequest } from './host/panelComments';
 import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
+import { openPageFromSidebar } from './host/sidebarPages';
+import { refreshSidebarPages, registerSidebar, setSidebarMcpStatus } from './host/sidebarView';
 import { disposeArtboardWatcher, replaceArtboardWatcher } from './host/watchArtboardDisk';
 import { registerVibeboardMcp } from './mcp/registerVibeboardMcp';
 import {
@@ -28,17 +31,25 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 	const outputChannel = vscode.window.createOutputChannel('Vibeboard');
 	const ports = createPanelPorts(outputChannel);
 	context.subscriptions.push(outputChannel, { dispose: disposeArtboardWatcher });
+	registerSidebar({ context, ports });
+
+	// The panel and the sidebar connection line report the same registration at the same moments.
+	const reportMcpAvailable = (mcpAvailable: boolean): void => {
+		postUiStatusToPanel({ mcpAvailable });
+		setSidebarMcpStatus({ mcpAvailable, ports });
+	};
 
 	const syncHostRuntime = async (rearmMarker: boolean): Promise<void> => {
 		// TODO(1.0): remove .cursor-design migration
 		await migrateLegacyDesignFolders(outputChannel);
 		const mcpAvailable = registerVibeboardMcp({ context, outputChannel });
-		postUiStatusToPanel({ mcpAvailable });
+		reportMcpAvailable(mcpAvailable);
 		if (mcpAvailable && vscode.cursor?.mcp) {
 			// Cursor reads ~/.cursor/skills/; every agent also gets the skill as MCP instructions.
 			void syncAgentSkill({ extensionUri: context.extensionUri, outputChannel });
 		}
 		replaceArtboardWatcher({ context, ports, rearmMarker });
+		refreshSidebarPages();
 	};
 
 	setArtboardPanelHandlers({
@@ -69,7 +80,7 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 	if (vscode.workspace.isTrusted) {
 		await syncHostRuntime(false);
 	} else {
-		postUiStatusToPanel({ mcpAvailable: false });
+		reportMcpAvailable(false);
 	}
 
 	context.subscriptions.push(
@@ -81,7 +92,8 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 			// Upgrade path: clear only when firstWorkspaceFolder changes.
 			clearEditHistories();
 			if (!vscode.workspace.isTrusted) {
-				postUiStatusToPanel({ mcpAvailable: false });
+				reportMcpAvailable(false);
+				refreshSidebarPages();
 				replaceArtboardWatcher({ context, ports, rearmMarker: true });
 				void refreshPanel({ ports });
 			} else {
@@ -90,6 +102,16 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(OPEN_ARTBOARD_COMMAND, () => {
 			void handleOpenArtboard({ context, ports });
+		}),
+		vscode.commands.registerCommand(OPEN_PAGE_COMMAND, (pageId: unknown) => {
+			void openPageFromSidebar({
+				pageId,
+				ports,
+				openPanel: () => handleOpenArtboard({ context, ports }),
+				showError: (message) => {
+					void vscode.window.showErrorMessage(message);
+				},
+			});
 		}),
 		vscode.commands.registerCommand(REVEAL_DESIGN_FOLDER_COMMAND, () => {
 			void revealDesignFolder(outputChannel);

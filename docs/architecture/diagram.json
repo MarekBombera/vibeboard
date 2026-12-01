@@ -44,7 +44,7 @@
 			"label": ".vibeboard/ on disk",
 			"sublabel": "project.json, pages/<id>/ (manifest, canvas, comments, artboards), handoff/, deleted/, .lock, .ensure-panel",
 			"pos": [620, 40],
-			"size": [750, 64],
+			"size": [800, 64],
 			"sources": [
 				{
 					"path": "src/disk/layout.ts",
@@ -79,7 +79,7 @@
 			"type": "backend",
 			"label": "Folder migration",
 			"sublabel": ".cursor-design/, once",
-			"pos": [620, 230],
+			"pos": [520, 230],
 			"size": [170, 64],
 			"sources": [
 				{
@@ -97,7 +97,7 @@
 			"type": "backend",
 			"label": "Commands",
 			"sublabel": "Open, Export, Reveal",
-			"pos": [830, 230],
+			"pos": [760, 230],
 			"size": [170, 64],
 			"sources": [
 				{
@@ -115,11 +115,29 @@
 			]
 		},
 		{
+			"id": "sidebar",
+			"type": "backend",
+			"label": "Sidebar",
+			"sublabel": "pages list, connection line",
+			"pos": [1040, 230],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/extension.ts",
+					"label": "registerSidebar, the vibeboard.openPage command"
+				},
+				{
+					"path": "package.json",
+					"label": "views and welcome content"
+				}
+			]
+		},
+		{
 			"id": "watcher",
 			"type": "backend",
 			"label": "Disk watcher",
 			"sublabel": "debounced fs events",
-			"pos": [1200, 230],
+			"pos": [1250, 230],
 			"size": [170, 64],
 			"sources": [
 				{
@@ -273,7 +291,7 @@
 		{
 			"kind": "region",
 			"label": "Extension host (dist/extension.js)",
-			"wraps": ["register", "migrate", "commands", "watcher", "skill", "panel"]
+			"wraps": ["register", "migrate", "commands", "watcher", "skill", "panel", "sidebar"]
 		},
 		{
 			"kind": "region",
@@ -345,6 +363,31 @@
 			"from": "commands",
 			"to": "disk",
 			"label": "export"
+		},
+		{
+			"id": "watcher-refreshes-sidebar",
+			"from": "watcher",
+			"to": "sidebar",
+			"label": "refresh"
+		},
+		{
+			"id": "sidebar-opens-panel",
+			"from": "sidebar",
+			"to": "commands",
+			"label": "open panel"
+		},
+		{
+			"id": "sidebar-uses-disk",
+			"from": "sidebar",
+			"to": "disk",
+			"label": "read pages, open page"
+		},
+		{
+			"id": "register-sets-sidebar-status",
+			"from": "register",
+			"to": "sidebar",
+			"label": "mcpStatus context key",
+			"variant": "dashed"
 		},
 		{
 			"id": "panel-posts-chrome",
@@ -437,7 +480,8 @@
 			"title": "Extension host",
 			"items": [
 				"Registers the MCP server in Cursor or in VS Code, never both, on activate, trust grant and folder change",
-				"The watcher refreshes only while a panel is open; one refresh posts a snapshot, then the comments",
+				"The watcher refreshes the panel only while it is open (one refresh posts a snapshot, then the comments) and the sidebar's page list on every settle",
+				"The activity-bar sidebar has two native views, no webview: a page list read from project.json without resolving or writing, whose row switches the open page and opens the panel; and a connection line from the vibeboard.mcpStatus context key, set from the registration result",
 				"Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now",
 				"Edits and undo go through the same checked write as the Agent's update_artboard"
 			]

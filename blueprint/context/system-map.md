@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-11-30, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-11-30, 12b Sidebar: a Vibeboard activity-bar container with two native views (`sidebarView.ts`): a page list read from `project.json` (`readSidebarPages`, never resolves or writes), refreshed by the watcher, whose row switches the open page (`openPage`) and opens the panel; a connection line from the `vibeboard.mcpStatus` context key set from the registration result; no webview, no message change. Before that, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -55,6 +55,7 @@ flowchart LR
     Skill["syncAgentSkill on activate, trust grant, folder change<br/>(Cursor only, when registration reports MCP available)"]
     Register["registerVibeboardMcp on activate, trust grant, folder change:<br/>vscode.cursor.mcp.registerServer in Cursor,<br/>else lm.registerMcpServerDefinitionProvider (VS Code), never both"]
     Migrate["migrateLegacyDesignFolders on activate, trust grant,<br/>folder change (trusted, TODO 1.0: remove)"]
+    Sidebar["Sidebar (12b): registerSidebar on activate, two native tree views, no webview:<br/>vibeboard.home (welcome links, MCP connection line),<br/>vibeboard.pages (readSidebarPages rows, onDidChangeTreeData),<br/>a row runs the hidden vibeboard.openPage: openPageFromSidebar"]
   end
   subgraph Webview["Webview (chrome CSP, nonce)"]
     Chrome["Svelte chrome<br/>hostBridge.svelte.ts"]
@@ -85,6 +86,11 @@ flowchart LR
   User -->|"chat: prompts and the pasted Copy prompt"| Agent
   User -->|"pointer and keys in the panel"| Chrome
   User -->|"runs the commands from the Command Palette"| Cmds
+  User -->|"clicks a page row or a welcome link in the activity bar"| Sidebar
+  Sidebar -->|"Open Vibeboard link: vibeboard.openArtboard. A row, after openPage: handleOpenArtboard"| Cmds
+  Sidebar -->|"readSidebarPages: assertDirOwned .vibeboard, readProjectFile (pages, openPageId), never resolves, locks or writes.<br/>A row: openPage (resolves, then project.json openPageId under the lock), a failure: showErrorMessage"| Disk
+  Watcher -->|"refreshSidebarPages on every settle (also on activate, trust change, folder change)"| Sidebar
+  Register -->|"its result (false when untrusted): setSidebarMcpStatus, setContext vibeboard.mcpStatus registered or unavailable"| Sidebar
   Chrome -->|"getState on load (parseSavedCommentUi), setState: each save keeps the other keys"| State
   Chrome -->|blob URL: stamped HTML + runtime| Frames
   Frames -->|cd:frame-height, cd:frame-wheel,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:anchor-rects| Chrome
@@ -99,6 +105,22 @@ chrome CSP allows them (`style-src-attr 'unsafe-inline'`, 9a); inline `on*` hand
 runtime accepts them only from the parent it captured at load; its one write to the design DOM is
 `cd:edit-apply`'s Edit-mode preview (9e). Chrome never touches disk or MCP. The MCP
 process never touches the panel; it reaches the user only through disk and the watcher.
+
+Sidebar (12b, `sidebarPages.ts`, `sidebarView.ts`): the activity bar's Vibeboard container holds
+two native views, no webview and no message. `vibeboard.home` is welcome content only: Open
+Vibeboard (`vibeboard.openArtboard`), the connection line, and GitHub links. The connection line
+reads the string context key `vibeboard.mcpStatus` (`registered` or `unavailable`, set from the
+same registration result as `ui:status.mcpAvailable`, `unavailable` while untrusted); it is unset
+until activate reports and hidden in a window with no folder. `vibeboard.pages` lists
+`project.json`'s pages in order, the open one described `open`, each `TreeItem.id` the page id.
+Its read never resolves, so it creates, migrates, rebuilds and locks nothing: no folder, an
+untrusted window or no `project.json` lists nothing (the view's welcome text explains which); a
+symlinked `.vibeboard/` or a corrupt `project.json` shows one error row and logs `sidebar.pages`.
+VS Code reads the rows only while the view is visible; the refresh is an event, no polling. A row
+click runs `vibeboard.openPage` (hidden from the palette, `requirePageId` still guards its
+argument): `openPage` on disk, then `handleOpenArtboard`, which refreshes the panel and opens or
+reveals it on that page; an `openPage` failure shows the Pages menu's copy
+(`pageRequestErrorMessage`) in `showErrorMessage` and opens nothing.
 
 Workspace roots (fix MCP client roots): Cursor runs one shared server process for every window, and the last window's registration env wins, so env cannot name the right folder. `allowedWorkspaceRoots` (`resolveWorkspaceRoot.ts`) asks the client with `roots/list` when it declares the `roots` capability (5 s timeout), keeps the `file://` roots as paths per connection, and drops the cache on `notifications/roots/list_changed`. Only a client without the `roots` capability falls back to `VIBEBOARD_WORKSPACE_ROOT(S)` (a set, non-empty, malformed `VIBEBOARD_WORKSPACE_ROOTS` is an authored `NO_WORKSPACE`, logged to stderr, never a fallback to ROOT); a declared-roots client that reports no file roots, or whose `roots/list` fails or times out, gets `NO_WORKSPACE` (a failure is not cached, the next call asks again). Every tool resolves through `runQueued`, which first parses the args (`parseToolArgs`, strict `zod/mini` schema per tool; 11g1), then the roots (`rootPath` must equal an allowed root, default the first; `.ensure-panel` only for the first). The server logs the source to stderr right after `initialize` and on each re-fetch. `registerVibeboardMcp` returns early in a window with no folder, leaving any registration alone (`true` in Cursor, whose shared server still serves the window; `false` in VS Code). In Cursor it never unregisters: not before a re-register and not on deactivate, since the one registration serves every window. Accepted: the shared server can write `.vibeboard/` into an untrusted window's folder that its client reports; writes stay inside `.vibeboard/` and symlinks there are rejected.
 
@@ -119,7 +141,7 @@ flowchart TD
     MCPSet["MCP set_artboard, inside runOnOpenPage (10c):<br/>parseToolArgs, then parseArtboardId in beforeResolve,<br/>then createIfFresh true"]
     MCPOther["MCP, the other 10 tools, inside runOnOpenPage (10c):<br/>createIfFresh false"]
     HostOpen["Host loadActiveSnapshot via initAndLoadArtboard<br/>(Open Artboard): createIfFresh true"]
-    HostOther["Host, after the trust check, createIfFresh false (createPage: true):<br/>readActiveArtboardFromDisk, postPanelComments, exportHandoff.<br/>Chrome requests (placeFrameFromChrome, answerEditRequest,<br/>answerHistoryRequest, answerCommentRequest) call resolveRequestedPage (10b),<br/>which calls it once, then checks the requested page.<br/>answerPageRequest (10d) calls it once, then the page op"]
+    HostOther["Host, after the trust check, createIfFresh false (createPage: true):<br/>readActiveArtboardFromDisk, postPanelComments, exportHandoff.<br/>Chrome requests (placeFrameFromChrome, answerEditRequest,<br/>answerHistoryRequest, answerCommentRequest) call resolveRequestedPage (10b),<br/>which calls it once, then checks the requested page.<br/>answerPageRequest (10d) calls it once, then the page op.<br/>openPageFromSidebar (12b) calls openPage, which resolves itself.<br/>readSidebarPages (12b) never resolves"]
   end
   MCPSet -->|"bad-character artboardId (beforeResolve), or a schema error before roots"| ArgErr["INVALID_ARTBOARD_ID or INVALID_ARGS,<br/>resolver not called, nothing written"]
   MCPSet -->|"resolveOpenPage"| Classify

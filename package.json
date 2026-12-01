@@ -82,6 +82,75 @@
 				"command": "vibeboard.exportHandoff",
 				"title": "Export Handoff",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.openPage",
+				"title": "Open Page",
+				"category": "Vibeboard"
+			}
+		],
+		"menus": {
+			"commandPalette": [
+				{
+					"command": "vibeboard.openPage",
+					"when": "false"
+				}
+			]
+		},
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "vibeboard",
+					"title": "Vibeboard",
+					"icon": "media/sidebar.svg"
+				}
+			]
+		},
+		"views": {
+			"vibeboard": [
+				{
+					"id": "vibeboard.home",
+					"name": "Vibeboard"
+				},
+				{
+					"id": "vibeboard.pages",
+					"name": "Pages"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "vibeboard.home",
+				"contents": "[Open Vibeboard](command:vibeboard.openArtboard)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && vibeboard.mcpStatus == registered",
+				"contents": "Agent connection: the Vibeboard MCP server is registered in this editor. If your agent does not see it, allow it in the editor's MCP settings ([Quick start](https://github.com/MarekBombera/vibeboard#quick-start))."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && vibeboard.mcpStatus == unavailable",
+				"contents": "Agent connection: the Vibeboard MCP server is not registered in this editor. Check the Output panel: Vibeboard, or [add it to your agent by hand](https://github.com/MarekBombera/vibeboard#use-with-any-agent)."
+			},
+			{
+				"view": "vibeboard.home",
+				"contents": "[Report an issue](https://github.com/MarekBombera/vibeboard/issues) · [Changelog](https://github.com/MarekBombera/vibeboard/blob/main/CHANGELOG.md)"
+			},
+			{
+				"view": "vibeboard.pages",
+				"when": "workspaceFolderCount == 0",
+				"contents": "Open a folder to use Vibeboard."
+			},
+			{
+				"view": "vibeboard.pages",
+				"when": "workspaceFolderCount > 0 && !isWorkspaceTrusted",
+				"contents": "Vibeboard works only in a trusted workspace."
+			},
+			{
+				"view": "vibeboard.pages",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted",
+				"contents": "No pages listed yet. Open Vibeboard to load or start your design."
 			}
 		],
 		"mcpServerDefinitionProviders": [

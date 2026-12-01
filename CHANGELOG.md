@@ -7,6 +7,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ## [Unreleased]
 
 - MCP prompts `design` and `handoff`: clients that support MCP prompts show them as slash commands. Each one points the agent to the vibeboard skill.
+- Sidebar: a Vibeboard icon in the Activity Bar with an Open Vibeboard button, the agent connection status, the issue tracker and changelog links, and a Pages list that opens a page in the panel.
 
 ## [0.5.0]
 

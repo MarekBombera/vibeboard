@@ -22,6 +22,7 @@
 
 - [Why Vibeboard](#why-vibeboard)
 - [Quick start](#quick-start)
+- [Sidebar](#sidebar)
 - [How it works](#how-it-works)
 - [Comments for the agent](#comments-for-the-agent)
 - [Edit mode](#edit-mode)
@@ -49,7 +50,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 ## Quick start
 
 1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.0.vsix`.
-2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette.
+2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard**.
 3. **Connect your agent.**
    - Cursor: allowlist `vibeboard` in Settings → MCP.
    - VS Code: start the **Vibeboard** server when asked.
@@ -63,6 +64,15 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 The frames appear in the panel as the agent writes them.
 
 > **Updating?** Quit and reopen the editor afterwards. Until then the old MCP server keeps running.
+
+## Sidebar
+
+The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
+
+- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, and links to report an issue and to the changelog.
+- **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
+
+The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
 
 ## How it works
 

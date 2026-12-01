@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { VIBEBOARD_DIR, ensurePanelPathSegments } from '../disk/layout';
 import { fileExists, firstWorkspaceFolder, isFileNotFound } from './hostFs';
 import { refreshPanel } from './refreshPanel';
+import { refreshSidebarPages } from './sidebarView';
 import { type WatchEvent, IDLE_WATCH_STATE, stepWatch } from './watchStep';
 import {
 	type PanelPorts,
@@ -78,6 +79,8 @@ export const replaceArtboardWatcher = ({
 	const markerUri = vscode.Uri.joinPath(workspaceFolder.uri, ...ensurePanelPathSegments);
 
 	const runDebouncedWatch = async (): Promise<void> => {
+		// Every settle is a disk change, whatever stepWatch decides, so the list never misses one.
+		refreshSidebarPages();
 		const effect = applyWatchEvent({
 			type: 'settled',
 			sameFolder: ports.workspaceRoot() === workspaceFolder.uri.fsPath,

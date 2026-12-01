@@ -8,7 +8,7 @@
 		"Agent": ["agent"],
 		"MCP": ["mcp-tools"],
 		"Tools": ["mcp-tools"],
-		"Host": ["register", "migrate", "commands", "watcher", "skill", "panel"],
+		"Host": ["register", "migrate", "commands", "watcher", "skill", "panel", "sidebar"],
 		"Watcher": ["watcher"],
 		"Panel": ["panel"],
 		"Cmds": ["commands"],
@@ -22,7 +22,8 @@
 		"Home": ["home-skill"],
 		"State": ["webview-state"],
 		"Clip": ["clipboard"],
-		"User": ["user"]
+		"User": ["user"],
+		"Sidebar": ["sidebar"]
 	},
 	"notDrawn": [
 		{
@@ -32,6 +33,10 @@
 		{
 			"edge": "User --> Cmds",
 			"reason": "Starting a command from the Command Palette is the editor's own UI; the Commands box names the three commands, and the line would cross the host region."
+		},
+		{
+			"edge": "User --> Sidebar",
+			"reason": "The user opens the sidebar from the editor's activity bar; the Extension host card states it, and the line would cross the webview and host regions."
 		}
 	]
 }
