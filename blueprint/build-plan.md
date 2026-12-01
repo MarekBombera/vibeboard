@@ -113,5 +113,5 @@ From the Notion roadmap proposal v5, section "0.5.1 Front door" (D13, D14): http
 - [ ] 12. **0.5.1 Front door** - Vibeboard is easy to find, open and connect, and an agent knows when to use it
   - [x] 12a. **MCP prompts** - the server registers `design` and `handoff` prompts (slash commands where clients support prompts); short, point to the skill, never repeat it; the skill names both; `agentSkill.test.ts` fails when a registered prompt is not named in the skill
   - [x] 12b. **Sidebar** - Activity Bar icon; native view container, tree view and welcome content (no webview): Open Vibeboard, agent connection status, page list that opens a page through the panel's switcher path, issue and changelog links
-  - [ ] 12c. **Open VSX publishing** - claim the `bombic` namespace and add a publish script for the same `.vsix`; every publish needs a separate yes
+  - [x] 12c. **Open VSX publishing** - claim the `bombic` namespace and add a publish script for the same `.vsix`; every publish needs a separate yes
   - [ ] 12d. **One-click agent connect** - Connect for the Claude Code and Codex CLIs opens a terminal with the `mcp add` command; stable server copy at `~/.vibeboard/mcp.js` refreshed on activate; MCP roots instead of a folder in the entry; Reconnect for stale entries; Copy setup for other agents

@@ -70,6 +70,7 @@ Approval boundaries:
 - Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). F5 runs `compile` first (`.vscode/launch.json` `preLaunchTask`); check `dist/mcp.js` only if compile failed.
 - Architecture diagram: `pnpm architecture:render` (fetches Archify at its pinned commit, needs GitHub access and a local Chrome; local only) and `pnpm architecture:reviewed` (records a review of the watched map sections, offline)
 - Package `.vsix`: `pnpm vsix`
+- Publish to Open VSX: `pnpm publish:openvsx` (publishes the built `.vsix`; Bombic only, with `OVSX_PAT`, a separate yes each time; `CONTRIBUTING.md`)
 - Other scripts: `package.json` (coverage, compile, watch, package, knip; Verify also runs `knip` and `knip --production`).
 
 Lint (`vite.config.ts`) enforces the mechanical conventions. Fix the code, not the rule.

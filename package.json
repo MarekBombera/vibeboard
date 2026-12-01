@@ -36,6 +36,7 @@
 		"watch:webview": "vp build -c vite.webview.config.ts --watch",
 		"package": "vp check --no-fmt && vp pack --minify --no-sourcemap && vp build -c vite.webview.config.ts --sourcemap false",
 		"vsix": "pnpm dlx @vscode/vsce@3.9.2 package --no-dependencies",
+		"publish:openvsx": ": \"${OVSX_PAT:?OVSX_PAT is not set}\" && pnpm dlx ovsx@1.4.0 publish \"vibeboard-$npm_package_version.vsix\"",
 		"test": "vp test",
 		"test:browser": "vp build -c vite.webview.config.ts && playwright test -c tests/browser",
 		"gallery": "CD_GALLERY=1 pnpm test:browser gallery --no-deps",

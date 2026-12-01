@@ -47,6 +47,34 @@ Then copy `canvas.png`, `comments.png` and `edit.png` to `media/screenshot-*.png
 
 `pnpm vsix` writes `vibeboard-0.5.0.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
 
+## Publish to Open VSX
+
+Cursor and Windsurf install extensions from [Open VSX](https://open-vsx.org), not the VS Code Marketplace. `pnpm publish:openvsx` publishes the `vibeboard-<version>.vsix` that `pnpm vsix` built; it does not build. Every publish, the first included, needs Bombic's separate yes.
+
+The token is an Open VSX access token, given only per command as `OVSX_PAT`: paste it at the `Open VSX token:` prompt (nothing is shown) and press Enter. It never lands in shell history and dies with the subshell, even on Ctrl+C. The subshell also clears `OVSX_REGISTRY_URL`, so the token only goes to open-vsx.org. Never put it in the repo, the shell profile, shell history or `ovsx login`. If `ovsx` itself ever prompts for a token, press Ctrl+C: it would save the typed token in the system credential store (on macOS the Keychain item `ovsx`, else the encrypted file `~/.local/share/keyring/secrets.json`, else `~/.ovsx`), and every later `ovsx` run would publish with it. Nothing is stored when `security find-generic-password -s ovsx` exits 44 and neither `~/.local/share/keyring/secrets.json` nor `~/.ovsx` exists; remove a stored token with `security delete-generic-password -s ovsx -a bombic`, or by deleting those files. Every token use takes this form:
+
+```sh
+(unset OVSX_REGISTRY_URL; printf 'Open VSX token: '; read -rs OVSX_PAT && echo && OVSX_PAT="$OVSX_PAT" pnpm publish:openvsx)
+```
+
+One-time setup:
+
+1. Sign in at https://open-vsx.org with GitHub, link an Eclipse account and sign the Publisher Agreement when the site asks.
+2. Create an access token at https://open-vsx.org/user-settings/tokens.
+3. Create the namespace: `(unset OVSX_REGISTRY_URL; printf 'Open VSX token: '; read -rs OVSX_PAT && echo && : "${OVSX_PAT:?OVSX_PAT is not set}" && OVSX_PAT="$OVSX_PAT" pnpm dlx ovsx@1.4.0 create-namespace bombic)`. The creator becomes a contributor and can publish; only members of a namespace can publish to it. The `ovsx` pin matches `publish:openvsx`; bump both together.
+4. Claim ownership: open an issue at https://github.com/EclipseFdn/open-vsx.org/issues/new/choose (rules: https://github.com/eclipse/openvsx/wiki/Namespace-Access). Until it is granted, the namespace and its extensions show as unverified.
+5. Check nothing is stored: `security find-generic-password -s ovsx` exits 44 and neither `~/.local/share/keyring/secrets.json` nor `~/.ovsx` exists.
+
+Per release, in order:
+
+1. Bump `package.json` `version` and the CHANGELOG heading; update version-named file mentions (the README install step and `## Package` name `vibeboard-<version>.vsix`; the README MCP setup names `bombic.vibeboard-<version>` paths).
+2. First published release only: change the README install step and the Limits line that says Vibeboard is not on the Marketplace to say it installs from Open VSX, before step 4, so the published README is right. Check the GitHub repo is public (the `.vsix` README loads its images from it).
+3. `git status --porcelain` is empty and `pnpm verify` passes.
+4. Delete old `vibeboard-*.vsix`, run `pnpm vsix`, and read `unzip -l vibeboard-<version>.vsix` for anything that should not be public. `.vscodeignore` is a denylist and `vsce` ignores `.gitignore`, so any stray root file ships, ignored by git or not; this list is the check that catches it.
+5. Install that file in Cursor and try it.
+6. With Bombic's yes: the token command above. A version can be published once; a rejected duplicate means bump the version and start again.
+7. Check https://open-vsx.org/extension/bombic/vibeboard shows the new version.
+
 ## Export to implement trial
 
 F5 in the Extension Development Host with `fixtures/dev-workspace` open:
