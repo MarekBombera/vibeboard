@@ -1,6 +1,6 @@
 import { Client, InMemoryTransport, type CallToolResult } from '@modelcontextprotocol/client';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import { VIBEBOARD_WORKSPACE_ROOT_ENV, VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
@@ -74,7 +74,8 @@ test('every tool advertises a strict, typed, described input schema', async () =
 });
 
 // Each tool names its schema twice (zodToolInput and the handler's parse): a call that sends every
-// advertised field must pass the parse and reach the roots, which answer NO_WORKSPACE with no env.
+// advertised field must pass the parse and reach the roots, which answer NO_WORKSPACE with no env
+// and a filesystem root as the working folder.
 const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 	set_artboard: {
 		artboardId: 'hero',
@@ -114,6 +115,7 @@ afterEach(() => {
 test('every tool parses a call carrying every field it advertises', async () => {
 	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOTS_ENV, '');
 	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOT_ENV, '');
+	vi.spyOn(process, 'cwd').mockReturnValue(parse(process.cwd()).root);
 	vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 	const { client, close } = await connect();
 	try {

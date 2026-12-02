@@ -1,5 +1,7 @@
 import { type McpServer } from '@modelcontextprotocol/server';
-import { isAbsolute, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { InvalidRootError, NoWorkspaceError, logStderr } from '../disk/errors';
@@ -25,20 +27,61 @@ const parseRootsJson = (raw: string): string[] => {
 };
 
 /** @internal */
-export const parseWorkspaceRootsEnv = (env: NodeJS.Dict<string>): string[] => {
+export const NO_FALLBACK_FOLDER_MESSAGE = `No workspace folder is available. Start your agent in your project folder, or set ${VIBEBOARD_WORKSPACE_ROOT_ENV} in the vibeboard server env.`;
+
+type FallbackSource =
+	| `env ${typeof VIBEBOARD_WORKSPACE_ROOTS_ENV}`
+	| `env ${typeof VIBEBOARD_WORKSPACE_ROOT_ENV}`
+	| 'working folder';
+
+/** @internal */
+export const fallbackWorkspaceRoots = ({
+	env,
+	cwd,
+	home,
+}: {
+	env: NodeJS.Dict<string>;
+	cwd: string;
+	home: string;
+}): { roots: string[]; source: FallbackSource } => {
 	const rootsRaw = env[VIBEBOARD_WORKSPACE_ROOTS_ENV];
 	if (rootsRaw !== undefined && rootsRaw.length > 0) {
 		const parsed = parseRootsJson(rootsRaw);
 		if (parsed.length === 0) {
 			throw new NoWorkspaceError();
 		}
-		return parsed;
+		return { roots: parsed, source: `env ${VIBEBOARD_WORKSPACE_ROOTS_ENV}` };
 	}
 	const root = env[VIBEBOARD_WORKSPACE_ROOT_ENV];
 	if (typeof root === 'string' && root.length > 0) {
-		return [root];
+		return { roots: [root], source: `env ${VIBEBOARD_WORKSPACE_ROOT_ENV}` };
 	}
-	throw new NoWorkspaceError();
+	// ponytail: any client without roots that starts the server in a non-home folder (a GUI host's
+	// install folder) gets .vibeboard/ there, and a versioned install folder loses those designs on
+	// the client's next update (the README tells GUI-client users to set the env); case-insensitive
+	// home paths (macOS, Windows) compare unequal. Upgrade path: a per-client allowlist or case fold.
+	if (isAbsolute(cwd) && resolve(cwd) !== resolve(home) && dirname(cwd) !== cwd) {
+		return { roots: [cwd], source: 'working folder' };
+	}
+	throw new NoWorkspaceError({ message: NO_FALLBACK_FOLDER_MESSAGE });
+};
+
+// A start folder deleted since (a removed worktree) makes process.cwd() throw; '' is then refused as
+// relative, so the agent gets NO_WORKSPACE with its hint instead of a generic failure.
+const currentFolder = (): string => {
+	try {
+		return process.cwd();
+	} catch {
+		return '';
+	}
+};
+
+const realHome = (): string => {
+	try {
+		return realpathSync(homedir());
+	} catch {
+		return homedir();
+	}
 };
 
 export const resolveWorkspaceRoot = ({
@@ -68,9 +111,9 @@ export const resolveWorkspaceRoot = ({
 // Long enough for a busy editor, short enough that a client that never answers costs one wait.
 const CLIENT_ROOTS_TIMEOUT_MS = 5000;
 
-// Per connection (one McpServer per connection). undefined = the client has no roots capability,
-// so the env roots apply. A rejection is never kept: the next call asks the client again.
-const clientRootsByServer = new WeakMap<McpServer, Promise<string[] | undefined>>();
+// Per connection (one McpServer per connection). A rejection is never kept: the next call asks
+// again.
+const clientRootsByServer = new WeakMap<McpServer, Promise<string[]>>();
 
 const logRootsSource = (source: string): void => {
 	process.stderr.write(`vibeboard MCP: workspace roots ${source}\n`);
@@ -89,10 +132,21 @@ const fileRootPaths = (uris: readonly string[]): string[] =>
 
 // A client that declares roots is the authority on its folders: no folders, or no answer, is
 // NO_WORKSPACE, never the env roots (with Cursor's shared server those are another window's).
-const fetchClientRoots = async (server: McpServer): Promise<string[] | undefined> => {
+const fetchClientRoots = async (server: McpServer): Promise<string[]> => {
 	if (server.server.getClientCapabilities()?.roots === undefined) {
-		logRootsSource('from env fallback (client has no roots capability)');
-		return undefined;
+		try {
+			// process.cwd() is already a real path; the home folder may be a link.
+			const { roots, source } = fallbackWorkspaceRoots({
+				env: process.env,
+				cwd: currentFolder(),
+				home: realHome(),
+			});
+			logRootsSource(`from ${source} (client has no roots capability): ${JSON.stringify(roots)}`);
+			return roots;
+		} catch (error) {
+			logRootsSource('from fallback: none (NO_WORKSPACE)');
+			throw error;
+		}
 	}
 	let roots: readonly { uri: string }[];
 	try {
@@ -113,7 +167,10 @@ const fetchClientRoots = async (server: McpServer): Promise<string[] | undefined
 	return paths;
 };
 
-/** The folders a tool may act on: the client's MCP roots when it declares roots, else the env roots. */
+/**
+ * The folders a tool may act on: the client's MCP roots when it declares roots, else the env roots,
+ * else the server's working folder.
+ */
 export const allowedWorkspaceRoots = async (server: McpServer): Promise<string[]> => {
 	let clientRoots = clientRootsByServer.get(server);
 	if (clientRoots === undefined) {
@@ -129,5 +186,5 @@ export const allowedWorkspaceRoots = async (server: McpServer): Promise<string[]
 		});
 		clientRoots = fetched;
 	}
-	return (await clientRoots) ?? parseWorkspaceRootsEnv(process.env);
+	return await clientRoots;
 };

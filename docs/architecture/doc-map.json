@@ -8,7 +8,7 @@
 		"Agent": ["agent"],
 		"MCP": ["mcp-tools"],
 		"Tools": ["mcp-tools"],
-		"Host": ["register", "migrate", "commands", "watcher", "skill", "panel", "sidebar"],
+		"Host": ["register", "migrate", "commands", "watcher", "skill", "panel", "sidebar", "connect"],
 		"Watcher": ["watcher"],
 		"Panel": ["panel"],
 		"Cmds": ["commands"],
@@ -23,7 +23,11 @@
 		"State": ["webview-state"],
 		"Clip": ["clipboard"],
 		"User": ["user"],
-		"Sidebar": ["sidebar"]
+		"Sidebar": ["sidebar"],
+		"Connect": ["connect"],
+		"ServerCopy": ["server-copy"],
+		"AgentConfigs": ["agent-configs"],
+		"Term": ["terminal"]
 	},
 	"notDrawn": [
 		{
@@ -37,6 +41,10 @@
 		{
 			"edge": "User --> Sidebar",
 			"reason": "The user opens the sidebar from the editor's activity bar; the Extension host card states it, and the line would cross the webview and host regions."
+		},
+		{
+			"edge": "Connect --> Clip",
+			"reason": "Copy MCP setup puts a JSON snippet on the clipboard; the clipboard box and the Agent connect card state it, and the line would cross the artboard panel."
 		}
 	]
 }

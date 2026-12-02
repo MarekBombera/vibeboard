@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, and links to report an issue and to the changelog.
+- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, **Connect** buttons for Claude Code and Codex (see [Use with any agent](#use-with-any-agent)), **Copy MCP setup** for other agents, and links to report an issue and to the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -155,36 +155,67 @@ Change a design after exporting and the panel shows **Handoff out of date**. Exp
 
 Any MCP-capable agent can drive the artboard. The panel itself runs in Cursor or VS Code.
 
-| Agent                                 | Setup                                                                      |
-| ------------------------------------- | -------------------------------------------------------------------------- |
-| **Cursor**                            | Automatic. Allowlist `vibeboard` in Settings → MCP.                        |
-| **VS Code** (GitHub Copilot)          | Automatic. Start or trust the **Vibeboard** server when VS Code asks.      |
-| **Claude Code, Codex, Cline, others** | Add the server by hand (below) and keep the panel open on the same folder. |
+| Agent                        | Setup                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| **Cursor**                   | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
+| **VS Code** (GitHub Copilot) | Automatic. Start or trust the **Vibeboard** server when VS Code asks.              |
+| **Claude Code, Codex**       | Vibeboard sidebar → **Connect** (or the commands below).                           |
+| **Cline, others**            | Vibeboard sidebar → **Copy MCP setup**, then paste it into the agent's MCP config. |
 
-The server is `dist/mcp.js` inside the installed extension (`~/.vscode/extensions/` or `~/.cursor/extensions/`), run with Node. Adjust the version in the paths below.
+**Connect** opens a terminal in your folder with the `mcp add` command typed in; read it and press Enter. Vibeboard never edits an agent's config itself. The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`, which Vibeboard refreshes on every activation, so it keeps working after updates. The copy exists once Vibeboard has run in Cursor or VS Code. Needs Node.js 20 or later on `PATH`.
+
+The sidebar reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` from the editor's environment, not your shell's.
 
 <details>
 <summary><strong>Claude Code</strong></summary>
 
-From the workspace folder:
+macOS or Linux:
 
 ```bash
-claude mcp add vibeboard -e VIBEBOARD_WORKSPACE_ROOT="$PWD" -- node ~/.vscode/extensions/bombic.vibeboard-0.5.0/dist/mcp.js
+claude mcp add --scope user vibeboard node ~/.vibeboard/server/dist/mcp.cjs
 ```
+
+Windows PowerShell:
+
+```powershell
+claude mcp add --scope user vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Claude Code tells the server your folder (MCP roots). A project-scope entry (`.mcp.json`) still wins over this user entry.
 
 </details>
 
 <details>
 <summary><strong>Codex CLI</strong></summary>
 
-In `~/.codex/config.toml` (absolute paths):
+macOS or Linux:
+
+```bash
+codex mcp add vibeboard node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+codex mcp add vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Or in `~/.codex/config.toml` (an absolute path: Codex does not expand `~`):
 
 ```toml
 [mcp_servers.vibeboard]
 command = "node"
-args = ["/Users/you/.vscode/extensions/bombic.vibeboard-0.5.0/dist/mcp.js"]
-env = { VIBEBOARD_WORKSPACE_ROOT = "/Users/you/projects/my-app" }
+args = ["/Users/you/.vibeboard/server/dist/mcp.cjs"]
 ```
+
+Start `codex` in your project folder: the server uses the folder it was started in.
+
+</details>
+
+<details>
+<summary><strong>Upgrading from a hand-added entry</strong></summary>
+
+An entry from an older README (a path into the versioned extension folder, or a pinned `VIBEBOARD_WORKSPACE_ROOT`) shows **Reconnect** in the sidebar, which replaces it. By hand: `claude mcp remove --scope local vibeboard` from the project folder, and `codex mcp remove vibeboard`, then add as above.
 
 </details>
 
@@ -193,6 +224,7 @@ env = { VIBEBOARD_WORKSPACE_ROOT = "/Users/you/projects/my-app" }
 
 - The server asks the connected client for its workspace folders (MCP roots). A client that supports roots gets the right folder automatically.
 - `VIBEBOARD_WORKSPACE_ROOT` (one folder) or `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array; the first is the default) is the fallback only for clients without roots support. A malformed `VIBEBOARD_WORKSPACE_ROOTS` returns `NO_WORKSPACE` instead of falling back.
+- A client without roots support and with neither variable set uses the folder the agent started the server in, unless that is your home folder or a filesystem root (then `NO_WORKSPACE`). GUI clients without roots support often start servers in their own install folder, where an app update would delete your designs: give them `VIBEBOARD_WORKSPACE_ROOT` (**Copy MCP setup** includes it).
 - A client that supports roots but reports no folder gets `NO_WORKSPACE`. A `rootPath` argument must name one of the reported folders.
 
 </details>
@@ -229,11 +261,14 @@ The server also offers two prompts, which clients that support MCP prompts show 
 
 ## Commands
 
-| Command                             | What it does                                                            |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| **Vibeboard: Open Artboard**        | Open or reveal the panel                                                |
-| **Vibeboard: Reveal Design Folder** | Reveal `.vibeboard/` if it exists (does not create it)                  |
-| **Vibeboard: Export Handoff**       | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
+| Command                                        | What it does                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------- |
+| **Vibeboard: Open Artboard**                   | Open or reveal the panel                                                |
+| **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
+| **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
+| **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in              |
+| **Vibeboard: Connect Codex**                   | Open a terminal with the `codex mcp add` command typed in               |
+| **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                             |
 
 Logs: **View → Output → Vibeboard**.
 

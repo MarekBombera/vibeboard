@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash b216f6a8435cfb99cf50b0b664ff00fc331d1aa4b995719fa0e7e26ea5c32d4c -->
+<!-- blueprint:source-hash bda07bceefb26d78cbe3d0a00e2b16158b71b220feaeb081f3598e12a797bf6e -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -29,11 +29,10 @@ No accounts; not multi-tenant.
 
 Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
-**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12a MCP prompts; 12b sidebar; 12c Open VSX publishing.
+**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12a MCP prompts; 12b sidebar; 12c Open VSX publishing; 12d one-click agent connect (Claude Code and Codex Connect/Reconnect from the sidebar, stable server copy at `~/.vibeboard/server/dist/mcp.cjs`).
 
 **Now: 12. 0.5.1 Front door** (Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. 12d may slip to 0.5.2.
 
-- 12d. **One-click agent connect** - Connect for the Claude Code and Codex CLIs opens a terminal with the `mcp add` command; stable server copy at `~/.vibeboard/mcp.js` refreshed on activate; MCP roots instead of a folder in the entry; Reconnect for stale entries; Copy setup for other agents. The extension never edits an agent's config silently.
 - 12e. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); native views or a webview view decided at spec (a webview brings back a CSP and messages); D14 still holds.
 
 Out of scope (0.5.1): agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
@@ -71,7 +70,7 @@ Invariants (flows in `system-map.md`):
 - **Host** - TypeScript Cursor/VS Code extension, `pnpm`, `vp pack` -> `dist/extension.js`, `dist/mcp.js`. MCP registers on activate: `vscode.cursor.mcp.registerServer` in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider`, never both; other agents add the stdio server by hand.
 - **Chrome** - Svelte 5 + Vite under `src/webview/`; host shell `src/panel/artboardChromeHtml.ts`; theme tokens `--cd-*` in `src/webview/ui/theme.css`, the only file reading `var(--vscode-*)`.
 - **Frames** - blob iframes, `sandbox="allow-scripts"`, CSP nonce, inline-only frame CSP; the parent never `eval`s artboard HTML.
-- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 14 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`.
+- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 14 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
 - **Tooling** - Vite+ (`vp check`, `vp test`, `vp pack`), `svelte-check`; `pnpm verify` locally and in GitHub CI; `pnpm test:browser` and gallery local only; F5 for Cursor-only checks.
 
 ## Monetization

@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import { registerArtboardTools } from './artboardTools';
@@ -275,11 +275,17 @@ test('handoff_status after export is HandoffStatusResult with stale false and la
 });
 
 test('no workspace env returns NO_WORKSPACE', async () => {
-	await withoutWorkspaceEnv(async () => {
-		const client = await connectContractPair();
-		const result = await callArtboardTool(client, LIST_ARTBOARDS_TOOL);
-		requireErrorCode(result, 'NO_WORKSPACE');
-	});
+	// A filesystem root is refused as the working folder, so nothing is written anywhere.
+	const cwd = vi.spyOn(process, 'cwd').mockReturnValue(parse(process.cwd()).root);
+	try {
+		await withoutWorkspaceEnv(async () => {
+			const client = await connectContractPair();
+			const result = await callArtboardTool(client, LIST_ARTBOARDS_TOOL);
+			requireErrorCode(result, 'NO_WORKSPACE');
+		});
+	} finally {
+		cwd.mockRestore();
+	}
 });
 
 test('unknown rootPath returns INVALID_ROOT plus roots', async () => {

@@ -585,3 +585,15 @@ test('on a fresh folder page-1 is the open page and page-2 is not found; nothing
 	);
 	assert.deepEqual(await readdir(root), []);
 });
+
+test('a .vibeboard/ holding only the stable server copy is fresh: created, the copy untouched', async () => {
+	const root = await makeTempRoot();
+	await mkdir(designDir(root, 'server', 'dist'), { recursive: true });
+	await writeFile(designDir(root, 'server', 'dist', 'mcp.cjs'), 'server bytes\n');
+	await resolveFirstPage(root, true);
+	assert.deepEqual(await readProject(root), PAGE_ONE_PROJECT);
+	assert.equal(
+		await readFile(designDir(root, 'server', 'dist', 'mcp.cjs'), 'utf8'),
+		'server bytes\n',
+	);
+});

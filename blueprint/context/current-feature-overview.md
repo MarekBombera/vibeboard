@@ -1,60 +1,120 @@
-# Open VSX publishing (12c) - Overview for review
+# One-click agent connect (12d) - Overview for review
 
-Source of truth: `blueprint/history/features/12c-open-vsx-publishing.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/12d-one-click-agent-connect.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Cursor and Windsurf install extensions from Open VSX. Vibeboard can now be published there: the `bombic` namespace exists (ownership claim filed, verification pending), and `pnpm publish:openvsx` publishes the exact `.vsix` that `pnpm vsix` built and Bombic installed and tried. Nothing was published yet; the first publish is a separate yes at the 0.5.1 release.
-
-## Flow
-
-```mermaid
-flowchart LR
-  V["pnpm vsix"] --> F["vibeboard-&lt;version&gt;.vsix"]
-  F --> T["install in Cursor, try it"]
-  T --> Y{"Bombic's yes?"}
-  Y -- no --> S["stop"]
-  Y -- yes --> C["token command: prompt, read -rs, subshell"]
-  C --> G{"OVSX_PAT set?"}
-  G -- no --> E["OVSX_PAT is not set, exit non-zero"]
-  G -- yes --> O["ovsx@1.4.0 publish the same file"]
-  O --> R["open-vsx.org/extension/bombic/vibeboard"]
-```
+Claude Code and Codex users connect their agent to Vibeboard from the sidebar in one click, and the
+entry keeps working after every extension update. Connect types the `mcp add` command into a
+terminal; the user presses Enter. The extension never edits an agent's config itself. Other agents
+get **Copy MCP setup**. Cursor and VS Code Copilot are unchanged.
 
 ## What you will see
 
-- `pnpm publish:openvsx`: refuses without `OVSX_PAT`, otherwise publishes `vibeboard-<version>.vsix`. It never builds.
-- `CONTRIBUTING.md` **Publish to Open VSX**: token handling, one-time setup, per-release steps.
-- `AGENTS.md`: one command line with the approval rule.
-- No change inside the extension; no runtime flow changed.
+- In the Vibeboard sidebar, under the connection line, one line per agent: "Claude Code found."
+  with **Connect Claude Code**, "Claude Code CLI not found." with Install and "connect anyway",
+  "Claude Code: the Vibeboard entry is out of date." with **Reconnect Claude Code**, or "Claude
+  Code: set up for Vibeboard." The same for Codex, then **Copy MCP setup**.
+- Connect opens a terminal in your folder with, for example,
+  `claude mcp add --scope user vibeboard node '/Users/you/.vibeboard/server/dist/mcp.cjs'` typed in.
+  Press Enter and the line turns to "set up" (at once with shell integration, else when the
+  terminal closes or the window regains focus).
+- Reconnect types the `mcp remove` commands for the old hand-added entry first, then the add.
+- After an extension update nothing needs redoing: every activate refreshes `~/.vibeboard/server/`.
+- Codex has no MCP roots, so its server uses the folder Codex started in; started in your home
+  folder it gets `NO_WORKSPACE` with a hint.
+
+## System map
+
+```mermaid
+flowchart LR
+  User["User"]
+  subgraph Host["Extension host"]
+    Connect["Agent connect<br/>installStableServer, refreshAgentConnect,<br/>Connect / Reconnect / Copy MCP setup"]
+    Sidebar["Sidebar vibeboard.home lines"]
+  end
+  Copy[("~/.vibeboard/server/<br/>dist/mcp.cjs, skills/, version")]
+  Configs[("~/.claude.json<br/>~/.codex/config.toml")]
+  Term["Terminal (user's shell)"]
+  Agent["Claude Code / Codex"]
+  Server["MCP server (node mcp.cjs)"]
+  Clip[("clipboard")]
+
+  Connect -->|"activate, trust, folder change: copy, version last;<br/>never through a symlink, never over a newer version"| Copy
+  Connect -->|"read only"| Configs
+  Connect -->|"4 context keys: entry none / current / stale, CLI found / missing"| Sidebar
+  User -->|"clicks Connect or Reconnect"| Sidebar
+  Sidebar --> Connect
+  Connect -->|"sendText(command, false): typed, not run"| Term
+  User -->|"presses Enter"| Term
+  Term -->|"the CLI writes its own config"| Configs
+  Term -->|"end or close: refresh"| Connect
+  Connect -->|"Copy MCP setup: JSON snippet"| Clip
+  Agent -->|"starts node on the stable copy"| Server
+  Server -->|"roots (Claude Code), else env, else its working folder, never home"| Agent
+```
+
+## Key loop
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant S as Sidebar
+  participant H as Extension host
+  participant T as Terminal
+  participant C as Claude Code CLI
+  U->>S: click Connect Claude Code
+  S->>H: vibeboard.connectClaudeCode
+  H->>H: sync ~/.vibeboard/server, re-read ~/.claude.json
+  H->>T: open in folder, type "claude mcp add ... mcp.cjs" (not run)
+  U->>T: Enter
+  T->>C: claude mcp add
+  C->>C: writes ~/.claude.json
+  T-->>H: shell execution end
+  H->>S: claudeCodeEntry = current: "set up for Vibeboard."
+```
+
+## Architecture decisions
+
+- **D1** The copy lives in `~/.vibeboard/server/` and mirrors the extension (`dist/mcp.cjs`,
+  `skills/`), so the server's skill lookup is unchanged; `.cjs` stays CommonJS under any parent
+  `package.json`.
+- **D2** Never overwrite a newer copy: Cursor and VS Code can run different Vibeboard versions.
+- **D3** CLI detection is a PATH lookup, no process run. A miss never blocks ("connect anyway").
+- **D4** Entry status comes from the config files, not from running the CLIs.
+- **D5** `node` on PATH runs the copy (Node 20+), not the editor's Electron binary.
+- **D6** The working-folder fallback refuses home and filesystem roots.
 
 ## Decisions locked
 
-- Publish the prebuilt file only, so the tried file is the published file. FD4's "built by the publish script" is read as "published by"; noted on the Notion roadmap.
-- The script's `OVSX_PAT` guard is required: without a token `ovsx` prompts and saves the typed token in the macOS Keychain (item `ovsx`), else `~/.local/share/keyring/secrets.json`, else `~/.ovsx`, and every later run would publish with it.
-- Every token use runs in a subshell with an `Open VSX token:` prompt: not in shell history, gone even on Ctrl+C, and `OVSX_REGISTRY_URL` cleared so the token only goes to open-vsx.org.
-- `ovsx` pinned to 1.4.0 via `pnpm dlx`; no new dependency.
-- Namespace created in the open-vsx.org web UI instead of `ovsx create-namespace`, so no token existed yet.
-- Kept `bombic` over `marekbombera`: claim filed as Option 4 (not a Marketplace publisher, not the GitHub ID); recent Option 4 claims were granted within a day, and an unverified namespace still publishes.
+- The only variable text typed into the terminal is the home-derived server path, single-quoted and
+  refused if it holds a quote or control character. The folder is the terminal's `cwd`, never typed.
+- Claude Code local entries are read under Claude's own project key (git root, main repo root for a
+  worktree, else the folder).
+- Config read errors never log file contents (`~/.claude.json` holds account data).
+- No new dependency (no TOML parser).
 
 ## Out of scope
 
-The first publish, README install and Limits edits (first published release), version bump, npm-publish guard, VS Code Marketplace, CI or trusted publishing, 12d.
+The sidebar's new look (12e); detecting CLI or `node` versions; writing any agent config; one-click
+for other agents; Claude project scope (`.mcp.json`); a release.
 
 ## Glossary
 
 | Term | Why it exists |
-|---|---|
-| Open VSX | The extension registry Cursor and Windsurf install from |
-| Namespace | Open VSX's name for a publisher; must equal `package.json` `publisher` (`bombic`) |
-| Ownership claim | GitHub issue that makes the namespace "verified"; publishing works before it |
-| `OVSX_PAT` | Bombic's Open VSX access token, given per command, never stored |
+| --- | --- |
+| Stable server copy | An entry path that survives extension updates (the extension folder is versioned). |
+| MCP roots | How Claude Code tells the server which folder it works in, so the entry names no folder. |
+| Stale entry | A hand-added entry with a versioned path or a pinned folder; Reconnect replaces it. |
+| Shell integration | Lets the editor see a terminal command finish, so the line updates at once. |
 
 ## Your actions
 
-- At the 0.5.1 release: follow the per-release steps in `CONTRIBUTING.md`; the publish needs a separate yes.
-- Watch https://github.com/EclipseFdn/open-vsx.org/issues/16546 for the grant.
+- Live checks V1-V11 (spec Testing) were not run: they need a Cursor restart. Install the `.vsix`,
+  reload the window, and walk Connect / Reconnect once when convenient.
+- F-64 (Windows `subst` drive keying) stays an open lead until someone probes on Windows.
 
 ## Done means
 
-Script and docs shipped; offline checks and `pnpm verify` green; audit F-35 to F-41 fixed and closed; independent review passed; namespace `bombic` live; `bombic.vibeboard@0.5.0` installed from the built `.vsix` in Cursor 3.32.24 and the sidebar opened.
+`pnpm verify` green (84 files, 1072 tests); independent review passed (fresh Opus subagent,
+2026-12-02, no new defects); build-plan 12d checked; system map and architecture diagram updated.

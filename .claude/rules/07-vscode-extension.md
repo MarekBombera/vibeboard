@@ -34,7 +34,7 @@ alwaysApply: false
 
 ## FS, trust, bundle
 
-- The host reaches `.vibeboard/` only through the `src/disk/` lib (`node:fs`), the same code the MCP process runs, so they cannot drift. `vscode.workspace.fs` appears only in `agentSkill.ts` (skill sync), existence stats (`hostFs.ts`, `revealDesignFolder.ts`) and the watcher's `.ensure-panel` marker delete.
+- The host reaches `.vibeboard/` only through the `src/disk/` lib (`node:fs`), the same code the MCP process runs, so they cannot drift. `vscode.workspace.fs` appears only in existence stats (`hostFs.ts`, `revealDesignFolder.ts`) and the watcher's `.ensure-panel` marker delete. Home files outside the workspace (the skill copy, the stable server copy) go through `layoutFs.ts`'s `node:fs` helpers, whose write is a temp-then-rename one-step replace; agent configs are read with `node:fs` `readFile`.
 - `import * as vscode` only in the extension host, never in webview or MCP process code (lint).
 - Artboard HTML is executable workspace code: `package.json` keeps `capabilities.untrustedWorkspaces.supported: false` (never `true`). The `vscode.workspace.isTrusted` guards before disk writes, MCP registration and panel requests stay as defense in depth.
 - `extensionKind: ["workspace"]`: needs the folder, not the local UI host.

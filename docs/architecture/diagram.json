@@ -165,6 +165,48 @@
 			]
 		},
 		{
+			"id": "connect",
+			"type": "backend",
+			"label": "Agent connect",
+			"sublabel": "Claude Code, Codex",
+			"pos": [560, 400],
+			"size": [170, 64],
+			"sources": [
+				{
+					"path": "src/extension.ts",
+					"label": "registerAgentConnect, installStableServer"
+				},
+				{
+					"path": "package.json",
+					"label": "connect commands and welcome links"
+				}
+			]
+		},
+		{
+			"id": "server-copy",
+			"type": "database",
+			"label": "~/.vibeboard/server",
+			"sublabel": "mcp.cjs, SKILL.md, version",
+			"pos": [40, 230],
+			"size": [190, 64]
+		},
+		{
+			"id": "agent-configs",
+			"type": "database",
+			"label": "Agent configs",
+			"sublabel": "~/.claude.json, ~/.codex",
+			"pos": [40, 590],
+			"size": [190, 64]
+		},
+		{
+			"id": "terminal",
+			"type": "external",
+			"label": "Terminal",
+			"sublabel": "first folder, user's shell",
+			"pos": [330, 590],
+			"size": [170, 64]
+		},
+		{
 			"id": "panel",
 			"type": "backend",
 			"label": "Artboard panel",
@@ -204,7 +246,7 @@
 			"id": "clipboard",
 			"type": "external",
 			"label": "System clipboard",
-			"sublabel": "Copy for Agent",
+			"sublabel": "Copy for Agent, MCP setup",
 			"pos": [1460, 400],
 			"size": [170, 64],
 			"sources": [
@@ -285,13 +327,22 @@
 	"boundaries": [
 		{
 			"kind": "region",
-			"label": "MCP process (dist/mcp.js, stdio)",
+			"label": "MCP process (dist/mcp.js, stdio; dist/mcp.cjs in the home copy)",
 			"wraps": ["mcp-tools"]
 		},
 		{
 			"kind": "region",
 			"label": "Extension host (dist/extension.js)",
-			"wraps": ["register", "migrate", "commands", "watcher", "skill", "panel", "sidebar"]
+			"wraps": [
+				"register",
+				"migrate",
+				"commands",
+				"watcher",
+				"skill",
+				"panel",
+				"sidebar",
+				"connect"
+			]
 		},
 		{
 			"kind": "region",
@@ -387,7 +438,73 @@
 			"from": "register",
 			"to": "sidebar",
 			"label": "mcpStatus context key",
+			"variant": "dashed",
+			"fromSide": "bottom",
+			"toSide": "bottom"
+		},
+		{
+			"id": "connect-copies-server",
+			"from": "connect",
+			"to": "server-copy",
+			"label": "copy if changed"
+		},
+		{
+			"id": "server-copy-starts-tools",
+			"from": "server-copy",
+			"to": "mcp-tools",
+			"label": "node mcp.cjs",
+			"variant": "dashed",
+			"fromSide": "top",
+			"toSide": "bottom"
+		},
+		{
+			"id": "connect-reads-configs",
+			"from": "connect",
+			"to": "agent-configs",
+			"label": "read only",
 			"variant": "dashed"
+		},
+		{
+			"id": "connect-sets-sidebar",
+			"from": "connect",
+			"to": "sidebar",
+			"label": "context keys",
+			"variant": "dashed",
+			"fromSide": "right",
+			"toSide": "bottom"
+		},
+		{
+			"id": "sidebar-runs-connect",
+			"from": "sidebar",
+			"to": "connect",
+			"label": "Connect, Copy setup",
+			"fromSide": "bottom",
+			"toSide": "right"
+		},
+		{
+			"id": "connect-types-command",
+			"from": "connect",
+			"to": "terminal",
+			"label": "type mcp add"
+		},
+		{
+			"id": "terminal-writes-configs",
+			"from": "terminal",
+			"to": "agent-configs",
+			"label": "CLI writes"
+		},
+		{
+			"id": "terminal-refreshes-connect",
+			"from": "terminal",
+			"to": "connect",
+			"label": "end, close: refresh",
+			"variant": "dashed"
+		},
+		{
+			"id": "user-runs-command",
+			"from": "user",
+			"to": "terminal",
+			"label": "press Enter"
 		},
 		{
 			"id": "panel-posts-chrome",
@@ -460,9 +577,9 @@
 			"title": "Agent and MCP",
 			"items": [
 				"The brain is the agent the user chats with; the extension never calls a model",
-				"The extension only registers a launch definition: the editor spawns dist/mcp.js; other agents add the stdio server by hand (README)",
+				"The extension only registers a launch definition: the editor spawns dist/mcp.js; Claude Code and Codex start the home copy (dist/mcp.cjs) from the entry Agent connect sets up; other agents add the stdio server by hand (README)",
 				"On initialize the server sends the shipped skill body as its instructions",
-				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env",
+				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root",
 				"Every tool parses its args with a strict schema, then resolves the open page once"
 			]
 		},
@@ -484,6 +601,17 @@
 				"The activity-bar sidebar has two native views, no webview: a page list read from project.json without resolving or writing, whose row switches the open page and opens the panel; and a connection line from the vibeboard.mcpStatus context key, set from the registration result",
 				"Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now",
 				"Edits and undo go through the same checked write as the Agent's update_artboard"
+			]
+		},
+		{
+			"dot": "amber",
+			"title": "Agent connect (Claude Code, Codex)",
+			"items": [
+				"On activate, trust grant and folder change the host copies the shipped server, skill and version into ~/.vibeboard/server/, version last, never through a symlink and never over a newer version",
+				"It reads ~/.claude.json and ~/.codex/config.toml read only and sets four context keys the sidebar's home view reads: each agent's entry (none, current, stale) and CLI (found, missing)",
+				"Connect, Reconnect and Copy MCP setup are sidebar links. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the keys",
+				"Copy MCP setup puts a JSON snippet with the server path and the folder on the clipboard; the extension never writes an agent config",
+				"Cursor and VS Code still register the extension-folder server (dist/mcp.js)"
 			]
 		},
 		{

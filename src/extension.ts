@@ -8,6 +8,11 @@ import {
 } from './commands/commandIds';
 import { exportHandoff } from './commands/exportHandoff';
 import { revealDesignFolder } from './commands/revealDesignFolder';
+import {
+	installStableServer,
+	refreshAgentConnect,
+	registerAgentConnect,
+} from './host/agentConnectView';
 import { syncAgentSkill } from './host/agentSkill';
 import { placeFrameFromChrome } from './host/artboardDisk';
 import { handleOpenArtboard } from './host/handleOpenArtboard';
@@ -31,7 +36,8 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 	const outputChannel = vscode.window.createOutputChannel('Vibeboard');
 	const ports = createPanelPorts(outputChannel);
 	context.subscriptions.push(outputChannel, { dispose: disposeArtboardWatcher });
-	registerSidebar({ context, ports });
+	registerSidebar({ context, ports, onHomeVisible: refreshAgentConnect });
+	registerAgentConnect({ context, outputChannel, ports });
 
 	// The panel and the sidebar connection line report the same registration at the same moments.
 	const reportMcpAvailable = (mcpAvailable: boolean): void => {
@@ -44,12 +50,15 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		await migrateLegacyDesignFolders(outputChannel);
 		const mcpAvailable = registerVibeboardMcp({ context, outputChannel });
 		reportMcpAvailable(mcpAvailable);
+		// Every editor, whatever the registration result: the CLI agents' entries point at this copy.
+		void installStableServer({ extensionUri: context.extensionUri, outputChannel });
 		if (mcpAvailable && vscode.cursor?.mcp) {
 			// Cursor reads ~/.cursor/skills/; every agent also gets the skill as MCP instructions.
 			void syncAgentSkill({ extensionUri: context.extensionUri, outputChannel });
 		}
 		replaceArtboardWatcher({ context, ports, rearmMarker });
 		refreshSidebarPages();
+		refreshAgentConnect();
 	};
 
 	setArtboardPanelHandlers({

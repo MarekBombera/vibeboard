@@ -11,7 +11,11 @@ import { InvalidRootError, NoWorkspaceError } from '../disk/errors';
 import { VIBEBOARD_DIR } from '../disk/layout';
 import { registerArtboardTools } from './artboardTools';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV, VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
-import { parseWorkspaceRootsEnv, resolveWorkspaceRoot } from './resolveWorkspaceRoot';
+import {
+	NO_FALLBACK_FOLDER_MESSAGE,
+	fallbackWorkspaceRoots,
+	resolveWorkspaceRoot,
+} from './resolveWorkspaceRoot';
 import { SET_ARTBOARD_TOOL } from './toolNames';
 
 const tempRoots: string[] = [];
@@ -86,10 +90,14 @@ test('malformed ROOTS is NO_WORKSPACE naming the env, never a ROOT fallback; emp
 	for (const rootsRaw of ['null', '{}', '[1]', '[""]', '["", "x"]', '["a", 1]', 'not json']) {
 		assert.throws(
 			() =>
-				parseWorkspaceRootsEnv({
-					[VIBEBOARD_WORKSPACE_ROOTS_ENV]: rootsRaw,
-					[VIBEBOARD_WORKSPACE_ROOT_ENV]: workspaceRoot,
-				}),
+				fallbackWorkspaceRoots({
+					env: {
+						[VIBEBOARD_WORKSPACE_ROOTS_ENV]: rootsRaw,
+						[VIBEBOARD_WORKSPACE_ROOT_ENV]: workspaceRoot,
+					},
+					cwd: '/',
+					home: '/home/u',
+				}).roots,
 			(error: unknown) =>
 				error instanceof NoWorkspaceError &&
 				error.message ===
@@ -101,10 +109,14 @@ test('malformed ROOTS is NO_WORKSPACE naming the env, never a ROOT fallback; emp
 	assert.equal(stderr.mock.calls.length, 7);
 	assert.match(String(stderr.mock.calls[0]?.[0]), /parse failed: expected a JSON array/);
 	assert.deepEqual(
-		parseWorkspaceRootsEnv({
-			[VIBEBOARD_WORKSPACE_ROOTS_ENV]: '',
-			[VIBEBOARD_WORKSPACE_ROOT_ENV]: workspaceRoot,
-		}),
+		fallbackWorkspaceRoots({
+			env: {
+				[VIBEBOARD_WORKSPACE_ROOTS_ENV]: '',
+				[VIBEBOARD_WORKSPACE_ROOT_ENV]: workspaceRoot,
+			},
+			cwd: '/',
+			home: '/home/u',
+		}).roots,
 		[workspaceRoot],
 	);
 });
@@ -113,29 +125,89 @@ test('valid ROOTS wins over ROOT', async () => {
 	const firstRoot = await makeTempRoot();
 	const secondRoot = await makeTempRoot();
 	assert.deepEqual(
-		parseWorkspaceRootsEnv({
-			[VIBEBOARD_WORKSPACE_ROOTS_ENV]: JSON.stringify([firstRoot, secondRoot]),
-			[VIBEBOARD_WORKSPACE_ROOT_ENV]: firstRoot,
-		}),
+		fallbackWorkspaceRoots({
+			env: {
+				[VIBEBOARD_WORKSPACE_ROOTS_ENV]: JSON.stringify([firstRoot, secondRoot]),
+				[VIBEBOARD_WORKSPACE_ROOT_ENV]: firstRoot,
+			},
+			cwd: '/',
+			home: '/home/u',
+		}).roots,
 		[firstRoot, secondRoot],
 	);
 });
 
 test('missing roots is NO_WORKSPACE', () => {
 	assert.throws(
-		() => parseWorkspaceRootsEnv({}),
+		() => fallbackWorkspaceRoots({ env: {}, cwd: '/', home: '/home/u' }).roots,
 		(error: unknown) => {
 			assert.ok(error instanceof NoWorkspaceError);
 			return true;
 		},
 	);
 	assert.throws(
-		() => parseWorkspaceRootsEnv({ [VIBEBOARD_WORKSPACE_ROOTS_ENV]: '[]' }),
+		() =>
+			fallbackWorkspaceRoots({
+				env: { [VIBEBOARD_WORKSPACE_ROOTS_ENV]: '[]' },
+				cwd: '/',
+				home: '/home/u',
+			}).roots,
 		(error: unknown) => {
 			assert.ok(error instanceof NoWorkspaceError);
 			assert.equal(error.message, 'No workspace folder is available. Open a workspace folder.');
 			return true;
 		},
+	);
+});
+
+const isNoFallback = (error: unknown): boolean =>
+	error instanceof NoWorkspaceError && error.message === NO_FALLBACK_FOLDER_MESSAGE;
+
+test('fallback rungs: ROOTS, then ROOT, then the working folder', () => {
+	assert.deepEqual(
+		fallbackWorkspaceRoots({
+			env: { [VIBEBOARD_WORKSPACE_ROOTS_ENV]: '["/a","/b"]' },
+			cwd: '/work/app',
+			home: '/home/u',
+		}),
+		{ roots: ['/a', '/b'], source: 'env VIBEBOARD_WORKSPACE_ROOTS' },
+	);
+	assert.deepEqual(
+		fallbackWorkspaceRoots({
+			env: { [VIBEBOARD_WORKSPACE_ROOT_ENV]: '/r' },
+			cwd: '/work/app',
+			home: '/home/u',
+		}),
+		{ roots: ['/r'], source: 'env VIBEBOARD_WORKSPACE_ROOT' },
+	);
+	assert.deepEqual(fallbackWorkspaceRoots({ env: {}, cwd: '/work/app', home: '/home/u' }), {
+		roots: ['/work/app'],
+		source: 'working folder',
+	});
+});
+
+test('the working folder is refused when it is home, a filesystem root or relative', () => {
+	for (const [cwd, home] of [
+		['/home/u', '/home/u'],
+		['/home/u', '/home/u/'],
+		['/', '/home/u'],
+		['app', '/home/u'],
+	] as const) {
+		assert.throws(() => fallbackWorkspaceRoots({ env: {}, cwd, home }), isNoFallback, cwd);
+	}
+});
+
+test('malformed ROOTS with a valid working folder is the authored ROOTS error, never the folder', () => {
+	vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	assert.throws(
+		() =>
+			fallbackWorkspaceRoots({
+				env: { [VIBEBOARD_WORKSPACE_ROOTS_ENV]: 'not json' },
+				cwd: '/work/app',
+				home: '/home/u',
+			}),
+		(error: unknown) =>
+			error instanceof NoWorkspaceError && error.message.startsWith(VIBEBOARD_WORKSPACE_ROOTS_ENV),
 	);
 });
 
@@ -227,7 +299,44 @@ test('a client without roots: the env roots are used', async () => {
 
 	assert.notEqual((await setArtboard(client)).isError, true);
 	assert.equal(await hasVibeboardDir(envRoot), true);
-	assert.ok(stderr.mock.calls.some(([line]) => String(line).includes('env fallback')));
+	assert.ok(
+		stderr.mock.calls.some(([line]) =>
+			String(line).includes(`from env ${VIBEBOARD_WORKSPACE_ROOTS_ENV}`),
+		),
+	);
+});
+
+test('a client without roots and no env: the working folder is used', async () => {
+	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	const cwdRoot = await makeTempRoot();
+	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOTS_ENV, undefined);
+	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOT_ENV, undefined);
+	const cwd = vi.spyOn(process, 'cwd').mockReturnValue(cwdRoot);
+	try {
+		const client = await connectClient();
+		assert.notEqual((await setArtboard(client)).isError, true);
+		assert.equal(await hasVibeboardDir(cwdRoot), true);
+		assert.ok(stderr.mock.calls.some(([line]) => String(line).includes('from working folder')));
+	} finally {
+		cwd.mockRestore();
+	}
+});
+
+test('a deleted start folder is NO_WORKSPACE with the fallback message, not a generic failure', async () => {
+	vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOTS_ENV, undefined);
+	vi.stubEnv(VIBEBOARD_WORKSPACE_ROOT_ENV, undefined);
+	const cwd = vi.spyOn(process, 'cwd').mockImplementation(() => {
+		throw Object.assign(new Error('uv_cwd'), { code: 'ENOENT' });
+	});
+	try {
+		const result = await setArtboard(await connectClient());
+		assert.equal(errorCode(result), 'NO_WORKSPACE');
+		const [block] = result.content;
+		assert.ok(block?.type === 'text' && block.text.includes(NO_FALLBACK_FOLDER_MESSAGE));
+	} finally {
+		cwd.mockRestore();
+	}
 });
 
 test('a client with roots that reports none, or fails roots/list, is NO_WORKSPACE, never the env roots; a failure is not cached', async () => {

@@ -36,9 +36,11 @@ const toTreeItem = (row: SidebarPageRow): vscode.TreeItem => {
 export const registerSidebar = ({
 	context,
 	ports,
+	onHomeVisible,
 }: {
 	context: vscode.ExtensionContext;
 	ports: PanelPorts;
+	onHomeVisible: () => void;
 }): void => {
 	const emitter = new vscode.EventEmitter<void>();
 	pagesChanged = emitter;
@@ -55,13 +57,23 @@ export const registerSidebar = ({
 			getChildren: () => readSidebarPages({ ports }),
 		},
 	});
-	context.subscriptions.push(homeView, pagesView, emitter, {
-		dispose: () => {
-			if (pagesChanged === emitter) {
-				pagesChanged = undefined;
+	context.subscriptions.push(
+		homeView.onDidChangeVisibility(({ visible }) => {
+			if (visible) {
+				onHomeVisible();
 			}
+		}),
+		homeView,
+		pagesView,
+		emitter,
+		{
+			dispose: () => {
+				if (pagesChanged === emitter) {
+					pagesChanged = undefined;
+				}
+			},
 		},
-	});
+	);
 };
 
 export const refreshSidebarPages = (): void => {

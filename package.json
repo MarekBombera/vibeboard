@@ -88,6 +88,21 @@
 				"command": "vibeboard.openPage",
 				"title": "Open Page",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectClaudeCode",
+				"title": "Connect Claude Code",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectCodex",
+				"title": "Connect Codex",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.copyAgentSetup",
+				"title": "Copy MCP Setup for Other Agents",
+				"category": "Vibeboard"
 			}
 		],
 		"menus": {
@@ -133,6 +148,51 @@
 				"view": "vibeboard.home",
 				"when": "workspaceFolderCount > 0 && vibeboard.mcpStatus == unavailable",
 				"contents": "Agent connection: the Vibeboard MCP server is not registered in this editor. Check the Output panel: Vibeboard, or [add it to your agent by hand](https://github.com/MarekBombera/vibeboard#use-with-any-agent)."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == none && vibeboard.claudeCodeCli == found",
+				"contents": "Claude Code found.\n[Connect Claude Code](command:vibeboard.connectClaudeCode)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == none && vibeboard.claudeCodeCli == missing",
+				"contents": "Claude Code CLI not found. [Install Claude Code](https://code.claude.com/docs/en/setup) or [connect anyway](command:vibeboard.connectClaudeCode)."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == stale",
+				"contents": "Claude Code: the Vibeboard entry is out of date.\n[Reconnect Claude Code](command:vibeboard.connectClaudeCode)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == current",
+				"contents": "Claude Code: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == none && vibeboard.codexCli == found",
+				"contents": "Codex found.\n[Connect Codex](command:vibeboard.connectCodex)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == none && vibeboard.codexCli == missing",
+				"contents": "Codex CLI not found. [Install Codex](https://learn.chatgpt.com/docs/codex/cli) or [connect anyway](command:vibeboard.connectCodex)."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == stale",
+				"contents": "Codex: the Vibeboard entry is out of date.\n[Reconnect Codex](command:vibeboard.connectCodex)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == current",
+				"contents": "Codex: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted",
+				"contents": "Other agents: [Copy MCP setup](command:vibeboard.copyAgentSetup)"
 			},
 			{
 				"view": "vibeboard.home",
