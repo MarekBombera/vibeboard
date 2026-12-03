@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash bda07bceefb26d78cbe3d0a00e2b16158b71b220feaeb081f3598e12a797bf6e -->
+<!-- blueprint:source-hash 4bc29914c484848200caa15d5721040ebc4a0df2bd02d277469a8753e623d12b -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -33,7 +33,8 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
 **Now: 12. 0.5.1 Front door** (Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. 12d may slip to 0.5.2.
 
-- 12e. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); native views or a webview view decided at spec (a webview brings back a CSP and messages); D14 still holds.
+- 12e. **More agents** - 12d's one-click Connect / Reconnect for Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build TUI (each has a non-interactive `mcp add`); still typed, never run, no config writes; confirm MCP registration in Grok Build desktop (Cursor renamed 2026-11-30).
+- 12f. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); native views or a webview view decided at spec (a webview brings back a CSP and messages); D14 still holds.
 
 Out of scope (0.5.1): agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
 
