@@ -110,6 +110,14 @@ export const ICONS = {
 		{ kind: 'path', path: 'M8 2.3l6.3 11H1.7zM8 6.6v3' },
 		{ kind: 'circle', cx: 8, cy: 11.5, radius: 0.85, fill: true },
 	],
+	// The sidebar's Open in new window: a window with an arrow out of its corner.
+	window: [
+		{
+			kind: 'path',
+			path: 'M7.5 4.5H3.7a1.2 1.2 0 0 0-1.2 1.2v6.6a1.2 1.2 0 0 0 1.2 1.2h6.6a1.2 1.2 0 0 0 1.2-1.2V8.5M2.5 7.5h4',
+		},
+		{ kind: 'path', path: 'M10 2.5h3.5V6M13.5 2.5L8.5 7.5' },
+	],
 } as const satisfies Record<string, readonly IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

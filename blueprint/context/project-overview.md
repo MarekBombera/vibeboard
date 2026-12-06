@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 2b92e05c096d5061ee76127a7c8f61d5f919fdfe89a3c4a002de639e3f710f00 -->
+<!-- blueprint:source-hash 40db883eabadc450c770a5be96f5fd0b338357a323618dfcc3edd338934a244c -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -35,7 +35,7 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
 Out of scope (0.5.2): file-path writes and frame copy operations (0.6), `screenshot_artboard` (0.7 or later), moving an element into another container and a layers panel (0.8).
 
-**Non-goals:** in-panel chat; `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) or model keys; Next.js / TanStack Start / SvelteKit / Chrome extension; CustomTextEditor; OS auxiliary window; gallery UI; MCP writing production app source.
+**Non-goals:** in-panel chat; `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) or model keys; Next.js / TanStack Start / SvelteKit / Chrome extension; gallery UI; MCP writing production app source.
 
 ## Data model
 
@@ -79,12 +79,12 @@ Not in v1. MIT open-source core; paid kits only if traction.
 
 Chat stays in the agent. Artboard HTML is user/Agent content, not chrome-themed.
 
-- **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
-- **Panel** - stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label and resized by the right handle.
+- **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, Open in new window, the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
+- **Panel** - an editor tab or, with the sidebar's Open in new window button or the Open Artboard in New Window command, its own window; stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label and resized by the right handle.
 - **Toolbar** - page button and Pages menu, active artboard and generation, handoff-stale badge, Interact (default) / Edit / Comment, zoom presets, fit-all, Comments panel; an MCP-unavailable banner still renders disk.
 - **Modes** - Comment (`C`): pins, comments panel, Copy prompt. Edit: inspector with sections by selection, Reset, Add border, Undo, Redo.
 - **Pages** - a switch (or the Agent's `open_page` / `create_page`) remounts the stage and fits all; nothing carries over between pages.
-- **Commands** - Open Artboard, Reveal Design Folder, Export Handoff. Keyboard-only and both editor themes.
+- **Commands** - Open Artboard, Open Artboard in New Window, Reveal Design Folder, Export Handoff. Keyboard-only and both editor themes.
 
 ## Deployment
 

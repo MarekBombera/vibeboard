@@ -79,6 +79,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 	await expect(rows.nth(6)).toHaveText(/^Other agents\s*Copy MCP setup$/);
 
 	await sidebarButton(page, 'Open Vibeboard').click();
+	await sidebarButton(page, 'Open in new window').click();
 	await sidebarButton(page, 'Reconnect Gemini CLI').click();
 	await sidebarButton(page, 'Connect Copilot CLI').click();
 	await sidebarButton(page, 'Connect anyway: Codex').click();
@@ -88,6 +89,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 	);
 	expect(actions).toEqual([
 		{ type: 'sidebar:open' },
+		{ type: 'sidebar:open-window' },
 		{ type: 'sidebar:connect', agent: 'gemini' },
 		{ type: 'sidebar:connect', agent: 'copilot' },
 		{ type: 'sidebar:connect', agent: 'codex' },
@@ -170,6 +172,21 @@ for (const width of [170, 600]) {
 	});
 }
 
+test('at 170 px both open buttons fit, Open in new window under Open Vibeboard', async ({
+	page,
+}) => {
+	await openSidebarHarness({ page, width: 170 });
+	await postSidebarState(page, FULL_SIDEBAR_STATE);
+	const open = sidebarButton(page, 'Open Vibeboard');
+	const newWindow = sidebarButton(page, 'Open in new window');
+	for (const button of [open, newWindow]) {
+		expect(await button.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+	}
+	const [openBox, newWindowBox] = [await open.boundingBox(), await newWindow.boundingBox()];
+	expect(newWindowBox?.y).toBeGreaterThanOrEqual((openBox?.y ?? 0) + (openBox?.height ?? 0));
+	expect(newWindowBox?.width).toBe(openBox?.width);
+});
+
 test('a short view scrolls to the last row, and Tab brings its action into view', async ({
 	page,
 }) => {
@@ -194,7 +211,7 @@ test('Tab order is Open, the card top to bottom, then the footer', async ({ page
 	await openSidebarHarness({ page });
 	await postSidebarState(page, FULL_SIDEBAR_STATE);
 	const names: string[] = [];
-	for (let presses = 0; presses < 9; presses += 1) {
+	for (let presses = 0; presses < 10; presses += 1) {
 		await page.keyboard.press('Tab');
 		names.push(
 			await page.evaluate(
@@ -207,6 +224,7 @@ test('Tab order is Open, the card top to bottom, then the footer', async ({ page
 	}
 	expect(names).toEqual([
 		'Open Vibeboard',
+		'Open in new window',
 		'Quick start',
 		'Install Codex',
 		'Connect anyway: Codex',

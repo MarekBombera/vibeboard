@@ -13,7 +13,7 @@ import {
 	openPageFromSidebar,
 	readSidebarPages,
 } from './sidebarPages';
-import { OPEN_PAGE_COMMAND } from '../commands/commandIds';
+import { OPEN_IN_NEW_WINDOW_COMMAND, OPEN_PAGE_COMMAND } from '../commands/commandIds';
 import { createArtboard } from '../disk/artboardFs';
 import {
 	FIRST_PAGE_ID,
@@ -238,6 +238,17 @@ test('Open Page is contributed and hidden from the Command Palette', () => {
 	assert.ok(
 		manifest.contributes.menus.commandPalette.some(
 			({ command, when }) => command === OPEN_PAGE_COMMAND && when === 'false',
+		),
+	);
+});
+
+test('Open Artboard in New Window is contributed and shown in the Command Palette', () => {
+	assert.ok(
+		manifest.contributes.commands.some(({ command }) => command === OPEN_IN_NEW_WINDOW_COMMAND),
+	);
+	assert.ok(
+		manifest.contributes.menus.commandPalette.every(
+			({ command }) => command !== OPEN_IN_NEW_WINDOW_COMMAND,
 		),
 	);
 });

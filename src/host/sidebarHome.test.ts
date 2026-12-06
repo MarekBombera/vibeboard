@@ -5,6 +5,7 @@ import {
 	CONNECT_CLAUDE_CODE_COMMAND,
 	COPY_AGENT_SETUP_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
+	OPEN_IN_NEW_WINDOW_COMMAND,
 } from '../commands/commandIds';
 import { parseSidebarState } from '../webview/sidebar/sidebarMessages';
 import {
@@ -154,6 +155,7 @@ test('an entry-only update keeps the stored CLI; other agents stay as they were'
 
 test('actionCommand maps each action to its command id', () => {
 	assert.equal(actionCommand({ type: 'sidebar:open' }), OPEN_ARTBOARD_COMMAND);
+	assert.equal(actionCommand({ type: 'sidebar:open-window' }), OPEN_IN_NEW_WINDOW_COMMAND);
 	assert.equal(actionCommand({ type: 'sidebar:copy-setup' }), COPY_AGENT_SETUP_COMMAND);
 	assert.equal(
 		actionCommand({ type: 'sidebar:connect', agent: 'claude' }),

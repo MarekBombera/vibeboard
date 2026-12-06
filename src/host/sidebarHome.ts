@@ -1,4 +1,8 @@
-import { COPY_AGENT_SETUP_COMMAND, OPEN_ARTBOARD_COMMAND } from '../commands/commandIds';
+import {
+	COPY_AGENT_SETUP_COMMAND,
+	OPEN_ARTBOARD_COMMAND,
+	OPEN_IN_NEW_WINDOW_COMMAND,
+} from '../commands/commandIds';
 import type {
 	SidebarAction,
 	SidebarAgentRow,
@@ -120,6 +124,8 @@ export const actionCommand = (
 	switch (action.type) {
 		case 'sidebar:open':
 			return OPEN_ARTBOARD_COMMAND;
+		case 'sidebar:open-window':
+			return OPEN_IN_NEW_WINDOW_COMMAND;
 		case 'sidebar:copy-setup':
 			return COPY_AGENT_SETUP_COMMAND;
 		case 'sidebar:connect': {

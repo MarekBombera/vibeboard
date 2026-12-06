@@ -50,7 +50,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 ## Quick start
 
 1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.0.vsix`.
-2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard**.
+2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
    - Cursor: allowlist `vibeboard` in Settings → MCP.
    - VS Code: start the **Vibeboard** server when asked.
@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -361,6 +361,7 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | Command                                        | What it does                                                            |
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | **Vibeboard: Open Artboard**                   | Open or reveal the panel                                                |
+| **Vibeboard: Open Artboard in New Window**     | Open or reveal the panel, then move it into its own window              |
 | **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
 | **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
 | **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in              |

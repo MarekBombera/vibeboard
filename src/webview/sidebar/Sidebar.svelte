@@ -44,6 +44,12 @@
 		<Button variant="secondary" block icon="artboard" onclick={() => bridge.post({ type: 'sidebar:open' })}
 			>Open Vibeboard</Button
 		>
+		<Button
+			variant="secondary"
+			block
+			icon="window"
+			onclick={() => bridge.post({ type: 'sidebar:open-window' })}>Open in new window</Button
+		>
 		<p class="hint">
 			Also in the Command Palette: <span class="command">Vibeboard: Open Artboard</span>
 		</p>

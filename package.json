@@ -76,6 +76,11 @@
 				"category": "Vibeboard"
 			},
 			{
+				"command": "vibeboard.openInNewWindow",
+				"title": "Open Artboard in New Window",
+				"category": "Vibeboard"
+			},
+			{
 				"command": "vibeboard.revealDesignFolder",
 				"title": "Reveal Design Folder",
 				"category": "Vibeboard"

@@ -14,8 +14,7 @@ You are building **vibeboard**: a Cursor/VS Code extension (WebviewPanel + local
 3. **Disk is SoT:** workspace `.vibeboard/`. MCP process memory is not extension memory.
 4. **Register MCP on activate:** `vscode.cursor.mcp.registerServer` in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider` (VS Code). Never both. Other agents add the stdio server by hand (README).
 5. **No Next.js / TanStack / SvelteKit / React imports** (lint bans them).
-6. **Panel-only MVP:** no CustomTextEditor, no OS auxiliary window.
-7. **Brand:** `vibeboard` (Vibeboard Design).
+6. **Brand:** `vibeboard` (Vibeboard Design).
 
 ## Build protocol
 

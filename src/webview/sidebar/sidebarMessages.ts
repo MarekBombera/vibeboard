@@ -50,6 +50,7 @@ const sidebarStateSchema = z.strictObject({
 const sidebarActionSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('sidebar:ready') }),
 	z.strictObject({ type: z.literal('sidebar:open') }),
+	z.strictObject({ type: z.literal('sidebar:open-window') }),
 	z.strictObject({ type: z.literal('sidebar:connect'), agent: agentKey }),
 	z.strictObject({ type: z.literal('sidebar:copy-setup') }),
 ]);

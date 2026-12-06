@@ -26,7 +26,7 @@ When a release ships, move its write-up from this section to that file and add i
 
 **0.5.2 Quality of life** (Notion: https://app.notion.com/p/42d500344e0881879742ed643095002a; plan and decisions D1-D26: `blueprint/reference/0.5.2-quality-of-life-plan.md`): fix what live testing found (LT-1 to LT-16) before the first publish, to a bar of feeling like Notion or better. Agents: an agent told to use Vibeboard, the artboard, board or canvas, or asked for a mockup, uses the tools and never a scratch file; an agent's write never takes the user's tab or focus, and a chip shows where new work went; every artboard tool takes an optional `pageId`; `read_artboard` pages and fails closed on large documents; `edit_artboard` changes an artboard by exact find and replace; `set_artboard` places every frame by layout rules (one group per row, fixed gaps, nothing moved), and the user's click sets which frame "this one" means. Panel: one keyboard model with a shortcut sheet and a Go to picker; a panel behind disk recovers in place; inspector values copy and paste; the middle button always pans; frame titles are easier to read and the UI says frame, not artboard; the comments panel and the inspector close and resize; frames can be renamed and deleted. Edit: delete the selected element and reorder it among its siblings, both undoable (this changes 0.4's rule that an edit never adds, removes or moves tags). Onboarding: a keyboard-only audit, a first-run empty state and walkthrough, and a list of open-source design skills with full credit to their creators. Out of scope: file-path writes and frame copy operations (0.6), an agent screenshot tool (0.7 or later), moving an element into another container (0.8).
 
-**v1 non-goals:** in-extension chat, `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) / external model keys, Next.js / TanStack Start / SvelteKit / Chrome extension, CustomTextEditor, OS auxiliary window, gallery UI, Grok Build messaging, MCP auto-writing production app source.
+**v1 non-goals:** in-extension chat, `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) / external model keys, Next.js / TanStack Start / SvelteKit / Chrome extension, gallery UI, Grok Build messaging, MCP auto-writing production app source.
 
 ## 4. Data - What are we storing?
 
@@ -65,9 +65,9 @@ Not in v1. MIT open-source core. Paid kits only if traction, later.
 
 ## 7. UI/UX - How should this look and feel?
 
-Panel-only MVP. No in-panel chat (chat stays in the agent).
+No in-panel chat (chat stays in the agent). The panel opens as an editor tab or, with the sidebar's Open in new window button or the Open Artboard in New Window command, in its own window.
 
-Chrome toolbar: the page button (Pages menu, 0.5), active artboard id and generation, handoff-stale badge, the Interact / Edit / Comment mode switch, zoom presets and fit-all, and the Comments panel toggle. An MCP-unavailable banner still shows the disk artboards. Commands: Open Artboard, Reveal Design Folder, Export Handoff.
+Chrome toolbar: the page button (Pages menu, 0.5), active artboard id and generation, handoff-stale badge, the Interact / Edit / Comment mode switch, zoom presets and fit-all, and the Comments panel toggle. An MCP-unavailable banner still shows the disk artboards. Commands: Open Artboard, Open Artboard in New Window, Reveal Design Folder, Export Handoff.
 
 Artboard HTML is user/Agent content, not themed as chrome. No gallery. Variants are new ids + `set_active_artboard`.
 

@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import {
 	EXPORT_HANDOFF_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
+	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
 } from './commands/commandIds';
@@ -113,6 +114,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(OPEN_ARTBOARD_COMMAND, () => {
 			void handleOpenArtboard({ context, ports });
+		}),
+		vscode.commands.registerCommand(OPEN_IN_NEW_WINDOW_COMMAND, () => {
+			void handleOpenArtboard({ context, ports, newWindow: true });
 		}),
 		vscode.commands.registerCommand(OPEN_PAGE_COMMAND, (pageId: unknown) => {
 			void openPageFromSidebar({

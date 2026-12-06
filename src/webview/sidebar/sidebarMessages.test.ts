@@ -90,5 +90,7 @@ test('actions are strict', () => {
 	assert.equal(parseSidebarAction({ type: 'sidebar:connect', agent: 'claude' }).success, true);
 	assert.equal(parseSidebarAction({ type: 'sidebar:connect' }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:open', extra: true }).success, false);
+	assert.equal(parseSidebarAction({ type: 'sidebar:open-window' }).success, true);
+	assert.equal(parseSidebarAction({ type: 'sidebar:open-window', extra: true }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:nope' }).success, false);
 });
