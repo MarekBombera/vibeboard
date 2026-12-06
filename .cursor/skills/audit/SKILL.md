@@ -125,12 +125,12 @@ plus uncommitted changes. The diff is **critical** when it touches any of:
 - or Bombic calls the change critical.
 
 Critical: spawn two fresh, isolated reviewer subagents in parallel (one message,
-foreground), both at `high` effort, never `xhigh`, each over the same raw diff and
+foreground), Breaker at `medium` and Literalist at `high` effort, never `xhigh`, each over the same raw diff and
 spec, never the builder's conclusions:
 
-- **Breaker**: Opus 5.5. Hunts breakage: data loss, lock and race bugs, wrong page
+- **Breaker**: Opus 5.5, `medium`. Hunts breakage: data loss, lock and race bugs, wrong page
   or folder, error paths, untrusted input.
-- **Literalist**: Sonnet 5.5. Hunts drift: code vs spec, contracts and docs, missed
+- **Literalist**: Sonnet 5.5, `high`. Hunts drift: code vs spec, contracts and docs, missed
   callers, Agent skill and system map out of date.
 
 Merge before Step 4: verify each finding against the code yourself, drop the ones
@@ -140,8 +140,12 @@ fails, times out or runs on another model, stop and say so: never fall back to a
 silent single pass. In independent mode both act as the Phase B reviewer and the
 receipt names both.
 
-Not critical: one fresh reviewer subagent on Opus 5.5 at `high`. Test-only or
+Not critical: one fresh reviewer subagent on Sonnet 5.5 at `high`. Test-only or
 config-only work always gets one reviewer (AGENTS.md).
+
+Re-review after fixes: every finding is fixed, but a fresh re-review runs only while a
+P0-P2 fix is not yet re-reviewed. A P3 fix closes on the fixer's own check (the cited test
+or a read of the changed lines): status `closed`, Resolution says `P3, no re-review`.
 
 ## Step 1 - gather context
 
@@ -286,7 +290,7 @@ scheme from Step 5; only P0 and P1 block `/complete`. Status is one of:
 | `unverified` | Suspected, no confirming evidence yet | No |
 | `open` | Confirmed, not yet repaired | Yes |
 | `fixed` | Repaired, not yet re-reviewed | Yes |
-| `closed` | Repaired and re-reviewed against the new code | No |
+| `closed` | Repaired and re-reviewed against the new code (a P3: repaired and checked by the fixer) | No |
 | `accepted` | Not fixing, by the user's explicit decision; reason recorded in Resolution | No |
 | `invalid` | Re-examination proved the finding wrong; evidence recorded in Resolution | No |
 

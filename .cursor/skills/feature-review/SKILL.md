@@ -7,13 +7,13 @@ description: Dual-subagent review of the active current-feature.md spec for bugs
 
 **First action:** Before project inspection, preflight, or any other tool call, publish `running` to `blueprint/.state/run.json` using the dashboard activity contract in `blueprint/workflow.md` with boundary `reviewed`.
 
-This skill reviews the spec itself: `blueprint/context/current-feature.md`. It never reviews code (`/audit` does that), never rewrites the spec (`/feature-review-fix` is the judge), and never implements. Two isolated subagents review in parallel through the same four lenses, both at high effort (never xhigh): Breaker on Opus 5.5 hunts breakage; Literalist on Sonnet 5.5 hunts what an Opus implementer would misread, and a model other than the implementer's is the better literal reader. After both reports validate, this skill writes them in full to `blueprint/context/feature-review.md` and stops.
+This skill reviews the spec itself: `blueprint/context/current-feature.md`. It never reviews code (`/audit` does that), never rewrites the spec (`/feature-review-fix` is the judge), and never implements. Two isolated subagents review in parallel through the same four lenses (never xhigh): Breaker on Opus 5.5 at medium effort hunts breakage; Literalist on Sonnet 5.5 at high effort hunts what an Opus implementer would misread, and a model other than the implementer's is the better literal reader. After both reports validate, this skill writes them in full to `blueprint/context/feature-review.md` and stops.
 
 ## Step 0 - preflight (fail fast)
 
 1. Read `blueprint/config.json` when present. Invalid configuration stops all mutating work and points to `/blueprint-doctor`.
 2. Require an active spec: `blueprint/context/current-feature.md` must exist and must not be the reset stub. On a stub or missing file, stop and point to `/feature` or `/fix`. Never review an empty spec.
-3. Require both reviewer files, each with its `model:` line and an `effort: high` line:
+3. Require both reviewer files, each with its `model:` line and its `effort:` line (Breaker `medium`, Literalist `high`):
    - `.cursor/agents/feature-review-breaker.md`: `model: claude-opus-5-5`
    - `.cursor/agents/feature-review-literalist.md`: `model: claude-sonnet-5-5`
    A missing file or a `model:` line pointing elsewhere stops the command: explain exactly which file and line, make no packet write. Runtimes without these subagents stop here too — never silently downgrade to a single-pass self-review.
@@ -32,7 +32,7 @@ Do not read source, findings, review records, or history. This review judges the
 
 ## Step 2 - spawn both reviewers in parallel
 
-One message, two subagent calls, foreground blocking. Pass the exact file paths from Step 1 to both. Do not summarize the spec for them — each reviewer reads the raw files with its own tools for an independent read. When the runtime takes a model and effort per call (Claude Code's Agent tool), pass them explicitly so a changed default cannot downgrade a reviewer: Breaker `opus` + `high`, Literalist `sonnet` + `high`.
+One message, two subagent calls, foreground blocking. Pass the exact file paths from Step 1 to both. Do not summarize the spec for them — each reviewer reads the raw files with its own tools for an independent read. When the runtime takes a model and effort per call (Claude Code's Agent tool), pass them explicitly so a changed default cannot downgrade a reviewer: Breaker `opus` + `medium`, Literalist `sonnet` + `high`.
 
 - `feature-review-breaker` agent: review the spec through your four lenses, return your report contract.
 - `feature-review-literalist` agent: review the spec through your four lenses, return your report contract.

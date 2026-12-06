@@ -85,7 +85,8 @@ Showcase: `pnpm showcase` (the README and portfolio stills and the demo clip's f
 Agent test runs (keep cycles short):
 
 - Iterate on one spec or one test (`vp build -c vite.webview.config.ts`, or `vp build -c vite.sidebar.config.ts` for the sidebar, then `playwright test -c tests/browser <file> --grep "<test>"`); run the full `pnpm test:browser` once per round, at the end.
-- Mutation probes target the one test meant to catch them; prefer probes on pure `.ts` rule modules (Vitest).
+- Mutation probes target the one test meant to catch them; prefer probes on pure `.ts` rule modules (Vitest). At most 1-3 probes per item, on its core logic.
 - `pnpm gallery` only when the chrome's look changed.
 - Reviewers reuse the last green full run on the same commit and only run probes. Test- or config-only work gets one reviewer.
 - Parallel agents never share one tree's `dist/`: one browser-running agent per tree, probes in a scratch copy.
+- Subagent model and effort (pass both explicitly; omitting effort inherits the session's): Opus 5.5 `medium` by default for spec writing, implementing and the Breaker; Sonnet 5.5 `high` for the Literalist, single reviewers and mechanical work; Opus `high` only when Bombic asks. Never `xhigh`; never Fable unless Bombic asks in that request.
