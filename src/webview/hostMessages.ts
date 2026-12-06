@@ -19,6 +19,9 @@ export type PostedPage = CanvasUpdatedMessage['pages'][number];
 
 export type UiStatusMessage = HostMessageOf<'ui:status'>;
 
+// 13p: who can reach Vibeboard, for the panel's empty state; `null` until the host has reported.
+export type PanelAgentStatus = UiStatusMessage['agentStatus'];
+
 export type CommentsUpdatedMessage = HostMessageOf<'comments:updated'>;
 
 export type PostedComment = CommentsUpdatedMessage['comments'][number];
@@ -40,6 +43,9 @@ export type ArtboardEditedMessage = HostMessageOf<'artboard:edited'>;
 export type ChromeMessage = z.output<typeof chromeMessageSchema>;
 
 type ChromeMessageOf<Type extends ChromeMessage['type']> = Extract<ChromeMessage, { type: Type }>;
+
+// 13p: what an empty-state button asks the host to run.
+export type StartAction = ChromeMessageOf<'start:action'>['action'];
 
 export type FramePlaceMessage = ChromeMessageOf<'frame:place'>;
 

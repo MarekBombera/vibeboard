@@ -36,6 +36,6 @@ media/logo-long.*
 media/screenshot-*
 CONTRIBUTING.md
 # README-only media and docs (linked from the README, loaded from the repo)
-media/how-it-works.*
+media/how-it-works.png
 media/demo.*
 docs/**

@@ -84,6 +84,8 @@ const postedCommentSchema = z.strictObject({
 	targetMissing: z.nullable(z.boolean()),
 });
 
+const agentLabel = z.string().check(z.minLength(1), z.maxLength(64));
+
 export const hostMessageSchema = z.discriminatedUnion('type', [
 	// pageId: the page the snapshot was read from. pages: every page in project.json order; []
 	// when no page resolved or the list read failed.
@@ -103,6 +105,13 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		type: z.literal('ui:status'),
 		mcpAvailable: z.boolean(),
 		handoffStale: z.boolean(),
+		// 13p: `editor` is registered, not connected; `connected` the CLI agents with a current entry.
+		agentStatus: z.nullable(
+			z.strictObject({
+				editor: z.nullable(agentLabel),
+				connected: z.array(agentLabel).check(z.maxLength(16)),
+			}),
+		),
 	}),
 	// `error` is safe copy for the comments banner; the list is then empty and the canvas
 	// unaffected. pageId as on canvas:updated.

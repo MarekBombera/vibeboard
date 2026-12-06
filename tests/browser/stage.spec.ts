@@ -580,10 +580,20 @@ test('ui:status shows the MCP banner and the stale-handoff marker', async ({ pag
 	const staleMarker = page.getByText('Handoff out of date', { exact: true });
 	await expect(mcpBanner).toBeHidden();
 	await expect(staleMarker).toBeHidden();
-	await postToChrome(page, { type: 'ui:status', mcpAvailable: false, handoffStale: false });
+	await postToChrome(page, {
+		type: 'ui:status',
+		mcpAvailable: false,
+		handoffStale: false,
+		agentStatus: null,
+	});
 	await expect(mcpBanner).toBeVisible();
 	await expect(staleMarker).toBeHidden();
-	await postToChrome(page, { type: 'ui:status', mcpAvailable: true, handoffStale: true });
+	await postToChrome(page, {
+		type: 'ui:status',
+		mcpAvailable: true,
+		handoffStale: true,
+		agentStatus: null,
+	});
 	await expect(staleMarker).toBeVisible();
 	await expect(mcpBanner).toBeHidden();
 });

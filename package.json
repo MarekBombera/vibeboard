@@ -144,6 +144,16 @@
 				"command": "vibeboard.copyAgentRule",
 				"title": "Copy Agent Rule",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.getStarted",
+				"title": "Get Started",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.copyStarterPrompt",
+				"title": "Copy Starter Prompt",
+				"category": "Vibeboard"
 			}
 		],
 		"menus": {
@@ -195,6 +205,69 @@
 				"view": "vibeboard.pages",
 				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted",
 				"contents": "No pages listed yet. Open Vibeboard to load or start your design."
+			}
+		],
+		"walkthroughs": [
+			{
+				"id": "getStarted",
+				"title": "Get started with Vibeboard",
+				"description": "Design UI with your agent on a live canvas, then comment, edit and hand it off.",
+				"steps": [
+					{
+						"id": "open",
+						"title": "Open the canvas",
+						"description": "Vibeboard is a design canvas in your editor. Your agent draws designs on it as frames; you look, comment and tweak.\n[Open Vibeboard](command:vibeboard.openArtboard)",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					},
+					{
+						"id": "connect",
+						"title": "Connect your agent",
+						"description": "Cursor's agent and GitHub Copilot see Vibeboard on their own (allow vibeboard in the editor's MCP settings if asked). Claude Code, Codex and other CLI agents connect in one click from the sidebar.\n[Show agents](command:vibeboard.home.focus)",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					},
+					{
+						"id": "design",
+						"title": "Ask for a first design",
+						"description": "Paste the starter prompt into your agent's chat. Frames appear on the canvas as the agent writes them.\n[Copy the starter prompt](command:vibeboard.copyStarterPrompt)",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					},
+					{
+						"id": "comment",
+						"title": "Comment on it",
+						"description": "Press C in the panel, click an element and say what to change. Click Copy for Agent and paste it into the chat; the agent fixes it and replies in the thread. Press ? for every shortcut.",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					},
+					{
+						"id": "edit",
+						"title": "Tweak it yourself",
+						"description": "Switch to Edit, click an element and change its text, colours, spacing or border in the Inspector. Undo and Redo work as you expect.",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					},
+					{
+						"id": "handoff",
+						"title": "Hand it off",
+						"description": "When you like it, export a handoff: every frame plus an IMPLEMENT.md your agent follows to build the real page.\n[Export Handoff](command:vibeboard.exportHandoff)",
+						"media": {
+							"svg": "media/how-it-works.svg",
+							"altText": "You chat with your agent, the agent writes designs to .vibeboard through MCP, and the Vibeboard panel shows them live."
+						}
+					}
+				]
 			}
 		],
 		"mcpServerDefinitionProviders": [

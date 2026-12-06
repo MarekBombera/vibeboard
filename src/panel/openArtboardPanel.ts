@@ -17,7 +17,11 @@ import {
 	missingChromeAssets,
 } from '../host/hostFs';
 import { type PanelAnswer, createPanelOutbox } from '../host/panelOutbox';
-import type { CommentsUpdatedMessage } from '../webview/hostMessages';
+import type {
+	CommentsUpdatedMessage,
+	PanelAgentStatus,
+	StartAction,
+} from '../webview/hostMessages';
 import { buildArtboardChromeHtml } from './artboardChromeHtml';
 
 const ARTBOARD_VIEW_TYPE = 'vibeboard.artboard' as const;
@@ -33,6 +37,8 @@ type ArtboardPanelHandlers = {
 	onPageRequest: (value: unknown) => void;
 	// panel:reload, Reload from disk in the chrome: not a request, no answer.
 	onReload: () => void;
+	// start:action, an empty-state button (13p): runs one command, no answer.
+	onStartAction: (action: StartAction) => void;
 };
 
 let handlers: ArtboardPanelHandlers | undefined;
@@ -56,6 +62,7 @@ export const setArtboardPanelHandlers = (next: ArtboardPanelHandlers): void => {
 export const postUiStatusToPanel = (partial: {
 	mcpAvailable?: boolean;
 	handoffStale?: boolean;
+	agentStatus?: PanelAgentStatus;
 }): void => {
 	outbox.postUiStatus(partial);
 };
@@ -157,6 +164,8 @@ export const openArtboardPanel = ({
 		}
 		if (parsed.data.type === 'panel:reload') {
 			handlers?.onReload();
+		} else if (parsed.data.type === 'start:action') {
+			handlers?.onStartAction(parsed.data.action);
 		} else if (parsed.data.type === 'artboard:ready') {
 			outbox.markReady();
 		}

@@ -11,19 +11,24 @@
 		title: string;
 		children?: Snippet;
 		example?: string;
+		actions?: Snippet;
 	};
 
-	let { icon, title, children, example, ...rest }: Props = $props();
+	let { icon, title, children, example, actions, ...rest }: Props = $props();
 </script>
 
 <div class="empty-state" {...rest}>
 	<Icon name={icon} size={32} />
 	<p class="title">{title}</p>
 	{#if children !== undefined}
-		<p>{@render children()}</p>
+		<!-- A div, so a caller may pass block content; inline text flows as in a paragraph. -->
+		<div>{@render children()}</div>
 	{/if}
 	{#if example !== undefined}
 		<p class="example">{example}</p>
+	{/if}
+	{#if actions !== undefined}
+		<div>{@render actions()}</div>
 	{/if}
 </div>
 

@@ -9,6 +9,7 @@ import {
 	type HostMessage,
 	type PagePost,
 	type PageRequestMessage,
+	type StartAction,
 } from './hostMessages';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 import {
@@ -114,6 +115,11 @@ export const postPageRequest = (message: PageRequestMessage): void => {
 // canvas:updated.
 export const postPanelReload = (): void => {
 	vscodeApi.postMessage({ type: 'panel:reload' });
+};
+
+// An empty-state button (13p): fire-and-forget, the host runs one command.
+export const postStartAction = (action: StartAction): void => {
+	vscodeApi.postMessage({ type: 'start:action', action });
 };
 
 // The only chrome → frame send. '*' because a sandboxed frame has an opaque origin; the frame can

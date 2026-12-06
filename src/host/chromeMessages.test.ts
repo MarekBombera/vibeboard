@@ -156,6 +156,15 @@ test('comment:create rejects bad ids, tags, text, numbers, styles and shapes', (
 	}
 });
 
+test('start:action parses each action; an unknown action, extra key or missing action is refused', () => {
+	for (const action of ['connect', 'copy-prompt', 'tour'] as const) {
+		assert.deepEqual(parsed({ type: 'start:action', action }), { type: 'start:action', action });
+	}
+	assert.equal(parsed({ type: 'start:action', action: 'delete' }), undefined);
+	assert.equal(parsed({ type: 'start:action', action: 'tour', pageId: 'page-1' }), undefined);
+	assert.equal(parsed({ type: 'start:action' }), undefined);
+});
+
 test('panel:reload parses; any other key is refused', () => {
 	assert.deepEqual(parsed({ type: 'panel:reload' }), { type: 'panel:reload' });
 	assert.equal(parsed({ type: 'panel:reload', requestId: 'r-1' }), undefined);

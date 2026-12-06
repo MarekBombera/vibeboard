@@ -6,6 +6,7 @@ import type {
 	CommentsUpdatedMessage,
 	CopiedMessage,
 	HostMessage,
+	PanelAgentStatus,
 	PageSavedMessage,
 	UiErrorMessage,
 	UiStatusMessage,
@@ -61,7 +62,11 @@ export const createPanelOutbox = ({
 }): PanelOutbox => {
 	let chromeReady = false;
 	let pendingView: CanvasHostView | undefined;
-	let pendingUiStatus: { mcpAvailable?: boolean; handoffStale: boolean } = { handoffStale: false };
+	let pendingUiStatus: {
+		mcpAvailable?: boolean;
+		handoffStale: boolean;
+		agentStatus: PanelAgentStatus;
+	} = { handoffStale: false, agentStatus: null };
 	let pendingComments: CommentsUpdatedMessage | undefined;
 
 	const flushView = (): void => {
@@ -94,6 +99,7 @@ export const createPanelOutbox = ({
 			type: 'ui:status',
 			mcpAvailable: pendingUiStatus.mcpAvailable,
 			handoffStale: pendingUiStatus.handoffStale,
+			agentStatus: pendingUiStatus.agentStatus,
 		});
 	};
 
@@ -109,6 +115,10 @@ export const createPanelOutbox = ({
 		}
 		if (partial.handoffStale !== undefined) {
 			pendingUiStatus.handoffStale = partial.handoffStale;
+		}
+		// `null` is a value to store; only an absent key keeps the last one.
+		if (partial.agentStatus !== undefined) {
+			pendingUiStatus.agentStatus = partial.agentStatus;
 		}
 		flushUiStatus();
 	};
@@ -147,13 +157,17 @@ export const createPanelOutbox = ({
 			flushUiStatus();
 			flushComments();
 		},
-		// Panel disposed: drop the view, comments and stale flag; mcpAvailable is process state and
-		// survives.
+		// Panel disposed: drop the view, comments and stale flag; mcpAvailable and agentStatus are
+		// process state and survive (the status store re-publishes only on a refresh).
 		reset: () => {
 			chromeReady = false;
 			pendingView = undefined;
 			pendingComments = undefined;
-			pendingUiStatus = { mcpAvailable: pendingUiStatus.mcpAvailable, handoffStale: false };
+			pendingUiStatus = {
+				mcpAvailable: pendingUiStatus.mcpAvailable,
+				handoffStale: false,
+				agentStatus: pendingUiStatus.agentStatus,
+			};
 		},
 	};
 };

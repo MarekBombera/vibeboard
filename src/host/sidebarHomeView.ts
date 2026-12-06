@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { VIBEBOARD_VERSION } from '../mcp/mcpIdentity';
 import { buildSidebarHtml, sidebarResourceRoots } from '../panel/sidebarHtml';
 import { parseSidebarAction } from '../webview/sidebar/sidebarMessages';
+import type { PanelAgentStatus } from '../webview/hostMessages';
 import type { ConnectAgent } from './agentConnect';
 import {
 	type SidebarAgentUpdates,
@@ -11,6 +12,7 @@ import {
 	actionCommand,
 	mergeSidebarStatus,
 	newlyConnectedAgents,
+	panelAgentStatus,
 	sidebarState,
 } from './sidebarHome';
 import { SIDEBAR_HOME_VIEW_ID, type SidebarPorts, mcpStatusValue } from './sidebarPages';
@@ -19,6 +21,10 @@ import { SIDEBAR_HOME_VIEW_ID, type SidebarPorts, mcpStatusValue } from './sideb
 let status: SidebarStatus = { agents: {} };
 let ports: SidebarPorts | undefined;
 let currentView: vscode.WebviewView | undefined;
+let onAgentStatus: ((agentStatus: PanelAgentStatus) => void) | undefined;
+// The last line handed to the panel, as JSON: an agent refresh writes the store twice (rule, then
+// agents), and an unchanged line is not re-posted.
+let publishedAgentStatus: string | undefined;
 
 const currentFolder = ({ isTrusted, workspaceRoot }: SidebarPorts): SidebarFolder => {
 	if (workspaceRoot() === undefined) {
@@ -43,6 +49,26 @@ const postSidebarState = (): void => {
 	void view.webview.postMessage(state).then(undefined, (error: unknown) => {
 		current.log('sidebar.post', error);
 	});
+};
+
+// Every store write ends here: the sidebar's whole state, then the panel's agent line (13p) from the
+// same status, so the two never disagree.
+const publishStatus = (): void => {
+	postSidebarState();
+	const current = ports;
+	if (current === undefined) {
+		return;
+	}
+	const agentStatus = panelAgentStatus({
+		folder: currentFolder(current),
+		status,
+		editorName: vscode.env.appName,
+	});
+	const json = JSON.stringify(agentStatus);
+	if (json !== publishedAgentStatus) {
+		publishedAgentStatus = json;
+		onAgentStatus?.(agentStatus);
+	}
 };
 
 const handleSidebarMessage = (raw: unknown, current: SidebarPorts): void => {
@@ -73,7 +99,7 @@ const handleSidebarMessage = (raw: unknown, current: SidebarPorts): void => {
 /** Records the MCP registration result and posts the new state. */
 export const setSidebarMcpStatus = ({ mcpAvailable }: { mcpAvailable: boolean }): void => {
 	status = { ...status, mcp: mcpStatusValue(mcpAvailable) };
-	postSidebarState();
+	publishStatus();
 };
 
 /**
@@ -86,14 +112,14 @@ export const setSidebarAgents = (
 ): ConnectAgent[] => {
 	const connected = newlyConnectedAgents({ status, updates, connectStarted });
 	status = mergeSidebarStatus(status, updates);
-	postSidebarState();
+	publishStatus();
 	return connected;
 };
 
 /** Records the agent rule's Found / Not found and posts the new state. */
 export const setSidebarAgentRule = (agentRule: NonNullable<SidebarStatus['agentRule']>): void => {
 	status = { ...status, agentRule };
-	postSidebarState();
+	publishStatus();
 };
 
 // No retainContextWhenHidden: a reload ends with `sidebar:ready`, which re-posts the state.
@@ -101,12 +127,16 @@ export const registerSidebarHome = ({
 	context,
 	ports: sidebarPorts,
 	onVisible,
+	onAgentStatus: publishAgentStatus,
 }: {
 	context: vscode.ExtensionContext;
 	ports: SidebarPorts;
 	onVisible: () => void;
+	onAgentStatus: (agentStatus: PanelAgentStatus) => void;
 }): void => {
 	ports = sidebarPorts;
+	onAgentStatus = publishAgentStatus;
+	publishedAgentStatus = undefined;
 	const provider: vscode.WebviewViewProvider = {
 		resolveWebviewView: (view) => {
 			const { extensionUri } = context;
@@ -143,6 +173,7 @@ export const registerSidebarHome = ({
 			dispose: () => {
 				if (ports === sidebarPorts) {
 					ports = undefined;
+					onAgentStatus = undefined;
 				}
 			},
 		},

@@ -77,7 +77,12 @@ bannerState(
 	'MCP unavailable + handoff stale + artboard:error + comments error at once (panel open).',
 	async ({ open, shoot, page }) => {
 		await open(withComments({ panel: true }));
-		await postToChrome(page, { type: 'ui:status', mcpAvailable: false, handoffStale: true });
+		await postToChrome(page, {
+			type: 'ui:status',
+			mcpAvailable: false,
+			handoffStale: true,
+			agentStatus: null,
+		});
 		await postToChrome(page, { type: 'artboard:error', message: 'Could not move frame "home".' });
 		await postToChrome(page, {
 			type: 'comments:updated',

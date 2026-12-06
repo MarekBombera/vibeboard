@@ -89,6 +89,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 	await sidebarButton(page, 'Connect anyway: Codex').click();
 	await sidebarButton(page, 'Copy rule for agents').click();
 	await sidebarButton(page, 'Copy MCP setup').click();
+	await sidebarButton(page, 'Get started').click();
 	const actions = (await sidebarActions(page)).filter(
 		(message) => !isMessageOfType(message, 'sidebar:ready'),
 	);
@@ -100,6 +101,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 		{ type: 'sidebar:connect', agent: 'codex' },
 		{ type: 'sidebar:copy-rule' },
 		{ type: 'sidebar:copy-setup' },
+		{ type: 'sidebar:get-started' },
 	]);
 });
 
@@ -233,11 +235,13 @@ test('a short view scrolls to the last row, and Tab brings its action into view'
 	await expect(last).toBeInViewport();
 });
 
-test('Tab order is Open, the card top to bottom, then the footer', async ({ page }) => {
+test('Tab order is Open, Get started, the card top to bottom, then the footer', async ({
+	page,
+}) => {
 	await openSidebarHarness({ page });
 	await postSidebarState(page, FULL_SIDEBAR_STATE);
 	const names: string[] = [];
-	for (let presses = 0; presses < 11; presses += 1) {
+	for (let presses = 0; presses < 12; presses += 1) {
 		await page.keyboard.press('Tab');
 		names.push(
 			await page.evaluate(
@@ -251,6 +255,7 @@ test('Tab order is Open, the card top to bottom, then the footer', async ({ page
 	expect(names).toEqual([
 		'Open Vibeboard',
 		'Open in new window',
+		'Get started',
 		'Quick start',
 		'Install Codex',
 		'Connect anyway: Codex',

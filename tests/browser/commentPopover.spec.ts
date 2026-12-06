@@ -118,14 +118,14 @@ test('C with chrome focus toggles Comment mode and Escape leaves it', async ({ p
 	await expect(commentButton(page)).toHaveAttribute('aria-keyshortcuts', 'C');
 	await page.keyboard.press('c');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
-	await expect(page.getByText('Click an element to comment')).toBeVisible();
+	await expect(page.getByText(/Click an element to comment/)).toBeVisible();
 	await page.keyboard.press('c');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
 	await page.keyboard.press('c');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.press('Escape');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Click an element to comment')).toBeHidden();
+	await expect(page.getByText(/Click an element to comment/)).toBeHidden();
 });
 
 test('C and Escape with frame focus reach the chrome as cd:key', async ({ page }) => {

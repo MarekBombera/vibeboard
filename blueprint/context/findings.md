@@ -150,3 +150,11 @@
 **Why it matters:** One 5 s timeout waiting for the drag's `frame:place` in one of three full `pnpm test:browser` runs; it passed 5/5 alone and in the next full run (302/302). Label pointerdown now also focuses the stop (`onStopFocus`); `revealFocused` skips non-`:focus-visible` focus, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, trace whether a stop-focus pan lands between pointerdown and the first move.
 **Resolution:**
+
+### F-306 [P3] unverified - Get Started falls back only when the walkthrough command throws
+
+**File:** src/commands/getStarted.ts
+**Found:** 2026-12-06 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** If Cursor's `workbench.action.openWalkthrough` resolves without showing anything, the user sees nothing and the README fallback never runs.
+**Suggested fix:** The spec's Step 4 F5 check in Cursor decides; if it does not render, add the `vscode.cursor?.mcp` step 0 to go straight to the README.
+**Resolution:** Pending Bombic's batched F5.

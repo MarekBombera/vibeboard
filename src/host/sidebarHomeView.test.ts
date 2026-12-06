@@ -13,6 +13,7 @@ const homeMock = vi.hoisted(() => ({
 }));
 
 vi.mock('vscode', () => ({
+	env: { appName: 'Cursor' },
 	commands: {
 		executeCommand: (command: string) => {
 			homeMock.commands.push(command);
@@ -103,12 +104,14 @@ let logs: [string, unknown][] = [];
 let trusted = true;
 let root: string | undefined = '/a';
 let visibleCalls = 0;
+let agentStatuses: unknown[] = [];
 
 beforeEach(() => {
 	logs = [];
 	trusted = true;
 	root = '/a';
 	visibleCalls = 0;
+	agentStatuses = [];
 	homeMock.commands = [];
 	homeMock.commandError = undefined;
 	registerSidebarHome({
@@ -125,6 +128,9 @@ beforeEach(() => {
 		},
 		onVisible: () => {
 			visibleCalls += 1;
+		},
+		onAgentStatus: (agentStatus) => {
+			agentStatuses.push(agentStatus);
 		},
 	});
 });
@@ -241,4 +247,24 @@ test('setSidebarAgents judges the restart hint before its merge; setSidebarAgent
 	assert.deepEqual(setSidebarAgents({ claude: { entry: 'current' } }, started), []);
 	setSidebarAgentRule('found');
 	assert.equal(parseSidebarState(view.posts.at(-1)).data?.agentRule, 'found');
+});
+
+test('a store write publishes the panel agent line only when it changed (13p)', () => {
+	// The store is module state shared across tests: assert only what this test sets.
+	setSidebarAgents({ grok: { entry: 'none' } });
+	setSidebarMcpStatus({ mcpAvailable: true });
+	const start = agentStatuses.length;
+	assert.equal((agentStatuses.at(-1) as { editor: string | null }).editor, 'Cursor');
+	setSidebarAgents({ grok: { entry: 'current', cli: 'found' } });
+	assert.equal(agentStatuses.length, start + 1);
+	const connected = agentStatuses.at(-1) as { connected: string[] };
+	assert.ok(connected.connected.includes(AGENT_SPECS.grok.label));
+	// The same line again (a refresh writes the rule, then the agents): no post.
+	setSidebarAgentRule('found');
+	setSidebarAgents({ grok: { entry: 'current' } });
+	assert.equal(agentStatuses.length, start + 1);
+	trusted = false;
+	setSidebarAgentRule('missing');
+	assert.equal(agentStatuses.length, start + 2);
+	assert.equal(agentStatuses.at(-1), null);
 });

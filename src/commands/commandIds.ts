@@ -1,3 +1,5 @@
+import type { StartAction } from '../webview/hostMessages';
+
 export const OPEN_ARTBOARD_COMMAND = 'vibeboard.openArtboard' as const;
 
 export const OPEN_IN_NEW_WINDOW_COMMAND = 'vibeboard.openInNewWindow' as const;
@@ -27,3 +29,17 @@ export const CONNECT_GROK_COMMAND = 'vibeboard.connectGrok' as const;
 export const COPY_AGENT_SETUP_COMMAND = 'vibeboard.copyAgentSetup' as const;
 
 export const COPY_AGENT_RULE_COMMAND = 'vibeboard.copyAgentRule' as const;
+
+export const COPY_STARTER_PROMPT_COMMAND = 'vibeboard.copyStarterPrompt' as const;
+
+export const GET_STARTED_COMMAND = 'vibeboard.getStarted' as const;
+
+// VS Code's generated focus command for the `vibeboard.home` view.
+const HOME_VIEW_FOCUS_COMMAND = 'vibeboard.home.focus' as const;
+
+// The one map from a panel empty-state action to the command it runs.
+export const START_ACTION_COMMANDS = {
+	connect: HOME_VIEW_FOCUS_COMMAND,
+	'copy-prompt': COPY_STARTER_PROMPT_COMMAND,
+	tour: GET_STARTED_COMMAND,
+} as const satisfies Record<StartAction, string>;

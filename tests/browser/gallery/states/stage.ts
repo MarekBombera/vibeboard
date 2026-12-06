@@ -22,6 +22,28 @@ stageState('empty', 'No canvas:updated (no artboards).', async ({ open, shoot })
 	await open({ noCanvas: true });
 	await shoot();
 });
+// 13p: the empty state's agent line, one scene per status shape (the plain `empty` is `null`).
+for (const [state, agentStatus] of [
+	['empty-no-agent', { editor: null, connected: [] }],
+	['empty-registered', { editor: 'Cursor', connected: [] }],
+	['empty-connected', { editor: 'Cursor', connected: ['Claude Code'] }],
+] as const) {
+	stageState(
+		state,
+		`No artboards; ui:status agentStatus ${JSON.stringify(agentStatus)}.`,
+		async ({ open, shoot, page }) => {
+			await open({ noCanvas: true });
+			await postToChrome(page, {
+				type: 'ui:status',
+				mcpAvailable: true,
+				handoffStale: false,
+				agentStatus: { editor: agentStatus.editor, connected: [...agentStatus.connected] },
+			});
+			await settle(page);
+			await shoot();
+		},
+	);
+}
 stageState(
 	'empty-panel-open',
 	'No artboards, panel opened via saved state.',

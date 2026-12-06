@@ -211,7 +211,12 @@ for (const theme of THEMES) {
 		// The kitchen sink: panel with every comment kind, both warning banners, the artboard error, an
 		// inline error in a card, and the stale handoff badge.
 		await open(withComments({ panel: true }));
-		await postToChrome(page, { type: 'ui:status', mcpAvailable: false, handoffStale: true });
+		await postToChrome(page, {
+			type: 'ui:status',
+			mcpAvailable: false,
+			handoffStale: true,
+			agentStatus: null,
+		});
 		await postToChrome(page, { type: 'artboard:error', message: 'Could not move frame "home".' });
 		await clickChrome(panelButton(page, 'h-title', 'Resolve'));
 		await answerError(page, 'comment:set-status', 'Could not resolve the comment.');

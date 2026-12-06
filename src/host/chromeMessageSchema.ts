@@ -183,6 +183,11 @@ export const chromeMessageSchema = z.union([
 		z.strictObject({ type: z.literal('artboard:ready') }),
 		// Reload from disk: not a request (no requestId, no answer); the refresh is the reply.
 		z.strictObject({ type: z.literal('panel:reload') }),
+		// 13p empty-state buttons: fire-and-forget, the host runs one command.
+		z.strictObject({
+			type: z.literal('start:action'),
+			action: z.enum(['connect', 'copy-prompt', 'tour']),
+		}),
 		framePlaceSchema,
 		commentCreateSchema,
 		commentReplySchema,

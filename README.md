@@ -61,7 +61,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
    Use vibeboard to design a pricing page: a desktop frame at 1280 px and a mobile frame at 390 px, side by side.
    ```
 
-The frames appear in the panel as the agent writes them.
+The frames appear in the panel as the agent writes them. An empty panel shows whether an agent can reach Vibeboard, a starter prompt with a **Copy prompt** button, and **Take the tour**. For a short guided tour, click **Get started** in the sidebar or run **Vibeboard: Get Started**.
 
 > **Updating?** Quit and reopen the editor afterwards. Until then the old MCP server keeps running.
 
@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -380,6 +380,8 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | **Vibeboard: Connect OpenCode**                | Open a terminal with the `opencode mcp add` command typed in            |
 | **Vibeboard: Connect Grok Build CLI**          | Open a terminal with the `grok mcp add` command typed in                |
 | **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                             |
+| **Vibeboard: Get Started**                     | Open the guided tour (the README Quick start where the editor has none) |
+| **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                     |
 
 Logs: **View → Output → Vibeboard**.
 

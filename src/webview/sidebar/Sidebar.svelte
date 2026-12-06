@@ -54,6 +54,12 @@
 		<p class="hint">
 			Also in the Command Palette: <span class="command">Vibeboard: Open Artboard</span>
 		</p>
+		<Button
+			variant="ghost"
+			block
+			icon="question"
+			onclick={() => bridge.post({ type: 'sidebar:get-started' })}>Get started</Button
+		>
 	</div>
 	{#if current !== undefined && showCard}
 		<AgentCard

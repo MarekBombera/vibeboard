@@ -1,4 +1,4 @@
-# Feature 13c: Page id on tools - Overview for review
+# Feature 13p: First run and tutorial - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,93 +6,78 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13c-page-id-on-tools.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13p-first-run-and-tutorial.md`. This file is the steering summary, not the build spec.
+
+Shipped on local main 2026-12-07 (after 13c). `pnpm verify` green; one full `pnpm test:browser` green (312 passed). The F5 checks below are pending: batched F5 on main.
 
 ## TL;DR
 
-An Agent can work on any page without moving your panel. The artboard tools and `list_comments`
-take an optional `pageId`; leaving it out works exactly as today (the open page). Comment tools
-find the comment's own page and say which it is. `create_page({ title, open: false })` makes a
-page without switching to it. Shipped on local main 2026-12-07 on top of 13a; the F5 and the
-13c-D4 live check are pending (batched F5 on main, live check after landing).
+A new user is shown the loop where they already are. The empty panel becomes the tutorial's first screen: whether an agent can reach Vibeboard (and a button that takes you to Connect), a starter prompt that names Vibeboard with **Copy prompt**, "press C to comment" and "press ? for every shortcut". A native walkthrough (six steps: open, connect, first design, comment, edit, hand off) opens from the sidebar's new **Get started**, the empty state's **Take the tour** and **Vibeboard: Get Started**.
 
 ## What you will see
 
-- The panel stays where you are while the Agent writes to another page, and nothing opens if the
-  panel is closed. Switch to that page and the work is there. Your undo on the page you are on is
-  untouched.
-- An Agent asked about a comment on another page works on it there, instead of asking to switch
-  pages, and edits that page's frame.
-- A hand-off for another page exports that page, not the one you have open.
-- If an old Vibeboard server is still running after an update, the Agent asks you to restart it
-  instead of quietly writing to the page you have open.
+- Empty panel before the host reports, or in an untrusted or folder-less window: no status line, Connect and Copy prompt both secondary.
+- Nothing set up: `No agent connected yet.`, **Connect an agent** is the primary button.
+- Only the editor's MCP registration: `Registered in Cursor. If its agent does not see Vibeboard, allow vibeboard in Cursor's MCP settings.`, **Copy prompt** primary.
+- A CLI agent set up: `Connected: Claude Code. Also registered in Cursor.`, **Copy prompt** primary.
+- Connect an agent reveals the sidebar's Connect your agent card (the one Connect UI).
+- Copy prompt copies `Use Vibeboard to design a pricing page with three plans.` and confirms with a notification.
+- Sidebar: a **Get started** button at the end of the Open group.
+- Palette: **Vibeboard: Get Started**, **Vibeboard: Copy Starter Prompt**.
 
-## In / out at a glance
+## Scope at a glance
 
-- **In:** `pageId` on 9 tools; comment tools follow the comment; `create_page({ open })`; no
-  panel open or switch for another page's write; a restart hint for `pageId`, `offset`, `limit`;
-  skill, `handoff` prompt, tool descriptions, README, CHANGELOG; rules 02 and 05, system map,
-  overview and architecture diagram.
-- **Out:** 13b's chip, dots and badge; 13d paged reads; 13e `edit_artboard`; 13f placement; 13a's
-  instruction work; any panel, chrome or host change.
+In: the status-aware empty state, an `agentStatus` field on `ui:status` from the sidebar's status store (kept across panel close), one new panel message `start:action`, one new sidebar message `sidebar:get-started`, two commands, the walkthrough with a README Quick start fallback, README entry points.
 
-## Data flow
+Out: Connect rows inside the panel, auto-opening the walkthrough or any "seen" flag, 13a's agent-rule status in the panel, the shortcut sheet (13g1), UI vocabulary (13j), a website docs page, any MCP, skill, disk or CSP change.
+
+Step 4 (the walkthrough) shipped; it was not cut.
+
+## Data flow (shipped, 13p)
 
 ```mermaid
-sequenceDiagram
-  participant A as Agent
-  participant M as MCP process
-  participant D as .vibeboard/
-  participant H as Extension host
-  participant C as Panel chrome (shows page-1)
-  A->>M: set_artboard({ artboardId, html, pageId: "page-2" })
-  M->>M: parseToolArgs (malformed pageId is INVALID_ARGS, no disk)
-  M->>D: resolveRequestedPage (page-2 listed with a folder, else PAGE_NOT_FOUND)
-  M->>D: read project.json once (page title, is page-2 the open page)
-  M->>D: write pages/page-2 artboard + meta + manifest (no .ensure-panel, openPageId unchanged)
-  M-->>A: { artboardId, generation, panelEnsured: false, page: { id: "page-2", title } }
-  D-->>H: fs event (watcher, 200ms)
-  H->>D: refreshPanel reads the open page-1
-  H->>C: canvas:updated { pageId: "page-1" } (same page, undo history kept)
-  A->>M: get_comment({ id }) for a comment on page-2
-  M->>D: open page comments.json misses, findCommentPage finds page-2
-  M->>D: read page-2 comment and its artboard (stale flags)
-  M-->>A: { ...comment, page: { id: "page-2", title } }
-  A->>M: update_artboard({ artboardId, html, baseGeneration, pageId: "page-2" })
-  M->>D: under .lock write page-2 html + meta (no .ensure-panel)
-  A->>M: resolve_comment({ id, note })
-  M->>D: under .lock write pages/page-2/comments.json
-  A->>M: create_page({ title, open: false })
-  M->>D: claim page-n, default artboard, under .lock append (openPageId unchanged), no .ensure-panel
-  M-->>A: { page, artboardId, generation, hash }
+flowchart LR
+  User["User"]
+  subgraph Host["Extension host"]
+    Store["sidebar status store (sidebarHomeView.ts)<br/>setSidebarMcpStatus, setSidebarAgents, publishStatus"]
+    Panel["openArtboardPanel<br/>panelOutbox (keeps agentStatus across reset)"]
+    Cmds["commands: vibeboard.copyStarterPrompt,<br/>vibeboard.getStarted (13p),<br/>vibeboard.home.focus (built-in)"]
+    SidebarView["vibeboard.home webview view"]
+  end
+  subgraph Webview["Panel webview"]
+    Chrome["App, DesignPage, FirstRun (13p)"]
+  end
+  Sidebar["Sidebar bundle (Sidebar.svelte)"]
+  Walk["walkthrough getStarted of bombic.vibeboard<br/>(workbench.action.openWalkthrough)"]
+  Readme["README Quick start (openExternal fallback)"]
+  Clip[("system clipboard")]
+
+  Store -->|"onAgentStatus: panelAgentStatus, then postUiStatusToPanel"| Panel
+  Panel -->|"ui:status with agentStatus (null, or editor and connected), replayed on artboard:ready"| Chrome
+  User -->|"clicks Connect, Copy prompt, Take the tour"| Chrome
+  Chrome -->|"start:action (connect, copy-prompt, tour)"| Panel
+  Panel -->|"onStartAction: executeCommand(START_ACTION_COMMANDS)"| Cmds
+  User -->|"clicks Get started"| Sidebar
+  Sidebar -->|"sidebar:get-started"| SidebarView
+  SidebarView -->|"actionCommand: vibeboard.getStarted"| Cmds
+  Cmds -->|"copyStarterPrompt: writeClipboard(STARTER_PROMPT)"| Clip
+  Cmds -->|"getStarted: openWalkthrough"| Walk
+  Cmds -->|"getStarted when openWalkthrough rejects, or in Cursor if F5 says so"| Readme
+  Cmds -->|"vibeboard.home.focus"| SidebarView
+  Walk -->|"step links: openArtboard, home.focus, copyStarterPrompt, exportHandoff"| Cmds
 ```
 
-Writes without `pageId`, or with the open page's id, are unchanged: `set_artboard` still writes
-`.ensure-panel` and the watcher opens the panel. Every MCP write fires the watcher as above; the
-panel only re-reads the page it shows.
+## Decisions locked (approved as recommended, Bombic 2026-12-06)
 
-## Decisions locked (Bombic, 2026-12-06, all as recommended)
+- D8: status-aware empty state plus a native walkthrough in 0.5.2; the README fallback is a runtime fallback to the Quick start.
+- 13p-D2: Connect in the panel focuses the sidebar card; no second agent list.
+- 13p-D3: only a CLI agent with a current entry is "connected"; the editor's MCP registration is "registered", never connected; out-of-date is not connected.
+- 13p-D4: the tutorial empty state shows on every empty page.
+- 13p-D5: the walkthrough never opens by itself.
 
-- **D14:** another page's write never opens or moves the panel, even when no panel is open.
-- **D19:** `create_page({ open })`, default `true`.
-- **13c-D1:** malformed `pageId` is `INVALID_ARGS`, unknown is `PAGE_NOT_FOUND`, as `open_page`
-  does (overrides the plan's "one code").
-- **13c-D2:** comment tools take no `pageId`, act on the comment's page and name it.
-- **13c-D3:** the restart hint on an unknown `pageId` / `offset` / `limit`, and the skill line
-  scoped to tools that list `pageId`.
-- **13c-D4:** one recorded live check (Claude Code, Codex, 3 of 3) for a `pageId` write; the
-  old-server case stays test-only. Pending: live check after landing.
+## Your actions (F5, pending — batched F5 on main)
 
-## Your actions
-
-- F5 (pending — batched F5 on main): open the panel on page 1, ask the Agent to put a frame on
-  page 2 with `pageId`: the panel stays on page 1; open page 2 from the Pages menu and the frame
-  is there; undo on page 1 still works.
-- 13c-D4 live check (pending — live check after landing): Claude Code and Codex, 3 fresh sessions
-  each, "put a second version of that frame on page 2, I'm staying on page 1"; pass when every
-  call carries `pageId: "page-2"` and the panel never moves.
-
-## Done means
-
-`pnpm verify` green (94 test files, 1193 tests passed); audit F-281 to F-288 closed or invalid;
-the two manual checks above pass or become a `/fix`.
+- Cursor and VS Code: Get started (sidebar and palette) opens the six-step walkthrough (or, in Cursor, the README if the Step 4 check found the walkthrough does not render); each step link works.
+- Empty panel: Connect focuses the sidebar card (also from a panel in its own window); Copy prompt copies the exact prompt; Take the tour does what Get Started does.
+- Status line: `Registered in Cursor. ...`; after connecting Claude Code, `Connected: Claude Code. Also registered in Cursor.` without reopening the panel; close and reopen the panel, the line is back at once; untrusted folder: no line.
+- Settles F-306 [P3]: if Cursor's Get Started resolves but shows nothing usable, file a `/fix` for the `vscode.cursor?.mcp` README fallback.

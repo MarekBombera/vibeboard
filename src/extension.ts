@@ -1,14 +1,19 @@
 import * as vscode from 'vscode';
 
 import {
+	COPY_STARTER_PROMPT_COMMAND,
 	EXPORT_HANDOFF_COMMAND,
+	GET_STARTED_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
 	RELOAD_FROM_DISK_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
+	START_ACTION_COMMANDS,
 } from './commands/commandIds';
+import { copyStarterPrompt } from './commands/copyStarterPrompt';
 import { exportHandoff } from './commands/exportHandoff';
+import { getStarted } from './commands/getStarted';
 import { reloadFromDisk } from './commands/reloadFromDisk';
 import { revealDesignFolder } from './commands/revealDesignFolder';
 import {
@@ -41,7 +46,14 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 	const ports = createPanelPorts(outputChannel);
 	context.subscriptions.push(outputChannel, { dispose: disposeArtboardWatcher });
 	registerSidebar({ context, ports });
-	registerSidebarHome({ context, ports, onVisible: refreshAgentConnect });
+	registerSidebarHome({
+		context,
+		ports,
+		onVisible: refreshAgentConnect,
+		onAgentStatus: (agentStatus) => {
+			postUiStatusToPanel({ agentStatus });
+		},
+	});
 	registerAgentConnect({ context, outputChannel, ports });
 
 	// The panel and the sidebar's MCP row report the same registration at the same moments.
@@ -98,6 +110,14 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		onReload: () => {
 			void reloadFromDisk({ context, ports });
 		},
+		// No trust gate: none of the three commands touches disk.
+		onStartAction: (action) => {
+			void vscode.commands
+				.executeCommand(START_ACTION_COMMANDS[action])
+				.then(undefined, (error: unknown) => {
+					ports.log('panel.startAction', error);
+				});
+		},
 	});
 
 	if (vscode.workspace.isTrusted) {
@@ -147,6 +167,12 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(RELOAD_FROM_DISK_COMMAND, () => {
 			void reloadFromDisk({ context, ports });
+		}),
+		vscode.commands.registerCommand(COPY_STARTER_PROMPT_COMMAND, () => {
+			void copyStarterPrompt(ports);
+		}),
+		vscode.commands.registerCommand(GET_STARTED_COMMAND, () => {
+			void getStarted({ context, ports });
 		}),
 	);
 };

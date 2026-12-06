@@ -25,14 +25,20 @@
 	import { frameLabel, liveRegionText } from './commentsPanel';
 	import { CommentsState } from './commentsState.svelte';
 	import { EditState } from './editState.svelte';
-	import { pageBoundPost, postPanelReload } from './hostBridge.svelte';
+	import FirstRun from './FirstRun.svelte';
+	import { pageBoundPost, postPanelReload, postStartAction } from './hostBridge.svelte';
 	import { PageKeys } from './pageKeys.svelte';
 	import type { Platform } from './shortcuts';
 	import ShortcutSheet from './ShortcutSheet.svelte';
 	import CommentThread from './CommentThread.svelte';
 	import type { FrameMessage } from './frame/frameMessages';
 	import runtimeSource from './frame/runtime.ts?iife';
-	import type { CanvasUpdatedMessage, CommentsUpdatedMessage, HostMessage } from './hostMessages';
+	import type {
+		CanvasUpdatedMessage,
+		CommentsUpdatedMessage,
+		HostMessage,
+		PanelAgentStatus,
+	} from './hostMessages';
 	import { isPageComments, type PageStart } from './pageStart';
 	import PagesMenu from './PagesMenu.svelte';
 	import type { PagesMenuState } from './pagesMenuState.svelte';
@@ -41,7 +47,6 @@
 	import Stage from './Stage.svelte';
 	import Toolbar from './Toolbar.svelte';
 	import Inspector from './Inspector.svelte';
-	import EmptyState from './ui/EmptyState.svelte';
 
 	// One page's chrome. App remounts it ({#key}) for another page, so nothing here outlives its
 	// page: frames, iframes, picks, pins, threads, composers, drafts and requests all start again.
@@ -50,11 +55,13 @@
 		start,
 		mcpUnavailable,
 		handoffStale,
+		agentStatus,
 		pages,
 	}: {
 		start: PageStart;
 		mcpUnavailable: boolean;
 		handoffStale: boolean;
+		agentStatus: PanelAgentStatus;
 		pages: PagesMenuState;
 	} = $props();
 
@@ -386,14 +393,7 @@
 		{/if}
 	</Stage>
 	<!-- In the stage's place, centred in the space the panel leaves. -->
-	<EmptyState
-		icon="artboard"
-		title="No artboard yet"
-		example="“Design a pricing page with three plans”"
-		hidden={canvas.frames.length > 0}
-	>
-		Ask your agent to design something. It shows up here as you work.
-	</EmptyState>
+	<FirstRun {agentStatus} hidden={canvas.frames.length > 0} onAction={postStartAction} />
 </div>
 <span class="visually-hidden" aria-live="polite">{liveRegionText(comments.announcement)}</span>
 {#if keys.sheetOpen}

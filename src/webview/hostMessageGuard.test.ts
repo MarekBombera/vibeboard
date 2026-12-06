@@ -169,8 +169,13 @@ test('ui:status needs a boolean mcpAvailable and a boolean handoffStale', () => 
 		undefined,
 	);
 	assert.deepEqual(
-		parseHostMessage({ type: 'ui:status', mcpAvailable: true, handoffStale: true }),
-		{ type: 'ui:status', mcpAvailable: true, handoffStale: true },
+		parseHostMessage({
+			type: 'ui:status',
+			mcpAvailable: true,
+			handoffStale: true,
+			agentStatus: null,
+		}),
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: true, agentStatus: null },
 	);
 });
 
@@ -374,7 +379,7 @@ test('every host message type with one unknown key is rejected', () => {
 	for (const message of [
 		validUpdate,
 		{ type: 'artboard:error', message: 'x' },
-		{ type: 'ui:status', mcpAvailable: true, handoffStale: false },
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: false, agentStatus: null },
 		{ type: 'comments:updated', pageId: 'page-1', comments: [validComment, pageComment] },
 		{ type: 'comment:added', requestId: 'r1' },
 		{ type: 'comment:saved', requestId: 'r1' },
@@ -395,4 +400,35 @@ test('every host message type with one unknown key is rejected', () => {
 		assert.deepEqual(parseHostMessage(message), message, message.type);
 		assert.equal(parseHostMessage({ ...message, extra: 1 }), undefined, message.type);
 	}
+});
+
+test('ui:status agentStatus: null or a strict object of 1..64-unit names, at most 16 connected', () => {
+	const status = (agentStatus: unknown): unknown => ({
+		type: 'ui:status',
+		mcpAvailable: true,
+		handoffStale: false,
+		agentStatus,
+	});
+	const good = { editor: 'Cursor', connected: ['Claude Code', 'Codex'] };
+	assert.deepEqual(parseHostMessage(status(null)), status(null));
+	assert.deepEqual(parseHostMessage(status(good)), status(good));
+	assert.deepEqual(
+		parseHostMessage(status({ editor: null, connected: [] })),
+		status({ editor: null, connected: [] }),
+	);
+	assert.equal(
+		parseHostMessage({ type: 'ui:status', mcpAvailable: true, handoffStale: false }),
+		undefined,
+	);
+	for (const bad of [
+		{ editor: '', connected: [] },
+		{ editor: 'x'.repeat(65), connected: [] },
+		{ editor: null, connected: [''] },
+		{ editor: null, connected: Array.from({ length: 17 }, (_, index) => `Agent ${index}`) },
+		{ ...good, extra: true },
+		{ connected: [] },
+	]) {
+		assert.equal(parseHostMessage(status(bad)), undefined, JSON.stringify(bad));
+	}
+	assert.notEqual(parseHostMessage(status({ editor: 'x'.repeat(64), connected: [] })), undefined);
 });

@@ -103,5 +103,7 @@ test('actions are strict', () => {
 	assert.equal(parseSidebarAction({ type: 'sidebar:open-window', extra: true }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:copy-rule' }).success, true);
 	assert.equal(parseSidebarAction({ type: 'sidebar:copy-rule', text: 'x' }).success, false);
+	assert.equal(parseSidebarAction({ type: 'sidebar:get-started' }).success, true);
+	assert.equal(parseSidebarAction({ type: 'sidebar:get-started', extra: 1 }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:nope' }).success, false);
 });

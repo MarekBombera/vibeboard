@@ -79,7 +79,7 @@ Not in v1. MIT open-source core; paid kits only if traction.
 
 Chat stays in the agent. Artboard HTML is user/Agent content, not chrome-themed.
 
-- **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, Open in new window, the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
+- **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, Open in new window, Get started (the native walkthrough; 13p), the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
 - **Panel** - an editor tab or, with the sidebar's Open in new window button or the Open Artboard in New Window command, its own window; stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label and resized by the right handle.
 - **Toolbar** - page button and Pages menu, active artboard and generation, handoff-stale badge, Interact (default) / Edit / Comment, zoom presets, fit-all, Comments panel; an MCP-unavailable banner still renders disk.
 - **Modes** - Comment (`C`): pins, comments panel, Copy prompt. Edit: inspector with sections by selection, Reset, Add border, Undo, Redo.

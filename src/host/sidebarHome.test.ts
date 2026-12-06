@@ -7,6 +7,7 @@ import {
 	COPY_AGENT_SETUP_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
+	GET_STARTED_COMMAND,
 } from '../commands/commandIds';
 import { parseSidebarState } from '../webview/sidebar/sidebarMessages';
 import {
@@ -16,6 +17,7 @@ import {
 	agentUpdatesFromReads,
 	mergeSidebarStatus,
 	newlyConnectedAgents,
+	panelAgentStatus,
 	sidebarState,
 } from './sidebarHome';
 
@@ -160,6 +162,7 @@ test('actionCommand maps each action to its command id', () => {
 	assert.equal(actionCommand({ type: 'sidebar:open-window' }), OPEN_IN_NEW_WINDOW_COMMAND);
 	assert.equal(actionCommand({ type: 'sidebar:copy-setup' }), COPY_AGENT_SETUP_COMMAND);
 	assert.equal(actionCommand({ type: 'sidebar:copy-rule' }), COPY_AGENT_RULE_COMMAND);
+	assert.equal(actionCommand({ type: 'sidebar:get-started' }), GET_STARTED_COMMAND);
 	assert.equal(
 		actionCommand({ type: 'sidebar:connect', agent: 'claude' }),
 		CONNECT_CLAUDE_CODE_COMMAND,
@@ -234,4 +237,44 @@ test('newlyConnectedAgents: a started agent turning current from none or stale',
 			JSON.stringify([agents, updates]),
 		);
 	}
+});
+
+test('panelAgentStatus: null before the MCP report and outside a trusted folder', () => {
+	const status: SidebarStatus = { agents: { claude: { entry: 'current' } } };
+	assert.equal(panelAgentStatus({ folder: 'trusted', status, editorName: 'Cursor' }), null);
+	const reported: SidebarStatus = { ...status, mcp: 'registered' };
+	assert.equal(
+		panelAgentStatus({ folder: 'untrusted', status: reported, editorName: 'Cursor' }),
+		null,
+	);
+	assert.equal(panelAgentStatus({ folder: 'none', status: reported, editorName: 'Cursor' }), null);
+});
+
+test('panelAgentStatus: the editor is registered; only current CLI entries are connected', () => {
+	const at = (status: SidebarStatus, editorName = 'Cursor'): unknown =>
+		panelAgentStatus({ folder: 'trusted', status, editorName });
+	assert.deepEqual(at({ mcp: 'registered', agents: {} }), { editor: 'Cursor', connected: [] });
+	assert.deepEqual(
+		at({
+			mcp: 'registered',
+			agents: {
+				codex: { entry: 'current' },
+				claude: { entry: 'current' },
+				gemini: { entry: 'stale' },
+			},
+		}),
+		{ editor: 'Cursor', connected: ['Claude Code', 'Codex'] },
+	);
+	assert.deepEqual(at({ mcp: 'unavailable', agents: { claude: { entry: 'current' } } }), {
+		editor: null,
+		connected: ['Claude Code'],
+	});
+	assert.deepEqual(at({ mcp: 'registered', agents: { claude: { entry: 'none' } } }, ''), {
+		editor: null,
+		connected: [],
+	});
+	assert.deepEqual(at({ mcp: 'registered', agents: {} }, 'x'.repeat(65)), {
+		editor: null,
+		connected: [],
+	});
 });

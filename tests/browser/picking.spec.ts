@@ -351,17 +351,17 @@ test('the mode group follows the mode, Interact is a no-op in Interact mode, and
 	await clickChrome(interact);
 	await expect(interact).toHaveAttribute('aria-pressed', 'true');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Click an element to comment')).toBeHidden();
+	await expect(page.getByText(/Click an element to comment/)).toBeHidden();
 
 	await toggleComment(page, true);
 	await expect(interact).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Click an element to comment')).toBeVisible();
+	await expect(page.getByText(/Click an element to comment/)).toBeVisible();
 	await expect(page.locator('.mode-hint')).toHaveAttribute('aria-hidden', 'true');
 
 	await clickChrome(interact);
 	await expect(interact).toHaveAttribute('aria-pressed', 'true');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Click an element to comment')).toBeHidden();
+	await expect(page.getByText(/Click an element to comment/)).toBeHidden();
 
 	await postToChrome(page, canvasUpdated([]));
 	await expect(interact).toBeDisabled();

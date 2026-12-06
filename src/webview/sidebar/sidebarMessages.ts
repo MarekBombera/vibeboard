@@ -56,6 +56,7 @@ const sidebarActionSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('sidebar:connect'), agent: agentKey }),
 	z.strictObject({ type: z.literal('sidebar:copy-setup') }),
 	z.strictObject({ type: z.literal('sidebar:copy-rule') }),
+	z.strictObject({ type: z.literal('sidebar:get-started') }),
 ]);
 
 export type SidebarStateMessage = z.output<typeof sidebarStateSchema>;

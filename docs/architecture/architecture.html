@@ -6006,7 +6006,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>Registers the MCP server in Cursor or in VS Code, never both, on activate, trust grant and folder change</li>
           <li>The watcher refreshes the panel only while it is open (one refresh posts a snapshot, then the comments) and the sidebar&#39;s page list on every settle</li>
-          <li>The activity-bar sidebar has a webview view and a native tree: the home view (its own bundle, strict CSP) shows the MCP status and an agent card from one host status store, posted whole as sidebar:state, and each button runs a command (Open in new window opens the panel, then moves it into its own window); the Pages tree reads project.json without resolving or writing, and a row switches the open page and opens the panel</li>
+          <li>The activity-bar sidebar has a webview view and a native tree: the home view (its own bundle, strict CSP) shows the MCP status and an agent card from one host status store, posted whole as sidebar:state, and each button runs a command (Open in new window opens the panel, then moves it into its own window; Get started opens the walkthrough, as the panel empty state&#39;s Take the tour does); the Pages tree reads project.json without resolving or writing, and a row switches the open page and opens the panel</li>
           <li>Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now</li>
           <li>Edits and undo go through the same checked write as the Agent&#39;s update_artboard</li>
         </ul>

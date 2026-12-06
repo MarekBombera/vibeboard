@@ -360,8 +360,18 @@ export const withComments = (extra: Partial<OpenOptions> = {}): OpenOptions => (
 	...extra,
 });
 
-export const MCP_DOWN = { type: 'ui:status', mcpAvailable: false, handoffStale: false } as const;
-export const HANDOFF_STALE = { type: 'ui:status', mcpAvailable: true, handoffStale: true } as const;
+export const MCP_DOWN = {
+	type: 'ui:status',
+	mcpAvailable: false,
+	handoffStale: false,
+	agentStatus: null,
+} as const;
+export const HANDOFF_STALE = {
+	type: 'ui:status',
+	mcpAvailable: true,
+	handoffStale: true,
+	agentStatus: null,
+} as const;
 export const COMMENTS_JSON_ERROR =
 	'comments.json is not valid. Fix or delete .vibeboard/pages/page-1/comments.json.';
 

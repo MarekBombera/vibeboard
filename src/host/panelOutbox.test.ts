@@ -92,7 +92,7 @@ test('a second artboard:ready (webview reload) re-sends the last view, error and
 			cspNonce: 'nonce-1',
 		},
 		{ type: 'artboard:error', message: 'broken' },
-		{ type: 'ui:status', mcpAvailable: true, handoffStale: true },
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: true, agentStatus: null },
 	]);
 });
 
@@ -130,7 +130,12 @@ test('withholds ui:status until mcpAvailable is known, then sends the latest sta
 	outbox.postUiStatus({ handoffStale: true });
 	assert.deepEqual(types(), ['canvas:updated']);
 	outbox.postUiStatus({ mcpAvailable: false });
-	assert.deepEqual(posted.at(-1), { type: 'ui:status', mcpAvailable: false, handoffStale: true });
+	assert.deepEqual(posted.at(-1), {
+		type: 'ui:status',
+		mcpAvailable: false,
+		handoffStale: true,
+		agentStatus: null,
+	});
 	posted.length = 0;
 	outbox.postSnapshot(snapshot());
 	assert.deepEqual(types(), ['ui:status', 'canvas:updated']);
@@ -146,7 +151,9 @@ test('reset (dispose) drops the view and stale flag and waits for ready, keeping
 	outbox.postUiStatus({});
 	assert.deepEqual(posted, []);
 	outbox.markReady();
-	assert.deepEqual(posted, [{ type: 'ui:status', mcpAvailable: true, handoffStale: false }]);
+	assert.deepEqual(posted, [
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: false, agentStatus: null },
+	]);
 });
 
 test('comments queued before ready flush after the view and status, and every ready re-sends them', () => {
@@ -332,4 +339,32 @@ test('every message the outbox posts passes the chrome guard unchanged', () => {
 	for (const message of posted) {
 		assert.deepEqual(parseHostMessage(message), message, message.type);
 	}
+});
+
+test('agentStatus: held before ready, replayed on ready, null stored over a value, kept by reset', () => {
+	const { outbox, posted } = setup();
+	const status = { editor: 'Cursor', connected: ['Claude Code'] };
+	outbox.postUiStatus({ mcpAvailable: true, agentStatus: status });
+	assert.deepEqual(posted, []);
+	outbox.markReady();
+	assert.deepEqual(posted.at(-1), {
+		type: 'ui:status',
+		mcpAvailable: true,
+		handoffStale: false,
+		agentStatus: status,
+	});
+	outbox.postUiStatus({ agentStatus: null });
+	assert.deepEqual(posted.at(-1), {
+		type: 'ui:status',
+		mcpAvailable: true,
+		handoffStale: false,
+		agentStatus: null,
+	});
+	outbox.postUiStatus({ agentStatus: status });
+	outbox.reset();
+	posted.length = 0;
+	outbox.markReady();
+	assert.deepEqual(posted, [
+		{ type: 'ui:status', mcpAvailable: true, handoffStale: false, agentStatus: status },
+	]);
 });

@@ -1,9 +1,11 @@
 import {
 	COPY_AGENT_RULE_COMMAND,
 	COPY_AGENT_SETUP_COMMAND,
+	GET_STARTED_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 } from '../commands/commandIds';
+import type { PanelAgentStatus } from '../webview/hostMessages';
 import type {
 	SidebarAction,
 	SidebarAgentRow,
@@ -142,6 +144,38 @@ export const sidebarState = ({
 	};
 };
 
+/**
+ * The panel empty state's agent line (13p), from the same status the sidebar reads. `null` before
+ * activate reports the MCP registration and outside a trusted folder. `editor` means registered in
+ * this editor, never connected; `connected` holds the agents whose user-config entry is current.
+ * ponytail: the line follows the last agent refresh, so it can lag one refresh: with a failed MCP
+ * registration a current CLI entry shows only after the first refresh ("No agent connected yet."
+ * for a moment), and after a switch to another trusted folder the previous folder's agents show
+ * until that folder's refresh lands. Upgrade path: hold `null` until the refresh for the current
+ * folder lands.
+ */
+export const panelAgentStatus = ({
+	folder,
+	status,
+	editorName,
+}: {
+	folder: SidebarFolder;
+	status: SidebarStatus;
+	editorName: string;
+}): PanelAgentStatus => {
+	if (status.mcp === undefined || folder !== 'trusted') {
+		return null;
+	}
+	const editor =
+		status.mcp === 'registered' && editorName.length >= 1 && editorName.length <= 64
+			? editorName
+			: null;
+	const connected = CONNECT_AGENTS.filter((agent) => status.agents[agent]?.entry === 'current').map(
+		(agent) => AGENT_SPECS[agent].label,
+	);
+	return { editor, connected };
+};
+
 /** The command a sidebar action runs; `undefined` for an agent that is not an own key of `AGENT_SPECS`. */
 export const actionCommand = (
 	action: Exclude<SidebarAction, { type: 'sidebar:ready' }>,
@@ -155,6 +189,8 @@ export const actionCommand = (
 			return COPY_AGENT_SETUP_COMMAND;
 		case 'sidebar:copy-rule':
 			return COPY_AGENT_RULE_COMMAND;
+		case 'sidebar:get-started':
+			return GET_STARTED_COMMAND;
 		case 'sidebar:connect': {
 			// Own keys only: `__proto__` or `toString` names no agent.
 			const agent = CONNECT_AGENTS.find((known) => known === action.agent);

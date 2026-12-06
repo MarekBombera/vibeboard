@@ -4,7 +4,12 @@
 	import { keptCommentDraft } from './commentPopover';
 	import DesignPage from './DesignPage.svelte';
 	import { connectHostBridge, readSavedCommentUi, saveCommentUi } from './hostBridge.svelte';
-	import type { CanvasUpdatedMessage, CommentsUpdatedMessage, HostMessage } from './hostMessages';
+	import type {
+		CanvasUpdatedMessage,
+		CommentsUpdatedMessage,
+		HostMessage,
+		PanelAgentStatus,
+	} from './hostMessages';
 	import { PagesMenuState } from './pagesMenuState.svelte';
 	import { isPageChange, nextPageStart, type PageStart } from './pageStart';
 
@@ -17,6 +22,7 @@
 	let realPageMounted = false;
 	let mcpUnavailable = $state(false);
 	let handoffStale = $state(false);
+	let agentStatus: PanelAgentStatus = $state.raw(null);
 	// ponytail: only the latest list is held, relying on the host's readGeneration (only the last
 	// read started posts). Two refreshes whose canvas posts overtake each other can leave a page with
 	// no comments until the next refresh. Upgrade: hold the latest list per page id.
@@ -68,6 +74,7 @@
 		if (message.type === 'ui:status') {
 			mcpUnavailable = !message.mcpAvailable;
 			handoffStale = message.handoffStale;
+			agentStatus = message.agentStatus;
 			return;
 		}
 		// The list first, so a page this message stages renders it.
@@ -123,5 +130,5 @@
 </script>
 
 {#key stage.pageId}
-	<DesignPage bind:this={page} start={stage} {mcpUnavailable} {handoffStale} {pages} />
+	<DesignPage bind:this={page} start={stage} {mcpUnavailable} {handoffStale} {agentStatus} {pages} />
 {/key}
