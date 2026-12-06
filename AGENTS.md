@@ -58,7 +58,7 @@ Approval boundaries:
 
 **Dashboard activity:** tracked commands (plus `feature-review`, `feature-review-fix`) write `blueprint/.state/run.json` only via `node .cursor/skills/blueprint-doctor/scripts/run-state.mjs`, never by hand (contract: `blueprint/workflow.md`).
 
-**Automatic verification:** `.github/workflows/verify.yml` runs `pnpm verify` on pull requests and pushes to `main` (`contents: read`); `/ci` owns it.
+**Automatic verification:** `.github/workflows/verify.yml` runs `pnpm verify` on pull requests and pushes to `main` (`contents: read`); `/ci` owns it. `.github/workflows/agent-connect.yml` runs the live agent connect test on Ubuntu, macOS and Windows when an agent-connect file changes (push to `main`, pull requests), by hand, and weekly with the newest CLIs; a red weekly run is a `/fix` finding.
 
 ## Commands
 
@@ -67,6 +67,7 @@ Approval boundaries:
 - Verify: `pnpm verify`
 - Test: `pnpm test` (`vp test`: Vitest over `src/**/*.test.ts` and `scripts/**/*.test.mjs`). No Electron suite (plain VS Code lacks the Cursor API).
 - Fix: `pnpm exec vp check --fix`
+- Live agent connect test: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts` (runs each agent's real Connect command against its CLI on PATH, in a temp home; `VIBEBOARD_LIVE_REQUIRE_ALL=1` fails on a missing CLI; skipped by `pnpm test` and Verify)
 - Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). F5 runs `compile` first (`.vscode/launch.json` `preLaunchTask`); check `dist/mcp.js` only if compile failed.
 - Architecture diagram: `pnpm architecture:render` (fetches Archify at its pinned commit, needs GitHub access and a local Chrome; local only) and `pnpm architecture:reviewed` (records a review of the watched map sections, offline)
 - Package `.vsix`: `pnpm vsix`

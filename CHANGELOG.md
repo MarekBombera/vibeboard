@@ -8,6 +8,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 - MCP prompts `design` and `handoff`: clients that support MCP prompts show them as slash commands. Each one points the agent to the vibeboard skill.
 - One-click agent connect: the sidebar's **Connect Claude Code** / **Connect Codex** open a terminal with the `mcp add` command typed in, **Reconnect** replaces an out-of-date entry, and **Copy MCP setup** covers other agents. Entries point at a stable server copy in `~/.vibeboard/server/`, refreshed on every activation, so they survive extension updates.
+- Connect for more agents: Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get the same **Connect** / **Reconnect** as Claude Code and Codex, shown in the sidebar when their CLI is on `PATH` or an entry exists, and always in the Command Palette.
 - MCP server: a client without roots support and without `VIBEBOARD_WORKSPACE_ROOT(S)` now uses the folder it started the server in (never the home folder or a filesystem root).
 - Sidebar: a Vibeboard icon in the Activity Bar with an Open Vibeboard button, the agent connection status, the issue tracker and changelog links, and a Pages list that opens a page in the panel.
 

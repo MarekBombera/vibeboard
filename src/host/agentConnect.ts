@@ -1,28 +1,23 @@
 import * as path from 'node:path';
-import * as z from 'zod/mini';
 
+import {
+	CONNECT_CLAUDE_CODE_COMMAND,
+	CONNECT_CODEX_COMMAND,
+	CONNECT_COPILOT_COMMAND,
+	CONNECT_GEMINI_COMMAND,
+	CONNECT_GROK_COMMAND,
+	CONNECT_OPENCODE_COMMAND,
+	CONNECT_QWEN_COMMAND,
+} from '../commands/commandIds';
 import { DiskError } from '../disk/errors';
 import { VIBEBOARD_DIR } from '../disk/layout';
 import { isJsonRecord } from '../disk/parse';
-import {
-	VIBEBOARD_MCP_SERVER_NAME,
-	VIBEBOARD_WORKSPACE_ROOT_ENV,
-	VIBEBOARD_WORKSPACE_ROOTS_ENV,
-} from '../mcp/mcpIdentity';
+import { VIBEBOARD_MCP_SERVER_NAME, VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
 import { hasControlChars } from '../webview/frame/frameMessages';
+import type { ClaudeScope, EntryFormat, EntryStatus } from './agentEntries';
 
-export type ConnectAgent = 'claude' | 'codex';
-export type EntryStatus = 'none' | 'current' | 'stale';
+export type ConnectAgent = 'claude' | 'codex' | 'gemini' | 'copilot' | 'qwen' | 'opencode' | 'grok';
 export type CliStatus = 'found' | 'missing';
-type ClaudeScope = 'local' | 'user';
-export type ClaudeRead = { status: EntryStatus; scopes: ClaudeScope[] } | { failed: string };
-export type CodexRead = { status: EntryStatus } | { failed: string };
-type AgentRead = ClaudeRead | CodexRead;
-
-export const CLAUDE_CODE_ENTRY_CONTEXT_KEY = 'vibeboard.claudeCodeEntry';
-export const CODEX_ENTRY_CONTEXT_KEY = 'vibeboard.codexEntry';
-export const CLAUDE_CODE_CLI_CONTEXT_KEY = 'vibeboard.claudeCodeCli';
-export const CODEX_CLI_CONTEXT_KEY = 'vibeboard.codexCli';
 
 // The stable copy lives outside the versioned extension folder, so an agent entry survives updates.
 export const STABLE_SERVER_SEGMENTS = [VIBEBOARD_DIR, 'server'] as const;
@@ -82,227 +77,18 @@ export const newerStableServerLine = ({
 }): string =>
 	`stableServer.sync: ~/.vibeboard/server has version ${installed.trim()}, newer than ${bundled}; leaving it unchanged.`;
 
-// ponytail: a CLAUDE_CONFIG_DIR / CODEX_HOME set only in the user's shell is not seen, and Claude
-// Code's legacy ~/.claude/.config.json is not read; both read as none. Upgrade path: read the
-// shell env, or mirror the legacy rule.
-export const claudeConfigPath = ({
-	env,
-	home,
-}: {
-	env: NodeJS.Dict<string>;
-	home: string;
-}): string => path.join(env.CLAUDE_CONFIG_DIR || home, '.claude.json');
-
-export const codexConfigPath = ({
-	env,
-	home,
-}: {
-	env: NodeJS.Dict<string>;
-	home: string;
-}): string => path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml');
-
-/** @internal Normalizes a path for matching: `/` separators, upper-case drive, no trailing `/`. */
-export const projectKey = (filePath: string): string => {
-	const slashed = filePath.replaceAll('\\', '/').replace(/^[a-z]:/, (drive) => drive.toUpperCase());
-	const isRoot = slashed === '/' || /^[A-Z]:\/$/.test(slashed);
-	return !isRoot && slashed.endsWith('/') ? slashed.slice(0, -1) : slashed;
-};
-
-type EntryKind = 'missing' | 'symlink' | 'file' | 'other';
-
-// The folder Claude Code keys a local entry under (probed with 2.1.326): the git root, a linked
-// worktree's main repo root, or the folder itself outside git. A path read from a .git file is
-// keyed as written, never realpath'd.
-export const findProjectRoot = async ({
-	folder,
-	entryKind,
-	readText,
-}: {
-	folder: string;
-	entryKind: (filePath: string) => Promise<EntryKind>;
-	readText: (filePath: string) => Promise<string | undefined>;
-}): Promise<string> => {
-	let directory = folder;
-	for (;;) {
-		const gitPath = path.join(directory, '.git');
-		const kind = await entryKind(gitPath);
-		if (kind !== 'missing') {
-			if (kind !== 'file') {
-				return directory;
-			}
-			const gitFile = (await readText(gitPath))?.trim() ?? '';
-			if (!gitFile.startsWith('gitdir:')) {
-				return directory;
-			}
-			const gitDir = path.resolve(directory, gitFile.slice('gitdir:'.length).trim());
-			const commonDir = await readText(path.join(gitDir, 'commondir'));
-			if (commonDir === undefined) {
-				return directory;
-			}
-			const common = path.resolve(gitDir, commonDir.trim());
-			return path.basename(common) === '.git' ? path.dirname(common) : common;
-		}
-		const parent = path.dirname(directory);
-		if (parent === directory) {
-			return folder;
-		}
-		directory = parent;
-	}
-};
-
-const stdioEntrySchema = z.object({
-	type: z.optional(z.literal('stdio')),
-	command: z.string(),
-	args: z.array(z.string()),
-	env: z.optional(z.record(z.string(), z.string())),
-});
-
-const isStablePath = (value: string, home: string): boolean =>
-	projectKey(value) === projectKey(stableServerPath(home));
-
-// A literal `~` in args is stale, rightly: node does not expand it. `command` is not checked (a
-// user may name an absolute node).
-const claudeEntryStatus = (entry: unknown, home: string): EntryStatus => {
-	const parsed = stdioEntrySchema.safeParse(entry);
-	if (!parsed.success) {
-		return 'stale';
-	}
-	const { args, env = {} } = parsed.data;
-	const [serverArg] = args;
-	return args.length === 1 &&
-		serverArg !== undefined &&
-		isStablePath(serverArg, home) &&
-		!(VIBEBOARD_WORKSPACE_ROOT_ENV in env) &&
-		!(VIBEBOARD_WORKSPACE_ROOTS_ENV in env)
-		? 'current'
-		: 'stale';
-};
-
-const vibeboardEntry = (servers: unknown): unknown =>
-	isJsonRecord(servers) ? servers[VIBEBOARD_MCP_SERVER_NAME] : undefined;
-
-export const claudeEntryFromText = ({
-	text,
-	projectRoot,
-	home,
-}: {
-	text: string | undefined;
-	projectRoot: string;
-	home: string;
-}): ClaudeRead => {
-	if (text === undefined) {
-		return { status: 'none', scopes: [] };
-	}
-	// Claude rewrites the file; a mid-write read must not flip the status.
-	if (text.trim().length === 0) {
-		return { failed: 'empty file' };
-	}
-	let root: unknown;
-	try {
-		root = JSON.parse(text) as unknown;
-	} catch {
-		// The parse message quotes the file, so it is never logged.
-		return { failed: 'invalid JSON' };
-	}
-	if (!isJsonRecord(root)) {
-		return { status: 'none', scopes: [] };
-	}
-	const userEntry = vibeboardEntry(root.mcpServers);
-	const projects = isJsonRecord(root.projects) ? root.projects : {};
-	// ponytail: mirrors Claude Code 2.1.326's keying (probed 2026-12-01): only the first key that
-	// matches the project root; a subfolder or worktree key is ignored, as Claude ignores it.
-	// Upgrade path: probe again and follow.
-	const rootKey = projectKey(projectRoot);
-	const localKey = Object.keys(projects).find((key) => projectKey(key) === rootKey);
-	const project = localKey === undefined ? undefined : projects[localKey];
-	const localEntry = isJsonRecord(project) ? vibeboardEntry(project.mcpServers) : undefined;
-	const scopes: ClaudeScope[] = [];
-	if (localEntry !== undefined) {
-		scopes.push('local');
-	}
-	if (userEntry !== undefined) {
-		scopes.push('user');
-	}
-	// The local entry hides the user one.
-	const decidingEntry = localEntry ?? userEntry;
-	return {
-		status: decidingEntry === undefined ? 'none' : claudeEntryStatus(decidingEntry, home),
-		scopes,
-	};
-};
-
-const CODEX_HEADER = new RegExp(
-	`^\\[\\s*mcp_servers\\.("${VIBEBOARD_MCP_SERVER_NAME}"|${VIBEBOARD_MCP_SERVER_NAME})\\s*\\]\\s*(#.*)?$`,
-);
-const CODEX_SUBTABLE_PREFIXES = [
-	`[mcp_servers.${VIBEBOARD_MCP_SERVER_NAME}.`,
-	`[mcp_servers."${VIBEBOARD_MCP_SERVER_NAME}".`,
-];
-const TOML_STRING = /"((?:[^"\\]|\\.)*)"|'([^']*)'/g;
-
-const tomlStrings = (line: string): string[] =>
-	[...line.matchAll(TOML_STRING)].map(
-		([, basic, literal]) => basic?.replaceAll('\\\\', '\\') ?? literal ?? '',
-	);
-
-// ponytail: a line scan, not a TOML parser. Inline-table and dotted-key forms read as none, and
-// cwd / enabled keys are not read. Upgrade path: a TOML parser if users hit it.
-export const codexEntryFromText = ({
-	text,
-	home,
-}: {
-	text: string | undefined;
-	home: string;
-}): CodexRead => {
-	if (text === undefined) {
-		return { status: 'none' };
-	}
-	let found = false;
-	let inBlock = false;
-	let hasStablePath = false;
-	let hasFolderEnv = false;
-	for (const rawLine of text.split('\n')) {
-		const line = rawLine.trim();
-		if (line.startsWith('#')) {
-			continue;
-		}
-		if (CODEX_HEADER.test(line)) {
-			found = true;
-			inBlock = true;
-			continue;
-		}
-		if (line.startsWith('[')) {
-			inBlock = CODEX_SUBTABLE_PREFIXES.some((prefix) => line.startsWith(prefix)) && inBlock;
-			continue;
-		}
-		if (!inBlock) {
-			continue;
-		}
-		if (line.includes(VIBEBOARD_WORKSPACE_ROOT_ENV)) {
-			hasFolderEnv = true;
-		}
-		if (tomlStrings(line).some((value) => isStablePath(value, home))) {
-			hasStablePath = true;
-		}
-	}
-	if (!found) {
-		return { status: 'none' };
-	}
-	return { status: hasStablePath && !hasFolderEnv ? 'current' : 'stale' };
-};
-
-type ReadThroughCache = (args: {
+type ReadThroughCache<Read> = (args: {
 	agent: ConnectAgent;
 	key: string;
-	read: () => Promise<AgentRead>;
-}) => Promise<AgentRead>;
+	read: () => Promise<Read>;
+}) => Promise<Read>;
 
 /**
  * One remembered read per agent, reused while its key (config stamp, project root) is unchanged,
  * so a window focus does not re-parse a large config; a failed read is never kept.
  */
-export const createReadCache = (): ReadThroughCache => {
-	const last = new Map<ConnectAgent, { key: string; read: AgentRead }>();
+export const createReadCache = <Read extends object>(): ReadThroughCache<Read> => {
+	const last = new Map<ConnectAgent, { key: string; read: Read }>();
 	return async ({ agent, key, read }) => {
 		const cached = last.get(agent);
 		if (cached?.key === key) {
@@ -338,7 +124,168 @@ export const readFailureReason = (error: unknown): string => {
 	return 'unknown';
 };
 
-const AGENT_LABEL: Record<ConnectAgent, string> = { claude: 'Claude Code', codex: 'Codex' };
+type AgentSpec = {
+	label: string;
+	cliName: string;
+	commandId: string;
+	/** `exists` only for OpenCode, whose add target depends on which file exists (D6); await it. */
+	configPath: (args: {
+		env: NodeJS.Dict<string>;
+		home: string;
+		exists: (filePath: string) => Promise<boolean>;
+	}) => string | Promise<string>;
+	entryContextKey: string;
+	cliContextKey: string;
+	terminalName: string;
+	format: EntryFormat;
+	/** Starts the server from the project folder (live test L3); undefined: no such command. */
+	listCommand: string | undefined;
+	command: (args: {
+		status: EntryStatus;
+		scopes: readonly ClaudeScope[];
+		pathArg: string;
+	}) => string;
+};
+
+// Every agent but Claude Code (per-scope removes) and OpenCode (no remove, D8).
+const removeThenAdd =
+	({ remove, add }: { remove: string; add: string }): AgentSpec['command'] =>
+	({ status, pathArg }) =>
+		status === 'none' ? `${add} ${pathArg}` : `${remove}; ${add} ${pathArg}`;
+
+// ponytail: a config env (CLAUDE_CONFIG_DIR, CODEX_HOME, GEMINI_CLI_HOME, ...) set only in the
+// user's shell is not seen, and Claude Code's legacy ~/.claude/.config.json is not read; both read
+// as none. Only user-scope entries are read: a project entry of a new agent (.gemini/settings.json,
+// .grok/config.toml, ...) still wins over the one Connect adds (D3). Upgrade path: read the shell
+// env, mirror the legacy rule, read and remove project entries.
+// `command`: the exact strings Step 1 of 12e probed. `; ` works in POSIX shells, fish and
+// PowerShell (ponytail: not cmd.exe). No bare `--`: Windows PowerShell can drop it before an npm
+// .ps1 shim; OpenCode needs one, so it is typed quoted (D5).
+/** Every per-agent fact: the view, `package.json` and the commands follow this table. */
+export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
+	claude: {
+		label: 'Claude Code',
+		cliName: 'claude',
+		commandId: CONNECT_CLAUDE_CODE_COMMAND,
+		configPath: ({ env, home }) => path.join(env.CLAUDE_CONFIG_DIR || home, '.claude.json'),
+		entryContextKey: 'vibeboard.claudeCodeEntry',
+		cliContextKey: 'vibeboard.claudeCodeCli',
+		terminalName: 'Vibeboard: Connect Claude Code',
+		format: 'claude',
+		listCommand: undefined,
+		command: ({ scopes, pathArg }) =>
+			[
+				...scopes.map((scope) => `claude mcp remove --scope ${scope} ${VIBEBOARD_MCP_SERVER_NAME}`),
+				`claude mcp add --scope user ${VIBEBOARD_MCP_SERVER_NAME} node ${pathArg}`,
+			].join('; '),
+	},
+	codex: {
+		label: 'Codex',
+		cliName: 'codex',
+		commandId: CONNECT_CODEX_COMMAND,
+		configPath: ({ env, home }) =>
+			path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml'),
+		entryContextKey: 'vibeboard.codexEntry',
+		cliContextKey: 'vibeboard.codexCli',
+		terminalName: 'Vibeboard: Connect Codex',
+		format: 'toml',
+		listCommand: undefined,
+		command: removeThenAdd({
+			remove: `codex mcp remove ${VIBEBOARD_MCP_SERVER_NAME}`,
+			add: `codex mcp add ${VIBEBOARD_MCP_SERVER_NAME} node`,
+		}),
+	},
+	gemini: {
+		label: 'Gemini CLI',
+		cliName: 'gemini',
+		commandId: CONNECT_GEMINI_COMMAND,
+		// GEMINI_CLI_HOME replaces the home folder, not the .gemini folder.
+		configPath: ({ env, home }) =>
+			path.join(env.GEMINI_CLI_HOME || home, '.gemini', 'settings.json'),
+		entryContextKey: 'vibeboard.geminiEntry',
+		cliContextKey: 'vibeboard.geminiCli',
+		terminalName: 'Vibeboard: Connect Gemini CLI',
+		format: 'mcpServersJsonc',
+		// Starts the server only in a folder the user trusted in Gemini.
+		listCommand: 'gemini mcp list',
+		command: removeThenAdd({
+			remove: `gemini mcp remove --scope user ${VIBEBOARD_MCP_SERVER_NAME}`,
+			add: `gemini mcp add --scope user ${VIBEBOARD_MCP_SERVER_NAME} node`,
+		}),
+	},
+	copilot: {
+		label: 'Copilot CLI',
+		cliName: 'copilot',
+		commandId: CONNECT_COPILOT_COMMAND,
+		configPath: ({ env, home }) =>
+			path.join(env.COPILOT_HOME || path.join(home, '.copilot'), 'mcp-config.json'),
+		entryContextKey: 'vibeboard.copilotEntry',
+		cliContextKey: 'vibeboard.copilotCli',
+		terminalName: 'Vibeboard: Connect Copilot CLI',
+		format: 'mcpServersJsonc',
+		// `copilot mcp list` does not start the server, and a session needs a login.
+		listCommand: undefined,
+		// Its add fails when the entry exists, so a stale or current entry is removed first.
+		command: removeThenAdd({
+			remove: `copilot mcp remove ${VIBEBOARD_MCP_SERVER_NAME}`,
+			add: `copilot mcp add ${VIBEBOARD_MCP_SERVER_NAME} node`,
+		}),
+	},
+	qwen: {
+		label: 'Qwen Code',
+		cliName: 'qwen',
+		commandId: CONNECT_QWEN_COMMAND,
+		configPath: ({ env, home }) =>
+			path.join(env.QWEN_HOME || path.join(home, '.qwen'), 'settings.json'),
+		entryContextKey: 'vibeboard.qwenEntry',
+		cliContextKey: 'vibeboard.qwenCli',
+		terminalName: 'Vibeboard: Connect Qwen Code',
+		format: 'mcpServersJsonc',
+		// Its list client sends no roots, so this proves the start folder only.
+		listCommand: 'qwen mcp list',
+		command: removeThenAdd({
+			remove: `qwen mcp remove --scope user ${VIBEBOARD_MCP_SERVER_NAME}`,
+			add: `qwen mcp add --scope user ${VIBEBOARD_MCP_SERVER_NAME} node`,
+		}),
+	},
+	opencode: {
+		label: 'OpenCode',
+		cliName: 'opencode',
+		commandId: CONNECT_OPENCODE_COMMAND,
+		// The file its `mcp add` writes (D6). ponytail: with both files present, a stale entry in
+		// opencode.jsonc wins at runtime while this reads opencode.json; upgrade path: read both,
+		// prefer .jsonc.
+		configPath: async ({ env, home, exists }) => {
+			const folder = path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode');
+			const json = path.join(folder, 'opencode.json');
+			return (await exists(json)) ? json : path.join(folder, 'opencode.jsonc');
+		},
+		entryContextKey: 'vibeboard.opencodeEntry',
+		cliContextKey: 'vibeboard.opencodeCli',
+		terminalName: 'Vibeboard: Connect OpenCode',
+		format: 'opencodeJsonc',
+		listCommand: 'opencode mcp list',
+		// No `mcp remove`, and its add replaces the entry (D8). Without `--` it adds nothing.
+		command: ({ pathArg }) => `opencode mcp add ${VIBEBOARD_MCP_SERVER_NAME} '--' node ${pathArg}`,
+	},
+	grok: {
+		label: 'Grok Build CLI',
+		cliName: 'grok',
+		commandId: CONNECT_GROK_COMMAND,
+		configPath: ({ env, home }) =>
+			path.join(env.GROK_HOME || path.join(home, '.grok'), 'config.toml'),
+		entryContextKey: 'vibeboard.grokEntry',
+		cliContextKey: 'vibeboard.grokCli',
+		terminalName: 'Vibeboard: Connect Grok Build CLI',
+		format: 'toml',
+		// `grok mcp list` does not start the server.
+		listCommand: `grok mcp doctor ${VIBEBOARD_MCP_SERVER_NAME}`,
+		command: removeThenAdd({
+			remove: `grok mcp remove --scope user ${VIBEBOARD_MCP_SERVER_NAME}`,
+			add: `grok mcp add ${VIBEBOARD_MCP_SERVER_NAME} node`,
+		}),
+	},
+};
 
 export const configReadFailedLine = ({
 	agent,
@@ -346,7 +293,8 @@ export const configReadFailedLine = ({
 }: {
 	agent: ConnectAgent;
 	reason: string;
-}): string => `agentConnect.read: the ${AGENT_LABEL[agent]} config could not be read (${reason}).`;
+}): string =>
+	`agentConnect.read: the ${AGENT_SPECS[agent].label} config could not be read (${reason}).`;
 
 // Never typed into a terminal: a quote would end the argument, a newline would run the command.
 const UNSAFE_PATH_CHARS = /['‘’‚‛]/;
@@ -355,30 +303,6 @@ const UNSAFE_PATH_CHARS = /['‘’‚‛]/;
 // upgrade path: per-shell quoting.
 export const terminalPathArg = (filePath: string): string | undefined =>
 	UNSAFE_PATH_CHARS.test(filePath) || hasControlChars(filePath) ? undefined : `'${filePath}'`;
-
-// `; ` works in POSIX shells, fish and PowerShell (ponytail: not cmd.exe). No `--`: Windows
-// PowerShell can drop it before an npm .ps1 shim, and no argument starts with `-`.
-export const connectCommand = ({
-	agent,
-	status,
-	scopes,
-	pathArg,
-}: {
-	agent: ConnectAgent;
-	status: EntryStatus;
-	scopes: readonly ClaudeScope[];
-	pathArg: string;
-}): string => {
-	const name = VIBEBOARD_MCP_SERVER_NAME;
-	if (agent === 'claude') {
-		return [
-			...scopes.map((scope) => `claude mcp remove --scope ${scope} ${name}`),
-			`claude mcp add --scope user ${name} node ${pathArg}`,
-		].join('; ');
-	}
-	const add = `codex mcp add ${name} node ${pathArg}`;
-	return status === 'none' ? add : `codex mcp remove ${name}; ${add}`;
-};
 
 export const NO_TRUSTED_FOLDER_MESSAGE = 'Open a trusted folder to connect an agent to Vibeboard.';
 /** @internal */
@@ -389,7 +313,7 @@ export const SERVER_MISSING_MESSAGE =
 	'Vibeboard could not install its server in ~/.vibeboard/server. Check the Output panel: Vibeboard.';
 /** @internal */
 export const configReadFailedMessage = (agent: ConnectAgent): string =>
-	`Vibeboard could not read the ${AGENT_LABEL[agent]} config. Check the Output panel: Vibeboard.`;
+	`Vibeboard could not read the ${AGENT_SPECS[agent].label} config. Check the Output panel: Vibeboard.`;
 export const CONNECT_FAILED_MESSAGE =
 	'Vibeboard could not open the connect terminal. Check the Output panel: Vibeboard.';
 export const COPIED_SETUP_MESSAGE =
@@ -449,8 +373,10 @@ const DEFAULT_PATH_EXT = '.COM;.EXE;.BAT;.CMD';
 
 // No shell spawned, no CLI run (D3). On Windows only name + PATHEXT is tried: npm puts an
 // extensionless shell shim beside codex.cmd, and X_OK means only "exists" there.
-// ponytail: a PATH entry on a slow or unreachable mount (a UNC share, /mnt/c under WSL) slows every
-// focus refresh; upgrade path: cache the result and rescan only on terminal close or a Connect.
+// ponytail: one lookup per agent per refresh, seven CLIs: up to one `access` per PATH entry per
+// missing CLI (times PATHEXT on Windows), and a PATH entry on a slow or unreachable mount (a UNC
+// share, /mnt/c under WSL) slows every focus refresh; upgrade path: cache the result and rescan
+// only on terminal close or a Connect.
 export const findOnPath = async ({
 	name,
 	pathEnv,
@@ -458,7 +384,7 @@ export const findOnPath = async ({
 	platform,
 	isRunnable,
 }: {
-	name: 'claude' | 'codex';
+	name: string;
 	pathEnv: string;
 	pathExt: string | undefined;
 	platform: NodeJS.Platform;

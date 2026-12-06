@@ -4,42 +4,28 @@ import { homedir } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
-import {
-	CONNECT_CLAUDE_CODE_COMMAND,
-	CONNECT_CODEX_COMMAND,
-	COPY_AGENT_SETUP_COMMAND,
-} from '../commands/commandIds';
+import { COPY_AGENT_SETUP_COMMAND } from '../commands/commandIds';
 import { isErrno } from '../disk/errors';
 import { layoutEntryKind, readUtf8IfExists } from '../disk/layoutFs';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
-	type ClaudeRead,
 	type CliStatus,
-	type CodexRead,
 	type ConnectAgent,
-	CLAUDE_CODE_CLI_CONTEXT_KEY,
-	CLAUDE_CODE_ENTRY_CONTEXT_KEY,
-	CODEX_CLI_CONTEXT_KEY,
-	CODEX_ENTRY_CONTEXT_KEY,
+	AGENT_SPECS,
 	CONNECT_FAILED_MESSAGE,
 	COPIED_SETUP_MESSAGE,
 	COPY_FAILED_MESSAGE,
 	NO_TRUSTED_FOLDER_MESSAGE,
-	claudeConfigPath,
-	claudeEntryFromText,
-	codexConfigPath,
-	codexEntryFromText,
 	configReadFailedLine,
-	connectCommand,
 	connectRefusal,
 	copySetupText,
 	createReadCache,
 	findOnPath,
-	findProjectRoot,
 	readFailureReason,
 	stableServerPath,
 	terminalPathArg,
 } from './agentConnect';
+import { type EntryRead, findProjectRoot, readEntry } from './agentEntries';
 import { firstWorkspaceFolder, logDiskError } from './hostFs';
 import { syncStableServer } from './stableServer';
 
@@ -49,23 +35,7 @@ type ConnectState = {
 	ports: PanelPorts;
 };
 
-const AGENTS: Record<
-	ConnectAgent,
-	{ entryKey: string; cliKey: string; cliName: 'claude' | 'codex'; terminalName: string }
-> = {
-	claude: {
-		entryKey: CLAUDE_CODE_ENTRY_CONTEXT_KEY,
-		cliKey: CLAUDE_CODE_CLI_CONTEXT_KEY,
-		cliName: 'claude',
-		terminalName: 'Vibeboard: Connect Claude Code',
-	},
-	codex: {
-		entryKey: CODEX_ENTRY_CONTEXT_KEY,
-		cliKey: CODEX_CLI_CONTEXT_KEY,
-		cliName: 'codex',
-		terminalName: 'Vibeboard: Connect Codex',
-	},
-};
+const AGENTS = Object.keys(AGENT_SPECS) as ConnectAgent[];
 
 let state: ConnectState | undefined;
 // Last started wins: a refresh that finishes after a newer one started sets nothing.
@@ -135,20 +105,26 @@ const configStamp = async (filePath: string): Promise<string> => {
 	}
 };
 
-const cachedRead = createReadCache();
+const cachedRead = createReadCache<EntryRead>();
+
+// Async, not existsSync (rule 07): follows a link, and any stat failure reads as missing.
+const pathExists = (filePath: string): Promise<boolean> =>
+	stat(filePath).then(
+		() => true,
+		() => false,
+	);
 
 const readAgent = async (
 	agent: ConnectAgent,
 	folder: vscode.WorkspaceFolder,
-): Promise<ClaudeRead | CodexRead> => {
+): Promise<EntryRead> => {
 	const home = homedir();
+	const { configPath, format } = AGENT_SPECS[agent];
 	try {
-		const configPath =
-			agent === 'codex'
-				? codexConfigPath({ env: process.env, home })
-				: claudeConfigPath({ env: process.env, home });
+		const filePath = await configPath({ env: process.env, home, exists: pathExists });
+		// Only Claude Code keys an entry by project.
 		const projectRoot =
-			agent === 'codex'
+			format !== 'claude'
 				? ''
 				: await findProjectRoot({
 						folder: await realFolder(folder.uri.fsPath),
@@ -157,13 +133,9 @@ const readAgent = async (
 					});
 		return await cachedRead({
 			agent,
-			key: [configPath, await configStamp(configPath), projectRoot, home].join('\0'),
-			read: async () => {
-				const text = await readConfigText(configPath);
-				return agent === 'codex'
-					? codexEntryFromText({ text, home })
-					: claudeEntryFromText({ text, projectRoot, home });
-			},
+			key: [filePath, await configStamp(filePath), projectRoot, home].join('\0'),
+			read: async () =>
+				readEntry({ format, text: await readConfigText(filePath), home, projectRoot }),
 		});
 	} catch (error: unknown) {
 		return { failed: readFailureReason(error) };
@@ -182,11 +154,12 @@ const isRunnable = async (filePath: string): Promise<boolean> => {
 // D3: a PATH lookup, never a shell or the CLI itself.
 // ponytail: a CLI reached only through a shell alias or function, or installed after the editor
 // started into a folder that was not yet on PATH, reads as missing ("connect anyway" still works:
-// a new terminal loads the fresh shell PATH). Upgrade path: ask the login shell
-// (`$SHELL -ilc 'command -v claude'`) when PATH misses.
+// a new terminal loads the fresh shell PATH; the agents after Codex then show no line, only their
+// palette command, 12e D2). A bare-name match may be an unrelated `grok` or `opencode` binary.
+// Upgrade path: ask the login shell (`$SHELL -ilc 'command -v claude'`) when PATH misses.
 const cliStatus = async (agent: ConnectAgent): Promise<CliStatus> =>
 	(await findOnPath({
-		name: AGENTS[agent].cliName,
+		name: AGENT_SPECS[agent].cliName,
 		// Node's process.env ignores key case on Windows, so a `Path` key is found.
 		pathEnv: process.env.PATH ?? '',
 		pathExt: process.env.PATHEXT,
@@ -207,14 +180,14 @@ const applyRead = async ({
 	outputChannel,
 }: {
 	agent: ConnectAgent;
-	read: ClaudeRead | CodexRead;
+	read: EntryRead;
 	outputChannel: vscode.OutputChannel;
 }): Promise<void> => {
 	if ('failed' in read) {
 		outputChannel.appendLine(configReadFailedLine({ agent, reason: read.failed }));
 		return;
 	}
-	await setContext(AGENTS[agent].entryKey, read.status);
+	await setContext(AGENT_SPECS[agent].entryContextKey, read.status);
 };
 
 const refreshOnce = async (current: ConnectState): Promise<void> => {
@@ -224,28 +197,27 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 	}
 	refreshGeneration += 1;
 	const generation = refreshGeneration;
-	const agents: ConnectAgent[] = ['claude', 'codex'];
 	const [reads, clis] = await Promise.all([
-		Promise.all(agents.map((agent) => readAgent(agent, folder))),
-		Promise.all(agents.map(cliStatus)),
+		Promise.all(AGENTS.map((agent) => readAgent(agent, folder))),
+		Promise.all(AGENTS.map(cliStatus)),
 	]);
 	if (generation !== refreshGeneration) {
 		return;
 	}
 	await Promise.all(
-		agents.flatMap((agent, index) => {
+		AGENTS.flatMap((agent, index) => {
 			const read = reads[index];
 			return [
 				read === undefined
 					? Promise.resolve()
 					: applyRead({ agent, read, outputChannel: current.outputChannel }),
-				setContext(AGENTS[agent].cliKey, clis[index] ?? 'missing'),
+				setContext(AGENT_SPECS[agent].cliContextKey, clis[index] ?? 'missing'),
 			];
 		}),
 	);
 };
 
-/** Re-reads both agents' entries and CLIs into the sidebar context keys; a no-op before register. */
+/** Re-reads every agent's entry and CLIs into the sidebar context keys; a no-op before register. */
 export const refreshAgentConnect = (): void => {
 	const current = state;
 	if (current === undefined) {
@@ -263,7 +235,7 @@ const connect = async (current: ConnectState, agent: ConnectAgent): Promise<void
 	const serverPath = stableServerPath(homedir());
 	const pathArg = terminalPathArg(serverPath);
 	let serverExists = true;
-	let read: ClaudeRead | CodexRead | undefined;
+	let read: EntryRead | undefined;
 	if (folder !== undefined && pathArg !== undefined) {
 		// The same sync as activate: a first install, or a Connect before activate's sync
 		// finished, still gets the copy.
@@ -294,22 +266,17 @@ const connect = async (current: ConnectState, agent: ConnectAgent): Promise<void
 	if (folder === undefined || pathArg === undefined || read === undefined || 'failed' in read) {
 		return;
 	}
-	await setContext(AGENTS[agent].entryKey, read.status);
+	await setContext(AGENT_SPECS[agent].entryContextKey, read.status);
 	// Claude resolves the same project root from any folder inside the repo.
 	const terminal = vscode.window.createTerminal({
-		name: AGENTS[agent].terminalName,
+		name: AGENT_SPECS[agent].terminalName,
 		cwd: folder.uri,
 	});
 	connectTerminals.add(terminal);
 	terminal.show();
 	// Typed, never run: the user reads it and presses Enter.
 	terminal.sendText(
-		connectCommand({
-			agent,
-			status: read.status,
-			scopes: 'scopes' in read ? read.scopes : [],
-			pathArg,
-		}),
+		AGENT_SPECS[agent].command({ status: read.status, scopes: read.scopes, pathArg }),
 		false,
 	);
 };
@@ -369,12 +336,11 @@ export const registerAgentConnect = ({
 				refreshAgentConnect();
 			}
 		}),
-		vscode.commands.registerCommand(CONNECT_CLAUDE_CODE_COMMAND, () => {
-			runConnect(current, 'claude');
-		}),
-		vscode.commands.registerCommand(CONNECT_CODEX_COMMAND, () => {
-			runConnect(current, 'codex');
-		}),
+		...AGENTS.map((agent) =>
+			vscode.commands.registerCommand(AGENT_SPECS[agent].commandId, () => {
+				runConnect(current, agent);
+			}),
+		),
 		vscode.commands.registerCommand(COPY_AGENT_SETUP_COMMAND, () => {
 			void copySetup(current);
 		}),

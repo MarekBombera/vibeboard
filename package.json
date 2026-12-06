@@ -100,6 +100,31 @@
 				"category": "Vibeboard"
 			},
 			{
+				"command": "vibeboard.connectGemini",
+				"title": "Connect Gemini CLI",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectCopilot",
+				"title": "Connect Copilot CLI",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectQwen",
+				"title": "Connect Qwen Code",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectOpenCode",
+				"title": "Connect OpenCode",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.connectGrok",
+				"title": "Connect Grok Build CLI",
+				"category": "Vibeboard"
+			},
+			{
 				"command": "vibeboard.copyAgentSetup",
 				"title": "Copy MCP Setup for Other Agents",
 				"category": "Vibeboard"
@@ -188,6 +213,81 @@
 				"view": "vibeboard.home",
 				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == current",
 				"contents": "Codex: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == none && vibeboard.geminiCli == found",
+				"contents": "Gemini CLI found.\n[Connect Gemini CLI](command:vibeboard.connectGemini)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == stale",
+				"contents": "Gemini CLI: the Vibeboard entry is out of date.\n[Reconnect Gemini CLI](command:vibeboard.connectGemini)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == current",
+				"contents": "Gemini CLI: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == none && vibeboard.copilotCli == found",
+				"contents": "Copilot CLI found.\n[Connect Copilot CLI](command:vibeboard.connectCopilot)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == stale",
+				"contents": "Copilot CLI: the Vibeboard entry is out of date.\n[Reconnect Copilot CLI](command:vibeboard.connectCopilot)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == current",
+				"contents": "Copilot CLI: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == none && vibeboard.qwenCli == found",
+				"contents": "Qwen Code found.\n[Connect Qwen Code](command:vibeboard.connectQwen)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == stale",
+				"contents": "Qwen Code: the Vibeboard entry is out of date.\n[Reconnect Qwen Code](command:vibeboard.connectQwen)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == current",
+				"contents": "Qwen Code: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == none && vibeboard.opencodeCli == found",
+				"contents": "OpenCode found.\n[Connect OpenCode](command:vibeboard.connectOpenCode)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == stale",
+				"contents": "OpenCode: the Vibeboard entry is out of date.\n[Reconnect OpenCode](command:vibeboard.connectOpenCode)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == current",
+				"contents": "OpenCode: set up for Vibeboard."
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == none && vibeboard.grokCli == found",
+				"contents": "Grok Build CLI found.\n[Connect Grok Build CLI](command:vibeboard.connectGrok)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == stale",
+				"contents": "Grok Build CLI: the Vibeboard entry is out of date.\n[Reconnect Grok Build CLI](command:vibeboard.connectGrok)"
+			},
+			{
+				"view": "vibeboard.home",
+				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == current",
+				"contents": "Grok Build CLI: set up for Vibeboard."
 			},
 			{
 				"view": "vibeboard.home",

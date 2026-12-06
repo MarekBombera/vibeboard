@@ -30,6 +30,8 @@ The architecture diagram (`docs/architecture/architecture.html`, open it from di
 
 Browser tests (`pnpm test:browser`) and the chrome gallery (`pnpm gallery`) are described in [`AGENTS.md`](./AGENTS.md#commands).
 
+The `agent-connect` workflow (`.github/workflows/agent-connect.yml`) runs every agent's real Connect command on Linux, macOS and Windows; run it locally with the agent CLIs on PATH: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts`.
+
 ## Showcase media
 
 The README screenshots and the demo clip come from the real chrome with a stubbed host (`tests/browser/showcase.spec.ts`, artboards in `fixtures/showcase/`):

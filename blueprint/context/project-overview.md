@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 4cab6f8825eac3bcc35ba18f389e05565bee5d39c4645c6d91eb8a2627b81d70 -->
+<!-- blueprint:source-hash 04bdc8c44b0d5a7acc53f4327c19996aac893e73d3880b065afcd426df542446 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -10,7 +10,7 @@ This overview is a map, kept under about 8 KB. Contracts live in their owners; r
 - `skills/vibeboard/SKILL.md` - every MCP tool, argument, limit and Agent-visible error code
 - zod schemas in `src/disk/` (`parse.ts`, `canvasLayout.ts`, `commentsFile.ts`) - exact field rules of every `.vibeboard/` file
 - `blueprint/history/build-plan-shipped.md` and `history/features/<id>-*.md` - what each shipped step did and why
-- `blueprint/reference/` - release plans and decisions (0.3 comments, 0.5 pages D1-D13, 9i inspector, 11g zod, 0.5.2 D1-D26)
+- `blueprint/reference/` - release plans and decisions (0.3 comments, 0.5 pages D1-D13, 9i inspector, 11g zod)
 - `.claude/rules/` (00, 02-09), skill `vibeboard-build`; Notion hub: https://app.notion.com/p/3d5500344e0881019a9fd659ccb7ffb4
 
 ## Problem
@@ -29,16 +29,13 @@ No accounts; not multi-tenant.
 
 Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
-**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12a MCP prompts; 12b sidebar; 12c Open VSX publishing; 12d one-click agent connect (Claude Code and Codex Connect/Reconnect from the sidebar, stable server copy at `~/.vibeboard/server/dist/mcp.cjs`).
+**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12a MCP prompts; 12b sidebar; 12c Open VSX publishing; 12d one-click agent connect (Claude Code and Codex Connect/Reconnect from the sidebar, stable server copy at `~/.vibeboard/server/dist/mcp.cjs`); 12e more agents (the same Connect/Reconnect for Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI; the `agent-connect` workflow proves each command on Linux, macOS and Windows).
 
 **Now: 12. 0.5.1 Front door** (Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. 12d may slip to 0.5.2.
 
-- 12e. **More agents** - 12d's one-click Connect / Reconnect for Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build TUI (each has a non-interactive `mcp add`); still typed, never run, no config writes; confirm MCP registration in Grok Build desktop (Cursor renamed 2026-11-30).
 - 12f. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); native views or a webview view decided at spec (a webview brings back a CSP and messages); D14 still holds.
 
 Out of scope (0.5.1): agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
-
-**Next: 13. 0.5.2 Quality of life** (13a-13q; plan, Essentials budget and proposed decisions: `blueprint/reference/0.5.2-quality-of-life-plan.md`) - live-test fixes before the first publish. Agents: an agent told to use Vibeboard always does, no focus stealing with a chip that shows new work, `pageId` on tools, fail-closed paged reads, `edit_artboard` patch edits, tool-side placement with layout rules, the user's click sets the target. Panel: one keyboard model (key table, focus zones, Escape ladder, Go to), stale recovery, inspector copy and paste, middle-mouse pan, readable frame titles, one vocabulary, closable and resizable side panels, frame rename and delete. Edit: delete and reorder elements. Onboarding: keyboard audit, first-run empty state and walkthrough, credited design skills. Later: file-path writes and frame copy operations (0.6), screenshot tool (0.7 or later).
 
 **Non-goals:** in-panel chat; `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) or model keys; Next.js / TanStack Start / SvelteKit / Chrome extension; CustomTextEditor; OS auxiliary window; gallery UI; MCP writing production app source.
 

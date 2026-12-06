@@ -1,0 +1,93 @@
+name: Agent connect
+
+# Runs every agent's real Connect command against its real CLI on Linux, macOS and Windows
+# (src/host/agentConnect.live.test.ts, 12e D7). A red weekly run is CLI drift: a /fix finding,
+# never a merge block by itself.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - src/host/agent*
+      - src/mcp/mcpIdentity.ts
+      - src/disk/layout.ts
+      - src/disk/parse.ts
+      - src/disk/errors.ts
+      - src/webview/frame/frameMessages.ts
+      - src/commands/commandIds.ts
+      - pnpm-lock.yaml
+      - vite.config.ts
+      - .github/workflows/agent-connect.yml
+  pull_request:
+    paths:
+      - src/host/agent*
+      - src/mcp/mcpIdentity.ts
+      - src/disk/layout.ts
+      - src/disk/parse.ts
+      - src/disk/errors.ts
+      - src/webview/frame/frameMessages.ts
+      - src/commands/commandIds.ts
+      - pnpm-lock.yaml
+      - vite.config.ts
+      - .github/workflows/agent-connect.yml
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-connect-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The CLI versions 12e Step 1 probed; the weekly run takes the newest of each (npm `latest`,
+# Grok's stable channel when no version is given).
+env:
+  CLAUDE_CODE_VERSION: ${{ github.event_name != 'schedule' && '2.1.337' || 'latest' }}
+  CODEX_VERSION: ${{ github.event_name != 'schedule' && '0.174.0' || 'latest' }}
+  GEMINI_CLI_VERSION: ${{ github.event_name != 'schedule' && '0.72.0' || 'latest' }}
+  COPILOT_VERSION: ${{ github.event_name != 'schedule' && '1.0.121' || 'latest' }}
+  QWEN_CODE_VERSION: ${{ github.event_name != 'schedule' && '0.29.4' || 'latest' }}
+  OPENCODE_VERSION: ${{ github.event_name != 'schedule' && '1.19.6' || 'latest' }}
+  GROK_CLI_VERSION: ${{ github.event_name != 'schedule' && '1.0.104' || '' }}
+
+jobs:
+  agent-connect:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      # Quoted: a bare leading @ is splatting in PowerShell.
+      - name: Install the npm agent CLIs
+        run: npm install -g "@anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}" "@openai/codex@${{ env.CODEX_VERSION }}" "@google/gemini-cli@${{ env.GEMINI_CLI_VERSION }}" "@github/copilot@${{ env.COPILOT_VERSION }}" "@qwen-code/qwen-code@${{ env.QWEN_CODE_VERSION }}" "opencode-ai@${{ env.OPENCODE_VERSION }}"
+      - name: Install Grok Build CLI
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          curl -fsSL https://x.ai/cli/install.sh | bash -s "$GROK_CLI_VERSION"
+          echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
+      - name: Install Grok Build CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & ([scriptblock]::Create((Invoke-RestMethod https://x.ai/cli/install.ps1))) -Version $env:GROK_CLI_VERSION
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\.grok\bin"
+      - name: Live agent connect test
+        run: pnpm exec vp test src/host/agentConnect.live.test.ts
+        env:
+          VIBEBOARD_LIVE_AGENTS: '1'
+          VIBEBOARD_LIVE_REQUIRE_ALL: '1'

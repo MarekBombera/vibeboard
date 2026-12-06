@@ -168,13 +168,17 @@
 			"id": "connect",
 			"type": "backend",
 			"label": "Agent connect",
-			"sublabel": "Claude Code, Codex",
+			"sublabel": "seven agent CLIs",
 			"pos": [560, 400],
 			"size": [170, 64],
 			"sources": [
 				{
 					"path": "src/extension.ts",
 					"label": "registerAgentConnect, installStableServer"
+				},
+				{
+					"path": "src/host/agentConnectView.ts",
+					"label": "refreshAgentConnect, the connect commands"
 				},
 				{
 					"path": "package.json",
@@ -194,7 +198,7 @@
 			"id": "agent-configs",
 			"type": "database",
 			"label": "Agent configs",
-			"sublabel": "~/.claude.json, ~/.codex",
+			"sublabel": "one user config per agent",
 			"pos": [40, 590],
 			"size": [190, 64]
 		},
@@ -577,7 +581,7 @@
 			"title": "Agent and MCP",
 			"items": [
 				"The brain is the agent the user chats with; the extension never calls a model",
-				"The extension only registers a launch definition: the editor spawns dist/mcp.js; Claude Code and Codex start the home copy (dist/mcp.cjs) from the entry Agent connect sets up; other agents add the stdio server by hand (README)",
+				"The extension only registers a launch definition: the editor spawns dist/mcp.js; the agent CLIs Agent connect sets up (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI) start the home copy (dist/mcp.cjs) from their entry; other agents add the stdio server by hand (README)",
 				"On initialize the server sends the shipped skill body as its instructions",
 				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root",
 				"Every tool parses its args with a strict schema, then resolves the open page once"
@@ -605,11 +609,12 @@
 		},
 		{
 			"dot": "amber",
-			"title": "Agent connect (Claude Code, Codex)",
+			"title": "Agent connect (seven agent CLIs)",
 			"items": [
 				"On activate, trust grant and folder change the host copies the shipped server, skill and version into ~/.vibeboard/server/, version last, never through a symlink and never over a newer version",
-				"It reads ~/.claude.json and ~/.codex/config.toml read only and sets four context keys the sidebar's home view reads: each agent's entry (none, current, stale) and CLI (found, missing)",
-				"Connect, Reconnect and Copy MCP setup are sidebar links. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the keys",
+				"One table (AGENT_SPECS) holds every per-agent fact for Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI",
+				"It reads each agent's user config read only through one reader (~/.claude.json, ~/.codex/config.toml, ~/.gemini/settings.json, ~/.copilot/mcp-config.json, ~/.qwen/settings.json, ~/.config/opencode/opencode.json or .jsonc, ~/.grok/config.toml) and sets two context keys per agent the sidebar's home view reads: its entry (none, current, stale) and CLI (found, missing)",
+				"Connect, Reconnect and Copy MCP setup are sidebar links. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first; OpenCode has none, its add replaces the entry) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the keys",
 				"Copy MCP setup puts a JSON snippet with the server path and the folder on the clipboard; the extension never writes an agent config",
 				"Cursor and VS Code still register the extension-folder server (dist/mcp.js)"
 			]

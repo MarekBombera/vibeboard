@@ -1,35 +1,45 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 
 import { DiskError } from '../disk/errors';
-import { VIBEBOARD_WORKSPACE_ROOT_ENV, VIBEBOARD_WORKSPACE_ROOTS_ENV } from '../mcp/mcpIdentity';
+import { VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
 import {
+	type ConnectAgent,
+	AGENT_SPECS,
 	NO_TRUSTED_FOLDER_MESSAGE,
 	SERVER_MISSING_MESSAGE,
 	UNSAFE_PATH_MESSAGE,
-	claudeConfigPath,
-	claudeEntryFromText,
-	codexConfigPath,
-	codexEntryFromText,
 	configReadFailedLine,
 	configReadFailedMessage,
-	connectCommand,
 	connectRefusal,
 	copySetupText,
 	createReadCache,
 	findOnPath,
-	findProjectRoot,
 	isNewerVersion,
-	projectKey,
 	readFailureReason,
 	stableServerPath,
 	terminalPathArg,
 } from './agentConnect';
 
 const HOME = '/home/u';
-const STABLE = stableServerPath(HOME);
-const VERSIONED = '/home/u/.cursor/extensions/bombic.vibeboard-0.5.0/dist/mcp.js';
+const AGENTS = Object.keys(AGENT_SPECS) as ConnectAgent[];
+const NEW_AGENTS: ConnectAgent[] = ['gemini', 'copilot', 'qwen', 'opencode', 'grok'];
+// Only OpenCode asks; a file that exists is a test input there.
+const configPath =
+	(agent: ConnectAgent) =>
+	({ env, existing = [] }: { env: NodeJS.Dict<string>; existing?: string[] }) =>
+		AGENT_SPECS[agent].configPath({
+			env,
+			home: HOME,
+			exists: async (filePath) => existing.includes(filePath),
+		});
+const connectCommand = ({
+	agent,
+	...args
+}: Parameters<typeof AGENT_SPECS.claude.command>[0] & { agent: ConnectAgent }) =>
+	AGENT_SPECS[agent].command(args);
 
 test('isNewerVersion compares numerically and trims; anything unparsable is not newer', () => {
 	assert.equal(isNewerVersion({ installed: '0.5.1', bundled: '0.5.0' }), true);
@@ -45,231 +55,6 @@ test('isNewerVersion compares numerically and trims; anything unparsable is not 
 
 test('stableServerPath', () => {
 	assert.equal(stableServerPath('/home/u'), join('/home/u', '.vibeboard/server/dist/mcp.cjs'));
-});
-
-const entry = (args: unknown, extra: Record<string, unknown> = {}) => ({
-	type: 'stdio',
-	command: 'node',
-	args,
-	env: {},
-	...extra,
-});
-
-// Either read shape, so a test can reach `.status` directly.
-type ReadView = { status?: string; scopes?: string[]; failed?: string };
-
-const claude = (config: unknown, projectRoot = '/work/app', home = HOME): ReadView =>
-	claudeEntryFromText({ text: JSON.stringify(config), projectRoot, home });
-
-test('Claude: no file or a non-record root is none; empty or invalid JSON fails', () => {
-	assert.deepEqual(claudeEntryFromText({ text: undefined, projectRoot: '/w', home: HOME }), {
-		status: 'none',
-		scopes: [],
-	});
-	for (const text of ['{}', 'null', '[]']) {
-		assert.deepEqual(claudeEntryFromText({ text, projectRoot: '/w', home: HOME }), {
-			status: 'none',
-			scopes: [],
-		});
-	}
-	assert.deepEqual(claudeEntryFromText({ text: ' \n', projectRoot: '/w', home: HOME }), {
-		failed: 'empty file',
-	});
-	assert.deepEqual(claudeEntryFromText({ text: '{"a":', projectRoot: '/w', home: HOME }), {
-		failed: 'invalid JSON',
-	});
-});
-
-test('Claude user entry: the add shape is current; versioned path or folder env is stale', () => {
-	assert.deepEqual(claude({ mcpServers: { vibeboard: entry([STABLE]) } }), {
-		status: 'current',
-		scopes: ['user'],
-	});
-	assert.deepEqual(claude({ mcpServers: { vibeboard: entry([VERSIONED]) } }), {
-		status: 'stale',
-		scopes: ['user'],
-	});
-	for (const envName of [VIBEBOARD_WORKSPACE_ROOT_ENV, VIBEBOARD_WORKSPACE_ROOTS_ENV]) {
-		assert.equal(
-			claude({ mcpServers: { vibeboard: entry([STABLE], { env: { [envName]: '/work/app' } }) } })
-				.status,
-			'stale',
-			envName,
-		);
-	}
-});
-
-test('Claude: the local entry decides and both scopes are listed', () => {
-	const readmeEra = entry([VERSIONED], { env: { [VIBEBOARD_WORKSPACE_ROOT_ENV]: '/work/app' } });
-	assert.deepEqual(
-		claude({
-			mcpServers: { vibeboard: entry([STABLE]) },
-			projects: { '/work/app': { mcpServers: { vibeboard: readmeEra } } },
-		}),
-		{ status: 'stale', scopes: ['local', 'user'] },
-	);
-	assert.deepEqual(
-		claude({
-			mcpServers: { vibeboard: entry([VERSIONED]) },
-			projects: { '/work/app': { mcpServers: { vibeboard: entry([STABLE]) } } },
-		}),
-		{ status: 'current', scopes: ['local', 'user'] },
-	);
-});
-
-test('Claude: only the project root key counts, never a subfolder, sibling or other folder', () => {
-	const local = (key: string) => ({
-		projects: { [key]: { mcpServers: { vibeboard: entry([STABLE]) } } },
-	});
-	assert.deepEqual(claude(local('/other')), { status: 'none', scopes: [] });
-	assert.deepEqual(claude(local('/work/app/sub')), { status: 'none', scopes: [] });
-	assert.deepEqual(claude(local('/work/app2')), { status: 'none', scopes: [] });
-	assert.deepEqual(claude(local('/work/app')), { status: 'current', scopes: ['local'] });
-	assert.equal(claude(local('C:\\work\\app'), 'c:\\work\\app').status, 'current');
-	assert.equal(claude(local('C:/work/app'), 'c:\\work\\app').status, 'current');
-});
-
-test('Claude: a malformed unrelated project never hides the entry', () => {
-	for (const other of [{ mcpServers: null }, 'text']) {
-		assert.deepEqual(
-			claude({
-				mcpServers: { vibeboard: entry([STABLE]) },
-				projects: { '/other': other, '/work/app': { mcpServers: { vibeboard: entry([STABLE]) } } },
-			}),
-			{ status: 'current', scopes: ['local', 'user'] },
-		);
-	}
-});
-
-test('Claude: a wrong-shaped entry is stale; Windows slashes match, a literal ~ does not', () => {
-	assert.equal(claude({ mcpServers: { vibeboard: entry(STABLE) } }).status, 'stale');
-	assert.equal(claude({ mcpServers: { vibeboard: entry([STABLE, 'extra']) } }).status, 'stale');
-	assert.equal(
-		claude({ mcpServers: { vibeboard: { type: 'http', command: 'node', args: [STABLE] } } }).status,
-		'stale',
-	);
-	const windowsHome = 'C:\\Users\\u';
-	assert.equal(
-		claude(
-			{ mcpServers: { vibeboard: entry(['c:/Users/u/.vibeboard/server/dist/mcp.cjs']) } },
-			'/w',
-			windowsHome,
-		).status,
-		'current',
-	);
-	assert.equal(
-		claude(
-			{ mcpServers: { vibeboard: entry(['~/.vibeboard/server/dist/mcp.cjs']) } },
-			'/w',
-			windowsHome,
-		).status,
-		'stale',
-	);
-});
-
-const fakeTree = (files: Record<string, string>) => ({
-	entryKind: async (filePath: string) => {
-		const value = files[filePath];
-		if (value === undefined) {
-			return 'missing' as const;
-		}
-		return value === 'dir' ? ('other' as const) : ('file' as const);
-	},
-	readText: async (filePath: string) => {
-		const value = files[filePath];
-		return value === undefined || value === 'dir' ? undefined : value;
-	},
-});
-
-test('findProjectRoot follows Claude Code keying', async () => {
-	const root = (folder: string, files: Record<string, string>) =>
-		findProjectRoot({ folder, ...fakeTree(files) });
-	assert.equal(await root('/w/app', { '/w/app/.git': 'dir' }), '/w/app');
-	assert.equal(await root('/w/app/sub', { '/w/app/.git': 'dir' }), '/w/app');
-	assert.equal(await root('/w/app', {}), '/w/app');
-	assert.equal(
-		await root('/wt', {
-			'/wt/.git': 'gitdir: /main/.git/worktrees/wt\n',
-			'/main/.git/worktrees/wt/commondir': '../..\n',
-		}),
-		'/main',
-	);
-	assert.equal(
-		await root('/wt', {
-			'/wt/.git': 'gitdir: /x/repo.git/worktrees/wt',
-			'/x/repo.git/worktrees/wt/commondir': '../..',
-		}),
-		'/x/repo.git',
-	);
-	assert.equal(
-		await root('/w/wt/sub', {
-			'/w/wt/.git': 'gitdir: ../main/.git/worktrees/wt',
-			'/w/main/.git/worktrees/wt/commondir': '../..',
-		}),
-		'/w/main',
-	);
-	assert.equal(await root('/w/sm', { '/w/sm/.git': 'gitdir: /w/.git/modules/sm' }), '/w/sm');
-	assert.equal(await root('/w/odd', { '/w/odd/.git': 'not a gitdir line' }), '/w/odd');
-	await assert.rejects(
-		findProjectRoot({
-			folder: '/w',
-			entryKind: async () => {
-				throw new Error('EACCES');
-			},
-			readText: async () => undefined,
-		}),
-	);
-});
-
-const codex = (text: string | undefined, home = HOME): string | undefined => {
-	const read: ReadView = codexEntryFromText({ text, home });
-	return read.status;
-};
-
-test('Codex: none, current, stale', () => {
-	assert.equal(codex(undefined), 'none');
-	assert.equal(codex(''), 'none');
-	assert.equal(
-		codex(`[mcp_servers.vibeboard]\ncommand = "node"\nargs = ["${STABLE}"]\n`),
-		'current',
-	);
-	assert.equal(
-		codex(`[mcp_servers.vibeboard]\ncommand = "node"\nargs = ["${VERSIONED}"]\n`),
-		'stale',
-	);
-	assert.equal(
-		codex(
-			`[mcp_servers.vibeboard]\nargs = ["${STABLE}"]\n[mcp_servers.vibeboard.env]\n${VIBEBOARD_WORKSPACE_ROOT_ENV} = "/w"\n`,
-		),
-		'stale',
-	);
-	assert.equal(
-		codex(
-			`[mcp_servers.vibeboard]\nargs = ["${VERSIONED}"]\n[mcp_servers.other]\nargs = ["${STABLE}"]\n`,
-		),
-		'stale',
-	);
-	assert.equal(codex(`[mcp_servers.vibeboard]\nargs = [\n  "${STABLE}",\n]\n`), 'current');
-});
-
-test('Codex: Windows paths in either quote style; quoted header with a comment; commented header', () => {
-	const windowsHome = 'C:\\Users\\u';
-	assert.equal(
-		codex(
-			'[mcp_servers.vibeboard]\nargs = ["C:\\\\Users\\\\u\\\\.vibeboard\\\\server\\\\dist\\\\mcp.cjs"]\n',
-			windowsHome,
-		),
-		'current',
-	);
-	assert.equal(
-		codex(
-			"[mcp_servers.vibeboard]\nargs = ['C:/Users/u/.vibeboard/server/dist/mcp.cjs']\n",
-			windowsHome,
-		),
-		'current',
-	);
-	assert.equal(codex(`[mcp_servers."vibeboard"]  # mine\nargs = ["${STABLE}"]\n`), 'current');
-	assert.equal(codex(`# [mcp_servers.vibeboard]\n# args = ["${STABLE}"]\n`), 'none');
 });
 
 test('readFailureReason never returns a message; configReadFailedLine', () => {
@@ -289,6 +74,27 @@ test('readFailureReason never returns a message; configReadFailedLine', () => {
 		configReadFailedLine({ agent: 'codex', reason: 'invalid JSON' }),
 		'agentConnect.read: the Codex config could not be read (invalid JSON).',
 	);
+});
+
+test('configReadFailedLine and connectRefusal name each new agent', () => {
+	const labels = ['Gemini CLI', 'Copilot CLI', 'Qwen Code', 'OpenCode', 'Grok Build CLI'];
+	for (const [index, agent] of NEW_AGENTS.entries()) {
+		const label = labels[index];
+		assert.equal(
+			configReadFailedLine({ agent, reason: 'invalid JSON' }),
+			`agentConnect.read: the ${label} config could not be read (invalid JSON).`,
+		);
+		assert.equal(
+			connectRefusal({
+				agent,
+				hasTrustedFolder: true,
+				pathArg: "'/p'",
+				serverExists: true,
+				configReadFailed: true,
+			}),
+			`Vibeboard could not read the ${label} config. Check the Output panel: Vibeboard.`,
+		);
+	}
 });
 
 test('terminalPathArg quotes, and refuses quotes and control characters', () => {
@@ -330,6 +136,37 @@ test('connectCommand: Claude removes each listed scope then adds; Codex replaces
 	}
 });
 
+test('new agents: the Step 1 strings; remove first unless none; OpenCode adds alone (D8)', () => {
+	const pathArg = "'/p'";
+	const commands: Record<string, { add: string; remove?: string }> = {
+		gemini: {
+			add: "gemini mcp add --scope user vibeboard node '/p'",
+			remove: 'gemini mcp remove --scope user vibeboard',
+		},
+		copilot: { add: "copilot mcp add vibeboard node '/p'", remove: 'copilot mcp remove vibeboard' },
+		qwen: {
+			add: "qwen mcp add --scope user vibeboard node '/p'",
+			remove: 'qwen mcp remove --scope user vibeboard',
+		},
+		opencode: { add: "opencode mcp add vibeboard '--' node '/p'" },
+		grok: {
+			add: "grok mcp add vibeboard node '/p'",
+			remove: 'grok mcp remove --scope user vibeboard',
+		},
+	};
+	for (const agent of NEW_AGENTS) {
+		const { add, remove } = commands[agent] ?? { add: '' };
+		assert.equal(connectCommand({ agent, status: 'none', scopes: [], pathArg }), add, agent);
+		for (const status of ['stale', 'current'] as const) {
+			assert.equal(
+				connectCommand({ agent, status, scopes: [], pathArg }),
+				remove === undefined ? add : `${remove}; ${add}`,
+				`${agent} ${status}`,
+			);
+		}
+	}
+});
+
 test('connectRefusal returns the first failure in order', () => {
 	const expected = [
 		NO_TRUSTED_FOLDER_MESSAGE,
@@ -362,32 +199,98 @@ test('copySetupText is JSON with the server and folder', () => {
 	});
 });
 
-test('config paths honor the env; an empty value counts as unset', () => {
-	assert.equal(claudeConfigPath({ env: {}, home: HOME }), join(HOME, '.claude.json'));
+test('config paths honor their env override; an empty value counts as unset', async () => {
+	const cases: [ConnectAgent, string, string, string][] = [
+		['claude', 'CLAUDE_CONFIG_DIR', join(HOME, '.claude.json'), join('/e', '.claude.json')],
+		['codex', 'CODEX_HOME', join(HOME, '.codex', 'config.toml'), join('/e', 'config.toml')],
+		[
+			'gemini',
+			'GEMINI_CLI_HOME',
+			join(HOME, '.gemini', 'settings.json'),
+			join('/e', '.gemini', 'settings.json'),
+		],
+		[
+			'copilot',
+			'COPILOT_HOME',
+			join(HOME, '.copilot', 'mcp-config.json'),
+			join('/e', 'mcp-config.json'),
+		],
+		['qwen', 'QWEN_HOME', join(HOME, '.qwen', 'settings.json'), join('/e', 'settings.json')],
+		[
+			'opencode',
+			'XDG_CONFIG_HOME',
+			join(HOME, '.config', 'opencode', 'opencode.jsonc'),
+			join('/e', 'opencode', 'opencode.jsonc'),
+		],
+		['grok', 'GROK_HOME', join(HOME, '.grok', 'config.toml'), join('/e', 'config.toml')],
+	];
+	for (const [agent, envName, fallback, overridden] of cases) {
+		assert.equal(await configPath(agent)({ env: {} }), fallback, agent);
+		assert.equal(await configPath(agent)({ env: { [envName]: '' } }), fallback, agent);
+		assert.equal(await configPath(agent)({ env: { [envName]: '/e' } }), overridden, agent);
+	}
+});
+
+test('OpenCode reads opencode.json when it exists, else opencode.jsonc (D6)', async () => {
+	const folder = join(HOME, '.config', 'opencode');
+	const json = join(folder, 'opencode.json');
+	assert.equal(await configPath('opencode')({ env: {}, existing: [json] }), json);
 	assert.equal(
-		claudeConfigPath({ env: { CLAUDE_CONFIG_DIR: '' }, home: HOME }),
-		join(HOME, '.claude.json'),
+		await configPath('opencode')({ env: {}, existing: [join(folder, 'opencode.jsonc')] }),
+		join(folder, 'opencode.jsonc'),
 	);
 	assert.equal(
-		claudeConfigPath({ env: { CLAUDE_CONFIG_DIR: '/c' }, home: HOME }),
-		join('/c', '.claude.json'),
-	);
-	assert.equal(codexConfigPath({ env: {}, home: HOME }), join(HOME, '.codex', 'config.toml'));
-	assert.equal(
-		codexConfigPath({ env: { CODEX_HOME: '' }, home: HOME }),
-		join(HOME, '.codex', 'config.toml'),
-	);
-	assert.equal(
-		codexConfigPath({ env: { CODEX_HOME: '/x' }, home: HOME }),
-		join('/x', 'config.toml'),
+		await configPath('opencode')({ env: { XDG_CONFIG_HOME: '/x' }, existing: [json] }),
+		join('/x', 'opencode', 'opencode.jsonc'),
 	);
 });
 
-test('projectKey', () => {
-	assert.equal(projectKey('C:\\work\\app\\'), 'C:/work/app');
-	assert.equal(projectKey('c:/work/app'), 'C:/work/app');
-	assert.equal(projectKey('/'), '/');
-	assert.equal(projectKey('C:\\'), 'C:/');
+type Manifest = {
+	contributes: {
+		commands: { command: string; title: string; category: string }[];
+		viewsWelcome: { view: string; when?: string; contents: string }[];
+	};
+};
+
+test('AGENT_SPECS matches package.json: command, Connect / Reconnect / set-up lines, order', () => {
+	const manifest = JSON.parse(
+		readFileSync(join(process.cwd(), 'package.json'), 'utf8'),
+	) as Manifest;
+	const welcome = manifest.contributes.viewsWelcome.filter(({ view }) => view === 'vibeboard.home');
+	const indexOf = (when: string, contents: string): number =>
+		welcome.findIndex((line) => line.when === when && line.contents === contents);
+	const trusted = 'workspaceFolderCount > 0 && isWorkspaceTrusted && ';
+	let previous = -1;
+	for (const agent of AGENTS) {
+		const { label, commandId, entryContextKey, cliContextKey, terminalName } = AGENT_SPECS[agent];
+		assert.equal(terminalName, `Vibeboard: Connect ${label}`);
+		assert.ok(
+			manifest.contributes.commands.some(
+				({ command, title, category }) =>
+					command === commandId && title === `Connect ${label}` && category === 'Vibeboard',
+			),
+			commandId,
+		);
+		const connect = indexOf(
+			`${trusted}${entryContextKey} == none && ${cliContextKey} == found`,
+			`${label} found.\n[Connect ${label}](command:${commandId})`,
+		);
+		const reconnect = indexOf(
+			`${trusted}${entryContextKey} == stale`,
+			`${label}: the Vibeboard entry is out of date.\n[Reconnect ${label}](command:${commandId})`,
+		);
+		const setUp = indexOf(
+			`${trusted}${entryContextKey} == current`,
+			`${label}: set up for Vibeboard.`,
+		);
+		for (const index of [connect, reconnect, setUp]) {
+			assert.ok(index > previous, `${agent}: missing or out of order`);
+		}
+		previous = Math.max(connect, reconnect, setUp);
+		const notFound = welcome.filter(({ when }) => when?.includes(`${cliContextKey} == missing`));
+		assert.equal(notFound.length, NEW_AGENTS.includes(agent) ? 0 : 1, agent);
+	}
+	assert.ok(previous < welcome.findIndex(({ contents }) => contents.startsWith('Other agents:')));
 });
 
 const recorder = (runnable: readonly string[]) => {

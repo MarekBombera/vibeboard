@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, **Connect** buttons for Claude Code and Codex (see [Use with any agent](#use-with-any-agent)), **Copy MCP setup** for other agents, and links to report an issue and to the changelog.
+- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, **Connect** buttons for Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI (see [Use with any agent](#use-with-any-agent)), **Copy MCP setup** for other agents, and links to report an issue and to the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -155,16 +155,18 @@ Change a design after exporting and the panel shows **Handoff out of date**. Exp
 
 Any MCP-capable agent can drive the artboard. The panel itself runs in Cursor or VS Code.
 
-| Agent                        | Setup                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------- |
-| **Cursor**                   | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
-| **VS Code** (GitHub Copilot) | Automatic. Start or trust the **Vibeboard** server when VS Code asks.              |
-| **Claude Code, Codex**       | Vibeboard sidebar → **Connect** (or the commands below).                           |
-| **Cline, others**            | Vibeboard sidebar → **Copy MCP setup**, then paste it into the agent's MCP config. |
+| Agent                                                                                | Setup                                                                              |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| **Cursor**                                                                           | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
+| **VS Code** (GitHub Copilot)                                                         | Automatic. Start or trust the **Vibeboard** server when VS Code asks.              |
+| **Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI** | Vibeboard sidebar → **Connect** (or the commands below).                           |
+| **Cline, others**                                                                    | Vibeboard sidebar → **Copy MCP setup**, then paste it into the agent's MCP config. |
 
 **Connect** opens a terminal in your folder with the `mcp add` command typed in; read it and press Enter. Vibeboard never edits an agent's config itself. The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`, which Vibeboard refreshes on every activation, so it keeps working after updates. The copy exists once Vibeboard has run in Cursor or VS Code. Needs Node.js 20 or later on `PATH`.
 
-The sidebar reads `CLAUDE_CONFIG_DIR` and `CODEX_HOME` from the editor's environment, not your shell's.
+The sidebar reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `XDG_CONFIG_HOME` (OpenCode) and `GROK_HOME` from the editor's environment, not your shell's.
+
+Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get a sidebar line only when their CLI is on the editor's `PATH` or the entry exists. Otherwise run **Vibeboard: Connect …** from the Command Palette.
 
 <details>
 <summary><strong>Claude Code</strong></summary>
@@ -209,6 +211,101 @@ args = ["/Users/you/.vibeboard/server/dist/mcp.cjs"]
 ```
 
 Start `codex` in your project folder: the server uses the folder it was started in.
+
+</details>
+
+<details>
+<summary><strong>Gemini CLI</strong></summary>
+
+macOS or Linux:
+
+```bash
+gemini mcp add --scope user vibeboard node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+gemini mcp add --scope user vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Gemini CLI runs MCP servers, user-level ones included, only in a folder you trusted in Gemini. Start `gemini` in your project folder: the server uses the folder it was started in.
+
+</details>
+
+<details>
+<summary><strong>Copilot CLI</strong></summary>
+
+macOS or Linux:
+
+```bash
+copilot mcp add vibeboard node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+copilot mcp add vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+The add fails when a `vibeboard` entry exists: run `copilot mcp remove vibeboard` first. Start `copilot` in your project folder.
+
+</details>
+
+<details>
+<summary><strong>Qwen Code</strong></summary>
+
+macOS or Linux:
+
+```bash
+qwen mcp add --scope user vibeboard node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+qwen mcp add --scope user vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Qwen Code tells the server your folder (MCP roots).
+
+</details>
+
+<details>
+<summary><strong>OpenCode</strong></summary>
+
+macOS or Linux:
+
+```bash
+opencode mcp add vibeboard '--' node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+opencode mcp add vibeboard '--' node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Without the `--` OpenCode prints its help and adds nothing. It has no `mcp remove`: the add replaces an existing entry. OpenCode tells the server your folder (MCP roots).
+
+</details>
+
+<details>
+<summary><strong>Grok Build CLI</strong></summary>
+
+macOS or Linux:
+
+```bash
+grok mcp add vibeboard node ~/.vibeboard/server/dist/mcp.cjs
+```
+
+Windows PowerShell:
+
+```powershell
+grok mcp add vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
+```
+
+Start `grok` in your project folder: the server uses the folder it was started in.
 
 </details>
 
@@ -268,6 +365,11 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
 | **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in              |
 | **Vibeboard: Connect Codex**                   | Open a terminal with the `codex mcp add` command typed in               |
+| **Vibeboard: Connect Gemini CLI**              | Open a terminal with the `gemini mcp add` command typed in              |
+| **Vibeboard: Connect Copilot CLI**             | Open a terminal with the `copilot mcp add` command typed in             |
+| **Vibeboard: Connect Qwen Code**               | Open a terminal with the `qwen mcp add` command typed in                |
+| **Vibeboard: Connect OpenCode**                | Open a terminal with the `opencode mcp add` command typed in            |
+| **Vibeboard: Connect Grok Build CLI**          | Open a terminal with the `grok mcp add` command typed in                |
 | **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                             |
 
 Logs: **View → Output → Vibeboard**.

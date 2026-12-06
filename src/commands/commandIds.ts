@@ -10,4 +10,14 @@ export const CONNECT_CLAUDE_CODE_COMMAND = 'vibeboard.connectClaudeCode' as cons
 
 export const CONNECT_CODEX_COMMAND = 'vibeboard.connectCodex' as const;
 
+export const CONNECT_GEMINI_COMMAND = 'vibeboard.connectGemini' as const;
+
+export const CONNECT_COPILOT_COMMAND = 'vibeboard.connectCopilot' as const;
+
+export const CONNECT_QWEN_COMMAND = 'vibeboard.connectQwen' as const;
+
+export const CONNECT_OPENCODE_COMMAND = 'vibeboard.connectOpenCode' as const;
+
+export const CONNECT_GROK_COMMAND = 'vibeboard.connectGrok' as const;
+
 export const COPY_AGENT_SETUP_COMMAND = 'vibeboard.copyAgentSetup' as const;
