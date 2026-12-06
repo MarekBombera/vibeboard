@@ -1,13 +1,6 @@
 import * as vscode from 'vscode';
 
-import {
-	type SidebarPageRow,
-	MCP_STATUS_CONTEXT_KEY,
-	SIDEBAR_HOME_VIEW_ID,
-	SIDEBAR_PAGES_VIEW_ID,
-	mcpStatusValue,
-	readSidebarPages,
-} from './sidebarPages';
+import { type SidebarPageRow, SIDEBAR_PAGES_VIEW_ID, readSidebarPages } from './sidebarPages';
 import { OPEN_PAGE_COMMAND } from '../commands/commandIds';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
@@ -32,24 +25,16 @@ const toTreeItem = (row: SidebarPageRow): vscode.TreeItem => {
 	return item;
 };
 
-// Both views are native (D14: no webview in the sidebar); the home view is welcome content only.
+// The Pages view stays a native tree; the home view above it is a webview view (sidebarHomeView.ts).
 export const registerSidebar = ({
 	context,
 	ports,
-	onHomeVisible,
 }: {
 	context: vscode.ExtensionContext;
 	ports: PanelPorts;
-	onHomeVisible: () => void;
 }): void => {
 	const emitter = new vscode.EventEmitter<void>();
 	pagesChanged = emitter;
-	const homeView = vscode.window.createTreeView(SIDEBAR_HOME_VIEW_ID, {
-		treeDataProvider: {
-			getTreeItem: (item: vscode.TreeItem) => item,
-			getChildren: () => [],
-		},
-	});
 	const pagesView = vscode.window.createTreeView(SIDEBAR_PAGES_VIEW_ID, {
 		treeDataProvider: {
 			onDidChangeTreeData: emitter.event,
@@ -57,39 +42,15 @@ export const registerSidebar = ({
 			getChildren: () => readSidebarPages({ ports }),
 		},
 	});
-	context.subscriptions.push(
-		homeView.onDidChangeVisibility(({ visible }) => {
-			if (visible) {
-				onHomeVisible();
+	context.subscriptions.push(pagesView, emitter, {
+		dispose: () => {
+			if (pagesChanged === emitter) {
+				pagesChanged = undefined;
 			}
-		}),
-		homeView,
-		pagesView,
-		emitter,
-		{
-			dispose: () => {
-				if (pagesChanged === emitter) {
-					pagesChanged = undefined;
-				}
-			},
 		},
-	);
+	});
 };
 
 export const refreshSidebarPages = (): void => {
 	pagesChanged?.fire();
-};
-
-export const setSidebarMcpStatus = ({
-	mcpAvailable,
-	ports,
-}: {
-	mcpAvailable: boolean;
-	ports: Pick<PanelPorts, 'log'>;
-}): void => {
-	void vscode.commands
-		.executeCommand('setContext', MCP_STATUS_CONTEXT_KEY, mcpStatusValue(mcpAvailable))
-		.then(undefined, (error: unknown) => {
-			ports.log('sidebar.mcpStatus', error);
-		});
 };

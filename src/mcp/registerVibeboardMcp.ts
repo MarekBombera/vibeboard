@@ -7,6 +7,7 @@ import { logDiskError } from '../host/hostFs';
 import {
 	VIBEBOARD_MCP_LABEL,
 	VIBEBOARD_MCP_SERVER_NAME,
+	VIBEBOARD_VERSION,
 	VIBEBOARD_WORKSPACE_ROOT_ENV,
 	VIBEBOARD_WORKSPACE_ROOTS_ENV,
 } from './mcpIdentity';
@@ -24,7 +25,7 @@ let vsCodeProvider: { launch: McpServerLaunch; changed: vscode.EventEmitter<void
 // VS Code restarts a running server when the definition's version changes; a changed env alone
 // (another workspace folder) may not.
 const definitionVersion = (launch: McpServerLaunch): string =>
-	`${process.env.VIBEBOARD_VERSION ?? '0.0.0'}+${createHash('sha256')
+	`${VIBEBOARD_VERSION}+${createHash('sha256')
 		.update(JSON.stringify(launch.env))
 		.digest('hex')
 		.slice(0, 12)}`;

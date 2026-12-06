@@ -134,9 +134,9 @@ type AgentSpec = {
 		home: string;
 		exists: (filePath: string) => Promise<boolean>;
 	}) => string | Promise<string>;
-	entryContextKey: string;
-	cliContextKey: string;
 	terminalName: string;
+	/** Only an agent with one shows a sidebar row while its CLI is missing (12e-D2). */
+	installUrl?: string;
 	format: EntryFormat;
 	/** Starts the server from the project folder (live test L3); undefined: no such command. */
 	listCommand: string | undefined;
@@ -168,9 +168,8 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		cliName: 'claude',
 		commandId: CONNECT_CLAUDE_CODE_COMMAND,
 		configPath: ({ env, home }) => path.join(env.CLAUDE_CONFIG_DIR || home, '.claude.json'),
-		entryContextKey: 'vibeboard.claudeCodeEntry',
-		cliContextKey: 'vibeboard.claudeCodeCli',
 		terminalName: 'Vibeboard: Connect Claude Code',
+		installUrl: 'https://code.claude.com/docs/en/setup',
 		format: 'claude',
 		listCommand: undefined,
 		command: ({ scopes, pathArg }) =>
@@ -185,9 +184,8 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		commandId: CONNECT_CODEX_COMMAND,
 		configPath: ({ env, home }) =>
 			path.join(env.CODEX_HOME || path.join(home, '.codex'), 'config.toml'),
-		entryContextKey: 'vibeboard.codexEntry',
-		cliContextKey: 'vibeboard.codexCli',
 		terminalName: 'Vibeboard: Connect Codex',
+		installUrl: 'https://learn.chatgpt.com/docs/codex/cli',
 		format: 'toml',
 		listCommand: undefined,
 		command: removeThenAdd({
@@ -202,8 +200,6 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		// GEMINI_CLI_HOME replaces the home folder, not the .gemini folder.
 		configPath: ({ env, home }) =>
 			path.join(env.GEMINI_CLI_HOME || home, '.gemini', 'settings.json'),
-		entryContextKey: 'vibeboard.geminiEntry',
-		cliContextKey: 'vibeboard.geminiCli',
 		terminalName: 'Vibeboard: Connect Gemini CLI',
 		format: 'mcpServersJsonc',
 		// Starts the server only in a folder the user trusted in Gemini.
@@ -219,11 +215,10 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		commandId: CONNECT_COPILOT_COMMAND,
 		configPath: ({ env, home }) =>
 			path.join(env.COPILOT_HOME || path.join(home, '.copilot'), 'mcp-config.json'),
-		entryContextKey: 'vibeboard.copilotEntry',
-		cliContextKey: 'vibeboard.copilotCli',
 		terminalName: 'Vibeboard: Connect Copilot CLI',
 		format: 'mcpServersJsonc',
-		// `copilot mcp list` does not start the server, and a session needs a login.
+		// `copilot mcp list` does not start the server. A session (1.0.121) declares no roots and starts
+		// it in its launch folder: classified cwd (F-85 V4).
 		listCommand: undefined,
 		// Its add fails when the entry exists, so a stale or current entry is removed first.
 		command: removeThenAdd({
@@ -237,8 +232,6 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		commandId: CONNECT_QWEN_COMMAND,
 		configPath: ({ env, home }) =>
 			path.join(env.QWEN_HOME || path.join(home, '.qwen'), 'settings.json'),
-		entryContextKey: 'vibeboard.qwenEntry',
-		cliContextKey: 'vibeboard.qwenCli',
 		terminalName: 'Vibeboard: Connect Qwen Code',
 		format: 'mcpServersJsonc',
 		// Its list client sends no roots, so this proves the start folder only.
@@ -260,8 +253,6 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 			const json = path.join(folder, 'opencode.json');
 			return (await exists(json)) ? json : path.join(folder, 'opencode.jsonc');
 		},
-		entryContextKey: 'vibeboard.opencodeEntry',
-		cliContextKey: 'vibeboard.opencodeCli',
 		terminalName: 'Vibeboard: Connect OpenCode',
 		format: 'opencodeJsonc',
 		listCommand: 'opencode mcp list',
@@ -274,8 +265,6 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		commandId: CONNECT_GROK_COMMAND,
 		configPath: ({ env, home }) =>
 			path.join(env.GROK_HOME || path.join(home, '.grok'), 'config.toml'),
-		entryContextKey: 'vibeboard.grokEntry',
-		cliContextKey: 'vibeboard.grokCli',
 		terminalName: 'Vibeboard: Connect Grok Build CLI',
 		format: 'toml',
 		// `grok mcp list` does not start the server.
@@ -286,6 +275,9 @@ export const AGENT_SPECS: Record<ConnectAgent, AgentSpec> = {
 		}),
 	},
 };
+
+/** Every agent, in `AGENT_SPECS` order (the sidebar's row order). */
+export const CONNECT_AGENTS = Object.keys(AGENT_SPECS) as ConnectAgent[];
 
 export const configReadFailedLine = ({
 	agent,

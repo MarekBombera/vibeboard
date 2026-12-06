@@ -7,7 +7,6 @@ import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
 
 import { PAGE_GONE_MESSAGE } from './panelRequestCopy';
 import {
-	MCP_STATUS_CONTEXT_KEY,
 	SIDEBAR_HOME_VIEW_ID,
 	SIDEBAR_PAGES_VIEW_ID,
 	mcpStatusValue,
@@ -140,7 +139,7 @@ test('a symlinked .vibeboard with a valid project.json: one error row', async ()
 	}
 });
 
-test('mcpStatusValue maps the registration to the context value', () => {
+test('mcpStatusValue maps the registration to the sidebar MCP status', () => {
 	assert.equal(mcpStatusValue(true), 'registered');
 	assert.equal(mcpStatusValue(false), 'unavailable');
 });
@@ -200,21 +199,16 @@ test('openPanel rejects: the call still resolves and logs', async () => {
 });
 
 type Manifest = {
-	bugs: { url: string };
-	homepage: string;
 	contributes: {
 		commands: { command: string }[];
 		menus: { commandPalette: { command: string; when: string }[] };
 		viewsContainers: { activitybar: { id: string; icon: string }[] };
-		views: Record<string, { id: string }[]>;
+		views: Record<string, { id: string; type?: string }[]>;
 		viewsWelcome: { view: string; when?: string; contents: string }[];
 	};
 };
 
 const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as Manifest;
-const welcomeLinks = manifest.contributes.viewsWelcome.flatMap(({ contents }) =>
-	[...contents.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map(([, text, target]) => ({ text, target })),
-);
 
 test('one Activity Bar container holding the home then the Pages view, with a safe icon', () => {
 	const [container, ...rest] = manifest.contributes.viewsContainers.activitybar;
@@ -231,20 +225,12 @@ test('one Activity Bar container holding the home then the Pages view, with a sa
 	}
 });
 
-test('every command: link in the welcome content names a contributed command', () => {
-	const contributed = manifest.contributes.commands.map(({ command }) => command);
-	const commandLinks = welcomeLinks.filter(({ target }) => target?.startsWith('command:'));
-	assert.ok(commandLinks.length > 0);
-	for (const { target } of commandLinks) {
-		assert.ok(contributed.includes(target?.slice('command:'.length) ?? ''), target);
-	}
-});
-
-test('Report an issue is bugs.url; Changelog lives under homepage', () => {
-	const linkTo = (text: string): string | undefined =>
-		welcomeLinks.find((link) => link.text === text)?.target;
-	assert.equal(linkTo('Report an issue'), manifest.bugs.url);
-	assert.ok(linkTo('Changelog')?.startsWith(manifest.homepage));
+test('the home view is a webview view, and no welcome content names it (12f-D1)', () => {
+	const home = manifest.contributes.views.vibeboard?.find(({ id }) => id === SIDEBAR_HOME_VIEW_ID);
+	assert.equal(home?.type, 'webview');
+	assert.ok(manifest.contributes.viewsWelcome.every(({ view }) => view !== SIDEBAR_HOME_VIEW_ID));
+	// The Pages view stays a native tree with its welcome lines.
+	assert.ok(manifest.contributes.viewsWelcome.some(({ view }) => view === SIDEBAR_PAGES_VIEW_ID));
 });
 
 test('Open Page is contributed and hidden from the Command Palette', () => {
@@ -254,22 +240,4 @@ test('Open Page is contributed and hidden from the Command Palette', () => {
 			({ command, when }) => command === OPEN_PAGE_COMMAND && when === 'false',
 		),
 	);
-});
-
-test('welcome when clauses compare the MCP status only with mcpStatusValue values', () => {
-	const values: string[] = [mcpStatusValue(true), mcpStatusValue(false)];
-	const clauses = manifest.contributes.viewsWelcome.flatMap(({ when }) =>
-		(when ?? '')
-			.split('&&')
-			.map((clause) => clause.trim())
-			.filter((clause) => clause.includes(MCP_STATUS_CONTEXT_KEY)),
-	);
-	const compared = clauses.map((clause) => {
-		const [key, value, ...rest] = clause.split('==').map((part) => part.trim());
-		assert.equal(key, MCP_STATUS_CONTEXT_KEY, clause);
-		assert.equal(rest.length, 0, clause);
-		assert.ok(values.includes(value ?? ''), clause);
-		return value;
-	});
-	assert.deepEqual(new Set(compared), new Set(values));
 });

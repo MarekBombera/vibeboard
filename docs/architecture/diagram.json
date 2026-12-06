@@ -118,17 +118,21 @@
 			"id": "sidebar",
 			"type": "backend",
 			"label": "Sidebar",
-			"sublabel": "pages list, connection line",
+			"sublabel": "agent card, pages list",
 			"pos": [1040, 230],
 			"size": [170, 64],
 			"sources": [
 				{
 					"path": "src/extension.ts",
-					"label": "registerSidebar, the vibeboard.openPage command"
+					"label": "registerSidebarHome, vibeboard.openPage"
+				},
+				{
+					"path": "src/host/sidebarView.ts",
+					"label": "registerSidebar, the Pages tree"
 				},
 				{
 					"path": "package.json",
-					"label": "views and welcome content"
+					"label": "the home webview view and the Pages view"
 				}
 			]
 		},
@@ -182,7 +186,7 @@
 				},
 				{
 					"path": "package.json",
-					"label": "connect commands and welcome links"
+					"label": "connect commands"
 				}
 			]
 		},
@@ -441,7 +445,7 @@
 			"id": "register-sets-sidebar-status",
 			"from": "register",
 			"to": "sidebar",
-			"label": "mcpStatus context key",
+			"label": "MCP status",
 			"variant": "dashed",
 			"fromSide": "bottom",
 			"toSide": "bottom"
@@ -472,7 +476,7 @@
 			"id": "connect-sets-sidebar",
 			"from": "connect",
 			"to": "sidebar",
-			"label": "context keys",
+			"label": "agent statuses",
 			"variant": "dashed",
 			"fromSide": "right",
 			"toSide": "bottom"
@@ -602,7 +606,7 @@
 			"items": [
 				"Registers the MCP server in Cursor or in VS Code, never both, on activate, trust grant and folder change",
 				"The watcher refreshes the panel only while it is open (one refresh posts a snapshot, then the comments) and the sidebar's page list on every settle",
-				"The activity-bar sidebar has two native views, no webview: a page list read from project.json without resolving or writing, whose row switches the open page and opens the panel; and a connection line from the vibeboard.mcpStatus context key, set from the registration result",
+				"The activity-bar sidebar has a webview view and a native tree: the home view (its own bundle, strict CSP) shows the MCP status and an agent card from one host status store, posted whole as sidebar:state, and each button runs an existing command; the Pages tree reads project.json without resolving or writing, and a row switches the open page and opens the panel",
 				"Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now",
 				"Edits and undo go through the same checked write as the Agent's update_artboard"
 			]
@@ -613,8 +617,8 @@
 			"items": [
 				"On activate, trust grant and folder change the host copies the shipped server, skill and version into ~/.vibeboard/server/, version last, never through a symlink and never over a newer version",
 				"One table (AGENT_SPECS) holds every per-agent fact for Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI",
-				"It reads each agent's user config read only through one reader (~/.claude.json, ~/.codex/config.toml, ~/.gemini/settings.json, ~/.copilot/mcp-config.json, ~/.qwen/settings.json, ~/.config/opencode/opencode.json or .jsonc, ~/.grok/config.toml) and sets two context keys per agent the sidebar's home view reads: its entry (none, current, stale) and CLI (found, missing)",
-				"Connect, Reconnect and Copy MCP setup are sidebar links. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first; OpenCode has none, its add replaces the entry) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the keys",
+				"It reads each agent's user config read only through one reader (~/.claude.json, ~/.codex/config.toml, ~/.gemini/settings.json, ~/.copilot/mcp-config.json, ~/.qwen/settings.json, ~/.config/opencode/opencode.json or .jsonc, ~/.grok/config.toml) and hands the sidebar each agent's entry (none, current, stale) and CLI (found, missing)",
+				"Connect, Reconnect and Copy MCP setup are sidebar buttons. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first; OpenCode has none, its add replaces the entry) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the sidebar",
 				"Copy MCP setup puts a JSON snippet with the server path and the folder on the clipboard; the extension never writes an agent config",
 				"Cursor and VS Code still register the extension-folder server (dist/mcp.js)"
 			]

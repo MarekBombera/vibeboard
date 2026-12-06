@@ -23,7 +23,8 @@ import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
 import { openPageFromSidebar } from './host/sidebarPages';
-import { refreshSidebarPages, registerSidebar, setSidebarMcpStatus } from './host/sidebarView';
+import { registerSidebarHome, setSidebarMcpStatus } from './host/sidebarHomeView';
+import { refreshSidebarPages, registerSidebar } from './host/sidebarView';
 import { disposeArtboardWatcher, replaceArtboardWatcher } from './host/watchArtboardDisk';
 import { registerVibeboardMcp } from './mcp/registerVibeboardMcp';
 import {
@@ -36,13 +37,14 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 	const outputChannel = vscode.window.createOutputChannel('Vibeboard');
 	const ports = createPanelPorts(outputChannel);
 	context.subscriptions.push(outputChannel, { dispose: disposeArtboardWatcher });
-	registerSidebar({ context, ports, onHomeVisible: refreshAgentConnect });
+	registerSidebar({ context, ports });
+	registerSidebarHome({ context, ports, onVisible: refreshAgentConnect });
 	registerAgentConnect({ context, outputChannel, ports });
 
-	// The panel and the sidebar connection line report the same registration at the same moments.
+	// The panel and the sidebar's MCP row report the same registration at the same moments.
 	const reportMcpAvailable = (mcpAvailable: boolean): void => {
 		postUiStatusToPanel({ mcpAvailable });
-		setSidebarMcpStatus({ mcpAvailable, ports });
+		setSidebarMcpStatus({ mcpAvailable });
 	};
 
 	const syncHostRuntime = async (rearmMarker: boolean): Promise<void> => {

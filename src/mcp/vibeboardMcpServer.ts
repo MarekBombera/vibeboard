@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readAgentInstructions } from './agentInstructions';
 import { registerArtboardTools } from './artboardTools';
 import { registerCommentTools } from './commentTools';
-import { VIBEBOARD_MCP_SERVER_NAME } from './mcpIdentity';
+import { VIBEBOARD_MCP_SERVER_NAME, VIBEBOARD_VERSION } from './mcpIdentity';
 import { registerPageTools } from './pageTools';
 import { registerVibeboardPrompts } from './prompts';
 
@@ -13,7 +13,7 @@ export const createVibeboardMcpServer = (bundleDir: string): McpServer => {
 	const server = new McpServer(
 		{
 			name: VIBEBOARD_MCP_SERVER_NAME,
-			version: process.env.VIBEBOARD_VERSION ?? '0.0.0',
+			version: VIBEBOARD_VERSION,
 		},
 		{ instructions: readAgentInstructions(join(bundleDir, '..')) },
 	);

@@ -9,12 +9,9 @@ export const SIDEBAR_HOME_VIEW_ID = 'vibeboard.home';
 
 export const SIDEBAR_PAGES_VIEW_ID = 'vibeboard.pages';
 
-// A string, not a boolean: unset (before activate reports) shows no connection line at all.
-export const MCP_STATUS_CONTEXT_KEY = 'vibeboard.mcpStatus';
-
 const PAGES_READ_ERROR_MESSAGE = 'Could not read the pages. Check the Output panel: Vibeboard.';
 
-type SidebarPorts = Pick<PanelPorts, 'isTrusted' | 'workspaceRoot' | 'log'>;
+export type SidebarPorts = Pick<PanelPorts, 'isTrusted' | 'workspaceRoot' | 'log'>;
 
 export type SidebarPageRow =
 	| { kind: 'page'; pageId: string; title: string; open: boolean }

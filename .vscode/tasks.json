@@ -19,7 +19,7 @@
 		},
 		{
 			"label": "watch",
-			"dependsOn": ["npm: watch:pack", "npm: watch:webview"],
+			"dependsOn": ["npm: watch:pack", "npm: watch:webview", "npm: watch:sidebar"],
 			"presentation": {
 				"reveal": "never"
 			},
@@ -67,6 +67,29 @@
 			},
 			"isBackground": true,
 			"label": "npm: watch:webview",
+			"presentation": {
+				"group": "watch",
+				"reveal": "never"
+			}
+		},
+		{
+			"type": "npm",
+			"script": "watch:sidebar",
+			"group": "build",
+			"problemMatcher": {
+				"owner": "vite-sidebar",
+				"pattern": {
+					"regexp": "(?!)",
+					"message": 0
+				},
+				"background": {
+					"activeOnStart": true,
+					"beginsPattern": "build started",
+					"endsPattern": "built in|Build failed"
+				}
+			},
+			"isBackground": true,
+			"label": "npm: watch:sidebar",
 			"presentation": {
 				"group": "watch",
 				"reveal": "never"

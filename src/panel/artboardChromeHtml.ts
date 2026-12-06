@@ -5,7 +5,8 @@ import * as vscode from 'vscode';
 export const CHROME_JS_SEGMENTS = ['dist', 'webview', 'chrome.js'] as const;
 export const CHROME_CSS_SEGMENTS = ['dist', 'webview', 'chrome.css'] as const;
 
-const createCspNonce = (): string => randomBytes(16).toString('hex');
+/** The one CSP nonce maker (panel and sidebar shells). */
+export const createCspNonce = (): string => randomBytes(16).toString('hex');
 
 export type ArtboardChromeDocument = {
 	html: string;

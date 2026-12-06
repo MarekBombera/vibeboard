@@ -29,16 +29,17 @@
 	"scripts": {
 		"vscode:prepublish": "pnpm run package",
 		"check": "vp check && node scripts/check-agent-rules.mjs && node scripts/check-architecture.mjs",
-		"verify": "vp check && node scripts/check-agent-rules.mjs && node scripts/check-architecture.mjs && knip && knip --production && svelte-check --tsconfig ./tsconfig.webview.json --fail-on-warnings && tsc -p tsconfig.webview-tests.json && vp test && vp pack && vp build -c vite.webview.config.ts",
-		"compile": "vp check --no-fmt && vp pack && vp build -c vite.webview.config.ts",
+		"verify": "vp check && node scripts/check-agent-rules.mjs && node scripts/check-architecture.mjs && knip && knip --production && svelte-check --tsconfig ./tsconfig.webview.json --fail-on-warnings && tsc -p tsconfig.webview-tests.json && vp test && vp pack && vp build -c vite.webview.config.ts && vp build -c vite.sidebar.config.ts",
+		"compile": "vp check --no-fmt && vp pack && vp build -c vite.webview.config.ts && vp build -c vite.sidebar.config.ts",
 		"watch": "pnpm run --parallel \"/^watch:/\"",
 		"watch:pack": "vp pack --watch",
 		"watch:webview": "vp build -c vite.webview.config.ts --watch",
-		"package": "vp check --no-fmt && vp pack --minify --no-sourcemap && vp build -c vite.webview.config.ts --sourcemap false",
+		"watch:sidebar": "vp build -c vite.sidebar.config.ts --watch",
+		"package": "vp check --no-fmt && vp pack --minify --no-sourcemap && vp build -c vite.webview.config.ts --sourcemap false && vp build -c vite.sidebar.config.ts --sourcemap false",
 		"vsix": "pnpm dlx @vscode/vsce@3.9.2 package --no-dependencies",
 		"publish:openvsx": ": \"${OVSX_PAT:?OVSX_PAT is not set}\" && pnpm dlx ovsx@1.4.0 publish \"vibeboard-$npm_package_version.vsix\"",
 		"test": "vp test",
-		"test:browser": "vp build -c vite.webview.config.ts && playwright test -c tests/browser",
+		"test:browser": "vp build -c vite.webview.config.ts && vp build -c vite.sidebar.config.ts && playwright test -c tests/browser",
 		"gallery": "CD_GALLERY=1 pnpm test:browser gallery --no-deps",
 		"showcase": "CD_SHOWCASE=1 pnpm test:browser showcase",
 		"coverage": "vp test --coverage",
@@ -150,6 +151,7 @@
 		"views": {
 			"vibeboard": [
 				{
+					"type": "webview",
 					"id": "vibeboard.home",
 					"name": "Vibeboard"
 				},
@@ -160,144 +162,6 @@
 			]
 		},
 		"viewsWelcome": [
-			{
-				"view": "vibeboard.home",
-				"contents": "[Open Vibeboard](command:vibeboard.openArtboard)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && vibeboard.mcpStatus == registered",
-				"contents": "Agent connection: the Vibeboard MCP server is registered in this editor. If your agent does not see it, allow it in the editor's MCP settings ([Quick start](https://github.com/MarekBombera/vibeboard#quick-start))."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && vibeboard.mcpStatus == unavailable",
-				"contents": "Agent connection: the Vibeboard MCP server is not registered in this editor. Check the Output panel: Vibeboard, or [add it to your agent by hand](https://github.com/MarekBombera/vibeboard#use-with-any-agent)."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == none && vibeboard.claudeCodeCli == found",
-				"contents": "Claude Code found.\n[Connect Claude Code](command:vibeboard.connectClaudeCode)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == none && vibeboard.claudeCodeCli == missing",
-				"contents": "Claude Code CLI not found. [Install Claude Code](https://code.claude.com/docs/en/setup) or [connect anyway](command:vibeboard.connectClaudeCode)."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == stale",
-				"contents": "Claude Code: the Vibeboard entry is out of date.\n[Reconnect Claude Code](command:vibeboard.connectClaudeCode)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.claudeCodeEntry == current",
-				"contents": "Claude Code: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == none && vibeboard.codexCli == found",
-				"contents": "Codex found.\n[Connect Codex](command:vibeboard.connectCodex)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == none && vibeboard.codexCli == missing",
-				"contents": "Codex CLI not found. [Install Codex](https://learn.chatgpt.com/docs/codex/cli) or [connect anyway](command:vibeboard.connectCodex)."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == stale",
-				"contents": "Codex: the Vibeboard entry is out of date.\n[Reconnect Codex](command:vibeboard.connectCodex)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.codexEntry == current",
-				"contents": "Codex: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == none && vibeboard.geminiCli == found",
-				"contents": "Gemini CLI found.\n[Connect Gemini CLI](command:vibeboard.connectGemini)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == stale",
-				"contents": "Gemini CLI: the Vibeboard entry is out of date.\n[Reconnect Gemini CLI](command:vibeboard.connectGemini)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.geminiEntry == current",
-				"contents": "Gemini CLI: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == none && vibeboard.copilotCli == found",
-				"contents": "Copilot CLI found.\n[Connect Copilot CLI](command:vibeboard.connectCopilot)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == stale",
-				"contents": "Copilot CLI: the Vibeboard entry is out of date.\n[Reconnect Copilot CLI](command:vibeboard.connectCopilot)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.copilotEntry == current",
-				"contents": "Copilot CLI: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == none && vibeboard.qwenCli == found",
-				"contents": "Qwen Code found.\n[Connect Qwen Code](command:vibeboard.connectQwen)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == stale",
-				"contents": "Qwen Code: the Vibeboard entry is out of date.\n[Reconnect Qwen Code](command:vibeboard.connectQwen)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.qwenEntry == current",
-				"contents": "Qwen Code: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == none && vibeboard.opencodeCli == found",
-				"contents": "OpenCode found.\n[Connect OpenCode](command:vibeboard.connectOpenCode)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == stale",
-				"contents": "OpenCode: the Vibeboard entry is out of date.\n[Reconnect OpenCode](command:vibeboard.connectOpenCode)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.opencodeEntry == current",
-				"contents": "OpenCode: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == none && vibeboard.grokCli == found",
-				"contents": "Grok Build CLI found.\n[Connect Grok Build CLI](command:vibeboard.connectGrok)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == stale",
-				"contents": "Grok Build CLI: the Vibeboard entry is out of date.\n[Reconnect Grok Build CLI](command:vibeboard.connectGrok)"
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted && vibeboard.grokEntry == current",
-				"contents": "Grok Build CLI: set up for Vibeboard."
-			},
-			{
-				"view": "vibeboard.home",
-				"when": "workspaceFolderCount > 0 && isWorkspaceTrusted",
-				"contents": "Other agents: [Copy MCP setup](command:vibeboard.copyAgentSetup)"
-			},
-			{
-				"view": "vibeboard.home",
-				"contents": "[Report an issue](https://github.com/MarekBombera/vibeboard/issues) · [Changelog](https://github.com/MarekBombera/vibeboard/blob/main/CHANGELOG.md)"
-			},
 			{
 				"view": "vibeboard.pages",
 				"when": "workspaceFolderCount == 0",

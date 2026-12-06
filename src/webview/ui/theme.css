@@ -111,8 +111,10 @@ body {
 	--cd-fs-xs: 11px;
 	--cd-fs-sm: 12px;
 	--cd-fs-md: var(--vscode-font-size, 13px);
+	--cd-fs-lg: 16px;
 	--cd-lh-sm: 16px;
 	--cd-lh-md: 18px;
+	--cd-lh-lg: 22px;
 	--cd-weight-strong: 600;
 
 	--cd-space-2: 2px;
@@ -136,6 +138,8 @@ body {
 	--cd-chip-h: 18px;
 	--cd-icon-btn: 24px;
 	--cd-avatar: 20px;
+	/* The sidebar header's logo. */
+	--cd-logo: 40px;
 	--cd-pin: 24px;
 	--cd-pin-sm: 18px;
 	--cd-kbd-lh: 14px;
@@ -309,13 +313,29 @@ select:focus {
 	outline-offset: -1px;
 }
 
-/* 5. The one focus ring. A component that needs another offset changes only outline-offset. */
+/* 5. Sidebar page (12f-D8): the sidebar view's document scrolls as a normal page, the html element
+   its one scroll container, and its body is transparent like any webview view's, so it takes the
+   colour of whichever container holds it (Side Bar, Panel, secondary side bar). The panel's <html>
+   has no data-surface, so none of this reaches it. */
+html[data-surface='sidebar'] {
+	scrollbar-width: auto;
+	overscroll-behavior: auto;
+}
+html[data-surface='sidebar'] body {
+	background: transparent;
+}
+html[data-surface='sidebar'] #svelte-root {
+	position: static;
+	display: block;
+}
+
+/* 6. The one focus ring. A component that needs another offset changes only outline-offset. */
 :focus-visible {
 	outline: var(--cd-focus-ring);
 	outline-offset: var(--cd-focus-offset);
 }
 
-/* 6. Utilities */
+/* 7. Utilities */
 .visually-hidden {
 	position: absolute;
 	width: 1px;

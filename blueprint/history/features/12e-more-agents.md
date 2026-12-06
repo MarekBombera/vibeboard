@@ -837,8 +837,16 @@ This proves: each new agent's record drives its sidebar line, its typed command 
 
 ## Open checks
 
-- V4 for Copilot CLI (roots `unknown` without a login): Bombic chose on 2026-12-06 to ship Copilot
-  and run V4 later with a logged-in CLI, instead of the spec's "before `/complete`, else dropped".
-  The README makes no roots claim for Copilot and says to start it in the project folder. A wrong
-  folder becomes a `/fix`.
-- Not run (Check not required): V1, V2, V3, V5, V7 sidebar checks and V6 Grok Build desktop.
+- V4 for Copilot CLI: run 2026-12-06 during 12f (F-85), passed. Copilot CLI 1.0.121 declares no
+  MCP roots, so the server uses the folder Copilot was started in (cwd): started in a project,
+  `list_artboards` works and `.vibeboard/` lands there; started in home, `NO_WORKSPACE`, nothing
+  written. Run offline (`COPILOT_OFFLINE` with a local fake model endpoint), no login.
+- Superseded: the V1, V2, V3, V5, V7 welcome-line sidebar checks; 12f replaced the welcome view
+  and its V1-V6 and the `sidebarState` unit tests cover these rows (stale wins over a found CLI,
+  missing CLI rows).
+- Not run (Check not required): V6 Grok Build desktop.
+- Review coverage (F-89): the Independent review above covers a64e3f6, not the landed 7a5a207.
+  Later reviews on the 12e branch raised F-85..F-89 (F-85 and F-88 P1): F-85..F-87 against
+  a64e3f6 itself, so its passed receipt missed them, and F-88 and F-89 against f57b856. F-86..F-88
+  closed on the 12e branch before it landed; F-85 and F-89 were still open in 7a5a207 and 12f
+  closed them. All five archive in `12f-sidebar-design.md` with its review.

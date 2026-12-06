@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 04bdc8c44b0d5a7acc53f4327c19996aac893e73d3880b065afcd426df542446 -->
+<!-- blueprint:source-hash 3d6ee8679c9fa908be43a9510b259283d764e73be79cffb6c1a8a02dd44dc037 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -33,7 +33,7 @@ Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
 **Now: 12. 0.5.1 Front door** (Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. 12d may slip to 0.5.2.
 
-- 12f. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); native views or a webview view decided at spec (a webview brings back a CSP and messages); D14 still holds.
+- 12f. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); a webview view (12f-D1, with its own CSP and messages); the Pages tree stays native; D14 still holds.
 
 Out of scope (0.5.1): agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
 
@@ -81,7 +81,7 @@ Not in v1. MIT open-source core; paid kits only if traction.
 
 Chat stays in the agent. Artboard HTML is user/Agent content, not chrome-themed.
 
-- **Sidebar** (Activity Bar) - native tree and welcome content: Open Vibeboard, agent connection, pages, links. No webview.
+- **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
 - **Panel** - stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label and resized by the right handle.
 - **Toolbar** - page button and Pages menu, active artboard and generation, handoff-stale badge, Interact (default) / Edit / Comment, zoom presets, fit-all, Comments panel; an MCP-unavailable banner still renders disk.
 - **Modes** - Comment (`C`): pins, comments panel, Copy prompt. Edit: inspector with sections by selection, Reset, Add border, Undo, Redo.

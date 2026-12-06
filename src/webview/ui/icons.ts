@@ -16,6 +16,13 @@ export const ICONS = {
 		{ kind: 'rect', x: 2.5, y: 2.5, width: 11, height: 11, rx: 1.2 },
 		{ kind: 'path', path: 'M2.5 5.5h11' },
 	],
+	bug: [
+		{ kind: 'rect', x: 5, y: 5.5, width: 6, height: 8, rx: 3 },
+		{
+			kind: 'path',
+			path: 'M6 5.5V5a2 2 0 0 1 4 0v.5M8 8.5v5M5 9.5H2.5M11 9.5h2.5M5 7L3 5.5M11 7l2-1.5M5 12l-2 1.5M11 12l2 1.5',
+		},
+	],
 	check: [{ kind: 'path', path: 'M3 8.5l3.2 3.2L13 4.8' }],
 	'chevron-down': [{ kind: 'path', path: 'M4 6l4 4 4-4' }],
 	'chevron-right': [{ kind: 'path', path: 'M6 4l4 4-4 4' }],
@@ -55,6 +62,10 @@ export const ICONS = {
 		{ kind: 'circle', cx: 8, cy: 8, radius: 6 },
 		{ kind: 'path', path: 'M8 7.4v3.8' },
 		{ kind: 'circle', cx: 8, cy: 5.1, radius: 0.85, fill: true },
+	],
+	notes: [
+		{ kind: 'rect', x: 3, y: 1.5, width: 10, height: 13, rx: 1.2 },
+		{ kind: 'path', path: 'M5.5 5h5M5.5 8h5M5.5 11h3' },
 	],
 	page: [{ kind: 'path', path: 'M4 1.5h5l3 3v10H4zM9 1.5v3h3' }],
 	plug: [{ kind: 'path', path: 'M6 1.8v3M10 1.8v3M4.5 4.8h7v2.7a3.5 3.5 0 0 1-7 0zM8 11v3.2' }],

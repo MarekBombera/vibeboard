@@ -8,6 +8,7 @@ import { VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
 import {
 	type ConnectAgent,
 	AGENT_SPECS,
+	CONNECT_AGENTS,
 	NO_TRUSTED_FOLDER_MESSAGE,
 	SERVER_MISSING_MESSAGE,
 	UNSAFE_PATH_MESSAGE,
@@ -24,7 +25,6 @@ import {
 } from './agentConnect';
 
 const HOME = '/home/u';
-const AGENTS = Object.keys(AGENT_SPECS) as ConnectAgent[];
 const NEW_AGENTS: ConnectAgent[] = ['gemini', 'copilot', 'qwen', 'opencode', 'grok'];
 // Only OpenCode asks; a file that exists is a test input there.
 const configPath =
@@ -246,23 +246,15 @@ test('OpenCode reads opencode.json when it exists, else opencode.jsonc (D6)', as
 });
 
 type Manifest = {
-	contributes: {
-		commands: { command: string; title: string; category: string }[];
-		viewsWelcome: { view: string; when?: string; contents: string }[];
-	};
+	contributes: { commands: { command: string; title: string; category: string }[] };
 };
 
-test('AGENT_SPECS matches package.json: command, Connect / Reconnect / set-up lines, order', () => {
+test('AGENT_SPECS matches package.json: one Connect command per agent', () => {
 	const manifest = JSON.parse(
 		readFileSync(join(process.cwd(), 'package.json'), 'utf8'),
 	) as Manifest;
-	const welcome = manifest.contributes.viewsWelcome.filter(({ view }) => view === 'vibeboard.home');
-	const indexOf = (when: string, contents: string): number =>
-		welcome.findIndex((line) => line.when === when && line.contents === contents);
-	const trusted = 'workspaceFolderCount > 0 && isWorkspaceTrusted && ';
-	let previous = -1;
-	for (const agent of AGENTS) {
-		const { label, commandId, entryContextKey, cliContextKey, terminalName } = AGENT_SPECS[agent];
+	for (const agent of CONNECT_AGENTS) {
+		const { label, commandId, terminalName } = AGENT_SPECS[agent];
 		assert.equal(terminalName, `Vibeboard: Connect ${label}`);
 		assert.ok(
 			manifest.contributes.commands.some(
@@ -271,26 +263,7 @@ test('AGENT_SPECS matches package.json: command, Connect / Reconnect / set-up li
 			),
 			commandId,
 		);
-		const connect = indexOf(
-			`${trusted}${entryContextKey} == none && ${cliContextKey} == found`,
-			`${label} found.\n[Connect ${label}](command:${commandId})`,
-		);
-		const reconnect = indexOf(
-			`${trusted}${entryContextKey} == stale`,
-			`${label}: the Vibeboard entry is out of date.\n[Reconnect ${label}](command:${commandId})`,
-		);
-		const setUp = indexOf(
-			`${trusted}${entryContextKey} == current`,
-			`${label}: set up for Vibeboard.`,
-		);
-		for (const index of [connect, reconnect, setUp]) {
-			assert.ok(index > previous, `${agent}: missing or out of order`);
-		}
-		previous = Math.max(connect, reconnect, setUp);
-		const notFound = welcome.filter(({ when }) => when?.includes(`${cliContextKey} == missing`));
-		assert.equal(notFound.length, NEW_AGENTS.includes(agent) ? 0 : 1, agent);
 	}
-	assert.ok(previous < welcome.findIndex(({ contents }) => contents.startsWith('Other agents:')));
 });
 
 const recorder = (runnable: readonly string[]) => {

@@ -1,0 +1,131 @@
+import { COPY_AGENT_SETUP_COMMAND, OPEN_ARTBOARD_COMMAND } from '../commands/commandIds';
+import type {
+	SidebarAction,
+	SidebarAgentRow,
+	SidebarStateMessage,
+} from '../webview/sidebar/sidebarMessages';
+import { type CliStatus, type ConnectAgent, AGENT_SPECS, CONNECT_AGENTS } from './agentConnect';
+import type { EntryRead, EntryStatus } from './agentEntries';
+
+type AgentStatus = { entry?: EntryStatus; cli?: CliStatus };
+
+export type SidebarAgentUpdates = Partial<Record<ConnectAgent, AgentStatus>>;
+
+/** What the host has heard so far; a field stays unset until first reported (as the context keys did). */
+export type SidebarStatus = {
+	mcp?: NonNullable<SidebarStateMessage['mcp']>;
+	agents: SidebarAgentUpdates;
+};
+
+/** `none`: no workspace folder; the old `workspaceFolderCount == 0`. */
+export type SidebarFolder = 'none' | 'trusted' | 'untrusted';
+
+/** Per-field merge: a field absent from an agent's update keeps its stored value. */
+export const mergeSidebarStatus = (
+	status: SidebarStatus,
+	updates: SidebarAgentUpdates,
+): SidebarStatus => {
+	const agents = { ...status.agents };
+	for (const agent of CONNECT_AGENTS) {
+		const update = updates[agent];
+		if (update !== undefined) {
+			agents[agent] = { ...agents[agent], ...update };
+		}
+	}
+	return { ...status, agents };
+};
+
+/** One refresh's updates: every agent's CLI, and its entry only when its read did not fail. */
+export const agentUpdatesFromReads = (
+	reads: readonly (EntryRead | undefined)[],
+	clis: readonly (CliStatus | undefined)[],
+): SidebarAgentUpdates =>
+	Object.fromEntries(
+		CONNECT_AGENTS.map((agent, index) => {
+			const read = reads[index];
+			// A failed read leaves out `entry`, so the merge keeps the stored one.
+			const entry = read === undefined || 'failed' in read ? {} : { entry: read.status };
+			return [agent, { cli: clis[index] ?? 'missing', ...entry }];
+		}),
+	);
+
+// The 12b / 12d / 12e welcome-line `when` clauses, as one rule (12e-D2: a missing CLI shows a row
+// only for an agent with an install page).
+const agentRowStatus = (
+	agent: ConnectAgent,
+	{ entry, cli }: AgentStatus,
+): SidebarAgentRow['status'] | undefined => {
+	if (entry === 'current' || entry === 'stale') {
+		return entry;
+	}
+	if (entry !== 'none') {
+		return undefined;
+	}
+	if (cli === 'found') {
+		return 'found';
+	}
+	return cli === 'missing' && AGENT_SPECS[agent].installUrl !== undefined ? 'missing' : undefined;
+};
+
+const agentRows = (status: SidebarStatus): SidebarAgentRow[] =>
+	CONNECT_AGENTS.flatMap((agent) => {
+		const rowStatus = agentRowStatus(agent, status.agents[agent] ?? {});
+		if (rowStatus === undefined) {
+			return [];
+		}
+		const { label, installUrl } = AGENT_SPECS[agent];
+		return rowStatus === 'missing' && installUrl !== undefined
+			? [{ agent, label, status: rowStatus, installUrl }]
+			: [{ agent, label, status: rowStatus }];
+	});
+
+// 12f-D11: a supported agent with no row is named once its CLI check came back missing; before the
+// first check nothing is named, so the line never flickers in and out. An agent with an install
+// page never is: a missing CLI is its Install row (none while its entry read failed).
+const moreAgentLabels = (status: SidebarStatus): string[] =>
+	CONNECT_AGENTS.filter((agent) => {
+		const agentStatus = status.agents[agent] ?? {};
+		return (
+			agentStatus.cli === 'missing' &&
+			AGENT_SPECS[agent].installUrl === undefined &&
+			agentRowStatus(agent, agentStatus) === undefined
+		);
+	}).map((agent) => AGENT_SPECS[agent].label);
+
+/** The one rule from the host's status to the posted sidebar state. */
+export const sidebarState = ({
+	folder,
+	status,
+	version,
+}: {
+	folder: SidebarFolder;
+	status: SidebarStatus;
+	version: string;
+}): SidebarStateMessage => {
+	const trusted = folder === 'trusted';
+	return {
+		type: 'sidebar:state',
+		version,
+		mcp: folder === 'none' ? null : (status.mcp ?? null),
+		agents: trusted ? agentRows(status) : [],
+		copySetup: trusted,
+		moreAgents: trusted ? moreAgentLabels(status) : [],
+	};
+};
+
+/** The command a sidebar action runs; `undefined` for an agent that is not an own key of `AGENT_SPECS`. */
+export const actionCommand = (
+	action: Exclude<SidebarAction, { type: 'sidebar:ready' }>,
+): string | undefined => {
+	switch (action.type) {
+		case 'sidebar:open':
+			return OPEN_ARTBOARD_COMMAND;
+		case 'sidebar:copy-setup':
+			return COPY_AGENT_SETUP_COMMAND;
+		case 'sidebar:connect': {
+			// Own keys only: `__proto__` or `toString` names no agent.
+			const agent = CONNECT_AGENTS.find((known) => known === action.agent);
+			return agent === undefined ? undefined : AGENT_SPECS[agent].commandId;
+		}
+	}
+};

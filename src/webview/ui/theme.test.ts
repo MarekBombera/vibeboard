@@ -623,3 +623,19 @@ describe('the chrome stays on the design system', () => {
 		).toEqual([]);
 	});
 });
+
+// Not a style rule, but the same kind of static scan: the sidebar's footer URLs are constants in
+// Sidebar.svelte and must follow the repo links in package.json (F-91).
+describe('sidebar footer links', () => {
+	it('follow package.json bugs.url and homepage', () => {
+		const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+			homepage: string;
+			bugs: { url: string };
+		};
+		const sidebar = readFileSync(join(WEBVIEW_DIR, 'sidebar', 'Sidebar.svelte'), 'utf8');
+		const urlOf = (name: string): string | undefined =>
+			new RegExp(`const ${name} = '([^']+)'`).exec(sidebar)?.[1];
+		expect(urlOf('ISSUES_URL')).toBe(manifest.bugs.url);
+		expect(urlOf('CHANGELOG_URL')?.startsWith(`${manifest.homepage}/`)).toBe(true);
+	});
+});

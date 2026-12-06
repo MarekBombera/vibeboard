@@ -6,6 +6,8 @@
 		"scripts/**/*.test.mjs",
 		"vite.webview.config.ts",
 		"src/webview/main.ts!",
+		"vite.sidebar.config.ts",
+		"src/webview/sidebar/main.ts!",
 		"tests/browser/playwright.config.ts",
 		"tests/browser/*.spec.ts"
 	],

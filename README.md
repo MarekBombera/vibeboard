@@ -39,7 +39,7 @@
 
 Coding agents write good UI, but you only see it after it lands in your app. Vibeboard gives the agent a canvas first: it designs, you point at what to change, and when you like the result you hand it off to build.
 
-- **Any agent.** Cursor Agent, GitHub Copilot, Claude Code, Codex or any other MCP client.
+- **Any agent, one click.** Cursor Agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
 - **Live canvas.** Every artboard is a real HTML page in a sandboxed frame. Pan, zoom, drag and resize.
 - **Pages.** Keep several designs per project and switch from the Pages menu.
 - **Comments.** Click an element, leave a comment, copy it to your agent. The agent fixes it and replies.
@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: an **Open Vibeboard** button, a line that says whether the Vibeboard MCP server is registered in this editor, **Connect** buttons for Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI (see [Use with any agent](#use-with-any-agent)), **Copy MCP setup** for other agents, and links to report an issue and to the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -166,7 +166,7 @@ Any MCP-capable agent can drive the artboard. The panel itself runs in Cursor or
 
 The sidebar reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `XDG_CONFIG_HOME` (OpenCode) and `GROK_HOME` from the editor's environment, not your shell's.
 
-Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get a sidebar line only when their CLI is on the editor's `PATH` or the entry exists. Otherwise run **Vibeboard: Connect …** from the Command Palette.
+Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get a row in the sidebar's agent card only when their CLI is on the editor's `PATH` or the entry exists. Otherwise run **Vibeboard: Connect …** from the Command Palette.
 
 <details>
 <summary><strong>Claude Code</strong></summary>
@@ -248,7 +248,7 @@ Windows PowerShell:
 copilot mcp add vibeboard node "$HOME\.vibeboard\server\dist\mcp.cjs"
 ```
 
-The add fails when a `vibeboard` entry exists: run `copilot mcp remove vibeboard` first. Start `copilot` in your project folder.
+The add fails when a `vibeboard` entry exists: run `copilot mcp remove vibeboard` first. Start `copilot` in your project folder: the server uses the folder it was started in.
 
 </details>
 

@@ -8,10 +8,12 @@ import {
 	commentButton,
 	copyOpenButton,
 	lastRequest,
+	openSidebarHarness,
 	pageButton,
 	panelButton,
 	pinOf,
 	popover,
+	postSidebarState,
 	postToChrome,
 	zoomSelect,
 } from './harness';
@@ -30,6 +32,7 @@ import {
 	FRAMES,
 	type OpenOptions,
 	openScene,
+	settle,
 	SHORT,
 	type StateDefinition,
 	withComments,
@@ -40,6 +43,7 @@ import { inspectorStates, openEditMode, pickToEdit } from './gallery/states/insp
 import { answerError, panelStates } from './gallery/states/panel';
 import { pagesMenuStates } from './gallery/states/pagesMenu';
 import { pinsStates } from './gallery/states/pins';
+import { sidebarStates } from './gallery/states/sidebar';
 import { popoverStates } from './gallery/states/popover';
 import { stageStates } from './gallery/states/stage';
 import { threadStates } from './gallery/states/thread';
@@ -139,6 +143,45 @@ for (const theme of THEMES) {
 					open,
 					reopen: async (options) => open({ ...lastOptions, ...options }),
 					shoot,
+				});
+			});
+		});
+	});
+}
+
+// The sidebar view (12f) at a typical sidebar size, numbered after the chrome's shots.
+for (const theme of THEMES) {
+	test.describe(`${theme} sidebar shots`, { tag: '@serial' }, () => {
+		sidebarStates.forEach(({ state, sidebarState }, index) => {
+			const number = pad2(states.length + index + 1);
+			test(`${number} sidebar ${state}`, async ({ page }) => {
+				// Evidence at rest: theme.css drops every transition under reduced motion (the sidebar's
+				// CSP refuses the injected style tag openScene uses).
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				await openSidebarHarness({ page, theme, width: 300, height: 640 });
+				if (sidebarState !== undefined) {
+					await postSidebarState(page, sidebarState);
+				}
+				await settle(page);
+				const id = `${number}-sidebar-${state}-${theme}`;
+				await sweep(page, theme, `${number}-sidebar-${state}`);
+				await page.screenshot({
+					path: join(OUT, `${id}.png`),
+					animations: 'disabled',
+					caret: 'hide',
+				});
+				manifest.push({
+					id,
+					surface: 'sidebar',
+					state,
+					theme,
+					file: `${id}.png`,
+					kind: 'viewport',
+					setup:
+						sidebarState === undefined
+							? 'Before the first sidebar:state.'
+							: `sidebar:state ${JSON.stringify({ mcp: sidebarState.mcp, agents: sidebarState.agents.map((row) => `${row.agent}:${row.status}`), copySetup: sidebarState.copySetup })}, 300 x 640.`,
+					notes: '',
 				});
 			});
 		});

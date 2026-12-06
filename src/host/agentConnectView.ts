@@ -7,11 +7,13 @@ import * as vscode from 'vscode';
 import { COPY_AGENT_SETUP_COMMAND } from '../commands/commandIds';
 import { isErrno } from '../disk/errors';
 import { layoutEntryKind, readUtf8IfExists } from '../disk/layoutFs';
+import { VIBEBOARD_VERSION } from '../mcp/mcpIdentity';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
 	type CliStatus,
 	type ConnectAgent,
 	AGENT_SPECS,
+	CONNECT_AGENTS,
 	CONNECT_FAILED_MESSAGE,
 	COPIED_SETUP_MESSAGE,
 	COPY_FAILED_MESSAGE,
@@ -27,6 +29,8 @@ import {
 } from './agentConnect';
 import { type EntryRead, findProjectRoot, readEntry } from './agentEntries';
 import { firstWorkspaceFolder, logDiskError } from './hostFs';
+import { agentUpdatesFromReads } from './sidebarHome';
+import { setSidebarAgents } from './sidebarHomeView';
 import { syncStableServer } from './stableServer';
 
 type ConnectState = {
@@ -34,8 +38,6 @@ type ConnectState = {
 	outputChannel: vscode.OutputChannel;
 	ports: PanelPorts;
 };
-
-const AGENTS = Object.keys(AGENT_SPECS) as ConnectAgent[];
 
 let state: ConnectState | undefined;
 // Last started wins: a refresh that finishes after a newer one started sets nothing.
@@ -54,7 +56,7 @@ export const installStableServer = async ({
 		await syncStableServer({
 			extensionRoot: extensionUri.fsPath,
 			home: homedir(),
-			bundled: process.env.VIBEBOARD_VERSION ?? '0.0.0',
+			bundled: VIBEBOARD_VERSION,
 			log: (line) => {
 				outputChannel.appendLine(line);
 			},
@@ -154,7 +156,7 @@ const isRunnable = async (filePath: string): Promise<boolean> => {
 // D3: a PATH lookup, never a shell or the CLI itself.
 // ponytail: a CLI reached only through a shell alias or function, or installed after the editor
 // started into a folder that was not yet on PATH, reads as missing ("connect anyway" still works:
-// a new terminal loads the fresh shell PATH; the agents after Codex then show no line, only their
+// a new terminal loads the fresh shell PATH; the agents after Codex then show no row, only their
 // palette command, 12e D2). A bare-name match may be an unrelated `grok` or `opencode` binary.
 // Upgrade path: ask the login shell (`$SHELL -ilc 'command -v claude'`) when PATH misses.
 const cliStatus = async (agent: ConnectAgent): Promise<CliStatus> =>
@@ -169,27 +171,6 @@ const cliStatus = async (agent: ConnectAgent): Promise<CliStatus> =>
 		? 'found'
 		: 'missing';
 
-const setContext = async (key: string, value: string): Promise<void> => {
-	await vscode.commands.executeCommand('setContext', key, value);
-};
-
-// A failed read keeps the key as it was; the config's contents never reach the log.
-const applyRead = async ({
-	agent,
-	read,
-	outputChannel,
-}: {
-	agent: ConnectAgent;
-	read: EntryRead;
-	outputChannel: vscode.OutputChannel;
-}): Promise<void> => {
-	if ('failed' in read) {
-		outputChannel.appendLine(configReadFailedLine({ agent, reason: read.failed }));
-		return;
-	}
-	await setContext(AGENT_SPECS[agent].entryContextKey, read.status);
-};
-
 const refreshOnce = async (current: ConnectState): Promise<void> => {
 	const folder = trustedFolder();
 	if (folder === undefined) {
@@ -198,26 +179,23 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 	refreshGeneration += 1;
 	const generation = refreshGeneration;
 	const [reads, clis] = await Promise.all([
-		Promise.all(AGENTS.map((agent) => readAgent(agent, folder))),
-		Promise.all(AGENTS.map(cliStatus)),
+		Promise.all(CONNECT_AGENTS.map((agent) => readAgent(agent, folder))),
+		Promise.all(CONNECT_AGENTS.map(cliStatus)),
 	]);
 	if (generation !== refreshGeneration) {
 		return;
 	}
-	await Promise.all(
-		AGENTS.flatMap((agent, index) => {
-			const read = reads[index];
-			return [
-				read === undefined
-					? Promise.resolve()
-					: applyRead({ agent, read, outputChannel: current.outputChannel }),
-				setContext(AGENT_SPECS[agent].cliContextKey, clis[index] ?? 'missing'),
-			];
-		}),
-	);
+	for (const [index, agent] of CONNECT_AGENTS.entries()) {
+		const read = reads[index];
+		// The config never reaches the log, only the reason.
+		if (read !== undefined && 'failed' in read) {
+			current.outputChannel.appendLine(configReadFailedLine({ agent, reason: read.failed }));
+		}
+	}
+	setSidebarAgents(agentUpdatesFromReads(reads, clis));
 };
 
-/** Re-reads every agent's entry and CLIs into the sidebar context keys; a no-op before register. */
+/** Re-reads every agent's entry and CLI into the sidebar; a no-op before register. */
 export const refreshAgentConnect = (): void => {
 	const current = state;
 	if (current === undefined) {
@@ -266,7 +244,7 @@ const connect = async (current: ConnectState, agent: ConnectAgent): Promise<void
 	if (folder === undefined || pathArg === undefined || read === undefined || 'failed' in read) {
 		return;
 	}
-	await setContext(AGENT_SPECS[agent].entryContextKey, read.status);
+	setSidebarAgents({ [agent]: { entry: read.status } });
 	// Claude resolves the same project root from any folder inside the repo.
 	const terminal = vscode.window.createTerminal({
 		name: AGENT_SPECS[agent].terminalName,
@@ -336,7 +314,7 @@ export const registerAgentConnect = ({
 				refreshAgentConnect();
 			}
 		}),
-		...AGENTS.map((agent) =>
+		...CONNECT_AGENTS.map((agent) =>
 			vscode.commands.registerCommand(AGENT_SPECS[agent].commandId, () => {
 				runConnect(current, agent);
 			}),

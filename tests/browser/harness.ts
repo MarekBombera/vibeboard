@@ -20,6 +20,10 @@ import type {
 	HostMessage,
 	PostedCanvasFrame,
 } from '../../src/webview/hostMessages';
+import {
+	parseSidebarAction,
+	type SidebarStateMessage,
+} from '../../src/webview/sidebar/sidebarMessages';
 import type { StageView } from '../../src/webview/stageGeometry';
 import { DEFAULT_STYLES, VSCODE_THEME_VARIABLES, type VscodeTheme } from './vscodeHost';
 
@@ -35,9 +39,15 @@ type HarnessRecord = {
 	frameMessages: FrameMessageRecord[];
 };
 
+type SidebarHarnessRecord = {
+	posted: unknown[];
+	violations: string[];
+};
+
 declare global {
 	interface Window {
 		__cdHarness: HarnessRecord;
+		__cdSidebar: SidebarHarnessRecord;
 	}
 }
 
@@ -61,6 +71,7 @@ const CONTENT_TYPES: Record<string, string> = {
 	'.js': 'text/javascript',
 	'.css': 'text/css',
 	'.map': 'application/json',
+	'.svg': 'image/svg+xml',
 };
 
 // With a host theme, the page gets what Cursor gives a webview, in Cursor's order: its default
@@ -468,4 +479,164 @@ export const expectBoxNear = (actual: Box, expected: Box): void => {
 	expect(Math.abs(actual.y - expected.y)).toBeLessThanOrEqual(1);
 	expect(Math.abs(actual.width - expected.width)).toBeLessThanOrEqual(1);
 	expect(Math.abs(actual.height - expected.height)).toBeLessThanOrEqual(1);
+};
+
+// The sidebar webview view (12f): its own bundle under the strict sidebar CSP. The page mirrors
+// buildSidebarHtml (src/panel/sidebarHtml.ts) minus asWebviewUri, always under a host theme.
+
+const SIDEBAR_DIST = join(__dirname, '..', '..', 'dist', 'sidebar');
+const LOGO_PATH = join(__dirname, '..', '..', 'media', 'logo.svg');
+
+// The policy buildSidebarHtml sets (sidebarHtml.test.ts pins the original): no style-src-attr.
+const SIDEBAR_CSP = [
+	"default-src 'none'",
+	`style-src 'nonce-${HARNESS_NONCE}' ${HARNESS_ORIGIN}`,
+	`script-src 'nonce-${HARNESS_NONCE}' ${HARNESS_ORIGIN}`,
+	`img-src ${HARNESS_ORIGIN}`,
+].join('; ');
+
+// Records every post and every CSP violation the page reports, from before the bundle runs. The
+// view is transparent; the html fill stands in for the Side Bar VS Code paints behind it, so shots
+// and the contrast sweep see the real surface.
+const sidebarPage = (theme: VscodeTheme): string => `<!DOCTYPE html>
+<html lang="en" data-surface="sidebar">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	${hostHead(theme)}
+	<style nonce="${HARNESS_NONCE}">html { background: var(--vscode-sideBar-background); }</style>
+	<title>Vibeboard</title>
+	<link rel="stylesheet" nonce="${HARNESS_NONCE}" href="/sidebar.css">
+</head>
+<body class="vscode-${theme}">
+	<div id="svelte-root" data-logo-src="${HARNESS_ORIGIN}/media/logo.svg">
+		<p>Vibeboard could not load its sidebar. Reinstall the extension, or run pnpm compile in a development checkout.</p>
+	</div>
+	<script nonce="${HARNESS_NONCE}">
+		const record = { posted: [], violations: [] };
+		window.__cdSidebar = record;
+		document.addEventListener('securitypolicyviolation', (event) => {
+			record.violations.push(event.violatedDirective + ' ' + (event.blockedURI || event.sample));
+		});
+		window.acquireVsCodeApi = () => ({
+			postMessage: (message) => { record.posted.push(structuredClone(message)); },
+		});
+	</script>
+	<script type="module" nonce="${HARNESS_NONCE}" src="/sidebar.js"></script>
+</body>
+</html>`;
+
+const SIDEBAR_FILES: Record<string, string> = {
+	'/sidebar.js': join(SIDEBAR_DIST, 'sidebar.js'),
+	'/sidebar.css': join(SIDEBAR_DIST, 'sidebar.css'),
+	'/sidebar.js.map': join(SIDEBAR_DIST, 'sidebar.js.map'),
+	'/media/logo.svg': LOGO_PATH,
+};
+
+// Every row kind at once: the MCP row, one agent per status, the more-agents line and the Other
+// agents row.
+export const FULL_SIDEBAR_STATE: SidebarStateMessage = {
+	type: 'sidebar:state',
+	version: '0.5.0',
+	mcp: 'registered',
+	agents: [
+		{ agent: 'claude', label: 'Claude Code', status: 'current' },
+		{
+			agent: 'codex',
+			label: 'Codex',
+			status: 'missing',
+			installUrl: 'https://learn.chatgpt.com/docs/codex/cli',
+		},
+		{ agent: 'gemini', label: 'Gemini CLI', status: 'stale' },
+		{ agent: 'copilot', label: 'Copilot CLI', status: 'found' },
+	],
+	copySetup: true,
+	moreAgents: ['Qwen Code', 'OpenCode', 'Grok Build CLI'],
+};
+
+// Every sidebar → host post so far, each checked against the host's parse schema.
+export const sidebarActions = async (page: Page): Promise<unknown[]> => {
+	const messages = await page.evaluate(() => window.__cdSidebar.posted);
+	for (const message of messages) {
+		const parsed = parseSidebarAction(message);
+		if (!parsed.success) {
+			const type = isRecord(message) ? String(message.type) : typeof message;
+			throw new Error(`The sidebar posted a malformed ${type}: ${parsed.error.message}`);
+		}
+	}
+	return messages;
+};
+
+export const sidebarCspViolations = (page: Page): Promise<string[]> =>
+	page.evaluate(() => window.__cdSidebar.violations);
+
+export const sidebarCard = (page: Page): Locator =>
+	page.getByRole('region', { name: 'Connect your agent', exact: true });
+
+export const sidebarButton = (page: Page, name: string): Locator =>
+	page.getByRole('button', { name, exact: true });
+
+export const sidebarLink = (page: Page, name: string): Locator =>
+	page.getByRole('link', { name, exact: true });
+
+// Opens the sidebar at a view size (300 x 640 by default) and waits for its sidebar:ready.
+export const openSidebarHarness = async ({
+	page,
+	theme = 'dark',
+	width = 300,
+	height = 640,
+}: {
+	page: Page;
+	theme?: VscodeTheme;
+	width?: number;
+	height?: number;
+}): Promise<void> => {
+	await page.setViewportSize({ width, height });
+	await page.context().unrouteAll();
+	await page.context().route('**/*', async (route) => {
+		const url = new URL(route.request().url());
+		if (url.origin !== HARNESS_ORIGIN) {
+			await route.abort();
+			return;
+		}
+		if (url.pathname === '/') {
+			await route.fulfill({
+				contentType: 'text/html',
+				headers: { 'content-security-policy': SIDEBAR_CSP },
+				body: sidebarPage(theme),
+			});
+			return;
+		}
+		const file = SIDEBAR_FILES[url.pathname];
+		const contentType = CONTENT_TYPES[extname(url.pathname)];
+		if (file === undefined || contentType === undefined) {
+			await route.fulfill({ status: 404 });
+			return;
+		}
+		await route.fulfill({ contentType, body: readFileSync(file) });
+	});
+	await page.goto(`${HARNESS_ORIGIN}/`);
+	await expect
+		.poll(async () =>
+			(await sidebarActions(page)).some((message) => isMessageOfType(message, 'sidebar:ready')),
+		)
+		.toBe(true);
+};
+
+// A host → sidebar post (any value, so a malformed one can be sent too). Resolves once the
+// sidebar's listener, registered first, has run.
+export const postSidebarState = async (page: Page, state: unknown): Promise<void> => {
+	await page.evaluate(
+		(message) =>
+			new Promise<void>((resolve) => {
+				const handled = (): void => {
+					window.removeEventListener('message', handled);
+					resolve();
+				};
+				window.addEventListener('message', handled);
+				window.postMessage(message, '*');
+			}),
+		state,
+	);
+	await nextAnimationFrame(page);
 };

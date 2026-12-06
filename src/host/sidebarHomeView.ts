@@ -1,0 +1,134 @@
+import * as vscode from 'vscode';
+
+import { VIBEBOARD_VERSION } from '../mcp/mcpIdentity';
+import { buildSidebarHtml, sidebarResourceRoots } from '../panel/sidebarHtml';
+import { parseSidebarAction } from '../webview/sidebar/sidebarMessages';
+import {
+	type SidebarAgentUpdates,
+	type SidebarFolder,
+	type SidebarStatus,
+	actionCommand,
+	mergeSidebarStatus,
+	sidebarState,
+} from './sidebarHome';
+import { SIDEBAR_HOME_VIEW_ID, type SidebarPorts, mcpStatusValue } from './sidebarPages';
+
+// Never cleared on view dispose or folder change (parity with the context keys it replaces).
+let status: SidebarStatus = { agents: {} };
+let ports: SidebarPorts | undefined;
+let currentView: vscode.WebviewView | undefined;
+
+const currentFolder = ({ isTrusted, workspaceRoot }: SidebarPorts): SidebarFolder => {
+	if (workspaceRoot() === undefined) {
+		return 'none';
+	}
+	return isTrusted() ? 'trusted' : 'untrusted';
+};
+
+// Every post is the whole state, so a post lost to a hidden or reloading view is repaired by the
+// next one or by `sidebar:ready` (12f-D7).
+const postSidebarState = (): void => {
+	const view = currentView;
+	const current = ports;
+	if (view === undefined || current === undefined) {
+		return;
+	}
+	const state = sidebarState({
+		folder: currentFolder(current),
+		status,
+		version: VIBEBOARD_VERSION,
+	});
+	void view.webview.postMessage(state).then(undefined, (error: unknown) => {
+		current.log('sidebar.post', error);
+	});
+};
+
+const handleSidebarMessage = (raw: unknown, current: SidebarPorts): void => {
+	const parsed = parseSidebarAction(raw);
+	if (!parsed.success) {
+		current.log(
+			'sidebar.message',
+			new Error('Malformed sidebar message.', { cause: parsed.error }),
+		);
+		return;
+	}
+	const action = parsed.data;
+	if (action.type === 'sidebar:ready') {
+		postSidebarState();
+		return;
+	}
+	const command = actionCommand(action);
+	if (command === undefined) {
+		current.log('sidebar.message', new Error('Unknown agent in sidebar:connect.'));
+		return;
+	}
+	// Fire-and-forget: each command shows its own refusals and errors.
+	void vscode.commands.executeCommand(command).then(undefined, (error: unknown) => {
+		current.log('sidebar.action', error);
+	});
+};
+
+/** Records the MCP registration result and posts the new state. */
+export const setSidebarMcpStatus = ({ mcpAvailable }: { mcpAvailable: boolean }): void => {
+	status = { ...status, mcp: mcpStatusValue(mcpAvailable) };
+	postSidebarState();
+};
+
+/** Merges agent entry and CLI reads (per field) and posts the new state. */
+export const setSidebarAgents = (updates: SidebarAgentUpdates): void => {
+	status = mergeSidebarStatus(status, updates);
+	postSidebarState();
+};
+
+// No retainContextWhenHidden: a reload ends with `sidebar:ready`, which re-posts the state.
+export const registerSidebarHome = ({
+	context,
+	ports: sidebarPorts,
+	onVisible,
+}: {
+	context: vscode.ExtensionContext;
+	ports: SidebarPorts;
+	onVisible: () => void;
+}): void => {
+	ports = sidebarPorts;
+	const provider: vscode.WebviewViewProvider = {
+		resolveWebviewView: (view) => {
+			const { extensionUri } = context;
+			view.webview.options = {
+				enableScripts: true,
+				localResourceRoots: sidebarResourceRoots(extensionUri),
+			};
+			const listeners = [
+				view.webview.onDidReceiveMessage((message: unknown) => {
+					handleSidebarMessage(message, sidebarPorts);
+				}),
+				view.onDidChangeVisibility(() => {
+					if (view.visible) {
+						onVisible();
+					}
+				}),
+			];
+			view.webview.html = buildSidebarHtml({ webview: view.webview, extensionUri });
+			currentView = view;
+			onVisible();
+			view.onDidDispose(() => {
+				for (const listener of listeners) {
+					listener.dispose();
+				}
+				if (currentView === view) {
+					currentView = undefined;
+				}
+			});
+		},
+	};
+	context.subscriptions.push(
+		vscode.window.registerWebviewViewProvider(SIDEBAR_HOME_VIEW_ID, provider),
+		{
+			dispose: () => {
+				if (ports === sidebarPorts) {
+					ports = undefined;
+				}
+			},
+		},
+	);
+};

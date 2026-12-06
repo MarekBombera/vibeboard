@@ -17,6 +17,7 @@ import {
 } from '../disk/layout';
 import {
 	VIBEBOARD_MCP_SERVER_NAME,
+	VIBEBOARD_VERSION,
 	VIBEBOARD_WORKSPACE_ROOT_ENV,
 	VIBEBOARD_WORKSPACE_ROOTS_ENV,
 } from './mcpIdentity';
@@ -44,7 +45,7 @@ const makeTempRoot = async (): Promise<string> => {
 const connectContractPair = async (): Promise<Client> => {
 	contractServer = new McpServer({
 		name: VIBEBOARD_MCP_SERVER_NAME,
-		version: process.env.VIBEBOARD_VERSION ?? '0.0.0',
+		version: VIBEBOARD_VERSION,
 	});
 	registerArtboardTools(contractServer);
 	contractClient = new Client({ name: 'vibeboard-contract', version: '0.0.0' });
