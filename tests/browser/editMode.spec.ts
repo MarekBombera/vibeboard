@@ -545,6 +545,34 @@ test('typing previews; blur saves once with the raw liveText; the answer and ech
 	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
 });
 
+test('an edit answered after a reload post rebuilt its frame from the base reloads to show the edit', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await field(page, 'text').fill('New');
+	await field(page, 'text').blur();
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
+	const [request] = await editsPosted(page);
+	const loads = await loadsOf(page, 'a');
+	// Reload from disk while the edit is in flight: the iframe is rebuilt from the base HTML.
+	await postToChrome(page, { ...canvasUpdated([EDIT_FRAME]), reload: true });
+	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
+	await expect(await inFrame(page, '#title')).toHaveText('Title');
+	await postToChrome(
+		page,
+		editedAnswer({
+			request: request ?? {},
+			change: renamedTitle,
+			hash: hashHtml('new'),
+			generation: 2,
+		}),
+	);
+	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 2);
+	await expect(await inFrame(page, '#title')).toHaveText('New');
+});
+
 test('Enter commits font size and keeps focus; colour commits on change as #rrggbb', async ({
 	page,
 }) => {

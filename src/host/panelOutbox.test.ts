@@ -103,6 +103,18 @@ test('canvas:updated without an error is not followed by artboard:error', () => 
 	assert.deepEqual(types(), ['canvas:updated']);
 });
 
+test('canvas:updated carries reload only when the snapshot was posted with it', () => {
+	const { outbox, posted } = setup();
+	outbox.markReady();
+	outbox.postSnapshot(snapshot());
+	outbox.postSnapshot(snapshot(), { reload: true });
+	outbox.postSnapshot(snapshot(), {});
+	const reloads = posted
+		.filter((message) => message.type === 'canvas:updated')
+		.map((message) => ('reload' in message ? message.reload : 'absent'));
+	assert.deepEqual(reloads, ['absent', true, 'absent']);
+});
+
 test('reads the CSP nonce at flush time, not when the view was queued', () => {
 	const { outbox, posted, nonce } = setup();
 	outbox.postSnapshot(snapshot());
@@ -158,11 +170,19 @@ test('an answer before ready is dropped and never replayed; after ready it posts
 	outbox.postAnswer({ type: 'page:saved', requestId: 'p1' });
 	outbox.markReady();
 	assert.deepEqual(types(), []);
-	outbox.postAnswer({ type: 'ui:error', requestId: 'r2', message: 'Pick it again.' });
+	outbox.postAnswer({
+		type: 'ui:error',
+		requestId: 'r2',
+		message: 'Another Vibeboard write is in progress. Retry in a moment.',
+	});
 	outbox.postAnswer({ type: 'page:saved', requestId: 'p2' });
 	outbox.markReady();
 	assert.deepEqual(posted, [
-		{ type: 'ui:error', requestId: 'r2', message: 'Pick it again.' },
+		{
+			type: 'ui:error',
+			requestId: 'r2',
+			message: 'Another Vibeboard write is in progress. Retry in a moment.',
+		},
 		{ type: 'page:saved', requestId: 'p2' },
 	]);
 });

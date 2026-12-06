@@ -31,6 +31,8 @@ type ArtboardPanelHandlers = {
 	onHistoryRequest: (value: unknown) => void;
 	onCommentRequest: (value: unknown) => void;
 	onPageRequest: (value: unknown) => void;
+	// panel:reload, Reload from disk in the chrome: not a request, no answer.
+	onReload: () => void;
 };
 
 let handlers: ArtboardPanelHandlers | undefined;
@@ -65,7 +67,7 @@ export type PanelPorts = {
 	workspaceRoot: () => string | undefined;
 	log: (scope: string, error: unknown) => void;
 	postAnswer: (answer: PanelAnswer) => void;
-	postSnapshot: (snapshot: CanvasSnapshot) => void;
+	postSnapshot: (snapshot: CanvasSnapshot, options?: { reload?: true }) => void;
 	postComments: (comments: Omit<CommentsUpdatedMessage, 'type'>) => void;
 	writeClipboard: (text: string) => Promise<void>;
 	// The native modal; true only when the user picks action.
@@ -81,8 +83,8 @@ export const createPanelPorts = (outputChannel: vscode.OutputChannel): PanelPort
 	postAnswer: (answer) => {
 		outbox.postAnswer(answer);
 	},
-	postSnapshot: (snapshot) => {
-		outbox.postSnapshot(snapshot);
+	postSnapshot: (snapshot, options) => {
+		outbox.postSnapshot(snapshot, options);
 	},
 	postComments: (comments) => {
 		outbox.postComments(comments);
@@ -150,10 +152,14 @@ export const openArtboardPanel = ({
 			return;
 		}
 		const parsed = parseChromeMessage(message);
-		if (!(parsed.success && parsed.data.type === 'artboard:ready')) {
+		if (!parsed.success) {
 			return;
 		}
-		outbox.markReady();
+		if (parsed.data.type === 'panel:reload') {
+			handlers?.onReload();
+		} else if (parsed.data.type === 'artboard:ready') {
+			outbox.markReady();
+		}
 	});
 	let wasVisible = panel.visible;
 	panel.onDidChangeViewState(() => {

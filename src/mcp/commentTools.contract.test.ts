@@ -8,6 +8,7 @@ import { afterEach, test, vi } from 'vite-plus/test';
 
 import { registerArtboardTools } from './artboardTools';
 import { addComment } from '../disk/comments';
+import { hashHtml } from '../disk/hash';
 import {
 	FIRST_PAGE_ID,
 	artboardHtmlPathSegments,
@@ -202,6 +203,7 @@ const seedHeroComment = async (
 		comment: {
 			frameId: 'hero',
 			generation: 1,
+			hash: hashHtml(HERO_HTML),
 			selector: 'h1',
 			tagName: 'h1',
 			text: 'Hello',

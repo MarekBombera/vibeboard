@@ -45,7 +45,13 @@ const savedTarget = {
 	styles: {},
 	isPage: false,
 };
-const savedDraft = { frameId: 'a', generation: 2, target: savedTarget, body: 'Bolder' };
+const savedDraft = {
+	frameId: 'a',
+	generation: 2,
+	hash: `sha256:${'a'.repeat(64)}`,
+	target: savedTarget,
+	body: 'Bolder',
+};
 const savedSlot = { pageId: 'page-1', draft: savedDraft };
 const savedUi = {
 	mode: 'comment',
@@ -117,17 +123,37 @@ test('saved comment UI: a malformed draft is dropped alone', () => {
 			JSON.stringify(broken),
 		);
 	}
-	// At the body cap it is kept; pendingRequestId and error are never restored.
+	// At the body cap it is kept; pendingRequestId, error and errorAction are never restored.
 	const atCap = { ...savedDraft, body: 'a'.repeat(2000) };
 	assert.deepEqual(
 		parseSavedCommentUi({
 			commentDraft: {
 				pageId: 'page-1',
-				draft: { ...atCap, pendingRequestId: 'r1', error: 'Pick it again.' },
+				draft: {
+					...atCap,
+					pendingRequestId: 'r1',
+					error: 'Another Vibeboard write is in progress. Retry in a moment.',
+					errorAction: 'reload',
+				},
 			},
 		}).commentDraft,
 		{ pageId: 'page-1', draft: atCap },
 	);
+});
+
+test('saved comment UI: a draft without a hash, or with a non-hash, restores with an empty hash', () => {
+	const { hash: _hash, ...withoutHash } = savedDraft;
+	for (const draft of [
+		withoutHash,
+		{ ...savedDraft, hash: 'sha256:abc' },
+		{ ...savedDraft, hash: 7 },
+	]) {
+		assert.deepEqual(
+			parseSavedCommentUi({ commentDraft: { pageId: 'page-1', draft } }).commentDraft,
+			{ pageId: 'page-1', draft: { ...savedDraft, hash: '' } },
+			JSON.stringify(draft),
+		);
+	}
 });
 
 test('saved comment UI: a draft without a good page id is dropped alone', () => {

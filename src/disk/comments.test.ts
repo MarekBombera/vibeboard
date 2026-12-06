@@ -30,6 +30,7 @@ import {
 import { cachedArtboardDocument } from './commentViews';
 import { COMMENT_BODY_MESSAGE, type NewComment } from './commentsFile';
 import { HINT_CHECK_BUDGET, parseArtboardDocument } from './commentTarget';
+import { hashHtml } from './hash';
 import {
 	ArtboardNotFoundError,
 	CommentNotFoundError,
@@ -130,6 +131,7 @@ const seedHero = async (
 const pick = (overrides: Partial<NewComment> = {}): NewComment => ({
 	frameId: 'hero',
 	generation: 1,
+	hash: hashHtml(HERO_HTML),
 	selector: 'h1',
 	tagName: 'h1',
 	text: 'Hello',
@@ -163,14 +165,14 @@ test('an agreeing element pick stores a fingerprint', async () => {
 
 test('tag mismatch, text mismatch, 0 matches and 2+ matches store no fingerprint', async () => {
 	const workspaceRoot = await makeTempRoot();
-	await seedHero(workspaceRoot, {
-		html: '<!DOCTYPE html><html><body><h1>Hello</h1><h1>Hello</h1></body></html>',
-	});
+	const html = '<!DOCTYPE html><html><body><h1>Hello</h1><h1>Hello</h1></body></html>';
+	await seedHero(workspaceRoot, { html });
+	const hash = hashHtml(html);
 	const cases: NewComment[] = [
-		pick({ tagName: 'p' }),
-		pick({ text: 'Nope' }),
-		pick({ selector: 'h2', tagName: 'h2', text: '' }),
-		pick({ selector: 'h1' }),
+		pick({ tagName: 'p', hash }),
+		pick({ text: 'Nope', hash }),
+		pick({ selector: 'h2', tagName: 'h2', text: '', hash }),
+		pick({ selector: 'h1', hash }),
 	];
 	for (const comment of cases) {
 		const stored = await addComment({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, comment });
@@ -205,6 +207,42 @@ test('a generation mismatch throws PickOutdatedError and writes nothing', async 
 		),
 		'missing',
 	);
+});
+
+test('a pick on HTML two hand edits replaced (same generation, other hash) is refused', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await seedHero(workspaceRoot);
+	const htmlPath = join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero'));
+	const firstEdit = HERO_HTML.replace('Hello', 'Hi');
+	await writeFile(htmlPath, firstEdit, 'utf8');
+	await writeFile(htmlPath, HERO_HTML.replace('Hello', 'Hey'), 'utf8');
+	await assert.rejects(
+		addComment({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			comment: pick({ generation: 2, hash: hashHtml(firstEdit), text: 'Hi' }),
+		}),
+		PickOutdatedError,
+	);
+	assert.equal(
+		await readFile(join(workspaceRoot, ...commentsPathSegments(FIRST_PAGE_ID)), 'utf8').catch(
+			() => 'missing',
+		),
+		'missing',
+	);
+});
+
+test('a stored meta hash in upper-case hex matches its HTML', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await seedHero(workspaceRoot);
+	const metaPath = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
+	const meta = JSON.parse(await readFile(metaPath, 'utf8')) as { hash: string };
+	const upper = `sha256:${meta.hash.slice('sha256:'.length).toUpperCase()}`;
+	await writeFile(metaPath, JSON.stringify({ ...meta, hash: upper }), 'utf8');
+	const comment = await addComment({
+		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+		comment: pick(),
+	});
+	assert.equal(comment.version, 1);
 });
 
 test('a missing frame throws ArtboardNotFoundError', async () => {
@@ -708,7 +746,14 @@ test('an unreadable frame still lists every comment', async () => {
 	});
 	const otherComment = await addComment({
 		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
-		comment: pick({ frameId: 'other', selector: 'p', tagName: 'p', text: 'other', body: 'other' }),
+		comment: pick({
+			frameId: 'other',
+			hash: hashHtml('<p>other</p>'),
+			selector: 'p',
+			tagName: 'p',
+			text: 'other',
+			body: 'other',
+		}),
 	});
 	const htmlPath = join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero'));
 	const html = await readFile(htmlPath, 'utf8');

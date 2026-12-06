@@ -16,10 +16,11 @@ import type * as editHistory from './editHistory';
 
 // The nonce and the history flags are added at send time.
 type CanvasHostView = {
-	updated: Omit<CanvasUpdatedMessage, 'type' | 'cspNonce' | 'frames'> & {
+	updated: Omit<CanvasUpdatedMessage, 'type' | 'cspNonce' | 'frames' | 'reload'> & {
 		frames: CanvasViewFrame[];
 	};
 	errorMessage?: string;
+	reload?: true;
 };
 
 type UiStatusPartial = Partial<Omit<UiStatusMessage, 'type'>>;
@@ -34,7 +35,7 @@ export type PanelAnswer =
 	| UiErrorMessage;
 
 type PanelOutbox = {
-	postSnapshot: (snapshot: CanvasSnapshot) => void;
+	postSnapshot: (snapshot: CanvasSnapshot, options?: { reload?: true }) => void;
 	postUiStatus: (partial: UiStatusPartial) => void;
 	postComments: (comments: Omit<CommentsUpdatedMessage, 'type'>) => void;
 	postAnswer: (answer: PanelAnswer) => void;
@@ -67,10 +68,12 @@ export const createPanelOutbox = ({
 		if (!chromeReady || pendingView === undefined) {
 			return;
 		}
-		const { updated } = pendingView;
+		const { updated, reload } = pendingView;
 		post({
 			type: 'canvas:updated',
 			...updated,
+			// Only on a reload refresh's view, so every other post is as before.
+			...(reload === true ? { reload } : {}),
 			// The posted page's flags only: the same frame id on another page is another history.
 			frames: updated.frames.map((frame) => ({
 				...frame,
@@ -111,7 +114,7 @@ export const createPanelOutbox = ({
 	};
 
 	return {
-		postSnapshot: (snapshot) => {
+		postSnapshot: (snapshot, options) => {
 			keepUnchangedHistories({ pageId: snapshot.pageId, frames: snapshot.frames });
 			pendingView = {
 				updated: {
@@ -122,6 +125,7 @@ export const createPanelOutbox = ({
 					pages: snapshot.pages,
 				},
 				errorMessage: snapshot.errorMessage,
+				...(options?.reload === true ? { reload: true } : {}),
 			};
 			postUiStatus({ handoffStale: snapshot.handoffStale });
 			flushView();

@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { PICK_OUTDATED_MESSAGE } from '../../../../src/disk/layout';
 import {
 	boxOf,
 	clickAt,
@@ -137,6 +138,26 @@ popoverState(
 				'Could not save the comment. Fix .vibeboard/pages/page-1/comments.json and try again.',
 			requestId: String(request.requestId),
 		});
+		await shootPopover(session);
+	},
+);
+popoverState(
+	'outdated-reload',
+	'Typed a body, pressed Add comment, host answered ui:error PICK_OUTDATED with action reload: the copy and the Reload from disk button show.',
+	async (session) => {
+		const { page } = session;
+		await session.open({});
+		await pickElement(page, 'home', '#hero-sub');
+		await page.keyboard.type('Tighten this copy.');
+		await page.keyboard.press('Enter');
+		const request = await lastRequest(page, 'comment:create');
+		await postToChrome(page, {
+			type: 'ui:error',
+			message: PICK_OUTDATED_MESSAGE,
+			requestId: String(request.requestId),
+			action: 'reload',
+		});
+		await expect(popover(page).getByRole('button', { name: 'Reload from disk' })).toBeVisible();
 		await shootPopover(session);
 	},
 );

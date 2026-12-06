@@ -336,6 +336,49 @@ test('a stale tile post and an outside change merge as before; the change ends t
 	assert.deepEqual(outside.replacedHashes, []);
 });
 
+test('a reload post reloads every iframe, even identical, takes a stale pre-write read, keeps a tile', () => {
+	const records = [measured('a'), measured('b')];
+	const identical = mergeCanvasFrames({
+		records,
+		frames: [posted('a'), posted('b')],
+		reload: true,
+	});
+	assert.deepEqual(
+		identical.map((record) => record.documentVersion),
+		records.map((record) => record.documentVersion + 1),
+	);
+	assert.deepEqual(
+		identical.map((record) => record.guard),
+		[
+			{ lastGrowth: 0, frozen: false },
+			{ lastGrowth: 0, frozen: false },
+		],
+	);
+	// The H2 shape: disk went back to a hash the user's own save replaced, with an older generation.
+	const echoed = only(
+		mergeCanvasFrames({ records: [adopted()], frames: [posted('a', { ...answer })] }),
+	);
+	const stale = only(mergeCanvasFrames({ records: [echoed], frames: [posted('a')], reload: true }));
+	assert.equal(stale.hash, 'sha256:a');
+	assert.equal(stale.html, '<p>a</p>');
+	assert.equal(stale.documentHtml, '<p>a</p>');
+	assert.deepEqual(stale.replacedHashes, []);
+	// An echo of the user's own save on a reload post still clears the list.
+	const echoReload = only(
+		mergeCanvasFrames({ records: [adopted()], frames: [posted('a', { ...answer })], reload: true }),
+	);
+	assert.deepEqual(echoReload.replacedHashes, []);
+	const tile = only(
+		mergeCanvasFrames({
+			records: [measured('a')],
+			frames: [posted('a', { errorMessage: 'gone' })],
+			reload: true,
+		}),
+	);
+	assert.equal(tile.kind, 'tile');
+	assert.equal(tile.documentVersion, measured('a').documentVersion);
+});
+
 test('a forced reload rebuilds from the latest adopted copy, once', () => {
 	const reloaded = reloadFrame(adopted());
 	assert.equal(reloaded.documentHtml, answer.html);

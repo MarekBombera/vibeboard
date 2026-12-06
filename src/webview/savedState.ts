@@ -1,4 +1,5 @@
 import {
+	isArtboardHash,
 	isPageId,
 	MAX_COMMENT_BODY_CHARS,
 	MAX_COMMENTS,
@@ -92,11 +93,13 @@ const isSavedBody = (value: unknown): value is string =>
 // The frame id is only compared against live frame ids, so any non-empty string will do.
 const parseSavedDraft = (
 	value: unknown,
-): Omit<CommentDraft, 'pendingRequestId' | 'error'> | undefined => {
+): Omit<CommentDraft, 'pendingRequestId' | 'error' | 'errorAction'> | undefined => {
 	if (!isRecord(value) || !isRecord(value.target)) {
 		return undefined;
 	}
 	const { frameId, generation, body } = value;
+	// A 0.5.1 draft has no hash: '' reads as outdated against any live record, so it asks for a click.
+	const hash = typeof value.hash === 'string' && isArtboardHash(value.hash) ? value.hash : '';
 	if (
 		typeof frameId !== 'string' ||
 		frameId === '' ||
@@ -108,7 +111,7 @@ const parseSavedDraft = (
 		return undefined;
 	}
 	const target = pickFieldsSchema.safeParse(value.target);
-	return target.success ? { frameId, generation, target: target.data, body } : undefined;
+	return target.success ? { frameId, generation, hash, target: target.data, body } : undefined;
 };
 
 // Rebuilt entry by entry, so a bad entry drops alone. Object.fromEntries defines own keys, so an

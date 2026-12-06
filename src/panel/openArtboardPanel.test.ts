@@ -84,6 +84,9 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onHistoryRequest: handler('onHistoryRequest'),
 		onCommentRequest: handler('onCommentRequest'),
 		onPageRequest: handler('onPageRequest'),
+		onReload: () => {
+			calls.push(['onReload', { type: 'panel:reload' }]);
+		},
 	});
 	openArtboardPanel({ context: { extensionUri: {} } as unknown as vscode.ExtensionContext });
 	const cases: [string, unknown][] = [
@@ -92,6 +95,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		['onHistoryRequest', { type: 'artboard:history' }],
 		['onCommentRequest', { type: 'comment:reply' }],
 		['onPageRequest', { type: 'page:open' }],
+		['onReload', { type: 'panel:reload' }],
 	];
 	for (const [, message] of cases) {
 		panelMock.receive?.(message);
@@ -99,6 +103,8 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 	// Unclaimed and ready messages reach no handler.
 	panelMock.receive?.({ type: 'artboard:ready' });
 	panelMock.receive?.({ type: 'unknown' });
+	// A panel:reload with any other key is malformed: no handler.
+	panelMock.receive?.({ type: 'panel:reload', requestId: 'r-1' });
 	assert.deepEqual(calls, cases);
 });
 

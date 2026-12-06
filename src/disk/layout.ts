@@ -83,6 +83,10 @@ const HASH_BODY_PATTERN = /^[a-fA-F0-9]{64}$/;
 export const isArtboardHash = (value: string): boolean =>
 	value.startsWith(HASH_PREFIX) && HASH_BODY_PATTERN.test(value.slice(HASH_PREFIX.length));
 
+// PICK_OUTDATED's copy: the host's refusal and the chrome's outdated comment draft.
+export const PICK_OUTDATED_MESSAGE =
+	'This frame was updated while you were commenting. It is current now and your text is kept: click the element again.';
+
 // Shared by the panel's artboard:history type and the host's zod enum.
 export const HISTORY_STEPS = ['undo', 'redo'] as const;
 

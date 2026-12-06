@@ -35,6 +35,20 @@ test('a valid canvas:updated parses with its frames', () => {
 	});
 });
 
+test('canvas:updated takes reload: true only', () => {
+	assert.deepEqual(parseHostMessage({ ...validUpdate, reload: true }), {
+		...validUpdate,
+		reload: true,
+	});
+	assert.equal(parseHostMessage({ ...validUpdate, reload: false }), undefined);
+});
+
+test("ui:error takes action: 'reload' only", () => {
+	const answer = { type: 'ui:error', message: 'x', requestId: 'r1', action: 'reload' };
+	assert.deepEqual(parseHostMessage(answer), answer);
+	assert.equal(parseHostMessage({ ...answer, action: 'retry' }), undefined);
+});
+
 test('canvas:updated with any top-level field wrong is rejected', () => {
 	for (const broken of [
 		{ pageId: undefined },

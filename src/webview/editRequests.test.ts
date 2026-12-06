@@ -89,6 +89,9 @@ test('two commits: one in flight, the second goes out after the answer with its 
 	});
 	assert.equal(answered.adopt?.baseHash, 'sha256:a0');
 	assert.equal(answered.adopt?.previewed, true);
+	// The frame's document at send, so a reload while in flight can be caught after the adopt.
+	assert.equal(first.state.inFlight?.baseVersion, frame('a').documentVersion);
+	assert.equal(answered.adopt?.baseVersion, frame('a').documentVersion);
 	// CanvasState adopts the answer before the next send reads the hash.
 	const second = nextSend({
 		state: answered.state,

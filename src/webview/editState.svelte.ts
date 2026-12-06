@@ -338,7 +338,16 @@ export class EditState {
 		}
 		this.requests = step.state;
 		if (step.adopt !== undefined) {
+			const { answer, baseVersion, previewed } = step.adopt;
+			const versionBefore = this.#canvas.frames.find(
+				(frame) => frame.id === answer.frameId,
+			)?.documentVersion;
 			const adopted = this.#canvas.adoptEditAnswer(step.adopt);
+			// A reload rebuilt the iframe from the base while the edit was in flight: its preview is
+			// gone, so show the adopted copy.
+			if (adopted && previewed && versionBefore !== baseVersion) {
+				this.#canvas.reloadFrame(answer.frameId);
+			}
 			if (step.stepDone !== undefined) {
 				// Written either way; when a newer post won, it already reloaded the frame.
 				if (adopted) {

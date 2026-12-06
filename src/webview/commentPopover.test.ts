@@ -3,7 +3,6 @@ import { test } from 'vite-plus/test';
 
 import {
 	answerDraft,
-	blockedTargetCopy,
 	canSubmit,
 	type CommentDraft,
 	draftFromPick,
@@ -13,13 +12,21 @@ import {
 	placePopover,
 	popoverAnchor,
 	popoverKeyAction,
+	popoverStatus,
 	resolveHeldDraft,
+	savedDraft,
 	submitDraft,
 	targetChipText,
 } from './commentPopover';
 import { fake } from '../testing/fake';
 import type { FrameRecord } from './canvasFrames';
 import type { FramePickMessage } from './frame/frameMessages';
+import { PICK_OUTDATED_MESSAGE } from '../disk/layout';
+
+const HASH_A = `sha256:${'a'.repeat(64)}`;
+const HASH_B = `sha256:${'b'.repeat(64)}`;
+// The draft frame's committed record as draftOf picked it.
+const LIVE = { generation: 2, hash: HASH_A };
 
 const userPick = (overrides: Partial<FramePickMessage> = {}): FramePickMessage => ({
 	type: 'cd:pick',
@@ -35,12 +42,17 @@ const userPick = (overrides: Partial<FramePickMessage> = {}): FramePickMessage =
 	...overrides,
 });
 
+// The status line's copy (blockedTargetCopy is module-private; a draft here carries no error).
+const statusText = (...args: Parameters<typeof popoverStatus>): string | undefined =>
+	popoverStatus(...args)?.text;
+
 const draftOf = (overrides: Partial<CommentDraft> = {}): CommentDraft => ({
 	...(draftFromPick({
 		draft: undefined,
 		frameId: 'a',
 		pick: userPick(),
 		generation: 2,
+		hash: HASH_A,
 	}) as CommentDraft),
 	...overrides,
 });
@@ -75,38 +87,48 @@ test('↑/↓ step only while the box is empty, from the textarea or a button', 
 });
 
 test('canSubmit needs a trimmed body in range, a usable target and no pending request', () => {
-	assert.equal(canSubmit(draftOf(), ' Bolder '), true);
-	assert.equal(canSubmit(draftOf(), 'a'), true);
+	assert.equal(canSubmit(draftOf(), ' Bolder ', LIVE), true);
+	assert.equal(canSubmit(draftOf(), 'a', LIVE), true);
 	// A fresh artboard (generation 1) takes comments.
-	assert.equal(canSubmit(draftOf({ generation: 1 }), 'Bolder'), true);
-	assert.equal(canSubmit(draftOf(), '  \n '), false);
-	assert.equal(canSubmit(draftOf(), ` ${'a'.repeat(2000)} `), true);
-	assert.equal(canSubmit(draftOf(), 'a'.repeat(2001)), false);
-	assert.equal(canSubmit(draftOf({ pendingRequestId: 'r1' }), 'Bolder'), false);
+	assert.equal(canSubmit(draftOf({ generation: 1 }), 'Bolder', { ...LIVE, generation: 1 }), true);
+	assert.equal(canSubmit(draftOf(), '  \n ', LIVE), false);
+	assert.equal(canSubmit(draftOf(), ` ${'a'.repeat(2000)} `, LIVE), true);
+	assert.equal(canSubmit(draftOf(), 'a'.repeat(2001), LIVE), false);
+	assert.equal(canSubmit(draftOf({ pendingRequestId: 'r1' }), 'Bolder', LIVE), false);
 	for (const blocked of [
 		draftOf({ generation: 0 }),
 		draftOf({ target: { ...draftOf().target, selector: null } }),
 		draftOf({ target: { ...draftOf().target, rect: null } }),
 	]) {
-		assert.notEqual(blockedTargetCopy(blocked), undefined);
-		assert.equal(canSubmit(blocked, 'Bolder'), false);
+		assert.notEqual(statusText(blocked, undefined), undefined);
+		assert.equal(canSubmit(blocked, 'Bolder', LIVE), false);
 	}
 	// A page pick has no rect and is fine.
 	const page = draftOf({ target: { ...draftOf().target, rect: null, isPage: true } });
-	assert.equal(blockedTargetCopy(page), undefined);
+	assert.equal(statusText(page, LIVE), undefined);
 });
 
 test('a re-post never opens, never moves frames, and keeps the error; a user pick retargets', () => {
 	const repost = userPick({ repost: true, point: { x: 50, y: 7 } });
 	assert.equal(
-		draftFromPick({ draft: undefined, frameId: 'a', pick: repost, generation: 2 }),
+		draftFromPick({ draft: undefined, frameId: 'a', pick: repost, generation: 2, hash: HASH_A }),
 		undefined,
 	);
-	const failed = draftOf({ error: 'Pick it again.' });
-	assert.equal(draftFromPick({ draft: failed, frameId: 'b', pick: repost, generation: 2 }), failed);
-	const moved = draftFromPick({ draft: failed, frameId: 'a', pick: repost, generation: 9 });
-	assert.equal(moved?.error, 'Pick it again.');
+	const failed = draftOf({ error: 'Another Vibeboard write is in progress. Retry in a moment.' });
+	assert.equal(
+		draftFromPick({ draft: failed, frameId: 'b', pick: repost, generation: 2, hash: HASH_A }),
+		failed,
+	);
+	const moved = draftFromPick({
+		draft: failed,
+		frameId: 'a',
+		pick: repost,
+		generation: 9,
+		hash: HASH_B,
+	});
+	assert.equal(moved?.error, 'Another Vibeboard write is in progress. Retry in a moment.');
 	assert.equal(moved?.generation, 2);
+	assert.equal(moved?.hash, HASH_A);
 	assert.deepEqual(moved?.target.point, { x: 50, y: 7 });
 
 	const pending = draftOf({ pendingRequestId: 'r1', error: 'old' });
@@ -115,16 +137,18 @@ test('a re-post never opens, never moves frames, and keeps the error; a user pic
 		frameId: 'b',
 		pick: userPick({ selector: 'p', tagName: 'p', text: 'Other' }),
 		generation: 5,
+		hash: HASH_B,
 	});
 	assert.equal(retargeted?.frameId, 'b');
 	assert.equal(retargeted?.generation, 5);
+	assert.equal(retargeted?.hash, HASH_B);
 	assert.equal(retargeted?.target.selector, 'p');
 	assert.equal(retargeted?.pendingRequestId, 'r1');
 	assert.equal(retargeted?.error, undefined);
 });
 
 test('submit carries the pick fields; answers match only the pending request', () => {
-	const submitted = submitDraft({ draft: draftOf(), body: 'Bolder', requestId: 'r1' });
+	const submitted = submitDraft({ draft: draftOf(), body: 'Bolder', requestId: 'r1', frame: LIVE });
 	assert.ok(submitted !== undefined);
 	assert.equal(submitted.draft.pendingRequestId, 'r1');
 	assert.deepEqual(submitted.message, {
@@ -132,6 +156,7 @@ test('submit carries the pick fields; answers match only the pending request', (
 		requestId: 'r1',
 		frameId: 'a',
 		generation: 2,
+		hash: HASH_A,
 		selector: 'h1',
 		tagName: 'h1',
 		text: 'Hello',
@@ -142,7 +167,10 @@ test('submit carries the pick fields; answers match only the pending request', (
 		isPage: false,
 		body: 'Bolder',
 	});
-	assert.equal(submitDraft({ draft: submitted.draft, body: 'Again', requestId: 'r2' }), undefined);
+	assert.equal(
+		submitDraft({ draft: submitted.draft, body: 'Again', requestId: 'r2', frame: LIVE }),
+		undefined,
+	);
 
 	const pending = submitted.draft;
 	assert.equal(answerDraft(pending, { type: 'comment:added', requestId: 'r0' }), pending);
@@ -154,11 +182,61 @@ test('submit carries the pick fields; answers match only the pending request', (
 	const failed = answerDraft(pending, {
 		type: 'ui:error',
 		requestId: 'r1',
-		message: 'Pick it again.',
+		message: 'Another Vibeboard write is in progress. Retry in a moment.',
 	});
-	assert.equal(failed?.error, 'Pick it again.');
+	assert.equal(failed?.error, 'Another Vibeboard write is in progress. Retry in a moment.');
 	assert.equal(failed?.pendingRequestId, undefined);
 	assert.deepEqual(failed?.target, pending.target);
+	assert.equal(failed?.errorAction, undefined);
+});
+
+test('a reload answer sets the action; a later answer without one removes it; saving drops both', () => {
+	const pending = { ...draftOf(), pendingRequestId: 'r1' };
+	const outdated = answerDraft(pending, {
+		type: 'ui:error',
+		requestId: 'r1',
+		message: PICK_OUTDATED_MESSAGE,
+		action: 'reload',
+	});
+	assert.equal(outdated?.errorAction, 'reload');
+	assert.equal(outdated?.error, PICK_OUTDATED_MESSAGE);
+	const busy = answerDraft(
+		{ ...outdated, pendingRequestId: 'r2' },
+		{ type: 'ui:error', requestId: 'r2', message: 'Busy.' },
+	);
+	assert.equal(busy?.errorAction, undefined);
+	assert.equal(busy?.error, 'Busy.');
+	const saved = savedDraft(outdated);
+	assert.equal(saved?.errorAction, undefined);
+	assert.equal(saved?.error, undefined);
+	assert.equal(saved?.body, pending.body);
+	assert.equal(savedDraft(pending), undefined);
+});
+
+test('a draft whose frame moved to another generation or hash is outdated and cannot be added', () => {
+	const draft = draftOf();
+	assert.equal(statusText(draft, LIVE), undefined);
+	// No committed record (the frame is gone): keepLiveDraft's to close, never outdated.
+	assert.equal(statusText(draft, undefined), undefined);
+	assert.equal(statusText(draft, { ...LIVE, generation: 3 }), PICK_OUTDATED_MESSAGE);
+	// Two hand edits: the same generation, another hash.
+	assert.equal(statusText(draft, { ...LIVE, hash: HASH_B }), PICK_OUTDATED_MESSAGE);
+	assert.equal(canSubmit(draft, 'Bolder', { ...LIVE, hash: HASH_B }), false);
+	assert.equal(
+		submitDraft({ draft, body: 'Bolder', requestId: 'r1', frame: { ...LIVE, generation: 3 } }),
+		undefined,
+	);
+	// Order: no version first; outdated before the selector and out-of-view rules.
+	assert.notEqual(
+		statusText(draftOf({ generation: 0 }), { ...LIVE, hash: HASH_B }),
+		PICK_OUTDATED_MESSAGE,
+	);
+	for (const target of [
+		{ ...draft.target, selector: null },
+		{ ...draft.target, rect: null },
+	]) {
+		assert.equal(statusText(draftOf({ target }), { ...LIVE, hash: HASH_B }), PICK_OUTDATED_MESSAGE);
+	}
 });
 
 test('the draft closes when the mode ends or its frame is no longer a live iframe', () => {
@@ -183,6 +261,7 @@ test('a retarget keeps the body, a new draft starts empty, and a pending draft i
 		frameId: 'b',
 		pick: userPick({ selector: 'p', tagName: 'p' }),
 		generation: 5,
+		hash: HASH_B,
 	});
 	assert.equal(retargeted?.body, 'Bolder');
 	const pending = { ...typed, pendingRequestId: 'r1' };
@@ -275,4 +354,27 @@ test('the draft slot: a page writes its own draft and clears only its own slot',
 		keptCommentDraft({ slot: undefined, page: { pageId: '', draft: draftB } }),
 		undefined,
 	);
+});
+
+test('the status shows the host answer, except that an outdated draft always says so', () => {
+	const failed = draftOf({ error: 'Busy.' });
+	assert.deepEqual(popoverStatus(failed, LIVE), { tone: 'error', text: 'Busy.' });
+	// An Agent write after the busy answer: the copy that names the fix wins.
+	assert.deepEqual(popoverStatus(failed, { ...LIVE, hash: HASH_B }), {
+		tone: 'info',
+		text: PICK_OUTDATED_MESSAGE,
+	});
+	// The host's PICK_OUTDATED answer, then its reload refresh moves the frame on: the answer stays.
+	const refused = draftOf({ error: PICK_OUTDATED_MESSAGE, errorAction: 'reload' });
+	assert.deepEqual(popoverStatus(refused, { ...LIVE, generation: 3, hash: HASH_B }), {
+		tone: 'error',
+		text: PICK_OUTDATED_MESSAGE,
+	});
+	// Other blocked copy never hides an error.
+	assert.deepEqual(popoverStatus(draftOf({ generation: 0, error: 'Busy.' }), undefined), {
+		tone: 'error',
+		text: 'Busy.',
+	});
+	assert.deepEqual(popoverStatus(draftOf({ generation: 0 }), undefined)?.tone, 'info');
+	assert.equal(popoverStatus(draftOf(), LIVE), undefined);
 });

@@ -30,7 +30,7 @@ const createPorts = () => ({
 	workspaceRoot: vi.fn((): string | undefined => root),
 	log: vi.fn(),
 	postAnswer: vi.fn(),
-	postSnapshot: vi.fn((snapshot: CanvasSnapshot) => {
+	postSnapshot: vi.fn((snapshot: CanvasSnapshot, _options?: { reload?: true }) => {
 		calls.push(`snapshot:${snapshot.pageId}`);
 	}),
 	postComments: vi.fn(() => {
@@ -105,6 +105,31 @@ test('a superseded frame-place refresh hands its error to the newer post, once',
 			['page-1', undefined],
 		],
 	);
+});
+
+const reloadFlags = (): unknown[] =>
+	ports.postSnapshot.mock.calls.map((call) => (call.length > 1 ? call[1] : 'plain'));
+
+test('a superseded reload refresh hands reload to the newer post, once; a plain refresh posts one argument', async () => {
+	await buildTwoPageWorkspace();
+	const reload = refreshPanel({ ports, reload: true });
+	await refreshPanel({ ports });
+	await reload;
+	await waitForComments(1);
+	await refreshPanel({ ports });
+	await waitForComments(2);
+	assert.deepEqual(reloadFlags(), [{ reload: true }, 'plain']);
+});
+
+test('a reload refresh whose read throws leaves the next refresh plain', async () => {
+	await buildTwoPageWorkspace();
+	ports.workspaceRoot.mockImplementationOnce(() => {
+		throw new Error('read failed');
+	});
+	await refreshPanel({ ports, reload: true });
+	await refreshPanel({ ports });
+	await waitForComments(1);
+	assert.deepEqual(reloadFlags(), ['plain']);
 });
 
 test('initialize creates the project and default artboard; a plain refresh of a fresh root creates nothing', async () => {

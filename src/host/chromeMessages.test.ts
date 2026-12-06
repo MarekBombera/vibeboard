@@ -98,6 +98,7 @@ const validCreate: CommentCreateMessage = {
 	pageId: 'page-1',
 	frameId: 'hero',
 	generation: 2,
+	hash: `sha256:${'a'.repeat(64)}`,
 	selector: '.card:nth-of-type(3)',
 	tagName: 'div',
 	text: 'Card',
@@ -122,7 +123,11 @@ test('accepts a valid comment:create; a 2001-character body is addComment’s to
 
 test('comment:create rejects bad ids, tags, text, numbers, styles and shapes', () => {
 	const { box: _box, ...withoutBox } = validCreate;
+	const { hash: _hash, ...withoutHash } = validCreate;
 	for (const broken of [
+		withoutHash,
+		{ ...validCreate, hash: 'sha256:abc' },
+		{ ...validCreate, hash: 'a'.repeat(64) },
 		{ ...validCreate, requestId: 'a b' },
 		{ ...validCreate, requestId: 'a'.repeat(65) },
 		{ ...validCreate, selector: 'a'.repeat(1001) },
@@ -149,6 +154,12 @@ test('comment:create rejects bad ids, tags, text, numbers, styles and shapes', (
 	]) {
 		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
 	}
+});
+
+test('panel:reload parses; any other key is refused', () => {
+	assert.deepEqual(parsed({ type: 'panel:reload' }), { type: 'panel:reload' });
+	assert.equal(parsed({ type: 'panel:reload', requestId: 'r-1' }), undefined);
+	assert.equal(parsed({ type: 'panel:reload', pageId: 'page-1' }), undefined);
 });
 
 const validReply = {
@@ -229,6 +240,7 @@ test('a malformed comment request is still an attempt with an answerable request
 
 test('toNewComment pins by the unclipped box, never by the rect', () => {
 	assert.deepEqual(toNewComment(validCreate).pin, { x: 0.5, y: 0.5 });
+	assert.equal(toNewComment(validCreate).hash, validCreate.hash);
 	// Zero-width box: no NaN.
 	assert.deepEqual(toNewComment({ ...validCreate, box: { width: 0, height: 40 } }).pin, {
 		x: 0,

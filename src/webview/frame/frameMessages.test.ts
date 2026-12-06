@@ -211,6 +211,7 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'page:create': true,
 	'page:rename': true,
 	'page:delete': true,
+	'panel:reload': true,
 };
 
 test('system map message contract names exactly the host and chrome messages', () => {

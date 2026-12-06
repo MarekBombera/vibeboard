@@ -47,6 +47,22 @@
 **Suggested fix:** Advance 999 ms and assert no log, then 1 ms; name both entry points; reword V7; wrap D2.
 **Resolution:** Fixed as suggested; handler tests 7/7. Not re-reviewed (Bombic: done after this round); does not block `/complete` (P3).
 
+### F-225 [P3] open - Architecture diagram cannot cite reloadFromDisk.ts until it is on main
+
+**File:** docs/architecture/diagram.json (Commands component sources)
+**Found:** 2026-12-06 by /audit (scope: current; lenses: all) (found by: literalist)
+**Why it matters:** The spec asked the Commands card to cite `src/commands/reloadFromDisk.ts`; `render-architecture.mjs` validates cited paths at the merge base with `origin/main`, so a new file fails the render until it lands. The sublabel names Reload; the source citation is a post-merge follow-up that would otherwise be lost when the spec is archived.
+**Suggested fix:** After 13h is on `origin/main`: swap one Commands source for `src/commands/reloadFromDisk.ts` ("Reload from Disk"), `pnpm architecture:render`, review, `pnpm architecture:reviewed`.
+**Resolution:** Still open after 13h landed on local main (2026-12-06): the render checks cited files against `origin/main`, which lacks the file until main is pushed. The Commands sublabel now reads "Open, Export, Reveal, Reload" (12f's "New window" stays on the `open, or open in a new window` edge; the longer sublabel failed the readability check).
+
+### F-229 [P3] fixed - Chart labels and the spec test plan still read as before the repairs
+
+**File:** blueprint/context/system-map.md (9e and 9i charts, the `adoptEditAnswer` lines); blueprint/context/current-feature.md (Testing, Step 2)
+**Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
+**Why it matters:** Both charts said "no reload" right above the new conditional reload block, and the Step 2 test plan named `isDraftOutdated` / `blockedTargetCopy` as test surfaces after they went module-private.
+**Suggested fix:** Reword both labels; point the plan line at `popoverStatus`.
+**Resolution:** Labels now read "no reload unless a reload post rebuilt it (13h)"; the Step 2 line says the cases run through `popoverStatus`. Docs only.
+
 ### F-253 [P2] unverified - `document.hasFocus()` with Cursor's out-of-process frames
 
 **File:** src/webview/pageKeys.svelte.ts:229

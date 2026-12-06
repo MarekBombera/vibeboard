@@ -100,6 +100,7 @@ export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit =>
 export const toNewComment = (message: CommentCreateMessage): NewComment => ({
 	frameId: message.frameId,
 	generation: message.generation,
+	hash: message.hash,
 	selector: message.selector,
 	tagName: message.tagName,
 	text: message.text,

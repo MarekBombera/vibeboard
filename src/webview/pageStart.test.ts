@@ -18,6 +18,7 @@ const canvasOf = (pageId: string): CanvasUpdatedMessage => ({
 const draft: CommentDraft = {
 	frameId: 'hero',
 	generation: 1,
+	hash: `sha256:${'a'.repeat(64)}`,
 	target: {
 		selector: 'h1',
 		tagName: 'h1',

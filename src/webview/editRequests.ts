@@ -34,7 +34,8 @@ type QueuedRequest =
 	| { kind: 'edit'; commit: EditCommit }
 	| { kind: 'step'; frameId: string; step: HistoryStep };
 
-type InFlight = QueuedRequest & { requestId: string; baseHash: string };
+// baseVersion: the frame's document at send; a reload while in flight rebuilds it from the base.
+type InFlight = QueuedRequest & { requestId: string; baseHash: string; baseVersion: number };
 
 // `key`: the edit the copy is about, so a pick of another element clears it; undefined for a
 // step's refusal (any new pick clears it).
@@ -129,7 +130,12 @@ export const nextSend = ({
 				state: {
 					...next,
 					waiting: state.waiting.slice(index + 1),
-					inFlight: { ...request, requestId, baseHash: frame.hash },
+					inFlight: {
+						...request,
+						requestId,
+						baseHash: frame.hash,
+						baseVersion: frame.documentVersion,
+					},
 				},
 				send: { type: 'artboard:history', requestId, frameId: request.frameId, step: request.step },
 			};
@@ -154,7 +160,12 @@ export const nextSend = ({
 			state: {
 				...next,
 				waiting: state.waiting.slice(index + 1),
-				inFlight: { ...request, requestId, baseHash: frame.hash },
+				inFlight: {
+					...request,
+					requestId,
+					baseHash: frame.hash,
+					baseVersion: frame.documentVersion,
+				},
 			},
 			send,
 		};
@@ -165,8 +176,16 @@ export const nextSend = ({
 export type EditAnswerStep = {
 	state: EditRequestsState;
 	// Success only. `previewed`: the iframe already shows the answer (an edit); a step shows it only
-	// after its reload, so its measured height is not the answer's.
-	adopt: { answer: ArtboardEditedMessage; baseHash: string; previewed: boolean } | undefined;
+	// after its reload, so its measured height is not the answer's. `baseVersion`: the frame's
+	// document at send.
+	adopt:
+		| {
+				answer: ArtboardEditedMessage;
+				baseHash: string;
+				baseVersion: number;
+				previewed: boolean;
+		  }
+		| undefined;
 	// Refusal: frames whose previews must go (an in-flight edit's and every dropped waiting edit's).
 	reloadFrameIds: string[];
 	// A written step: the caller reloads the frame if the adopt applied, and announces it.
@@ -190,7 +209,12 @@ export const answerEdit = (
 		}
 		return {
 			state: { ...state, inFlight: undefined },
-			adopt: { answer: message, baseHash: inFlight.baseHash, previewed: inFlight.kind === 'edit' },
+			adopt: {
+				answer: message,
+				baseHash: inFlight.baseHash,
+				baseVersion: inFlight.baseVersion,
+				previewed: inFlight.kind === 'edit',
+			},
 			reloadFrameIds: [],
 			stepDone: inFlight.kind === 'step' ? { frameId, step: inFlight.step } : undefined,
 		};

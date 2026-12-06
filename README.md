@@ -364,6 +364,7 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | **Vibeboard: Open Artboard in New Window**     | Open or reveal the panel, then move it into its own window              |
 | **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
 | **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
+| **Vibeboard: Reload from Disk**                | Re-read the open page and reload every frame                            |
 | **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in              |
 | **Vibeboard: Connect Codex**                   | Open a terminal with the `codex mcp add` command typed in               |
 | **Vibeboard: Connect Gemini CLI**              | Open a terminal with the `gemini mcp add` command typed in              |

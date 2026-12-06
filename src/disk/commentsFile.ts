@@ -46,6 +46,7 @@ export type CommentsFile = {
 export type NewComment = {
 	frameId: string;
 	generation: number;
+	hash: string;
 	selector: string;
 	tagName: string;
 	text: string;

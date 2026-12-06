@@ -27,6 +27,7 @@ import {
 	type CommentStatus,
 	commentsPathSegments,
 } from './layout';
+import { normalizeHash } from './hash';
 import { type PageLocation, assertLayoutDirsOwned, readProjectFile } from './layoutFs';
 import { withWorkspaceLock } from './workspaceLock';
 
@@ -119,7 +120,10 @@ export const addComment = async ({
 		page,
 		artboardId: fields.frameId,
 	});
-	if (comment.generation !== read.generation) {
+	if (
+		comment.generation !== read.generation ||
+		normalizeHash(comment.hash) !== normalizeHash(read.hash)
+	) {
 		throw new PickOutdatedError(fields.frameId);
 	}
 	let targetFingerprint: string | undefined;

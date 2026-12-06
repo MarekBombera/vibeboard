@@ -11,6 +11,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Connect for more agents: Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get the same **Connect** / **Reconnect** as Claude Code and Codex, shown in the sidebar when their CLI is on `PATH` or an entry exists, and always in the Command Palette.
 - MCP server: a client without roots support and without `VIBEBOARD_WORKSPACE_ROOT(S)` now uses the folder it started the server in (never the home folder or a filesystem root).
 - Sidebar: a Vibeboard icon in the Activity Bar with an Open Vibeboard button, the agent connection status, the issue tracker and changelog links, and a Pages list that opens a page in the panel.
+- Stale comments recover in place: a comment whose frame changed while you typed keeps its text and asks for one more click, and **Vibeboard: Reload from Disk** (also offered when a comment is refused as out of date) re-reads the open page and reloads every frame.
 - Redesigned sidebar: a logo header with the version and a Beta badge, a full-width **Open Vibeboard** button, a **Connect your agent** card with the MCP server status and one row per agent (status and its Connect, Reconnect or Install action), an "Also supported when installed" line naming the other supported agents whose CLI was not found, and footer links with icons. The Pages list is unchanged.
 - Open in new window: a second sidebar button (and **Vibeboard: Open Artboard in New Window**) opens the panel and moves it into its own OS window.
 

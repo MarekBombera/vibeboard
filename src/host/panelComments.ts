@@ -17,7 +17,7 @@ import {
 	replyToComment,
 	setCommentStatus,
 } from '../disk/comments';
-import { InvalidArgsError, toSafeArtboardErrorMessage } from '../disk/errors';
+import { InvalidArgsError, PickOutdatedError, toSafeArtboardErrorMessage } from '../disk/errors';
 import { resolveOpenPage, resolveRequestedPage } from '../disk/openPage';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
@@ -72,12 +72,16 @@ const LOG_SCOPES = {
 // answer, success or error, is followed by a refresh (a stale Copy all open count corrects itself).
 // ponytail: getComment / listComments compute flags the prompt never uses, bounded by the 200 ms
 // check budget and the parse cache. Upgrade path: a flag-free disk read.
+// A PICK_OUTDATED refusal (the panel is behind disk) answers with the reload action, then calls
+// onPickOutdated (the caller's reload refresh).
 export const answerCommentRequest = async ({
 	value,
 	ports,
+	onPickOutdated,
 }: {
 	value: unknown;
 	ports: PanelPorts;
+	onPickOutdated: () => void;
 }): Promise<void> => {
 	const type = commentRequestType(value);
 	if (type === undefined) {
@@ -174,6 +178,12 @@ export const answerCommentRequest = async ({
 		}
 		void postPanelComments({ ports });
 	} catch (error: unknown) {
+		if (error instanceof PickOutdatedError) {
+			ports.log(LOG_SCOPES[type], error);
+			ports.postAnswer({ type: 'ui:error', requestId, message: error.message, action: 'reload' });
+			onPickOutdated();
+			return;
+		}
 		refuse(commentRequestErrorMessage({ type, error }), error);
 	}
 };

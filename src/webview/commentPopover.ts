@@ -1,4 +1,4 @@
-import { MAX_COMMENT_BODY_CHARS } from '../disk/layout';
+import { MAX_COMMENT_BODY_CHARS, PICK_OUTDATED_MESSAGE } from '../disk/layout';
 import { type FrameRecord, liveIframeIds } from './canvasFrames';
 import type { FramePickMessage, FramePoint, PickFields } from './frame/frameMessages';
 import type {
@@ -11,15 +11,25 @@ import { clampNumber, stageToScreen, type StageView } from './stageGeometry';
 
 export type CommentDraft = {
 	frameId: string;
-	// The frame record's generation when the pick arrived.
+	// The frame record's generation and hash when the pick arrived.
 	generation: number;
+	hash: string;
 	target: PickFields;
 	// Survives a retarget, dies with the draft.
 	body: string;
 	pendingRequestId?: string;
 	// The host's ui:error answer, shown until the next user pick.
 	error?: string;
+	// That answer found the panel behind disk: the popover offers Reload from disk.
+	errorAction?: 'reload';
 };
+
+// The committed record of the draft's frame: its generation and hash.
+type DraftFrame = Pick<FrameRecord, 'generation' | 'hash'> | undefined;
+
+// The draft's frame changed on disk since the pick: Add would be refused, so it asks for a click.
+const isDraftOutdated = (draft: CommentDraft, frame: DraftFrame): boolean =>
+	frame !== undefined && (frame.generation !== draft.generation || frame.hash !== draft.hash);
 
 export type PopoverKeyAction = 'add' | 'cancel' | 'parent' | 'child';
 
@@ -91,16 +101,19 @@ export const draftFromPick = ({
 	frameId,
 	pick,
 	generation,
+	hash,
 }: {
 	draft: CommentDraft | undefined;
 	frameId: string;
 	pick: FramePickMessage;
 	generation: number;
+	hash: string;
 }): CommentDraft | undefined => {
 	if (!pick.repost) {
 		const opened: CommentDraft = {
 			frameId,
 			generation,
+			hash,
 			target: toTarget(pick),
 			body: draft?.body ?? '',
 		};
@@ -120,9 +133,12 @@ export const draftFromPick = ({
 export const editDraftBody = (draft: CommentDraft, body: string): CommentDraft =>
 	draft.pendingRequestId === undefined ? { ...draft, body } : draft;
 
-export const blockedTargetCopy = (draft: CommentDraft): string | undefined => {
+const blockedTargetCopy = (draft: CommentDraft, frame: DraftFrame): string | undefined => {
 	if (draft.generation < 1) {
 		return 'This artboard has no version yet. Ask the Agent to update it, then pick again.';
+	}
+	if (isDraftOutdated(draft, frame)) {
+		return PICK_OUTDATED_MESSAGE;
 	}
 	if (draft.target.selector === null) {
 		return 'This element has no unique selector. Press ↑ to pick its parent.';
@@ -133,13 +149,30 @@ export const blockedTargetCopy = (draft: CommentDraft): string | undefined => {
 	return undefined;
 };
 
-export const canSubmit = (draft: CommentDraft, body: string): boolean => {
+// The popover's one status line. The host's answer wins, except that an outdated draft says so over
+// an older error (busy, say) that would hide the click that fixes it. The host's own PICK_OUTDATED
+// answer (errorAction) keeps its error tone: its reload refresh makes the draft outdated too.
+export const popoverStatus = (
+	draft: CommentDraft,
+	frame: DraftFrame,
+): { tone: 'error' | 'info'; text: string } | undefined => {
+	const blocked = blockedTargetCopy(draft, frame);
+	if (
+		draft.error !== undefined &&
+		(draft.errorAction === 'reload' || blocked !== PICK_OUTDATED_MESSAGE)
+	) {
+		return { tone: 'error', text: draft.error };
+	}
+	return blocked === undefined ? undefined : { tone: 'info', text: blocked };
+};
+
+export const canSubmit = (draft: CommentDraft, body: string, frame: DraftFrame): boolean => {
 	const length = body.trim().length;
 	return (
 		draft.pendingRequestId === undefined &&
 		length >= 1 &&
 		length <= MAX_COMMENT_BODY_CHARS &&
-		blockedTargetCopy(draft) === undefined
+		blockedTargetCopy(draft, frame) === undefined
 	);
 };
 
@@ -147,13 +180,15 @@ export const submitDraft = ({
 	draft,
 	body,
 	requestId,
+	frame,
 }: {
 	draft: CommentDraft;
 	body: string;
 	requestId: string;
+	frame: DraftFrame;
 }): { draft: CommentDraft; message: PageFree<CommentCreateMessage> } | undefined => {
 	const { selector } = draft.target;
-	if (!canSubmit(draft, body) || selector === null) {
+	if (!canSubmit(draft, body, frame) || selector === null) {
 		return undefined;
 	}
 	return {
@@ -163,6 +198,7 @@ export const submitDraft = ({
 			requestId,
 			frameId: draft.frameId,
 			generation: draft.generation,
+			hash: draft.hash,
 			selector,
 			tagName: draft.target.tagName,
 			text: draft.target.text,
@@ -188,8 +224,20 @@ export const answerDraft = (
 	if (answer.type === 'comment:added') {
 		return undefined;
 	}
-	const { pendingRequestId: _pending, ...rest } = draft;
-	return { ...rest, error: answer.message };
+	const { pendingRequestId: _pending, error: _error, errorAction: _action, ...rest } = draft;
+	return answer.action === 'reload'
+		? { ...rest, error: answer.message, errorAction: 'reload' }
+		: { ...rest, error: answer.message };
+};
+
+// What webview state keeps: never a pending draft (the host never replays its answer), never its
+// error or its action.
+export const savedDraft = (draft: CommentDraft | undefined): CommentDraft | undefined => {
+	if (draft === undefined || draft.pendingRequestId !== undefined) {
+		return undefined;
+	}
+	const { error: _error, errorAction: _action, ...saved } = draft;
+	return saved;
 };
 
 export const keepLiveDraft = ({

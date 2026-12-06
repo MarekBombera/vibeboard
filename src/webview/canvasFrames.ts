@@ -93,14 +93,19 @@ const newRecord = (entry: PostedCanvasFrame, seedHeight: number | undefined): Fr
 });
 
 // A refresh that read disk before the user's own save (it carries a hash that save replaced, and
-// an older generation): keep the adopted copy.
+// an older generation): keep the adopted copy. A reload post skips this check (mergeRecord).
 const isStalePreWrite = (record: FrameRecord, entry: PostedCanvasFrame): boolean =>
 	entry.errorMessage === undefined &&
 	record.kind === 'iframe' &&
 	record.replacedHashes.includes(entry.hash) &&
 	entry.generation < record.generation;
 
-const mergeRecord = (record: FrameRecord, entry: PostedCanvasFrame): FrameRecord => {
+// `reload` (Reload from disk): disk wins over any adopted copy, and every iframe reloads.
+const mergeRecord = (
+	record: FrameRecord,
+	entry: PostedCanvasFrame,
+	reload: boolean,
+): FrameRecord => {
 	const placement = {
 		label: entry.label,
 		x: entry.x,
@@ -108,7 +113,7 @@ const mergeRecord = (record: FrameRecord, entry: PostedCanvasFrame): FrameRecord
 		width: entry.width,
 		group: entry.group,
 	};
-	if (isStalePreWrite(record, entry)) {
+	if (!reload && isStalePreWrite(record, entry)) {
 		return { ...record, ...placement };
 	}
 	const placed: FrameRecord = {
@@ -120,7 +125,7 @@ const mergeRecord = (record: FrameRecord, entry: PostedCanvasFrame): FrameRecord
 		canUndo: entry.canUndo,
 		canRedo: entry.canRedo,
 		// The echo of the user's own save keeps the list; any other change ends it.
-		replacedHashes: entry.hash === record.hash ? record.replacedHashes : [],
+		replacedHashes: !reload && entry.hash === record.hash ? record.replacedHashes : [],
 	};
 	if (entry.errorMessage !== undefined || entry.html.trim() === '') {
 		return {
@@ -133,7 +138,7 @@ const mergeRecord = (record: FrameRecord, entry: PostedCanvasFrame): FrameRecord
 	}
 	// A new document (Frame's blob effect reloads on kind and html) restarts height tracking but
 	// keeps the measured height. The nonce also reloads it, but it is fixed per webview.
-	const reloads = record.kind !== 'iframe' || entry.html !== record.html;
+	const reloads = reload || record.kind !== 'iframe' || entry.html !== record.html;
 	return {
 		...placed,
 		kind: 'iframe',
@@ -192,27 +197,30 @@ export const reloadFrame = (record: FrameRecord): FrameRecord =>
 
 // Existing records keep their order (moving an iframe in the DOM reloads it); new frames are
 // appended in the host's order. The host re-posts the whole canvas on every tab switch, so an
-// identical post must reload nothing.
+// identical post must reload nothing, unless it is a reload post.
 export const mergeCanvasFrames = ({
 	records,
 	frames,
 	seedHeights = new Map(),
+	reload = false,
 }: {
 	records: readonly FrameRecord[];
 	frames: readonly PostedCanvasFrame[];
 	// A new record's last height from webview state: a page seen before mounts at its real layout.
 	seedHeights?: SavedFrameHeights;
+	// canvas:updated `reload`: every existing iframe record reloads and takes disk's copy.
+	reload?: boolean;
 }): FrameRecord[] => {
 	const entries = new Map(frames.map((entry) => [entry.id, entry]));
 	const kept = records.flatMap((record) => {
 		const entry = entries.get(record.id);
-		return entry === undefined ? [] : [mergeRecord(record, entry)];
+		return entry === undefined ? [] : [mergeRecord(record, entry, reload)];
 	});
 	const known = new Set(records.map((record) => record.id));
 	const added = frames
 		.filter((entry) => !known.has(entry.id))
 		.map((entry) =>
-			mergeRecord(newRecord(entry, seedFor(entry, seedHeights.get(entry.id))), entry),
+			mergeRecord(newRecord(entry, seedFor(entry, seedHeights.get(entry.id))), entry, false),
 		);
 	return [...kept, ...added];
 };

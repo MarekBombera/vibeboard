@@ -25,8 +25,11 @@ import { createArtboard, readArtboard } from '../disk/artboardFs';
 import { addComment, resolveComment } from '../disk/comments';
 import type { CommentsFile } from '../disk/commentsFile';
 import { MigrationConflictError } from '../disk/errors';
+import { hashHtml } from '../disk/hash';
 import {
 	FIRST_PAGE_ID,
+	PICK_OUTDATED_MESSAGE,
+	artboardHtmlPathSegments,
 	artboardsTombstoneSegments,
 	commentsPathSegments,
 	projectPathSegments,
@@ -83,6 +86,7 @@ const makePorts = () =>
 	}) satisfies PanelPorts;
 
 let ports = makePorts();
+let onPickOutdated = vi.fn();
 
 const answers = (): unknown[] => ports.postAnswer.mock.calls.map(([answer]) => answer);
 const postedLists = (): PostedList[] => ports.postComments.mock.calls.map(([list]) => list);
@@ -168,6 +172,7 @@ const seedComment = async (pageId: string, body = 'Fix this'): Promise<string> =
 		comment: {
 			frameId: 'hero',
 			generation: await heroGeneration(pageId),
+			hash: hashHtml(HTML),
 			selector: 'h1',
 			tagName: 'h1',
 			text: 'Hi',
@@ -188,6 +193,7 @@ const createMessage = async (requestedPageId: string) => ({
 	pageId: requestedPageId,
 	frameId: 'hero',
 	generation: await heroGeneration(SECOND_PAGE_ID),
+	hash: hashHtml(HTML),
 	selector: 'h1',
 	tagName: 'h1',
 	text: 'Hi',
@@ -225,6 +231,7 @@ beforeEach(async () => {
 	calls = [];
 	clipboard = '';
 	ports = makePorts();
+	onPickOutdated = vi.fn();
 	root = await mkdtemp(join(tmpdir(), 'vibeboard-panelComments-'));
 });
 
@@ -252,6 +259,7 @@ test('a bad requestId posts nothing and writes nothing', async () => {
 	await answerCommentRequest({
 		value: { ...replyMessage('c-1'), requestId: 'a b' },
 		ports,
+		onPickOutdated,
 	});
 	assert.deepEqual(calls, []);
 	assert.equal(ports.workspaceRoot.mock.calls.length, 0);
@@ -263,7 +271,7 @@ test('an untrusted workspace posts one ui:error and writes nothing', async () =>
 	const value = await createMessage(SECOND_PAGE_ID);
 	const before = await readTree(root);
 	trusted = false;
-	await answerCommentRequest({ value, ports });
+	await answerCommentRequest({ value, ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-1', message: UNTRUSTED_WORKSPACE_MESSAGE },
 	]);
@@ -280,7 +288,7 @@ test('a resolver error posts one ui:error with its message and writes nothing', 
 	const tombstone = join(root, ...artboardsTombstoneSegments);
 	await unlink(tombstone);
 	await mkdir(tombstone);
-	await answerCommentRequest({ value: replyMessage(id), ports });
+	await answerCommentRequest({ value: replyMessage(id), ports, onPickOutdated });
 	const conflict = new MigrationConflictError({ pageId: FIRST_PAGE_ID, names: ['artboards'] });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-2', message: conflict.message },
@@ -291,7 +299,7 @@ test('a resolver error posts one ui:error with its message and writes nothing', 
 });
 
 test('a malformed comment:reply posts one ui:error with the change copy', async () => {
-	await answerCommentRequest({ value: { ...replyMessage('c-1'), body: 7 }, ports });
+	await answerCommentRequest({ value: { ...replyMessage('c-1'), body: 7 }, ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-2', message: MALFORMED_CHANGE_MESSAGE },
 	]);
@@ -301,7 +309,7 @@ test('a malformed comment:reply posts one ui:error with the change copy', async 
 test("each request type answers once, then refreshes, and acts on the requested page's file", async () => {
 	await buildWorkspace();
 
-	await answerCommentRequest({ value: await createMessage(SECOND_PAGE_ID), ports });
+	await answerCommentRequest({ value: await createMessage(SECOND_PAGE_ID), ports, onPickOutdated });
 	await waitForComments(1);
 	assert.deepEqual(calls, ['answer:comment:added', 'comments']);
 	const [created] = readStoredComments(SECOND_PAGE_ID);
@@ -309,12 +317,12 @@ test("each request type answers once, then refreshes, and acts on the requested 
 	const id = created?.id ?? '';
 
 	calls = [];
-	await answerCommentRequest({ value: replyMessage(id), ports });
+	await answerCommentRequest({ value: replyMessage(id), ports, onPickOutdated });
 	await waitForComments(2);
 	assert.deepEqual(calls, ['answer:comment:saved', 'comments']);
 
 	calls = [];
-	await answerCommentRequest({ value: setStatusMessage(id), ports });
+	await answerCommentRequest({ value: setStatusMessage(id), ports, onPickOutdated });
 	await waitForComments(3);
 	assert.deepEqual(calls, ['answer:comment:saved', 'comments']);
 
@@ -328,11 +336,45 @@ test("each request type answers once, then refreshes, and acts on the requested 
 		[['user', 'Done']],
 	);
 	await assert.rejects(lstat(commentsPath(FIRST_PAGE_ID)), { code: 'ENOENT' });
+	assert.equal(onPickOutdated.mock.calls.length, 0);
 });
+
+test('a pick behind disk answers ui:error with the reload action, then calls onPickOutdated once', async () => {
+	await buildWorkspace();
+	const value = await createMessage(SECOND_PAGE_ID);
+	// A hand edit after the pick: the generation moves on and the hash changes.
+	await writeFile(
+		join(root, ...artboardHtmlPathSegments(SECOND_PAGE_ID, 'hero')),
+		'<h1>Hello</h1>',
+	);
+	await answerCommentRequest({ value, ports, onPickOutdated });
+	assert.deepEqual(answers(), [
+		{ type: 'ui:error', requestId: 'req-1', message: PICK_OUTDATED_MESSAGE, action: 'reload' },
+	]);
+	assert.equal(onPickOutdated.mock.calls.length, 1);
+	await assert.rejects(lstat(commentsPath(SECOND_PAGE_ID)), { code: 'ENOENT' });
+});
+
+test('a busy workspace answers ui:error without an action and never calls onPickOutdated', async () => {
+	await buildWorkspace();
+	const value = await createMessage(SECOND_PAGE_ID);
+	await withWorkspaceLock({
+		workspaceRoot: root,
+		operation: () => answerCommentRequest({ value, ports, onPickOutdated }),
+	});
+	assert.deepEqual(answers(), [
+		{
+			type: 'ui:error',
+			requestId: 'req-1',
+			message: 'Another Vibeboard write is in progress. Retry in a moment.',
+		},
+	]);
+	assert.equal(onPickOutdated.mock.calls.length, 0);
+}, 10_000);
 
 test('a comment that no longer exists posts one ui:error', async () => {
 	await buildWorkspace();
-	await answerCommentRequest({ value: replyMessage('missing-comment'), ports });
+	await answerCommentRequest({ value: replyMessage('missing-comment'), ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-2', message: COMMENT_GONE_MESSAGE },
 	]);
@@ -348,7 +390,7 @@ test('copy writes the clipboard, then marks sent, then answers, then refreshes',
 		statusAtClipboard.push(...storedStatuses(SECOND_PAGE_ID));
 		return Promise.resolve();
 	});
-	await answerCommentRequest({ value: copyMessage(id), ports });
+	await answerCommentRequest({ value: copyMessage(id), ports, onPickOutdated });
 	assert.deepEqual(statusAtClipboard, ['open']);
 	assert.deepEqual(storedStatuses(SECOND_PAGE_ID), ['sent']);
 	assert.deepEqual(answers(), [{ type: 'ui:copied', requestId: 'req-4', count: 1 }]);
@@ -370,7 +412,7 @@ test('copy-open sends the open ids in listComments order and answers the marked 
 		// The Agent resolves the second one between the read and the lock: 2 of 3 still open.
 		await resolveComment({ page: pageAt(root, SECOND_PAGE_ID), id: ids[1] ?? '', note: 'Done' });
 	});
-	await answerCommentRequest({ value: copyOpenMessage, ports });
+	await answerCommentRequest({ value: copyOpenMessage, ports, onPickOutdated });
 	assert.equal(clipboard.includes(`- ${ids.join('\n- ')}\n`), true);
 	assert.deepEqual(answers(), [{ type: 'ui:copied', requestId: 'req-5', count: 2 }]);
 	assert.deepEqual(
@@ -392,7 +434,7 @@ test('a rejected clipboard write marks nothing sent and answers the copy fallbac
 		calls.push('clipboard');
 		return Promise.reject(new Error('denied'));
 	});
-	await answerCommentRequest({ value: copyMessage(id), ports });
+	await answerCommentRequest({ value: copyMessage(id), ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-4', message: COPY_FAILED_MESSAGE },
 	]);
@@ -407,7 +449,7 @@ test('a markCommentsSent failure says the prompt was copied but not marked', asy
 	// The handler's resolve and read are lock-free on an indexed workspace; markCommentsSent waits.
 	await withWorkspaceLock({
 		workspaceRoot: root,
-		operation: () => answerCommentRequest({ value: copyMessage(id), ports }),
+		operation: () => answerCommentRequest({ value: copyMessage(id), ports, onPickOutdated }),
 	});
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-4', message: COPIED_NOT_MARKED_MESSAGE },
@@ -421,7 +463,7 @@ test('copy-open with nothing open copies nothing and refreshes the stale count',
 	await buildWorkspace();
 	const id = await seedComment(SECOND_PAGE_ID);
 	await resolveComment({ page: pageAt(root, SECOND_PAGE_ID), id, note: 'Done' });
-	await answerCommentRequest({ value: copyOpenMessage, ports });
+	await answerCommentRequest({ value: copyOpenMessage, ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-5', message: NOTHING_OPEN_MESSAGE },
 	]);
@@ -431,7 +473,7 @@ test('copy-open with nothing open copies nothing and refreshes the stale count',
 
 test('copying a comment that no longer exists answers the gone copy without a clipboard write', async () => {
 	await buildWorkspace();
-	await answerCommentRequest({ value: copyMessage('missing-comment'), ports });
+	await answerCommentRequest({ value: copyMessage('missing-comment'), ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-4', message: COMMENT_GONE_MESSAGE },
 	]);
@@ -443,7 +485,7 @@ test('an untrusted workspace refuses a copy before the clipboard', async () => {
 	await buildTripwire(root);
 	const before = await readTree(root);
 	trusted = false;
-	await answerCommentRequest({ value: copyMessage('c-1'), ports });
+	await answerCommentRequest({ value: copyMessage('c-1'), ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-4', message: UNTRUSTED_WORKSPACE_MESSAGE },
 	]);
@@ -457,7 +499,7 @@ test('a gone page answers one ui:error with the page copy and writes nothing', a
 	await buildWorkspace();
 	const value = await createMessage('page-9');
 	const before = await readTree(root);
-	await answerCommentRequest({ value, ports });
+	await answerCommentRequest({ value, ports, onPickOutdated });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'req-1', message: PAGE_GONE_MESSAGE },
 	]);

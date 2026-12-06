@@ -4,6 +4,7 @@ import {
 	ARTBOARDS_DIR,
 	CANVAS_SCHEMA_VERSION,
 	COMMENTS_SCHEMA_VERSION,
+	PICK_OUTDATED_MESSAGE,
 	PROJECT_SCHEMA_VERSION,
 	type PageEntry,
 	SCHEMA_VERSION,
@@ -351,7 +352,7 @@ export class PickOutdatedError extends VibeboardError {
 		readonly frameId: string,
 		options?: { cause?: unknown },
 	) {
-		super('This artboard changed since the element was picked. Pick it again.', options);
+		super(PICK_OUTDATED_MESSAGE, options);
 		this.name = 'PickOutdatedError';
 	}
 }

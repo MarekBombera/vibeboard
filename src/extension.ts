@@ -5,9 +5,11 @@ import {
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
+	RELOAD_FROM_DISK_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
 } from './commands/commandIds';
 import { exportHandoff } from './commands/exportHandoff';
+import { reloadFromDisk } from './commands/reloadFromDisk';
 import { revealDesignFolder } from './commands/revealDesignFolder';
 import {
 	installStableServer,
@@ -82,10 +84,19 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 			void answerHistoryRequest({ value, ports });
 		},
 		onCommentRequest: (value) => {
-			void answerCommentRequest({ value, ports });
+			void answerCommentRequest({
+				value,
+				ports,
+				onPickOutdated: () => {
+					void refreshPanel({ ports, reload: true });
+				},
+			});
 		},
 		onPageRequest: (value) => {
 			void answerPageRequest({ value, ports });
+		},
+		onReload: () => {
+			void reloadFromDisk({ context, ports });
 		},
 	});
 
@@ -133,6 +144,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(EXPORT_HANDOFF_COMMAND, () => {
 			void exportHandoff(outputChannel);
+		}),
+		vscode.commands.registerCommand(RELOAD_FROM_DISK_COMMAND, () => {
+			void reloadFromDisk({ context, ports });
 		}),
 	);
 };

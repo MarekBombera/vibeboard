@@ -25,7 +25,7 @@
 	import { frameLabel, liveRegionText } from './commentsPanel';
 	import { CommentsState } from './commentsState.svelte';
 	import { EditState } from './editState.svelte';
-	import { pageBoundPost } from './hostBridge.svelte';
+	import { pageBoundPost, postPanelReload } from './hostBridge.svelte';
 	import { PageKeys } from './pageKeys.svelte';
 	import type { Platform } from './shortcuts';
 	import ShortcutSheet from './ShortcutSheet.svelte';
@@ -369,6 +369,7 @@
 			<CommentPopover
 				bind:this={picker.popover}
 				draft={picker.draft}
+				frame={picker.draftFrame}
 				body={picker.draft.body}
 				oninput={picker.handleDraftInput}
 				frameLabel={frameLabel(canvas.frames, picker.draft.frameId)}
@@ -380,6 +381,7 @@
 				onCancel={picker.handleCancel}
 				onParent={() => picker.stepPick('cd:pick-parent')}
 				onChild={() => picker.stepPick('cd:pick-child')}
+				onReload={postPanelReload}
 			/>
 		{/if}
 	</Stage>

@@ -36,7 +36,7 @@
 		},
 		{
 			"edge": "User --> Cmds",
-			"reason": "Starting a command from the Command Palette is the editor's own UI; the Commands box names the three commands, and the line would cross the host region."
+			"reason": "Starting a command from the Command Palette is the editor's own UI; the Commands box names its commands, and the line would cross the host region."
 		},
 		{
 			"edge": "User --> Sidebar",

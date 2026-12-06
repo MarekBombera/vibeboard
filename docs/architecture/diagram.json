@@ -96,7 +96,7 @@
 			"id": "commands",
 			"type": "backend",
 			"label": "Commands",
-			"sublabel": "Open, New window, Export, Reveal",
+			"sublabel": "Open, Export, Reveal, Reload",
 			"pos": [760, 230],
 			"size": [170, 64],
 			"sources": [

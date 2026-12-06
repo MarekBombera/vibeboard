@@ -95,6 +95,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		cspNonce: z.string(),
 		frames: z.array(postedFrameSchema),
 		pages: z.array(postedPageSchema),
+		// Reload from disk: every iframe frame reloads, even an unchanged one.
+		reload: z.optional(z.literal(true)),
 	}),
 	z.strictObject({ type: z.literal('artboard:error'), message: z.string() }),
 	z.strictObject({
@@ -120,6 +122,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		type: z.literal('ui:error'),
 		message: z.string(),
 		requestId: z.optional(requestId),
+		// Only on a PICK_OUTDATED answer: the popover offers Reload from disk.
+		action: z.optional(z.literal('reload')),
 	}),
 	// Success answer to comment:copy and comment:copy-open. `count` = comments this copy moved from
 	// open to sent (0 for a re-copy, or when the Agent resolved them first).

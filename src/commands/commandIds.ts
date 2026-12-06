@@ -6,6 +6,8 @@ export const REVEAL_DESIGN_FOLDER_COMMAND = 'vibeboard.revealDesignFolder' as co
 
 export const EXPORT_HANDOFF_COMMAND = 'vibeboard.exportHandoff' as const;
 
+export const RELOAD_FROM_DISK_COMMAND = 'vibeboard.reloadFromDisk' as const;
+
 export const OPEN_PAGE_COMMAND = 'vibeboard.openPage' as const;
 
 export const CONNECT_CLAUDE_CODE_COMMAND = 'vibeboard.connectClaudeCode' as const;

@@ -2,22 +2,26 @@
 	import type { Attachment } from 'svelte/attachments';
 
 	import {
-		blockedTargetCopy,
 		canSubmit,
 		type CommentDraft,
 		placePopover,
 		popoverKeyAction,
+		popoverStatus,
 		targetChipText,
 	} from './commentPopover';
 	import Composer from './Composer.svelte';
+	import type { FrameRecord } from './canvasFrames';
 	import type { FramePoint } from './frame/frameMessages';
 	import TargetRef from './TargetRef.svelte';
+	import Button from './ui/Button.svelte';
 	import IconButton from './ui/IconButton.svelte';
 	import Message from './ui/Message.svelte';
 	import Widget from './ui/Widget.svelte';
 
 	type Props = {
 		draft: CommentDraft;
+		// The committed record of the draft's frame: a draft behind it is outdated.
+		frame: Pick<FrameRecord, 'generation' | 'hash'> | undefined;
 		// draft.body, owned by CommentPicker, so it lives and dies with the draft.
 		body: string;
 		frameLabel: string;
@@ -32,10 +36,12 @@
 		onCancel: () => void;
 		onParent: () => void;
 		onChild: () => void;
+		onReload: () => void;
 	};
 
 	let {
 		draft,
+		frame,
 		body,
 		frameLabel,
 		anchor,
@@ -47,6 +53,7 @@
 		onCancel,
 		onParent,
 		onChild,
+		onReload,
 	}: Props = $props();
 
 	let width = $state(0);
@@ -60,7 +67,7 @@
 	// Frame data and host copy, rendered as text only.
 	const chipText = $derived(targetChipText(draft.target));
 	const chipTitle = $derived(draft.target.selector ?? draft.target.tagName);
-	const blocked = $derived(blockedTargetCopy(draft));
+	const status = $derived(popoverStatus(draft, frame));
 	const parentDisabled = $derived(!canStep || draft.target.isPage);
 
 	const attachTextarea: Attachment<HTMLTextAreaElement> = (element) => {
@@ -149,7 +156,7 @@
 		rows={4}
 		primaryLabel="Add comment"
 		{pending}
-		canSubmit={canSubmit(draft, body)}
+		canSubmit={canSubmit(draft, body, frame)}
 		stepHint
 		textareaAttachment={attachTextarea}
 		{oninput}
@@ -160,12 +167,16 @@
 			<!-- Always rendered, so the status region stays in the accessibility tree and announces a
 			     message that appears later. Empty, it has no height. -->
 			<div class="status" role="status">
-				{#if draft.error !== undefined}
-					<Message tone="error">{draft.error}</Message>
-				{:else if blocked !== undefined}
-					<Message tone="info">{blocked}</Message>
+				{#if status !== undefined}
+					<Message tone={status.tone}>{status.text}</Message>
 				{/if}
 			</div>
+			<!-- Only after the host found the panel behind disk; a click keeps the draft and its text. -->
+			{#if draft.errorAction === 'reload'}
+				<div>
+					<Button size="sm" onclick={onReload}>Reload from disk</Button>
+				</div>
+			{/if}
 		{/snippet}
 	</Composer>
 </Widget>

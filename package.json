@@ -91,6 +91,11 @@
 				"category": "Vibeboard"
 			},
 			{
+				"command": "vibeboard.reloadFromDisk",
+				"title": "Reload from Disk",
+				"category": "Vibeboard"
+			},
+			{
 				"command": "vibeboard.openPage",
 				"title": "Open Page",
 				"category": "Vibeboard"

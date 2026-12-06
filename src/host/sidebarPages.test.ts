@@ -13,7 +13,11 @@ import {
 	openPageFromSidebar,
 	readSidebarPages,
 } from './sidebarPages';
-import { OPEN_IN_NEW_WINDOW_COMMAND, OPEN_PAGE_COMMAND } from '../commands/commandIds';
+import {
+	OPEN_IN_NEW_WINDOW_COMMAND,
+	OPEN_PAGE_COMMAND,
+	RELOAD_FROM_DISK_COMMAND,
+} from '../commands/commandIds';
 import { createArtboard } from '../disk/artboardFs';
 import {
 	FIRST_PAGE_ID,
@@ -200,7 +204,7 @@ test('openPanel rejects: the call still resolves and logs', async () => {
 
 type Manifest = {
 	contributes: {
-		commands: { command: string }[];
+		commands: { command: string; title?: string; category?: string }[];
 		menus: { commandPalette: { command: string; when: string }[] };
 		viewsContainers: { activitybar: { id: string; icon: string }[] };
 		views: Record<string, { id: string; type?: string }[]>;
@@ -249,6 +253,18 @@ test('Open Artboard in New Window is contributed and shown in the Command Palett
 	assert.ok(
 		manifest.contributes.menus.commandPalette.every(
 			({ command }) => command !== OPEN_IN_NEW_WINDOW_COMMAND,
+		),
+	);
+});
+
+test('Reload from Disk is contributed as "Vibeboard: Reload from Disk" and shown in the Command Palette', () => {
+	assert.deepEqual(
+		manifest.contributes.commands.find(({ command }) => command === RELOAD_FROM_DISK_COMMAND),
+		{ command: RELOAD_FROM_DISK_COMMAND, title: 'Reload from Disk', category: 'Vibeboard' },
+	);
+	assert.ok(
+		manifest.contributes.menus.commandPalette.every(
+			({ command }) => command !== RELOAD_FROM_DISK_COMMAND,
 		),
 	);
 });

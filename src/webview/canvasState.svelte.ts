@@ -186,6 +186,7 @@ export class CanvasState {
 			records: this.frames,
 			frames: message.frames,
 			seedHeights: this.#seedHeights,
+			reload: message.reload === true,
 		});
 		// From the merged record, so a skipped stale pre-write post cannot move the label back.
 		const active = this.frames.find((frame) => frame.id === message.activeArtboardId);

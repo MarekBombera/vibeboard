@@ -58,6 +58,7 @@ const commentCreateSchema = z.strictObject({
 	pageId: pageIdField,
 	frameId: z.string(),
 	generation: z.int().check(z.gte(0)),
+	hash: z.string().check(z.refine(isArtboardHash)),
 	selector: selectorString,
 	tagName: tagNameString,
 	text: pickTextString,
@@ -180,6 +181,8 @@ const pageDeleteSchema = z.strictObject({
 export const chromeMessageSchema = z.union([
 	z.discriminatedUnion('type', [
 		z.strictObject({ type: z.literal('artboard:ready') }),
+		// Reload from disk: not a request (no requestId, no answer); the refresh is the reply.
+		z.strictObject({ type: z.literal('panel:reload') }),
 		framePlaceSchema,
 		commentCreateSchema,
 		commentReplySchema,

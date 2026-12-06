@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-12-06, 13g1 keyboard model in the panel: `cd:key` carries a key-table row id (`FRAME_FORWARD_IDS`, `frame/forwardKeys.ts`) accepted only from the frame holding focus; new chrome → frame `cd:pick-first` (Enter on a frame stop in Edit or Comment); Cmd/Ctrl+Z from the stage steps in Interact and Comment only when the history can step; no host, disk or MCP change. Before that, 2026-12-06, 13i inspector copy and paste: no flow changed (`ui/Field.svelte` only; no message, disk or MCP change). Before that, 2026-12-06, fix open-in-new-window-sidebar-button: a sixth sidebar message `sidebar:open-window` (sidebar → host) runs the new `vibeboard.openInNewWindow`, which is Open Artboard (`handleOpenArtboard` with `newWindow`) followed by the built-in `workbench.action.moveEditorToNewWindow`, one move at a time; no disk, MCP or CSP change. Before that, 2026-12-06, 12f sidebar design: the `vibeboard.home` view is a webview view (`registerSidebarHome`, `sidebarHomeView.ts`, its own bundle `dist/sidebar/` under a strict CSP) fed by one host status store (`setSidebarMcpStatus`, `setSidebarAgents`, `sidebarState`) instead of the `setContext` keys and the 28 welcome entries; five new sidebar messages (`sidebar:state` host → sidebar; `sidebar:ready`, `sidebar:open`, `sidebar:connect`, `sidebar:copy-setup` sidebar → host), each action one existing command; the Pages view stays a native tree. Before that, 2026-12-05, 12e more agents: Agent connect covers seven agent CLIs from one table (`AGENT_SPECS`: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI), reads each user config read only through one `readEntry` (`agentEntries.ts`), sets one entry and one CLI context key per agent, and registers one Connect command per agent; no message, disk or MCP change. Before that, 2026-12-02, 12d one-click agent connect: a host Agent connect node copies the server into `~/.vibeboard/server/` on activate, reads the Claude Code and Codex configs read only, sets four sidebar context keys, and types the `mcp add` command into a terminal without running it; the MCP server gains a working-folder rung after env roots (never home or a filesystem root). Before that, 12c Open VSX publishing: no flow changed (a `package.json` publish script and docs only). Before that, 12b Sidebar: a Vibeboard activity-bar container with two native views (`sidebarView.ts`): a page list read from `project.json` (`readSidebarPages`, never resolves or writes), refreshed by the watcher, whose row switches the open page (`openPage`) and opens the panel; a connection line from the `vibeboard.mcpStatus` context key set from the registration result; no webview, no message change. Before that, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-12-06, 13h stale artboard recovery: `comment:create` carries the pick's `hash` and `addComment` refuses `PICK_OUTDATED` on a generation or hash mismatch; the chrome flags an outdated comment draft at once; a `PICK_OUTDATED` answer is `ui:error` with `action: 'reload'` followed by a reload refresh; the **Vibeboard: Reload from Disk** command and the new chrome → host `panel:reload` run the same refresh, whose `canvas:updated` carries `reload: true` and reloads every frame. Before that, 2026-12-06, 13g1 keyboard model in the panel: `cd:key` carries a key-table row id (`FRAME_FORWARD_IDS`, `frame/forwardKeys.ts`) accepted only from the frame holding focus; new chrome → frame `cd:pick-first` (Enter on a frame stop in Edit or Comment); Cmd/Ctrl+Z from the stage steps in Interact and Comment only when the history can step; no host, disk or MCP change. Before that, 2026-12-06, 13i inspector copy and paste: no flow changed (`ui/Field.svelte` only; no message, disk or MCP change). Before that, 2026-12-06, fix open-in-new-window-sidebar-button: a sixth sidebar message `sidebar:open-window` (sidebar → host) runs the new `vibeboard.openInNewWindow`, which is Open Artboard (`handleOpenArtboard` with `newWindow`) followed by the built-in `workbench.action.moveEditorToNewWindow`, one move at a time; no disk, MCP or CSP change. Before that, 2026-12-06, 12f sidebar design: the `vibeboard.home` view is a webview view (`registerSidebarHome`, `sidebarHomeView.ts`, its own bundle `dist/sidebar/` under a strict CSP) fed by one host status store (`setSidebarMcpStatus`, `setSidebarAgents`, `sidebarState`) instead of the `setContext` keys and the 28 welcome entries; five new sidebar messages (`sidebar:state` host → sidebar; `sidebar:ready`, `sidebar:open`, `sidebar:connect`, `sidebar:copy-setup` sidebar → host), each action one existing command; the Pages view stays a native tree. Before that, 2026-12-05, 12e more agents: Agent connect covers seven agent CLIs from one table (`AGENT_SPECS`: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI), reads each user config read only through one `readEntry` (`agentEntries.ts`), sets one entry and one CLI context key per agent, and registers one Connect command per agent; no message, disk or MCP change. Before that, 2026-12-02, 12d one-click agent connect: a host Agent connect node copies the server into `~/.vibeboard/server/` on activate, reads the Claude Code and Codex configs read only, sets four sidebar context keys, and types the `mcp add` command into a terminal without running it; the MCP server gains a working-folder rung after env roots (never home or a filesystem root). Before that, 12c Open VSX publishing: no flow changed (a `package.json` publish script and docs only). Before that, 12b Sidebar: a Vibeboard activity-bar container with two native views (`sidebarView.ts`): a page list read from `project.json` (`readSidebarPages`, never resolves or writes), refreshed by the watcher, whose row switches the open page (`openPage`) and opens the panel; a connection line from the `vibeboard.mcpStatus` context key set from the registration result; no webview, no message change. Before that, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -51,7 +51,7 @@ flowchart LR
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]
     Panel["openArtboardPanel + panelComments, panelEdit, panelPages<br/>postMessage, parseChromeMessage"]
-    Cmds["commands: Open Artboard, Open Artboard in New Window,<br/>Export Handoff, Reveal Folder"]
+    Cmds["commands: Open Artboard, Open Artboard in New Window,<br/>Export Handoff, Reveal Folder,<br/>Reload from Disk (13h)"]
     Skill["syncAgentSkill on activate, trust grant, folder change<br/>(Cursor only, when registration reports MCP available)"]
     Register["registerVibeboardMcp on activate, trust grant, folder change:<br/>vscode.cursor.mcp.registerServer in Cursor,<br/>else lm.registerMcpServerDefinitionProvider (VS Code), never both"]
     Migrate["migrateLegacyDesignFolders on activate, trust grant,<br/>folder change (trusted, TODO 1.0: remove)"]
@@ -83,7 +83,7 @@ flowchart LR
   Cmds -->|"handleOpenArtboard; Open in New Window then runs workbench.action.moveEditorToNewWindow"| Panel
   Cmds -->|"exportHandoff: resolveOpenPage, then exportArtboard"| Disk
   Panel -->|canvas:updated, artboard:error, ui:status,<br/>comments:updated, comment:added, comment:saved, ui:copied,<br/>artboard:edited, page:saved, ui:error| Chrome
-  Chrome -->|"artboard:ready, frame:place, comment:create,<br/>comment:reply, comment:set-status, comment:copy, comment:copy-open,<br/>artboard:edit (Edit-mode inspector, 9e), artboard:history (Undo / Redo, 9f),<br/>page:open, page:create, page:rename, page:delete (Pages menu, 10d)"| Panel
+  Chrome -->|"artboard:ready, frame:place, comment:create,<br/>comment:reply, comment:set-status, comment:copy, comment:copy-open,<br/>artboard:edit (Edit-mode inspector, 9e), artboard:history (Undo / Redo, 9f),<br/>page:open, page:create, page:rename, page:delete (Pages menu, 10d),<br/>panel:reload (Reload from disk, 13h)"| Panel
   Panel -->|"resolveRequestedPage once per request (10b, the request's pageId), then placeFrameFromChrome, addComment, replyToComment,<br/>setCommentStatus, markCommentsSent, editArtboard → updateArtboard under the lock,<br/>undo / redo: updateArtboard with a snapshot from editHistory (9f);<br/>readComments, getComment, listComments,<br/>page ops (10d, after resolveOpenPage): openPage, createPage, renamePage, deletePage (folder to deleted/)"| Disk
   Panel -->|"vscode.env.clipboard.writeText: the locked Agent prompt (8h)"| Clip
   Clip -->|"the user pastes the prompt into the agent chat"| User
@@ -362,6 +362,11 @@ sequenceDiagram
   runs, a frame place is written or a page request is answered (10d), `refreshPanel` (11a) reads a fresh snapshot and, unless a newer
   refresh started meanwhile, posts it and then the comment list. The comment read keeps its own
   last-started-wins generation.
+- **Vibeboard: Reload from Disk**, `panel:reload` and a `PICK_OUTDATED` answer (13h) run a reload
+  refresh (`refreshPanel({ reload: true })`): its post, or the post of a newer refresh that
+  superseded it, carries `reload: true`; a failed read of the latest refresh drops it. The command
+  never reveals or focuses the panel (a hidden panel gets the view on its next show); with no panel
+  it runs Open Artboard (which may create `.vibeboard/`).
 - In an untrusted workspace the host posts `frames: []` plus the untrusted error, and `ui:status`
   reports `mcpAvailable: false`. No watcher runs and no artboard script loads.
 
@@ -580,7 +585,11 @@ by start-tag order (`sourceTags.ts`; implied elements, `script`/`style`/`title`/
 `text` get none) and are deterministic, so an unchanged frame re-posts identical HTML. Disk, export,
 `read_artboard`, comment flags and comment selectors never see them; the memo is pruned to the
 posted frames (and emptied on the untrusted path). Each `canvas:updated` is merged by `mergeCanvasFrames`: an identical re-post
-(tab switch) changes nothing; new html reloads that frame and restarts its height guard.
+(tab switch) changes nothing; new html reloads that frame and restarts its height guard. A
+`reload: true` post (13h) reloads every iframe frame, identical ones too, takes disk's copy over a
+held pre-write record and clears `replacedHashes`; picks and an open Edit draft on a reloaded frame
+are dropped as on an Agent write, the comment draft and its text stay. An edit answer adopted after
+a reload rebuilt its frame from the base reloads that frame once more, so it shows the edit.
 
 Stage pan and zoom have three inputs, all through `wheelToView` / `panStage`: a wheel on the stage
 (`StageGestures.attachWheel`, the non-passive listener Stage attaches), `cd:frame-wheel` from a
@@ -752,7 +761,10 @@ sequenceDiagram
     H->>D: editArtboard → updateArtboard (9c)
     alt written or same bytes
       H->>C: artboard:edited {requestId, frameId, hash, generation, html, canUndo, canRedo}
-      C->>C: adoptEditAnswer (record.hash === base): html, hash, generation, canUndo, canRedo, replacedHashes += base, no reload, send next
+      C->>C: adoptEditAnswer (record.hash === base): html, hash, generation, canUndo, canRedo, replacedHashes += base, no reload unless a reload post rebuilt it (13h), send next
+      opt a reload post rebuilt the frame from the base while the edit was in flight (13h)
+        C->>F: reloadFrame: new blob from the adopted html
+      end
       H->>C: canvas:updated (echo: same html and hash): nothing reloads
       opt refresh that read disk before the write
         H->>C: canvas:updated (a replaced hash, older generation): placement only
@@ -825,7 +837,10 @@ sequenceDiagram
     H->>H: recordEdit: one undo step (9f)
     alt written or same bytes
       H->>C: artboard:edited {requestId, frameId, hash, generation, html, canUndo, canRedo}
-      C->>C: adoptEditAnswer, no frame reload (9e)
+      C->>C: adoptEditAnswer, no frame reload unless a reload post rebuilt it (9e, 13h)
+      opt a reload post rebuilt the frame from the base while the save was in flight (13h)
+        C->>F: reloadFrame: new blob from the adopted html
+      end
     else refused
       H->>C: ui:error {requestId, message}
       C->>F: reloadFrame (the pick drops, the Width focus clears)
@@ -952,15 +967,25 @@ sequenceDiagram
   C->>C: open or retarget the popover, focus the box next frame
   F->>C: cd:pick {..., repost: true} (scroll / resize)
   Note over C: moves the open draft only, never opens one
+  H->>C: canvas:updated (the draft's frame at another generation or hash)
+  Note over C: the draft is outdated (isDraftOutdated). The popover shows the outdated copy, Add is disabled, the text stays. A click on an element retargets it
   U->>C: ↑ / ↓ (box empty, focus in popover)
   C->>F: cd:pick-parent / cd:pick-child
   F->>C: cd:pick {repost: false}
   U->>C: Enter (box has text)
-  C->>H: comment:create {requestId (UUID), pageId, frameId, generation, pick fields, body}
+  C->>H: comment:create {requestId (UUID), pageId, frameId, generation, hash, pick fields, body}
   alt no valid requestId
     H->>H: logged, no answer
-  else untrusted, no folder, malformed, or addComment fails (PICK_OUTDATED, busy, corrupt)
+  else untrusted, no folder, malformed, or addComment fails (busy, corrupt)
     H->>C: ui:error {requestId, message} (text kept)
+  else addComment refuses PICK_OUTDATED (generation or normalized hash differs from disk, nothing written)
+    H->>C: ui:error {requestId, message, action: 'reload'} (text kept)
+    H->>H: refreshPanel {reload: true} (onPickOutdated)
+    H->>C: canvas:updated {..., reload: true}
+    C->>F: every iframe frame reloads, past isStalePreWrite
+    U->>C: Reload from disk (popover button, shown with action reload)
+    C->>H: panel:reload
+    H->>C: canvas:updated {..., reload: true} (reloadFromDisk)
   else ok
     H->>D: addComment under withWorkspaceLock
     H->>C: comment:added {requestId}
@@ -978,7 +1003,15 @@ sequenceDiagram
 - An answer whose `requestId` is not the pending one is ignored; Cancel is disabled while a save
   is pending. Toggling the mode drops the draft, so a late answer finds nothing.
 - An Agent edit reloads the frame and drops the pick; the popover keeps its text and greys out
-  the parent and child buttons, and the next Add gets "Pick it again" (`PICK_OUTDATED`).
+  the parent and child buttons. The draft holds the frame's generation and hash from its pick
+  (13h): while the committed record of its frame has another one, the popover shows the outdated
+  copy (`PICK_OUTDATED_MESSAGE`, over any earlier error answer) and Add is disabled; a click on an element retargets it. A change
+  to another frame, or a title-only update, never does. A saved draft restores its hash; one
+  without a valid hash restores as outdated.
+- The host still refuses a stale pick (`addComment`: generation or normalized hash differs,
+  `PICK_OUTDATED`). Its `ui:error` carries `action: 'reload'` and is followed by a reload refresh;
+  the popover shows **Reload from disk**, which posts `panel:reload` (no answer; the reload
+  `canvas:updated` is the reply). `error` and `errorAction` are never saved in webview state.
 - A forged `cd:key` from a design script cannot discard a draft. A forged user `cd:pick` can
   retarget it; the text is kept and the chip changes.
 - After Add, the new comment's pin arrives with that `comments:updated` (8f2, next section).
@@ -1232,7 +1265,7 @@ settles the gesture to disk (the Agent wins).
 |---|---|---|
 | chrome → host | `artboard:ready` | none |
 | chrome → host | `frame:place` | `{pageId, id, x, y, width, base: {x, y, width}}` |
-| chrome → host | `comment:create` | `{requestId, pageId, frameId, generation, selector, tagName, text, rect \| null, point, box, styles, isPage, body}` (`styles` 11g2: keys from `COMMENT_STYLE_KEYS`, values `isSafeStyleValue`; an unknown key or unsafe value is malformed, while `comments.json` reads stay lenient) |
+| chrome → host | `comment:create` | `{requestId, pageId, frameId, generation, hash, selector, tagName, text, rect \| null, point, box, styles, isPage, body}` (`styles` 11g2: keys from `COMMENT_STYLE_KEYS`, values `isSafeStyleValue`; an unknown key or unsafe value is malformed, while `comments.json` reads stay lenient; `hash` 13h: required, `isArtboardHash`, the frame record's hash at pick time; `addComment` refuses `PICK_OUTDATED` when the generation or the normalized hash differs from disk) |
 | chrome → host | `comment:reply` | `{requestId, pageId, id, body}` |
 | chrome → host | `comment:set-status` | `{requestId, pageId, id, status: 'open' \| 'resolved'}` |
 | chrome → host | `comment:copy` | `{requestId, pageId, id}` (8h) |
@@ -1243,7 +1276,8 @@ settles the gesture to disk (the Agent wins).
 | chrome → host | `page:create` | `{requestId}` (10d; `createPage`: `page-<n>`, "Page <n>", default artboard, opened) |
 | chrome → host | `page:rename` | `{requestId, pageId, title}` (10d; `renamePage`: trim, 1–80 chars, no control chars, duplicates allowed; `title` over `MAX_PAGE_TITLE_CHARS * 4` chars is malformed at parse) |
 | chrome → host | `page:delete` | `{requestId, pageId}` (10d; listed-page pre-check, last-page check, the host's native modal, then `deletePage`: index first, folder to `deleted/<id>-<stamp>/`) |
-| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, frames[], pages[]}` (`pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed; 11g2: one bad frame or page entry rejects the whole message; frame `x` / `y` any finite number, `width` `MIN_FRAME_WIDTH`..`MAX_FRAME_WIDTH`, `generation` an integer ≥ 0) |
+| chrome → host | `panel:reload` | none (13h; the popover's Reload from disk; not a request: no `requestId`, no `pageId`, no answer; handled whatever the trust state; runs `reloadFromDisk`, the same as the **Vibeboard: Reload from Disk** command) |
+| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, frames[], pages[], reload?}` (`reload` 13h: `true` only on the post of a refresh started with `reload` (Reload from Disk, `panel:reload`, a `PICK_OUTDATED` answer) or of the refresh that superseded it; the chrome then reloads every iframe frame, even an unchanged one, past `isStalePreWrite`, and clears each record's `replacedHashes`; any other value is rejected; `pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed; 11g2: one bad frame or page entry rejects the whole message; frame `x` / `y` any finite number, `width` `MIN_FRAME_WIDTH`..`MAX_FRAME_WIDTH`, `generation` an integer ≥ 0) |
 | host → chrome | `artboard:error` | `{message}` (safe copy; a missing or non-string `message` is rejected, 11g2) |
 | host → chrome | `ui:status` | `{mcpAvailable, handoffStale}` |
 | host → chrome | `comments:updated` | `{pageId, comments[], error?}` (`pageId` 10b: as on `canvas:updated`, `''` always with no comments; each comment has `stale` and `targetMissing`, `true`, `false` or `null` = unchecked, both required; 11g2: each comment is checked field by field with the `comments.json` rules (`commentFields.ts`), and one bad entry rejects the whole message) |
@@ -1252,7 +1286,7 @@ settles the gesture to disk (the Agent wins).
 | host → chrome | `ui:copied` | `{requestId, count}` (answer to `comment:copy` / `comment:copy-open`; `count` = comments moved open → sent; posted before the `comments:updated` it causes) |
 | host → chrome | `artboard:edited` | `{requestId, frameId, hash, generation, html, canUndo, canRedo}` (9c answer to `artboard:edit`, 9f also to `artboard:history`; `html` = the tagged copy the echo will post; the chrome adopts it without a reload, 9e, and reloads the frame after a step, 9f) |
 | host → chrome | `page:saved` | `{requestId}` (10d answer to any `page:*`, a cancelled delete modal included; posted before the refresh it causes, never held or replayed) |
-| host → chrome | `ui:error` | `{message, requestId?}` (safe copy) |
+| host → chrome | `ui:error` | `{message, requestId?, action?}` (safe copy; `action: 'reload'` 13h only on a `PICK_OUTDATED` answer to `comment:create`, which the host follows with a reload refresh; the popover then shows **Reload from disk**) |
 | frame → chrome | `cd:frame-height` | `{height, width}` |
 | frame → chrome | `cd:frame-wheel` | `{deltaX, deltaY, ctrlKey, x, y}` (frame-local CSS px) |
 | frame → chrome | `cd:ready` | none |

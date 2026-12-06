@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { hashHtml } from '../../src/disk/hash';
+import { PICK_OUTDATED_MESSAGE } from '../../src/disk/layout';
 import { FRAME_KEY_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
 import { parseSavedCommentUi } from '../../src/webview/savedState';
@@ -327,6 +328,7 @@ test('Enter posts one comment:create from the last pick; Shift+Enter is a newlin
 		pageId: 'page-1',
 		frameId: 'a',
 		generation: 1,
+		hash: FRAME_A.hash,
 		...pick,
 		body: 'Make it\nbolder',
 	});
@@ -348,7 +350,7 @@ test('the host answers: an error keeps the text, a stale answer is ignored, adde
 	await page.keyboard.type('Bolder');
 	await page.keyboard.press('Enter');
 	await expect.poll(async () => (await creates(page)).length).toBe(1);
-	const message = 'This artboard changed since the element was picked. Pick it again.';
+	const message = 'Another Vibeboard write is in progress. Retry in a moment.';
 	await postToChrome(page, { type: 'ui:error', requestId: await lastRequestId(page), message });
 	await expect(popover(page).getByRole('status')).toHaveText(message);
 	await expect(commentBox(page)).toHaveValue('Bolder');
@@ -406,7 +408,7 @@ test('Add pressed from the button keeps focus in the popover; on success focus g
 	await expect(pendingAdd).toHaveAttribute('aria-busy', 'true');
 	await expect(pendingAdd).toHaveAttribute('aria-disabled', 'true');
 	await expect(pendingAdd).toBeFocused();
-	const message = 'This artboard changed since the element was picked. Pick it again.';
+	const message = 'Another Vibeboard write is in progress. Retry in a moment.';
 	await postToChrome(page, { type: 'ui:error', requestId: await lastRequestId(page), message });
 	await expect(popover(page).getByRole('status')).toHaveText(message);
 	await expect(addButton(page)).toBeFocused();
@@ -427,16 +429,23 @@ test('Escape with focus on Cancel closes only the popover', async ({ page }) => 
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('an Agent edit to the picked frame keeps the popover and its text; steps are disabled', async ({
+// As after update_artboard: new html, a new hash, generation + 1.
+const EDITED_A: PostedCanvasFrame = {
+	...FRAME_A,
+	html: `${FRAME_A.html}<!-- edited -->`,
+	hash: hashHtml('edited'),
+	generation: 2,
+};
+const reloadButton = (page: Page): Locator =>
+	popover(page).getByRole('button', { name: 'Reload from disk' });
+
+test('an Agent edit to the picked frame keeps the text, says so at once, and one click adds', async ({
 	page,
 }) => {
 	await openTwoFrames(page);
 	await openPopoverOn({ page, selector: '#a-title' });
 	await page.keyboard.type('Keep me');
-	await postToChrome(
-		page,
-		canvasUpdated([{ ...FRAME_A, html: `${FRAME_A.html}<!-- edited -->`, generation: 2 }, FRAME_B]),
-	);
+	await postToChrome(page, canvasUpdated([EDITED_A, FRAME_B]));
 	await expect.poll(() => loadsOf(page, 'a')).toBe(2);
 	await expect(popover(page)).toBeVisible();
 	await expect(commentBox(page)).toHaveValue('Keep me');
@@ -446,6 +455,81 @@ test('an Agent edit to the picked frame keeps the popover and its text; steps ar
 			'true',
 		);
 	}
+	await expect(popover(page).getByRole('status')).toHaveText(PICK_OUTDATED_MESSAGE);
+	await expect(reloadButton(page)).toHaveCount(0);
+	await expect(addButton(page)).toHaveAttribute('aria-disabled', 'true');
+	await commentBox(page).focus();
+	await page.keyboard.press('Enter');
+	await nextAnimationFrame(page);
+	expect(await creates(page)).toHaveLength(0);
+
+	// The reproduced loop is gone: one click on the element, then Enter, adds on the new version.
+	await clickAt(page, await pointInFrame(page, 'a', '#a-title'));
+	await expect(popover(page).getByRole('status')).toHaveText('');
+	await expect(commentBox(page)).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect.poll(async () => (await creates(page)).length).toBe(1);
+	expect((await creates(page))[0]).toMatchObject({
+		frameId: 'a',
+		generation: 2,
+		hash: EDITED_A.hash,
+		body: 'Keep me',
+	});
+});
+
+test('an Agent edit to another frame leaves the draft submittable', async ({ page }) => {
+	await openTwoFrames(page);
+	await openPopoverOn({ page, selector: '#a-title' });
+	await page.keyboard.type('Keep me');
+	await postToChrome(
+		page,
+		canvasUpdated([
+			FRAME_A,
+			{ ...FRAME_B, html: `${FRAME_B.html}<!-- edited -->`, hash: hashHtml('b2'), generation: 2 },
+		]),
+	);
+	await expect.poll(() => loadsOf(page, 'b')).toBe(2);
+	await expect(popover(page).getByRole('status')).toHaveText('');
+	await expect(addButton(page)).toHaveAttribute('aria-disabled', 'false');
+});
+
+test('a PICK_OUTDATED answer offers Reload from disk; a reload post reloads every frame and keeps the text', async ({
+	page,
+}) => {
+	await openTwoFrames(page);
+	await openPopoverOn({ page, selector: '#a-title' });
+	await page.keyboard.type('Bolder');
+	await page.keyboard.press('Enter');
+	await expect.poll(async () => (await creates(page)).length).toBe(1);
+	await postToChrome(page, {
+		type: 'ui:error',
+		requestId: await lastRequestId(page),
+		message: PICK_OUTDATED_MESSAGE,
+		action: 'reload',
+	});
+	await expect(popover(page).getByRole('status')).toHaveText(PICK_OUTDATED_MESSAGE);
+	await expect(commentBox(page)).toHaveValue('Bolder');
+	await clickChrome(reloadButton(page));
+	await expect
+		.poll(async () =>
+			(await posted(page)).filter((message) => isMessageOfType(message, 'panel:reload')),
+		)
+		.toEqual([{ type: 'panel:reload' }]);
+	await expect(reloadButton(page)).toBeFocused();
+
+	const loadsA = await loadsOf(page, 'a');
+	const loadsB = await loadsOf(page, 'b');
+	await postToChrome(page, { ...canvasUpdated([FRAME_A, FRAME_B]), reload: true });
+	await expect.poll(() => loadsOf(page, 'a')).toBe(loadsA + 1);
+	await expect.poll(() => loadsOf(page, 'b')).toBe(loadsB + 1);
+	await expect(popover(page)).toBeVisible();
+	await expect(commentBox(page)).toHaveValue('Bolder');
+
+	await clickAt(page, await pointInFrame(page, 'a', '#a-title'));
+	await expect(reloadButton(page)).toHaveCount(0);
+	await expect(commentBox(page)).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect.poll(async () => (await creates(page)).length).toBe(2);
 });
 
 test('scroll re-posts move an open popover and never open a closed one', async ({ page }) => {
@@ -567,6 +651,18 @@ test('a tab switch keeps Comment mode and the typed draft on its target, focused
 	await page.keyboard.press('Enter');
 	await expect.poll(async () => (await creates(page)).length).toBe(1);
 	expect((await creates(page))[0]).toMatchObject({ frameId: 'a', body: 'Make it bolder' });
+});
+
+test('a draft restored after a tab switch onto a newer frame is outdated and keeps its text', async ({
+	page,
+}) => {
+	await typeDraft(page, 'Make it bolder');
+	await reload(page);
+	await postToChrome(page, canvasUpdated([EDITED_A, FRAME_B]));
+	await expect(popover(page)).toBeVisible();
+	await expect(commentBox(page)).toHaveValue('Make it bolder');
+	await expect(popover(page).getByRole('status')).toHaveText(PICK_OUTDATED_MESSAGE);
+	await expect(addButton(page)).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('a pending draft is not saved: after a tab switch the mode is on and no popover opens', async ({

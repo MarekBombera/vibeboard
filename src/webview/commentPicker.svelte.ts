@@ -20,6 +20,7 @@ import {
 	keepLiveDraft,
 	popoverAnchor,
 	resolveHeldDraft,
+	savedDraft,
 	submitDraft,
 } from './commentPopover';
 import type {
@@ -89,6 +90,12 @@ export class CommentPicker {
 					target: this.draft.target,
 				});
 	});
+	// The committed record of the draft's frame (never a gesture preview): the outdated check reads it.
+	readonly draftFrame = $derived.by(() =>
+		this.draft === undefined
+			? undefined
+			: this.#canvas.frames.find((frame) => frame.id === this.draft?.frameId),
+	);
 	readonly canStep = $derived.by(
 		() => this.draft !== undefined && this.picking.pick?.frameId === this.draft.frameId,
 	);
@@ -125,14 +132,8 @@ export class CommentPicker {
 		});
 	}
 
-	// Saved draft: never a pending one (the host never replays its answer) and never its error.
 	get savedDraft(): CommentDraft | undefined {
-		const live = this.draft;
-		if (live === undefined || live.pendingRequestId !== undefined) {
-			return undefined;
-		}
-		const { error: _error, ...saved } = live;
-		return saved;
+		return savedDraft(this.draft);
 	}
 
 	#applyPickStep = (step: CommentPickStep): void => {
@@ -221,7 +222,12 @@ export class CommentPicker {
 			return;
 		}
 		// randomUUID: unique across webview reloads, so a previous webview's answer never matches.
-		const submitted = submitDraft({ draft: this.draft, body, requestId: crypto.randomUUID() });
+		const submitted = submitDraft({
+			draft: this.draft,
+			body,
+			requestId: crypto.randomUUID(),
+			frame: this.draftFrame,
+		});
 		if (submitted !== undefined) {
 			this.draft = submitted.draft;
 			this.#post(submitted.message);
@@ -250,6 +256,7 @@ export class CommentPicker {
 			frameId: frame.id,
 			pick,
 			generation: frame.generation,
+			hash: frame.hash,
 		});
 		this.#pinThread.handleDraftPick({
 			userPick: !pick.repost,

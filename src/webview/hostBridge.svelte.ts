@@ -110,6 +110,12 @@ export const postPageRequest = (message: PageRequestMessage): void => {
 	vscodeApi.postMessage(message);
 };
 
+// Not page-bound and not a request: the host re-reads the open page and answers with a reload
+// canvas:updated.
+export const postPanelReload = (): void => {
+	vscodeApi.postMessage({ type: 'panel:reload' });
+};
+
 // The only chrome → frame send. '*' because a sandboxed frame has an opaque origin; the frame can
 // only navigate to blob: (chrome CSP frame-src), a document its own script made. The payload is a
 // command or this frame's own data (its comment ids and selectors, its element's edit preview),
