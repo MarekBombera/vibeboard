@@ -24,8 +24,9 @@ export class StageGestures {
 	// reports nothing. Only Escape reverts: a release outside the panel (capture lost) or a
 	// pointercancel commits the last preview.
 	#captured: (GestureTarget & { pointerId: number; element: Element }) | undefined = $state.raw();
-	// A plain Set on purpose: only the key handlers read it, so it needs no reactivity (not SvelteSet).
+	// Plain fields on purpose: only the key handlers read them, so they need no reactivity.
 	readonly #heldArrows = new Set<string>();
+	#heldKind: FrameGestureKind | undefined;
 
 	constructor({
 		viewport,
@@ -117,13 +118,14 @@ export class StageGestures {
 		}
 	};
 
-	// Escape cancels a pointer gesture. Stage's <svelte:window> registers after DesignPage's, so this
-	// still runs after its onkeydown.
+	// Escape cancels a pointer gesture: window capture phase, so the key dispatcher's Escape ladder
+	// (bubble) sees it prevented and does nothing more. Any other Escape passes on.
 	handleWindowKeydown = (event: KeyboardEvent): void => {
 		const current = this.#captured;
 		if (current === undefined || event.key !== 'Escape') {
 			return;
 		}
+		event.preventDefault();
 		this.#captured = undefined;
 		if (current.element.hasPointerCapture(current.pointerId)) {
 			current.element.releasePointerCapture(current.pointerId);
@@ -138,25 +140,26 @@ export class StageGestures {
 		});
 	};
 
-	handleFrameKeydown = (event: KeyboardEvent, target: GestureTarget): void => {
-		if (event.key === 'Escape') {
-			this.#heldArrows.clear();
-			this.#onFrameGesture({ ...target, source: 'keyboard', phase: 'cancel' });
-			return;
-		}
+	// A matched frame-nudge (move) or frame-width (resize) key on a frame stop. The first keydown of
+	// a hold fixes its kind for every later keydown, keyup, blur and Escape of that hold, so
+	// releasing Alt mid-hold never switches a resize into a move.
+	handleFrameKeydown = (event: KeyboardEvent, id: string, kind: FrameGestureKind): void => {
+		const held = this.#heldKind ?? kind;
 		const step = arrowNudge({
 			key: event.key,
 			shiftKey: event.shiftKey,
-			hasModifier: event.ctrlKey || event.metaKey || event.altKey,
-			kind: target.kind,
+			hasModifier: event.ctrlKey || event.metaKey,
+			kind: held,
 		});
 		if (step === undefined) {
 			return;
 		}
 		event.preventDefault();
+		this.#heldKind = held;
 		this.#heldArrows.add(event.key);
 		this.#onFrameGesture({
-			...target,
+			id,
+			kind: held,
 			source: 'keyboard',
 			phase: 'nudge',
 			...step,
@@ -164,16 +167,37 @@ export class StageGestures {
 		});
 	};
 
+	// Escape on a frame stop: true when a held keyboard gesture was running and is now cancelled.
+	cancelFrameKeys = (id: string): boolean => {
+		const kind = this.#heldKind;
+		this.#endHold();
+		if (kind === undefined) {
+			return false;
+		}
+		this.#onFrameGesture({ id, kind, source: 'keyboard', phase: 'cancel' });
+		return true;
+	};
+
+	#endHold = (): void => {
+		this.#heldArrows.clear();
+		this.#heldKind = undefined;
+	};
+
 	// Commits once no arrow is held, so holding two arrows and releasing one keeps nudging.
-	handleFrameKeyup = (event: KeyboardEvent, target: GestureTarget): void => {
-		if (this.#heldArrows.delete(event.key) && this.#heldArrows.size === 0) {
-			this.#onFrameGesture({ ...target, source: 'keyboard', phase: 'end' });
+	handleFrameKeyup = (event: KeyboardEvent, id: string): void => {
+		const kind = this.#heldKind;
+		if (kind !== undefined && this.#heldArrows.delete(event.key) && this.#heldArrows.size === 0) {
+			this.#heldKind = undefined;
+			this.#onFrameGesture({ id, kind, source: 'keyboard', phase: 'end' });
 		}
 	};
 
-	handleFrameBlur = (target: GestureTarget): void => {
-		this.#heldArrows.clear();
-		this.#onFrameGesture({ ...target, source: 'keyboard', phase: 'end' });
+	handleFrameBlur = (id: string): void => {
+		const kind = this.#heldKind;
+		this.#endHold();
+		if (kind !== undefined) {
+			this.#onFrameGesture({ id, kind, source: 'keyboard', phase: 'end' });
+		}
 	};
 
 	// Wheel inside an iframe never bubbles here, so this and cd:frame-wheel cannot double-zoom.

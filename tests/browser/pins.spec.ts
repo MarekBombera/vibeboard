@@ -34,6 +34,7 @@ import {
 	untilHeightReported,
 	zoomReadout,
 	zoomSelect,
+	stopLabel,
 } from './harness';
 
 const PINS_HTML = readFileSync(join(__dirname, '..', '..', 'fixtures', 'pins.html'), 'utf8');
@@ -512,7 +513,7 @@ test('Escape closes the thread and focuses its pin', async ({ page }) => {
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('a comments:updated without the open comment closes it and focuses the stage', async ({
+test('a comments:updated without the open comment closes it and focuses the stage stop', async ({
 	page,
 }) => {
 	await openPinStage(page, [THREADED, MOVER]);
@@ -520,7 +521,7 @@ test('a comments:updated without the open comment closes it and focuses the stag
 	await openThread(page, TITLE.id);
 	await postToChrome(page, { type: 'comments:updated', pageId: 'page-1', comments: [MOVER] });
 	await expect(thread(page)).toHaveCount(0);
-	await expect(page.locator('.viewport')).toBeFocused();
+	await expect(stopLabel(page)).toBeFocused();
 });
 
 test('a pick in Comment mode closes the thread and opens the draft', async ({ page }) => {
@@ -584,7 +585,7 @@ test('a reload that unplaces the open pin closes its thread, and it does not com
 	await expect.poll(() => anchorAnswers(page)).toBeGreaterThan(answers);
 	await expectPinOn({ page, id: TITLE.id, selector: '#title' });
 	await expect(thread(page)).toHaveCount(0);
-	await expect(page.locator('.viewport')).toBeFocused();
+	await expect(stopLabel(page)).toBeFocused();
 });
 
 test('a page shrink that unplaces the open pin closes its thread, and it does not come back', async ({
@@ -598,7 +599,7 @@ test('a page shrink that unplaces the open pin closes its thread, and it does no
 	await inFrame(page, `document.body.replaceChildren()`);
 	await expect(pinOf(page, DOOMED.id)).toHaveCount(0);
 	await expect(thread(page)).toHaveCount(0);
-	await expect(page.locator('.viewport')).toBeFocused();
+	await expect(stopLabel(page)).toBeFocused();
 	await inFrame(page, `document.body.style.height = '400px'`);
 	await expect(
 		page.getByRole('button', { name: 'Open comment 1, target missing: Doomed' }),

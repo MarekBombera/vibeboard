@@ -341,3 +341,33 @@ export const frameOutline = ({
 	const frame = frames.find((candidate) => candidate.id === target.frameId);
 	return frame === undefined ? undefined : frameRectToScreen({ view, frame, rect: target.rect });
 };
+
+// Reading order: top to bottom, then left to right, then id.
+// ponytail: frames a few px apart in y read top first, even when side by side; upgrade is row
+// bands (a y tolerance).
+export const readingOrder = <Frame extends { id: string; x: number; y: number }>(
+	frames: readonly Frame[],
+): Frame[] =>
+	[...frames].sort(
+		(first, second) => first.y - second.y || first.x - second.x || (first.id < second.id ? -1 : 1),
+	);
+
+// N / Shift+N: the next or previous frame in reading order, wrapping. An unknown `fromId` starts
+// at the first (next) or last (previous) frame.
+export const nextFrameId = ({
+	frames,
+	fromId,
+	direction,
+}: {
+	frames: readonly { id: string; x: number; y: number }[];
+	fromId: string | undefined;
+	direction: 'next' | 'previous';
+}): string | undefined => {
+	const ordered = readingOrder(frames);
+	const from = ordered.findIndex((frame) => frame.id === fromId);
+	if (from === -1) {
+		return (direction === 'next' ? ordered[0] : ordered.at(-1))?.id;
+	}
+	const step = direction === 'next' ? 1 : -1;
+	return ordered[(from + step + ordered.length) % ordered.length]?.id;
+};

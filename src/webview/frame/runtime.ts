@@ -5,9 +5,9 @@ import {
 	FRAME_KEY_MESSAGE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
-	type FrameKey,
 	postToChrome,
 } from './frameMessages';
+import { frameForwardId } from './forwardKeys';
 import { installPinAnchors } from './pinAnchors';
 
 // Runs in each artboard iframe ahead of every artboard script: `parent` is a replaceable global, so
@@ -127,46 +127,37 @@ window.addEventListener(
 	{ passive: false, capture: true },
 );
 
-// C, Escape and Cmd/Ctrl+(Shift+)Z with focus in the frame reach the chrome as cd:key; the chrome
-// decides what they do. Never prevented, so the design still sees them.
-// ponytail: a design with its own bare `c` shortcut also toggles Comment mode, and `event.key` is
-// layout-dependent, so a layout without `c` cannot toggle by key (the button still works).
-// Upgrade path: match `event.code`, and skip keys the design prevented (bubble phase).
-const frameKey = (event: KeyboardEvent): FrameKey | undefined => {
-	if (event.altKey || event.repeat || event.isComposing) {
-		return undefined;
-	}
-	if (event.ctrlKey || event.metaKey) {
-		return event.key === 'z' || event.key === 'Z' ? (event.shiftKey ? 'redo' : 'undo') : undefined;
-	}
-	return event.key === 'c' || event.key === 'C'
-		? 'c'
-		: event.key === 'Escape'
-			? 'Escape'
-			: undefined;
-};
+const frameMode = installCommentPicking(host);
 
+// A key table row pressed with focus in the frame reaches the chrome as cd:key (its row id), only
+// the rows the frame's current mode forwards; the chrome decides. In Interact nothing is prevented
+// (the design still sees the key); in Edit and Comment the design is blocked from it, as from
+// clicks, except undo / redo, which never were.
+// ponytail: in Interact a design with its own bare `c` or Escape also toggles Comment mode or
+// sends focus to the frame stop; upgrade: skip keys the design prevented (bubble phase).
 window.addEventListener(
 	'keydown',
 	(event) => {
-		const key = frameKey(event);
-		if (key === undefined) {
-			return;
-		}
+		const mode = frameMode();
+		const id = frameForwardId(event, mode);
 		// composedPath, so an input inside a shadow root counts as editable too.
 		const origin = event.composedPath()[0];
 		if (
-			origin instanceof HTMLElement &&
-			(origin.isContentEditable || origin.matches('input, textarea, select'))
+			id === undefined ||
+			(origin instanceof HTMLElement &&
+				(origin.isContentEditable || origin.matches('input, textarea, select')))
 		) {
 			return;
 		}
-		postToChrome(host, { type: FRAME_KEY_MESSAGE, key });
+		if (mode !== 'interact' && id !== 'undo' && id !== 'redo') {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}
+		postToChrome(host, { type: FRAME_KEY_MESSAGE, key: id });
 	},
 	{ capture: true },
 );
 
-installCommentPicking(host);
 installPinAnchors(host);
 
 // Last, after every listener exists: chrome answers with the current cd:mode.

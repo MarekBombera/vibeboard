@@ -26,6 +26,9 @@
 	import { CommentsState } from './commentsState.svelte';
 	import { EditState } from './editState.svelte';
 	import { pageBoundPost } from './hostBridge.svelte';
+	import { PageKeys } from './pageKeys.svelte';
+	import type { Platform } from './shortcuts';
+	import ShortcutSheet from './ShortcutSheet.svelte';
 	import CommentThread from './CommentThread.svelte';
 	import type { FrameMessage } from './frame/frameMessages';
 	import runtimeSource from './frame/runtime.ts?iife';
@@ -74,6 +77,9 @@
 	const pinThread = new PinThread({ canvas, comments, heldThreadId });
 	const picker = new CommentPicker({ canvas, pinThread, post, mode, heldDraft });
 	const edit = new EditState({ canvas, picker, post });
+	const keys = new PageKeys({ canvas, picker, edit, comments, pinThread });
+	// Read once: shortcut labels are macOS symbols or words.
+	const platform: Platform = /Mac/.test(navigator.userAgent) ? 'mac' : 'other';
 
 	const keepLiveCommentState = (): void => {
 		const liveFrameIds = liveIframeIds(canvas.frames);
@@ -145,6 +151,10 @@
 				edit.handleFrameReady(frameId);
 			} else if (message.type === 'cd:pick') {
 				edit.handlePick(message, frameId, document.activeElement === canvas.iframes.get(frameId));
+				// A user pick the picker took makes its frame the stage's tab stop.
+				if (!message.repost && picker.picking.pick?.frameId === frameId) {
+					canvas.setStop(frameId);
+				}
 			}
 			return;
 		}
@@ -158,15 +168,7 @@
 			return;
 		}
 		if (message.type === 'cd:key') {
-			if (message.key === 'undo' || message.key === 'redo') {
-				edit.handleFrameHistoryKey(
-					frameId,
-					message.key,
-					document.activeElement === canvas.iframes.get(frameId),
-				);
-			} else {
-				picker.handleFrameKey(message.key);
-			}
+			keys.handleFrameKey(frameId, message.key);
 			return;
 		}
 		canvas.handleFrameWheel(frame, message);
@@ -190,11 +192,6 @@
 		replyDrafts: comments.savedReplyDrafts,
 	});
 
-	const handleWindowKeydown = (event: KeyboardEvent): void => {
-		canvas.endSinkGesture();
-		picker.handleKeydown(event);
-	};
-
 	const handleRenderError = (id: string): void => {
 		canvas.handleRenderError(id);
 		keepLiveCommentState();
@@ -214,8 +211,8 @@
 </script>
 
 <svelte:window
-	onkeydowncapture={edit.handleHistoryKeydown}
-	onkeydown={handleWindowKeydown}
+	onkeydowncapture={keys.handleCaptureKeydown}
+	onkeydown={keys.handleKeydown}
 	onscroll={canvas.handleSinkScroll}
 	onresize={canvas.recentreScrollSink}
 />
@@ -256,6 +253,7 @@
 	onFit={canvas.handleFit}
 	onChooseMode={picker.handleChooseMode}
 	onToggleCommentsPanel={comments.handleToggleCommentsPanel}
+	{platform}
 />
 <Banners
 	errorMessage={canvas.errorMessage}
@@ -284,6 +282,7 @@
 			announcement={edit.announcement}
 			onUndo={() => edit.handleHistoryStep('undo')}
 			onRedo={() => edit.handleHistoryStep('redo')}
+			{platform}
 		/>
 	{/if}
 	<CommentsPanel
@@ -317,6 +316,9 @@
 		zoom={canvas.committedView?.zoom ?? 1}
 		hidden={canvas.frames.length === 0}
 		mode={picker.picking.mode}
+		stopId={canvas.stopId}
+		hasPick={picker.picking.pick !== undefined}
+		{platform}
 		hoverOutline={picker.hoverOutline}
 		pickOutline={picker.pickOutline}
 		flashOutline={pinThread.flashOutline}
@@ -326,6 +328,8 @@
 		onIframe={canvas.handleIframe}
 		onRenderError={handleRenderError}
 		onFrameGesture={canvas.handleFrameGesture}
+		onFrameEnter={keys.enterFrame}
+		onStopFocus={canvas.setStop}
 	>
 		<Pins
 			bind:this={pinThread.pinsView}
@@ -390,6 +394,9 @@
 	</EmptyState>
 </div>
 <span class="visually-hidden" aria-live="polite">{liveRegionText(comments.announcement)}</span>
+{#if keys.sheetOpen}
+	<ShortcutSheet {platform} onClose={keys.closeSheet} />
+{/if}
 
 <style>
 	/* The stage tint also sits behind the empty state while the stage is hidden. */

@@ -420,6 +420,10 @@ export const editButton = (page: Page): Locator =>
 
 export const inspector = (page: Page): Locator => page.locator('[data-cd-inspector]');
 
+// The stage's one tab stop (13g1): the roving frame label.
+export const stopLabel = (page: Page): Locator =>
+	page.locator('[data-cd-frame-label][tabindex="0"]');
+
 export const enterEditMode = async (page: Page): Promise<void> => {
 	await clickChrome(editButton(page));
 	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'true');

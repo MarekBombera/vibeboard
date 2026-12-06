@@ -2,7 +2,6 @@
 	import type { ComponentProps, Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 
-	import { MAX_FRAME_WIDTH, MIN_FRAME_WIDTH } from '../disk/layout';
 	import Frame from './Frame.svelte';
 	import Overlay from './Overlay.svelte';
 	import { StageGestures } from './stageGestures.svelte';
@@ -12,6 +11,7 @@
 	import type { CanvasState } from './canvasState.svelte';
 	import type { FrameMode, FrameRect } from './frame/frameMessages';
 	import { revealOffset, type StageFrameGesture, type StageWheel } from './frameGesture';
+	import { ariaKeyshortcuts, hintRows, matchShortcut, type Platform } from './shortcuts';
 	import type { GroupHeadingBox } from './stageGeometry';
 
 	type Props = {
@@ -25,6 +25,11 @@
 		zoom: number;
 		hidden: boolean;
 		mode: FrameMode;
+		// The stage's one tab stop (CanvasState.stopId).
+		stopId: string | undefined;
+		// An Edit or Comment pick exists: the Edit hint lists the selection keys.
+		hasPick: boolean;
+		platform: Platform;
 		hoverOutline: FrameRect | undefined;
 		pickOutline: FrameRect | undefined;
 		flashOutline: FrameRect | undefined;
@@ -34,6 +39,10 @@
 		onIframe: ComponentProps<typeof Frame>['onIframe'];
 		onRenderError: ComponentProps<typeof Frame>['onRenderError'];
 		onFrameGesture: (gesture: StageFrameGesture) => void;
+		// Enter on a frame stop.
+		onFrameEnter: (id: string) => void;
+		// A frame's label took focus: it becomes the stop.
+		onStopFocus: (id: string) => void;
 		// Viewport-local chrome above the frames and outlines: pins, the thread, the add popover.
 		children?: Snippet;
 	};
@@ -49,6 +58,9 @@
 		zoom,
 		hidden,
 		mode,
+		stopId,
+		hasPick,
+		platform,
 		hoverOutline,
 		pickOutline,
 		flashOutline,
@@ -58,6 +70,8 @@
 		onIframe,
 		onRenderError,
 		onFrameGesture,
+		onFrameEnter,
+		onStopFocus,
 		children,
 	}: Props = $props();
 
@@ -67,6 +81,11 @@
 	} as const satisfies Record<Exclude<FrameMode, 'interact'>, { icon: IconName; verb: string }>;
 
 	const HANDLE_SCREEN_WIDTH = 8;
+
+	const labelShortcuts = $derived(
+		ariaKeyshortcuts(['frame-enter', 'frame-nudge', 'frame-width'], platform),
+	);
+	const pickHint = $derived(hintRows({ mode, hasPick }));
 
 	let viewportElement: HTMLDivElement | undefined;
 	// An out-of-process iframe (Cursor's blob frames) never matches :focus and gets no focus events;
@@ -103,10 +122,15 @@
 		onWheel: (wheel) => onWheel(wheel),
 	});
 
-	// Keyboard focus on an off-screen label or handle pans the stage, never scrolls the viewport.
+	// Set while focusStop moves focus without a reveal: the caller already placed the view
+	// (revealFrame), and the layer's transform may not be painted yet, so a rect read now would
+	// pan wrongly.
+	let skipReveal = false;
+
+	// Keyboard focus on an off-screen label pans the stage, never scrolls the viewport.
 	const revealFocused = (event: FocusEvent & { currentTarget: Element }): void => {
 		// A pointerdown also focuses it; panning then would jump the camera under a starting drag.
-		if (!event.currentTarget.matches(':focus-visible')) {
+		if (skipReveal || !event.currentTarget.matches(':focus-visible')) {
 			return;
 		}
 		const viewport = viewportElement?.getBoundingClientRect();
@@ -131,9 +155,56 @@
 		}
 	};
 
-	// Focus fallback when the chrome closes or unmounts what held focus, so it never falls to body.
+	const labelOf = (id: string): HTMLElement | null | undefined =>
+		viewportElement?.querySelector<HTMLElement>(`[data-cd-frame-label="${CSS.escape(id)}"]`);
+
+	// Focus on a frame's stop (its label). `reveal: false` skips the reveal pan when the caller has
+	// already placed the view (N / Shift+N).
+	export const focusStop = (id: string, { reveal }: { reveal: boolean }): void => {
+		skipReveal = !reveal;
+		labelOf(id)?.focus({ preventScroll: true });
+		skipReveal = false;
+	};
+
+	// Focus fallback when the chrome closes or unmounts what held focus, so it never falls to body:
+	// the stop when its label is in view, else the viewport (never a jump to an unseen frame).
 	export const focusViewport = (): void => {
-		viewportElement?.focus({ preventScroll: true });
+		const stop = stopId === undefined ? undefined : labelOf(stopId);
+		const view = viewportElement?.getBoundingClientRect();
+		const box = stop?.getBoundingClientRect();
+		const inView =
+			view !== undefined &&
+			box !== undefined &&
+			box.left >= view.left &&
+			box.right <= view.right &&
+			box.top >= view.top &&
+			box.bottom <= view.bottom;
+		(inView ? stop : viewportElement)?.focus({ preventScroll: true });
+	};
+
+	// The stop's own keys (zone frame-stop) first; anything else bubbles to the window dispatcher.
+	// Escape here is rung 3: it cancels a held keyboard gesture, and only then is it prevented.
+	const handleLabelKeydown = (event: KeyboardEvent, id: string): void => {
+		if (event.key === 'Escape') {
+			if (gestures.cancelFrameKeys(id)) {
+				event.preventDefault();
+			}
+			return;
+		}
+		const row = matchShortcut(event, {
+			zone: 'frame-stop',
+			phase: 'bubble',
+			hasFrames: true,
+			hasLiveFrames: true,
+			hasStop: true,
+			popoverOpen: false,
+		});
+		if (row === 'frame-nudge' || row === 'frame-width') {
+			gestures.handleFrameKeydown(event, id, row === 'frame-nudge' ? 'move' : 'resize');
+		} else if (row === 'frame-enter') {
+			event.preventDefault();
+			onFrameEnter(id);
+		}
 	};
 
 	const attachViewport: Attachment<HTMLDivElement> = (element) => {
@@ -158,7 +229,7 @@
 <svelte:window
 	onblur={trackFrameFocus}
 	onfocus={trackFrameFocus}
-	onkeydown={gestures.handleWindowKeydown}
+	onkeydowncapture={gestures.handleWindowKeydown}
 />
 
 <div
@@ -209,17 +280,10 @@
 		<!-- After the frames so handles paint above the iframes (no frame sets a z-index). -->
 		{#each frames as frame (frame.id)}
 			{const target = $derived({ id: frame.id, kind: 'resize' as const })}
-			<!-- A focusable separator is the WAI-ARIA window-splitter widget; Svelte classes the role as static. -->
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<!-- Pointer only: the keyboard sets the width with Alt+←/→ on the frame's stop. -->
 			<div
 				class="resize-handle"
-				role="separator"
-				aria-orientation="vertical"
-				tabindex="0"
-				aria-label="Resize width of {frame.label}"
-				aria-valuenow={frame.width}
-				aria-valuemin={MIN_FRAME_WIDTH}
-				aria-valuemax={MAX_FRAME_WIDTH}
+				aria-hidden="true"
 				data-cd-frame-resize={frame.id}
 				{@attach gestures.releaseOnRemove}
 				style:left="{frame.x + frame.width - HANDLE_SCREEN_WIDTH / zoom / 2}px"
@@ -231,20 +295,19 @@
 				onpointerup={(event) => gestures.endFrameGesture(event, target)}
 				onpointercancel={(event) => gestures.endFrameGesture(event, target)}
 				onlostpointercapture={(event) => gestures.endFrameGesture(event, target)}
-				onkeydown={(event) => gestures.handleFrameKeydown(event, target)}
-				onkeyup={(event) => gestures.handleFrameKeyup(event, target)}
-				onfocus={revealFocused}
-				onblur={() => gestures.handleFrameBlur(target)}
 			></div>
 		{/each}
 		{#each labels as label (label.id)}
 			{const target = $derived({ id: label.id, kind: 'move' as const })}
+			<!-- Roving: only the stop's label is in Tab order. -->
 			<button
 				type="button"
 				class={['label', { active: label.id === activeId }]}
 				data-cd-frame-label={label.id}
 				{@attach gestures.releaseOnRemove}
-				aria-label="Move frame {label.text}"
+				tabindex={label.id === stopId ? 0 : -1}
+				aria-label="Frame {label.text}, {label.width} px wide"
+				aria-keyshortcuts={labelShortcuts}
 				style:left="{label.x}px"
 				style:top="{label.y}px"
 				style:width="{label.width}px"
@@ -254,10 +317,13 @@
 				onpointerup={(event) => gestures.endFrameGesture(event, target)}
 				onpointercancel={(event) => gestures.endFrameGesture(event, target)}
 				onlostpointercapture={(event) => gestures.endFrameGesture(event, target)}
-				onkeydown={(event) => gestures.handleFrameKeydown(event, target)}
-				onkeyup={(event) => gestures.handleFrameKeyup(event, target)}
-				onfocus={revealFocused}
-				onblur={() => gestures.handleFrameBlur(target)}
+				onkeydown={(event) => handleLabelKeydown(event, label.id)}
+				onkeyup={(event) => gestures.handleFrameKeyup(event, label.id)}
+				onfocus={(event) => {
+					onStopFocus(label.id);
+					revealFocused(event);
+				}}
+				onblur={() => gestures.handleFrameBlur(label.id)}
 			>
 				<span class="label-chip">
 					<span class="label-icon"><Icon name="frame" size={12} /></span>
@@ -288,7 +354,11 @@
 		{const hint = $derived(MODE_HINTS[mode])}
 		<div class="mode-hint" aria-hidden="true">
 			<span class="hint-icon"><Icon name={hint.icon} size={14} /></span>
-			Click an element to {hint.verb} <span class="separator">·</span> <kbd>Esc</kbd> to leave
+			{#if pickHint !== ''}
+				{pickHint}
+			{:else}
+				Click an element to {hint.verb} <span class="separator">·</span> <kbd>Esc</kbd> to leave
+			{/if}
 		</div>
 	{/if}
 	{@render children?.()}
@@ -414,12 +484,10 @@
 		opacity: 0;
 		transition: opacity var(--cd-dur) var(--cd-ease);
 	}
-	.resize-handle:hover::after,
-	.resize-handle:focus-visible::after {
+	.resize-handle:hover::after {
 		opacity: 1;
 	}
-	.label:focus-visible,
-	.resize-handle:focus-visible {
+	.label:focus-visible {
 		outline: calc(2px / var(--cd-stage-zoom)) solid var(--cd-focus);
 		outline-offset: 0;
 	}

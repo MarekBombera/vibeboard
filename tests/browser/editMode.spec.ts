@@ -286,7 +286,7 @@ test('↑ in the frame and Select parent step to the parent with fresh edit fiel
 	await expect(inspector(page).getByText('Edit › button')).toBeVisible();
 });
 
-test('Escape leaves Edit mode; from the inspector focus lands on the stage viewport', async ({
+test('Escape leaves Edit mode; with a pick it deselects first, focus moving to the stop', async ({
 	page,
 }) => {
 	await openEditStage(page);
@@ -300,8 +300,13 @@ test('Escape leaves Edit mode; from the inspector focus lands on the stage viewp
 	await clickElement(page, '#title');
 	await selectParent(page).focus();
 	await page.keyboard.press('Escape');
+	// Rung 4: the pick goes, Edit stays, and focus leaves the emptied inspector for the stop.
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'true');
+	await expect(inspector(page).getByText('Edit › h1')).toHaveCount(0);
+	await expect(page.locator('[data-cd-frame-label="a"]')).toBeFocused();
+	await page.keyboard.press('Escape');
 	await expect(inspector(page)).toHaveCount(0);
-	await expect(page.locator('.viewport')).toBeFocused();
+	await expect(page.locator('[data-cd-frame-label="a"]')).toBeFocused();
 });
 
 test('C in Edit mode enters Comment mode, whose picks carry no edit fields', async ({ page }) => {

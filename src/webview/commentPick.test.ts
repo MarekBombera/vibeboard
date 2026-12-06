@@ -9,8 +9,6 @@ import {
 	type CommentPickState,
 	INITIAL_COMMENT_PICK,
 	keepLiveFrames,
-	modeKeyAction,
-	type ModeKeyInput,
 	pickCounts,
 	pressedMode,
 } from './commentPick';
@@ -235,59 +233,6 @@ test('frames leaving the stage take their hover and pick; an empty stage leaves 
 	assert.deepEqual(
 		keepLiveFrames({ state: commenting({ mode: 'edit' }), liveFrameIds: new Set() }),
 		INITIAL_COMMENT_PICK,
-	);
-});
-
-const keyInput = (overrides: Partial<ModeKeyInput> = {}): ModeKeyInput => ({
-	key: 'c',
-	ctrlKey: false,
-	metaKey: false,
-	altKey: false,
-	repeat: false,
-	defaultPrevented: false,
-	inTextEntry: false,
-	mode: 'interact',
-	hasFrames: true,
-	popoverOpen: false,
-	forwarded: false,
-	...overrides,
-});
-
-test('c toggles only when nothing else owns the key and a frame is live', () => {
-	assert.equal(modeKeyAction(keyInput()), 'toggle');
-	// In Edit mode C presses Comment too.
-	assert.equal(modeKeyAction(keyInput({ mode: 'edit' })), 'toggle');
-	assert.equal(modeKeyAction(keyInput({ key: 'C', forwarded: true })), 'toggle');
-	for (const blocked of [
-		{ ctrlKey: true }, // Ctrl+C copies
-		{ metaKey: true }, // Cmd+C copies
-		{ altKey: true },
-		{ inTextEntry: true }, // the zoom select, the popover textarea
-		{ repeat: true },
-		{ defaultPrevented: true },
-		{ hasFrames: false },
-	]) {
-		assert.equal(modeKeyAction(keyInput(blocked)), undefined, JSON.stringify(blocked));
-	}
-});
-
-test('Escape leaves Comment and Edit mode, and does nothing in Interact mode', () => {
-	assert.equal(modeKeyAction(keyInput({ key: 'Escape', mode: 'comment' })), 'exit');
-	assert.equal(modeKeyAction(keyInput({ key: 'Escape', mode: 'edit' })), 'exit');
-	assert.equal(modeKeyAction(keyInput({ key: 'Escape', mode: 'interact' })), undefined);
-	assert.equal(modeKeyAction(keyInput({ key: 'Enter', mode: 'comment' })), undefined);
-});
-
-test('with the popover open only a chrome Escape cancels; c and a forwarded Escape do nothing', () => {
-	const open = { mode: 'comment', popoverOpen: true } as const;
-	assert.equal(modeKeyAction(keyInput({ ...open, key: 'Escape' })), 'cancel');
-	assert.equal(modeKeyAction(keyInput({ ...open, key: 'Escape', forwarded: true })), undefined);
-	assert.equal(modeKeyAction(keyInput({ ...open, key: 'c' })), undefined);
-	assert.equal(modeKeyAction(keyInput({ ...open, key: 'c', forwarded: true })), undefined);
-	// The popover already handled (and prevented) its own Escape.
-	assert.equal(
-		modeKeyAction(keyInput({ ...open, key: 'Escape', defaultPrevented: true })),
-		undefined,
 	);
 });
 

@@ -14,7 +14,6 @@ import {
 } from '../../disk/commentFields';
 import {
 	EDIT_STYLE_FIELDS,
-	HISTORY_STEPS,
 	MAX_COMMENTS,
 	MAX_EDIT_TEXT_CHARS,
 	MAX_PICK_STYLE_CHARS,
@@ -23,7 +22,6 @@ import {
 	FRAME_ANCHOR_RECTS_MESSAGE,
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
-	FRAME_KEYS,
 	FRAME_KEY_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
@@ -31,6 +29,7 @@ import {
 	type FrameMessage,
 	PICK_TEXT_STATES,
 } from './frameMessages';
+import { FRAME_FORWARD_IDS } from './forwardKeys';
 
 // Frame → chrome, chrome-only: the frame runtime never value-imports this module (zod would ride
 // into every artboard copy; runtime.test.ts guards it). frameMessages.ts infers its frame → chrome
@@ -123,11 +122,11 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 			edit: z.optional(pickEdit),
 		})
 		.check(z.refine(isPageLabelled)),
-	// The keys a frame forwards so they work with focus inside it: the mode keys C and Escape, and
-	// undo / redo for Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z.
+	// A key pressed with focus inside the frame, by key table row id (forwardKeys.ts), so the
+	// table's keys work there too. The chrome checks focus and mode again.
 	z.strictObject({
 		type: z.literal(FRAME_KEY_MESSAGE),
-		key: z.enum([...FRAME_KEYS, ...HISTORY_STEPS]),
+		key: z.enum(FRAME_FORWARD_IDS),
 	}),
 	// zod checks the maxLength cap before parsing any entry, so an oversized list costs nothing.
 	z.strictObject({

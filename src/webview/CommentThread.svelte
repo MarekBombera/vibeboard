@@ -40,7 +40,7 @@
 		element.focus({ preventScroll: true });
 	};
 
-	// Prevented, so the window's mode keys ignore this Escape. The composer's own Escape arrives
+	// Prevented, so the window key dispatcher ignores this Escape. The composer's own Escape arrives
 	// prevented and closes only the composer.
 	const handleKeydown = (event: KeyboardEvent): void => {
 		if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {

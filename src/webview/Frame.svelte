@@ -103,14 +103,14 @@
 			<span>{tileText}</span>
 		</div>
 	{:else}
-		<!-- Only ever -1 (a concealed frame leaves Tab order), never a positive tabindex. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<!-- Out of sequential Tab order (13g1): the stage is one tab stop, the frame's label; Enter or
+		     a click enters the design. focus() still works. -->
 		<iframe
 			class={{ focused }}
 			sandbox="allow-scripts"
 			scrolling="no"
 			title="Frame: {label}"
-			tabindex={revealed ? undefined : -1}
+			tabindex="-1"
 			{@attach attachIframe}
 		></iframe>
 	{/if}

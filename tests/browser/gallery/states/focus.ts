@@ -9,7 +9,7 @@ import {
 	popover,
 	zoomSelect,
 } from '../../harness';
-import { handleOf, jumpChip, labelOf, pickElement } from '../interact';
+import { jumpChip, labelOf, pickElement } from '../interact';
 import { settle, type StateDefinition, withComments } from '../scene';
 import { shootPopover } from './popover';
 
@@ -74,11 +74,6 @@ focusState({
 	state: 'frame-label',
 	setup: 'Focus on the Pricing frame label.',
 	target: (page) => labelOf(page, 'pricing'),
-});
-focusState({
-	state: 'frame-resize-handle',
-	setup: 'Focus on the Home resize handle.',
-	target: (page) => handleOf(page, 'home'),
 });
 focusState({
 	state: 'pin',

@@ -5,6 +5,7 @@
 	import { liveRegionText } from './commentsPanel';
 	import { pickAnnouncementText } from './editInspector';
 	import type { FrameMode } from './frame/frameMessages';
+	import { ariaKeyshortcuts, type Platform, type ShortcutId, shortcutTitle } from './shortcuts';
 	import { zoomChoices } from './zoomChoices';
 	import Badge from './ui/Badge.svelte';
 	import Button from './ui/Button.svelte';
@@ -28,6 +29,7 @@
 		onFit: () => void;
 		onChooseMode: (pressed: FrameMode) => void;
 		onToggleCommentsPanel: () => void;
+		platform: Platform;
 	};
 
 	let {
@@ -45,7 +47,15 @@
 		onFit,
 		onChooseMode,
 		onToggleCommentsPanel,
+		platform,
 	}: Props = $props();
+
+	// Tooltip and aria-keyshortcuts of a control, both from the key table.
+	const keys = (name: string, ids: ShortcutId | readonly ShortcutId[]) => ({
+		title: shortcutTitle(name, ids, platform),
+		'aria-keyshortcuts': ariaKeyshortcuts(ids, platform),
+	});
+	const ZOOM_IDS: readonly ShortcutId[] = ['zoom-in', 'zoom-out', 'zoom-100'];
 
 	// liveRegionText, so two picks of the same tag in a row both speak.
 	const pickAnnouncement = $derived.by(() => {
@@ -87,13 +97,14 @@
 		{/if}
 	</span>
 	<span class="divider"></span>
-	<!-- Toggle buttons, not radios: Edit and Comment toggle back to Interact (pressedMode), and
-	     Comment keeps its C shortcut. -->
+	<!-- Toggle buttons, not radios: Edit and Comment toggle back to Interact (pressedMode), as
+	     their keys do. -->
 	<div class="mode" role="group" aria-label="Mode">
 		<Button
 			variant="segment"
 			icon="cursor"
 			aria-pressed={mode === 'interact'}
+			{...keys('Interact', 'mode-interact')}
 			{disabled}
 			onclick={() => onChooseMode('interact')}>Interact</Button
 		>
@@ -101,6 +112,7 @@
 			variant="segment"
 			icon="edit"
 			aria-pressed={mode === 'edit'}
+			{...keys('Edit', 'mode-edit')}
 			{disabled}
 			onclick={() => onChooseMode('edit')}>Edit</Button
 		>
@@ -108,8 +120,7 @@
 			variant="segment"
 			icon="comment"
 			aria-pressed={mode === 'comment'}
-			aria-keyshortcuts="c"
-			title="Comment (C)"
+			{...keys('Comment', 'mode-comment')}
 			{disabled}
 			onclick={() => onChooseMode('comment')}>Comment</Button
 		>
@@ -118,7 +129,7 @@
 	<kbd class={{ muted: disabled }} aria-hidden="true">C</kbd>
 	<span class="visually-hidden" aria-live="polite">{pickAnnouncement}</span>
 	<span class="zoom">
-		<select aria-label="Zoom" {disabled} onchange={choosePreset}>
+		<select aria-label="Zoom" {...keys('Zoom', ZOOM_IDS)} {disabled} onchange={choosePreset}>
 			{#each zoomChoice.options as option (option.value)}
 				<option value={option.value} selected={option.value === zoomChoice.selected}
 					>{option.label}</option
@@ -127,7 +138,7 @@
 		</select>
 		<span class="chevron"><Icon name="chevron-down" size={14} /></span>
 	</span>
-	<IconButton icon="fit" label="Fit all" {disabled} onclick={onFit} />
+	<IconButton icon="fit" label="Fit all" {...keys('Fit all', 'fit-all')} {disabled} onclick={onFit} />
 	<span class="divider"></span>
 	<!-- Never disabled: the panel lists comments whether or not a frame is drawn. -->
 	<IconButton
@@ -136,6 +147,7 @@
 		count={unresolvedCount}
 		aria-expanded={commentsPanelOpen}
 		aria-controls="cd-comments-panel"
+		{...keys('Comments', 'comments-panel')}
 		onclick={onToggleCommentsPanel}
 	/>
 </header>

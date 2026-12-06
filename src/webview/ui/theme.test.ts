@@ -15,11 +15,10 @@ const THEME_PATH = 'ui/theme.css';
 type Exemptions = Readonly<Record<string, readonly string[]>>;
 
 // Control-state rules outside ui/ that are allowed, by file: the stage's zoom-scaled ring on the
-// label and handle (and the handle's bar on focus), and the script-only focus fallbacks.
+// frame stop (its label), and the script-only focus fallbacks. Resize handles are pointer only.
 const CONTROL_STATE_EXCEPTIONS: Record<string, Exemptions> = {
 	'Stage.svelte': {
 		'.label': ['outline', 'outline-offset'],
-		'.resize-handle': ['outline', 'outline-offset', 'opacity'],
 		'.viewport': ['outline'],
 	},
 	'CommentsPanel.svelte': { aside: ['outline'] },

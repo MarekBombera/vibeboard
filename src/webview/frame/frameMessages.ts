@@ -32,6 +32,9 @@ export const PICK_PARENT_MESSAGE = 'cd:pick-parent';
 
 export const PICK_CHILD_MESSAGE = 'cd:pick-child';
 
+// Chrome → frame, Edit and Comment: pick the first rendered element (Enter on a frame stop).
+export const PICK_FIRST_MESSAGE = 'cd:pick-first';
+
 // Chrome → frame, Edit mode only: preview one element's whole text node or style attribute.
 export const EDIT_APPLY_MESSAGE = 'cd:edit-apply';
 
@@ -74,8 +77,6 @@ export type CommentStyles = PickFields['styles'];
 
 export type AnchorRect = FrameMessageOf<typeof FRAME_ANCHOR_RECTS_MESSAGE>['anchors'][number];
 
-export type FrameKey = FrameMessageOf<typeof FRAME_KEY_MESSAGE>['key'];
-
 const FRAME_MODES = ['interact', 'comment', 'edit'] as const;
 
 export type FrameMode = (typeof FRAME_MODES)[number];
@@ -84,9 +85,6 @@ export const isFrameMode = (value: unknown): value is FrameMode =>
 	(FRAME_MODES as readonly unknown[]).includes(value);
 
 export const PICK_TEXT_STATES = ['plain', 'mixed', 'elements', 'too-long'] as const;
-
-// The keys besides undo / redo (HISTORY_STEPS) a frame forwards with focus inside it.
-export const FRAME_KEYS = ['c', 'Escape'] as const;
 
 export type AnchorRequest = { id: string; selector: string };
 
@@ -102,6 +100,7 @@ export type ChromeFrameMessage =
 	| { type: typeof FRAME_MODE_MESSAGE; mode: FrameMode }
 	| { type: typeof PICK_PARENT_MESSAGE }
 	| { type: typeof PICK_CHILD_MESSAGE }
+	| { type: typeof PICK_FIRST_MESSAGE }
 	| { type: typeof PICK_REFRESH_MESSAGE }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
@@ -226,6 +225,8 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 			return { type: PICK_PARENT_MESSAGE };
 		case PICK_CHILD_MESSAGE:
 			return { type: PICK_CHILD_MESSAGE };
+		case PICK_FIRST_MESSAGE:
+			return { type: PICK_FIRST_MESSAGE };
 		case PICK_REFRESH_MESSAGE:
 			return { type: PICK_REFRESH_MESSAGE };
 		case EDIT_APPLY_MESSAGE:

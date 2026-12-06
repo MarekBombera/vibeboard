@@ -24,7 +24,7 @@ export type CommentDraft = {
 export type PopoverKeyAction = 'add' | 'cancel' | 'parent' | 'child';
 
 // The caller prevents the default of every non-undefined result, so the window keydown
-// (modeKeyAction) then ignores the key. First match wins.
+// dispatcher (pageKeys.svelte.ts) then ignores the key. First match wins.
 export const popoverKeyAction = ({
 	key,
 	shiftKey,

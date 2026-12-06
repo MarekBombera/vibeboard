@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { test } from 'vite-plus/test';
+
+import type { KeyInput } from './frame/forwardKeys';
+import {
+	ariaKeyshortcuts,
+	escapeStep,
+	hintRows,
+	type MatchContext,
+	matchShortcut,
+	SHORTCUTS,
+	sheetGroups,
+	shortcutTitle,
+} from './shortcuts';
+
+type MatchInput = KeyInput & MatchContext;
+
+const input = (overrides: Partial<MatchInput> & Pick<KeyInput, 'key'>): MatchInput => ({
+	code: '',
+	shiftKey: false,
+	altKey: false,
+	ctrlKey: false,
+	metaKey: false,
+	repeat: false,
+	isComposing: false,
+	zone: 'chrome',
+	phase: 'bubble',
+	hasFrames: true,
+	hasLiveFrames: true,
+	hasStop: true,
+	popoverOpen: false,
+	...overrides,
+});
+
+// One object carries both halves: the key and its context.
+const match = (overrides: Partial<MatchInput> & Pick<KeyInput, 'key'>) => {
+	const all = input(overrides);
+	return matchShortcut(all, all);
+};
+
+test('anywhere rows match by phase; undo / redo only in capture', () => {
+	assert.equal(match({ key: 'e' }), 'mode-edit');
+	assert.equal(match({ key: 'z', metaKey: true }), undefined);
+	assert.equal(match({ key: 'z', metaKey: true, phase: 'capture' }), 'undo');
+	assert.equal(match({ key: 'Z', ctrlKey: true, shiftKey: true, phase: 'capture' }), 'redo');
+	assert.equal(match({ key: 'e', phase: 'capture' }), undefined);
+});
+
+test('zones: overlay matches nothing, frame-stop only stop rows, chrome never stop rows', () => {
+	assert.equal(match({ key: 'e', zone: 'overlay' }), undefined);
+	assert.equal(match({ key: 'Escape', zone: 'overlay' }), undefined);
+	assert.equal(match({ key: 'Enter', zone: 'frame-stop' }), 'frame-enter');
+	assert.equal(match({ key: 'ArrowUp', zone: 'frame-stop' }), 'frame-nudge');
+	assert.equal(
+		match({ key: 'ArrowLeft', shiftKey: true, zone: 'frame-stop', repeat: true }),
+		'frame-nudge',
+	);
+	assert.equal(match({ key: 'ArrowRight', altKey: true, zone: 'frame-stop' }), 'frame-width');
+	assert.equal(
+		match({ key: 'ArrowRight', altKey: true, shiftKey: true, zone: 'frame-stop' }),
+		'frame-width',
+	);
+	assert.equal(match({ key: 'ArrowUp', altKey: true, zone: 'frame-stop' }), undefined);
+	assert.equal(match({ key: 'e', zone: 'frame-stop' }), undefined);
+	assert.equal(match({ key: 'Enter' }), undefined);
+	assert.equal(match({ key: 'ArrowUp' }), undefined);
+	assert.equal(match({ key: 'ArrowRight', altKey: true }), undefined);
+});
+
+test('applies-when: frames, live frames, a stop and the open popover', () => {
+	const noFrames = { hasFrames: false, hasLiveFrames: false, hasStop: false };
+	assert.equal(match({ key: '!', code: 'Digit1', shiftKey: true, ...noFrames }), undefined);
+	assert.equal(match({ key: 'n', ...noFrames }), undefined);
+	assert.equal(match({ key: 'e', ...noFrames }), undefined);
+	assert.equal(match({ key: '?', ...noFrames }), 'shortcuts');
+	assert.equal(match({ key: 'C', shiftKey: true, ...noFrames }), 'comments-panel');
+	assert.equal(match({ key: 'Escape', ...noFrames }), 'escape');
+	// A tile-only page: frames exist, mode keys do nothing (shipped live-frame rule).
+	assert.equal(match({ key: 'v', hasLiveFrames: false }), undefined);
+	assert.equal(match({ key: 'n', hasLiveFrames: false }), 'next-frame');
+	assert.equal(match({ key: '@', code: 'Digit2', shiftKey: true, hasStop: false }), undefined);
+	// The popover owns the mode keys; Escape and the rest still match.
+	assert.equal(match({ key: 'v', popoverOpen: true }), undefined);
+	assert.equal(match({ key: 'c', popoverOpen: true }), undefined);
+	assert.equal(match({ key: 'Escape', popoverOpen: true }), 'escape');
+	assert.equal(match({ key: 'n', popoverOpen: true }), 'next-frame');
+});
+
+test('a code row wins over a character row on the same key', () => {
+	// de-DE Shift+0 types =: zoom-100 by code, not zoom-in by character.
+	assert.equal(match({ key: '=', code: 'Digit0', shiftKey: true }), 'zoom-100');
+});
+
+test('escapeStep returns the first rung that applies', () => {
+	const base = { mode: 'edit' as const, hasEditPick: true, popoverOpen: false, forwarded: false };
+	assert.equal(escapeStep({ ...base, mode: 'comment', popoverOpen: true }), 'cancel-draft');
+	assert.equal(
+		escapeStep({ ...base, mode: 'comment', popoverOpen: true, forwarded: true }),
+		undefined,
+	);
+	assert.equal(escapeStep(base), 'deselect');
+	assert.equal(escapeStep({ ...base, forwarded: true }), 'deselect');
+	assert.equal(escapeStep({ ...base, hasEditPick: false }), 'leave-mode');
+	assert.equal(escapeStep({ ...base, mode: 'comment', hasEditPick: false }), 'leave-mode');
+	assert.equal(escapeStep({ ...base, mode: 'interact', hasEditPick: false }), undefined);
+	assert.equal(
+		escapeStep({ ...base, mode: 'interact', hasEditPick: false, forwarded: true }),
+		'to-stop',
+	);
+});
+
+test('titles and aria-keyshortcuts per platform', () => {
+	assert.equal(shortcutTitle('Edit', 'mode-edit', 'mac'), 'Edit (E)');
+	assert.equal(shortcutTitle('Fit all', 'fit-all', 'mac'), 'Fit all (⇧1)');
+	assert.equal(shortcutTitle('Fit all', 'fit-all', 'other'), 'Fit all (Shift+1)');
+	assert.equal(
+		shortcutTitle('Zoom', ['zoom-in', 'zoom-out', 'zoom-100'], 'mac'),
+		'Zoom (+ / − / ⇧0)',
+	);
+	assert.equal(shortcutTitle('Undo', 'undo', 'mac'), 'Undo (⌘Z)');
+	assert.equal(shortcutTitle('Redo', 'redo', 'mac'), 'Redo (⇧⌘Z)');
+	assert.equal(shortcutTitle('Undo', 'undo', 'other'), 'Undo (Ctrl+Z)');
+	assert.equal(shortcutTitle('Redo', 'redo', 'other'), 'Redo (Ctrl+Shift+Z)');
+	assert.equal(shortcutTitle('Width', 'frame-width', 'mac'), 'Width (⌥← / ⌥→)');
+	assert.equal(shortcutTitle('Width', 'frame-width', 'other'), 'Width (Alt+← / Alt+→)');
+
+	assert.equal(ariaKeyshortcuts('mode-interact', 'mac'), 'V');
+	assert.equal(ariaKeyshortcuts('fit-all', 'mac'), 'Shift+1');
+	assert.equal(ariaKeyshortcuts('shortcuts', 'mac'), '?');
+	assert.equal(ariaKeyshortcuts(['zoom-in', 'zoom-out', 'zoom-100'], 'mac'), 'Plus Minus Shift+0');
+	assert.equal(ariaKeyshortcuts('undo', 'mac'), 'Meta+Z');
+	assert.equal(ariaKeyshortcuts('undo', 'other'), 'Control+Z');
+	assert.equal(ariaKeyshortcuts('redo', 'other'), 'Control+Shift+Z');
+	assert.equal(
+		ariaKeyshortcuts(['frame-enter', 'frame-nudge', 'frame-width'], 'mac'),
+		'Enter ArrowLeft ArrowRight ArrowUp ArrowDown Alt+ArrowLeft Alt+ArrowRight',
+	);
+});
+
+test('the sheet lists every keyed row exactly once', () => {
+	const listed = sheetGroups('mac').flatMap((group) => group.rows.map((row) => row.id));
+	assert.deepEqual(
+		[...listed].sort(),
+		SHORTCUTS.filter((row) => row.keys.length > 0)
+			.map((row) => row.id)
+			.sort(),
+	);
+	assert.equal(new Set(listed).size, listed.length);
+	const general = sheetGroups('other').find((group) => group.group === 'General');
+	assert.deepEqual(general?.rows.find((row) => row.id === 'redo')?.keys, ['Ctrl+Shift+Z']);
+});
+
+test('hintRows: the Edit pick hint, else empty', () => {
+	assert.equal(
+		hintRows({ mode: 'edit', hasPick: true }),
+		'↑↓ parent / child · ←→ sibling · Esc deselect',
+	);
+	assert.equal(hintRows({ mode: 'edit', hasPick: false }), '');
+	assert.equal(hintRows({ mode: 'comment', hasPick: true }), '');
+});

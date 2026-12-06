@@ -10,13 +10,14 @@ import {
 	type FramePoint,
 	type FrameRect,
 	PICK_CHILD_MESSAGE,
+	PICK_FIRST_MESSAGE,
 	PICK_PARENT_MESSAGE,
 	PICK_REFRESH_MESSAGE,
 	parseChromeFrameMessage,
 	postToChrome,
 } from './frameMessages';
 import { describeEditTarget, hasOtherContent } from './editTarget';
-import { stepToChild, stepToParent } from './pickPath';
+import { stepToChild, stepToParent, stepToSibling } from './pickPath';
 import {
 	clipRect,
 	isUnchangedPick,
@@ -64,9 +65,27 @@ export const visibleRect = (element: Element): FrameRect | null => {
 	return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 };
 
+const UNRENDERED_TAGS = new Set(['script', 'style', 'template', 'noscript']);
+
+// What the keyboard can pick: drawn, with a box (not both sides 0), or a box-less container
+// (`display: contents`, a 0-height wrapper of absolute children) holding a drawn element, so
+// ↓ can still reach its children.
+// ponytail: a box-less container walks its subtree on every check; fine for design-sized DOMs.
+const isRenderedElement = (element: Element): boolean => {
+	if (UNRENDERED_TAGS.has(element.localName)) {
+		return false;
+	}
+	const box = element.getBoundingClientRect();
+	return box.width > 0 || box.height > 0 || Array.from(element.children).some(isRenderedElement);
+};
+
+const firstRenderedChild = (element: Element): Element | null =>
+	Array.from(element.children).find(isRenderedElement) ?? null;
+
 // Outside Interact mode the runtime blocks the design's own input and reports what a click picks.
-// It writes the design DOM only through cd:edit-apply, in Edit mode.
-export const installCommentPicking = (host: Window): void => {
+// It writes the design DOM only through cd:edit-apply, in Edit mode. Returns the frame's current
+// mode (the last cd:mode) for the runtime's key forwarding.
+export const installCommentPicking = (host: Window): (() => FrameMode) => {
 	let mode: FrameMode = 'interact';
 	// Empty means no pick.
 	let path: readonly Element[] = [];
@@ -267,17 +286,62 @@ export const installCommentPicking = (host: Window): void => {
 		}
 	};
 
-	// A step always posts, even when the path did not change.
-	const stepPick = (toParent: boolean): void => {
+	// The pick point of a keyboard pick or step: the element's box centre.
+	const centreOf = (element: Element): FramePoint => {
+		const box = element.getBoundingClientRect();
+		return { x: box.width / 2, y: box.height / 2 };
+	};
+
+	// SVG parts resolve to their svg, so an svg has no child to step into.
+	const firstChildOf = (element: Element): Element | null =>
+		element instanceof SVGElement ? null : firstRenderedChild(element);
+
+	const siblingOf = (element: Element, forward: boolean): Element | null => {
+		if (isRoot(element)) {
+			return null;
+		}
+		let next = forward ? element.nextElementSibling : element.previousElementSibling;
+		while (next !== null && !isRenderedElement(next)) {
+			next = forward ? next.nextElementSibling : next.previousElementSibling;
+		}
+		return next;
+	};
+
+	// A step always posts, even when the path did not change. A step that starts a new path (a
+	// sibling, or a descend with no trail) puts the pick point at the new element's centre.
+	const step = (next: readonly Element[]): void => {
 		if (path.length === 0) {
 			return;
 		}
-		path = toParent ? stepUp(path) : stepToChild(path);
+		const [anchor] = next;
+		if (anchor !== undefined && anchor !== path[0]) {
+			anchorOffset = centreOf(anchor);
+		}
+		path = next;
 		describeCurrent();
 		postPick({ force: true, repost: false });
 	};
 
-	const BLOCKED_KEYS = new Set(['Enter', ' ', 'ArrowUp', 'ArrowDown']);
+	const stepPick = (toParent: boolean): void => {
+		step(toParent ? stepUp(path) : stepToChild({ path, firstChildOf }));
+	};
+
+	// Enter on a frame stop: a new pick, as a click starts one, of the first rendered element, else
+	// the page.
+	// ponytail: Enter before cd:ready loses it (no answer; focus sits in the frame); Enter again works.
+	const pickFirst = (): void => {
+		const body = document.body ?? document.documentElement;
+		const first = firstRenderedChild(body);
+		const element = first === null ? body : resolve(first);
+		path = [element];
+		descriptions = new Map();
+		removed = new WeakSet();
+		anchorOffset = centreOf(element);
+		describeCurrent();
+		postPick({ force: true, repost: false });
+	};
+
+	const BLOCKED_KEYS = new Set(['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 	// One capture listener for every blocked event, so picking can never race a second listener.
 	// It blocks before picking, so a throw while describing still leaves the event blocked.
@@ -294,6 +358,9 @@ export const installCommentPicking = (host: Window): void => {
 			const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 			if (plain && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
 				stepPick(event.key === 'ArrowUp');
+			} else if (plain && mode === 'edit' && event.key.startsWith('Arrow')) {
+				// ← / →: siblings, Edit only.
+				step(stepToSibling({ path, siblingOf, forward: event.key === 'ArrowRight' }));
 			}
 		} else if (event.type === 'click' && event instanceof MouseEvent && event.button === 0) {
 			// detail 0 is a keyboard or scripted click, which has no real pointer position.
@@ -437,6 +504,12 @@ export const installCommentPicking = (host: Window): void => {
 			stepPick(message.type === PICK_PARENT_MESSAGE);
 			return;
 		}
+		if (message.type === PICK_FIRST_MESSAGE) {
+			if (mode !== 'interact') {
+				pickFirst();
+			}
+			return;
+		}
 		if (mode !== 'edit') {
 			return;
 		}
@@ -447,4 +520,6 @@ export const installCommentPicking = (host: Window): void => {
 			applyEdit(message);
 		}
 	});
+
+	return () => mode;
 };

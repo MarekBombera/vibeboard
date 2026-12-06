@@ -1,5 +1,7 @@
 // Chrome-only: kept out of stageGeometry.ts, which the exported canvas.html embeds whole.
 
+import { MAX_STAGE_ZOOM, MIN_STAGE_ZOOM } from './stageGeometry';
+
 const ZOOM_PRESETS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 
 type ZoomChoice = { value: string; label: string };
@@ -24,4 +26,22 @@ export const zoomChoices = (zoom: number): { options: readonly ZoomChoice[]; sel
 		options: [...presets.slice(0, at), current, ...presets.slice(at)],
 		selected: current.value,
 	};
+};
+
+// `+` / `-`: the next preset by rounded percent; beyond the presets ×1.25 / ×0.8, clamped. At a
+// clamp the zoom is returned unchanged.
+export const stepZoom = ({
+	zoom,
+	direction,
+}: {
+	zoom: number;
+	direction: 'in' | 'out';
+}): number => {
+	const percent = zoomPercent(zoom);
+	if (direction === 'in') {
+		const preset = ZOOM_PRESETS.find((candidate) => zoomPercent(candidate) > percent);
+		return zoom >= MAX_STAGE_ZOOM ? zoom : Math.min(preset ?? zoom * 1.25, MAX_STAGE_ZOOM);
+	}
+	const preset = [...ZOOM_PRESETS].reverse().find((candidate) => percent > zoomPercent(candidate));
+	return MIN_STAGE_ZOOM >= zoom ? zoom : Math.max(preset ?? zoom * 0.8, MIN_STAGE_ZOOM);
 };

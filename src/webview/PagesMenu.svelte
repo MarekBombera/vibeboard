@@ -89,10 +89,10 @@
 	const isOutside = (target: EventTarget | null): boolean =>
 		wrapper !== undefined && !(target instanceof Node && wrapper.contains(target));
 
-	// Escape on the button closes an open menu; a closed menu leaves Escape to the mode keys.
+	// Escape on the button closes an open menu; a closed menu leaves Escape to the window key dispatcher.
 	const handleButtonKeydown = (event: KeyboardEvent): void => {
 		if (open && event.key === 'Escape') {
-			// Prevented, so DesignPage's window keys do not also leave Comment or Edit mode.
+			// Prevented, so the window key dispatcher does not also step the Escape ladder.
 			event.preventDefault();
 			onClose({ focusButton: true });
 		}

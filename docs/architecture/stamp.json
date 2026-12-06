@@ -2,9 +2,9 @@
 	"archifyCommit": "7e45f36c66de1254d5ad6ba1d878f6499ea269fd",
 	"renderedAt": "2026-12-06",
 	"sourceSha256": "d6528706174654ce28ba6da3e2cfebcd6f5db12825ced7e9ac1dd11f2ad367ef",
-	"htmlSha256": "91dc9059e586738de1f597913070f93dc351081439ebbf2c5655806e76a71911",
+	"htmlSha256": "c2e5665d6904074d51931554a3073ae9c2171b7af16b1690536a95e758945020",
 	"reviewed": {
-		"blueprint/context/system-map.md#runtime-map": "a454435cb0ca84845fe74d67d7e6922da832b48a9e6612dae213d3b61eb70509",
-		"blueprint/context/system-map.md#message-contract-shipped": "64bde3abbfb695863ca9cc28e84c5fada89707f09bcf4812a328db6c2ce46f5f"
+		"blueprint/context/system-map.md#runtime-map": "ab3d07a4d25a39a4d8b7c5e11a781735c098301e31e5b9d0602089ae0389e18a",
+		"blueprint/context/system-map.md#message-contract-shipped": "76bf8688eef96a54d05c01b7acd2ed12be1d62e28e6b2fd710cc84cedf9c3bed"
 	}
 }

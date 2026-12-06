@@ -1,4 +1,4 @@
-import { type FrameRecord, frameOutline, liveIframeIds } from './canvasFrames';
+import { type FrameRecord, frameOutline } from './canvasFrames';
 import type { CanvasState } from './canvasState.svelte';
 import {
 	applyPickMessage,
@@ -8,9 +8,6 @@ import {
 	type CommentPickStep,
 	INITIAL_COMMENT_PICK,
 	keepLiveFrames,
-	type ModeKeyAction,
-	modeKeyAction,
-	type ModeKeyInput,
 	pickCounts,
 	type PickStepType,
 	pressedMode,
@@ -37,7 +34,7 @@ import { canTakeFocus, type PinThread } from './pinThread.svelte';
 const popoverHasFocus = (): boolean =>
 	document.activeElement?.closest('[data-cd-comment-popover]') != null;
 
-const inspectorHasFocus = (): boolean =>
+export const inspectorHasFocus = (): boolean =>
 	document.activeElement?.closest('[data-cd-inspector]') != null;
 
 export const isTextEntry = (target: EventTarget | null): boolean =>
@@ -282,60 +279,14 @@ export class CommentPicker {
 		this.#applyPickStep(applyPickMessage({ state: this.picking, frameId: frame.id, message }));
 	};
 
+	// Escape with an Edit pick: the pick goes, the mode stays.
+	clearPick = (): void => {
+		this.#applyPickStep(clearPick(this.picking));
+	};
+
 	stepPick = (type: PickStepType): void => {
 		if (this.picking.pick !== undefined) {
 			this.#canvas.sendToFrame(this.picking.pick.frameId, { type });
 		}
-	};
-
-	#applyModeKey = (action: ModeKeyAction | undefined): void => {
-		if (action === 'toggle') {
-			this.handleChooseMode('comment');
-		} else if (action === 'exit') {
-			this.#setMode('interact');
-		} else if (action === 'cancel') {
-			this.handleCancel();
-		}
-	};
-
-	#modeKey = (
-		key: Omit<ModeKeyInput, 'mode' | 'hasFrames' | 'popoverOpen'>,
-	): ModeKeyAction | undefined =>
-		modeKeyAction({
-			...key,
-			mode: this.picking.mode,
-			hasFrames: liveIframeIds(this.#canvas.frames).size > 0,
-			popoverOpen: this.draft !== undefined,
-		});
-
-	handleKeydown = (event: KeyboardEvent): void => {
-		this.#applyModeKey(
-			this.#modeKey({
-				key: event.key,
-				ctrlKey: event.ctrlKey,
-				metaKey: event.metaKey,
-				altKey: event.altKey,
-				repeat: event.repeat,
-				defaultPrevented: event.defaultPrevented,
-				inTextEntry: isTextEntry(event.target),
-				forwarded: false,
-			}),
-		);
-	};
-
-	handleFrameKey = (key: string): void => {
-		// The runtime already dropped modified, repeated, composing and text-entry keys.
-		this.#applyModeKey(
-			this.#modeKey({
-				key,
-				ctrlKey: false,
-				metaKey: false,
-				altKey: false,
-				repeat: false,
-				defaultPrevented: false,
-				inTextEntry: false,
-				forwarded: true,
-			}),
-		);
 	};
 }

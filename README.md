@@ -122,7 +122,7 @@ Choose **Edit** in the toolbar and click an element. The Inspector shows the sec
 | **Spacing**    | Padding, margin and gap                                                     |
 | **Border**     | Width, style and colour                                                     |
 
-**Undo** and **Redo** are in the Inspector, or use Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z: 20 steps per frame. Esc goes back to Interact.
+**Undo** and **Redo** are in the Inspector, or use Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z: 20 steps per frame. Esc deselects the element, then goes back to Interact.
 
 Every field, value rule and edge case: [Edit mode reference](./docs/edit-mode.md).
 

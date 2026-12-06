@@ -229,7 +229,7 @@ test('an artboard iframe with focus draws an inset ring, gone when focus returns
 	await openHarness(page, { savedView: SEEDED_VIEW, vscodeHost: 'dark' });
 	await postToChrome(page, canvasUpdated([frameA(), frameB()]));
 	await untilHeightReported(page, 'a');
-	const handle = page.locator('[data-cd-frame-resize="a"]');
+	const label = page.locator('[data-cd-frame-label="a"]');
 	const iframe = page.locator('[data-cd-frame-id="a"] iframe');
 	const ring = (): Promise<string[]> =>
 		iframe.evaluate((element) => {
@@ -240,19 +240,15 @@ test('an artboard iframe with focus draws an inset ring, gone when focus returns
 	await clickAt(page, { x: frame.x + 40, y: frame.y + 40 });
 	await expect(iframe).toBeFocused();
 	await expect.poll(ring).toEqual(['solid', '2px', '-2px']);
-	await handle.focus();
+	await label.focus();
 	await expect.poll(async () => (await ring())[0]).toBe('none');
 });
 
 // Frame to frame fires no chrome event (the chrome window stays blurred), so the ring must
-// still follow focus from one artboard into the next, by click and by Tab.
-test('the artboard ring follows focus from frame to frame, by click and by Tab', async ({
-	page,
-}) => {
+// still follow focus from one artboard into the next. (Tab no longer enters a frame: 13g1.)
+test('the artboard ring follows focus from frame to frame by click', async ({ page }) => {
 	await openHarness(page, { savedView: SEEDED_VIEW, vscodeHost: 'dark' });
-	// Tab enters an iframe only at a focusable element, so frame B gets a button.
-	const buttonPage = SHORT_PAGE.replace('<p>Frame B</p>', '<button>Frame B</button>');
-	await postToChrome(page, canvasUpdated([frameA(), frameB({ html: buttonPage })]));
+	await postToChrome(page, canvasUpdated([frameA(), frameB()]));
 	await untilHeightReported(page, 'a');
 	await untilHeightReported(page, 'b');
 	const ring = (frameId: string): Promise<string> =>
@@ -265,15 +261,6 @@ test('the artboard ring follows focus from frame to frame, by click and by Tab',
 	await clickAt(page, { x: a.x + 40, y: a.y + 40 });
 	await expect.poll(() => ring('a')).toBe('solid');
 	await clickAt(page, centerOf(b));
-	await expect(page.locator('[data-cd-frame-id="b"] iframe')).toBeFocused();
-	await expect.poll(() => ring('b')).toBe('solid');
-	expect(await ring('a')).toBe('none');
-
-	// Frame A holds nothing focusable, so Tab leaves it for frame B's button, next in the chrome's
-	// order.
-	await clickAt(page, { x: a.x + 40, y: a.y + 40 });
-	await expect.poll(() => ring('a')).toBe('solid');
-	await page.keyboard.press('Tab');
 	await expect(page.locator('[data-cd-frame-id="b"] iframe')).toBeFocused();
 	await expect.poll(() => ring('b')).toBe('solid');
 	expect(await ring('a')).toBe('none');

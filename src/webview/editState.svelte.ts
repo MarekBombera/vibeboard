@@ -1,7 +1,7 @@
 import type { CanvasState } from './canvasState.svelte';
 import type { StyleChange, StyleField } from '../disk/editValues';
 import type { ChromePick } from './commentPick';
-import { type CommentPicker, isTextEntry } from './commentPicker.svelte';
+import type { CommentPicker } from './commentPicker.svelte';
 import { frameLabel, liveRegionText } from './commentsPanel';
 import {
 	answerEdit,
@@ -35,13 +35,7 @@ import type {
 	PagePost,
 	UiErrorMessage,
 } from './hostMessages';
-import {
-	canStep,
-	forwardedHistoryStep,
-	historyKeyStep,
-	type HistoryTarget,
-	historyTarget,
-} from './undoRedo';
+import { canStep, forwardedHistoryStep, type HistoryTarget, historyTarget } from './undoRedo';
 
 export class EditState {
 	// Only the focused field gets input, but an invalid commit keeps its draft, so several can exist.
@@ -287,8 +281,8 @@ export class EditState {
 		this.#settleDrafts();
 	};
 
-	// Open drafts commit first (valid ones are saved, the rest end), so a step always follows the
-	// saves the user made.
+	// The Undo / Redo buttons and the key dispatcher's Cmd/Ctrl+Z. Open drafts commit first (valid
+	// ones are saved, the rest end), so a step always follows the saves the user made.
 	handleHistoryStep = (step: HistoryStep): void => {
 		const target = this.history;
 		if (target === undefined || !canStep(target, step)) {
@@ -301,28 +295,13 @@ export class EditState {
 		this.#pump();
 	};
 
-	// Capture phase: a Cmd/Ctrl+Z it takes stops here, before VS Code's own webview keydown routing
-	// on the window, even when nothing can be undone.
-	handleHistoryKeydown = (event: KeyboardEvent): void => {
-		const step = historyKeyStep({
-			key: event.key,
-			ctrlKey: event.ctrlKey,
-			metaKey: event.metaKey,
-			altKey: event.altKey,
-			shiftKey: event.shiftKey,
-			repeat: event.repeat,
-			isComposing: event.isComposing,
-			inTextEntry: isTextEntry(event.target),
-			mode: this.#picker.picking.mode,
-		});
-		if (step === undefined) {
-			return;
+	// Escape in an inspector text field: its draft ends unsaved and its preview reverts, before
+	// focus leaves (so the blur commit finds no draft).
+	revertField = (field: string): void => {
+		const draft = Object.values(this.drafts).find((candidate) => candidate.field === field);
+		if (draft !== undefined) {
+			this.#endDraftSilently(draft);
 		}
-		event.preventDefault();
-		event.stopPropagation();
-		// stopPropagation skips App's bubble keydown, which ends the scroll-sink gesture: do it here.
-		this.#canvas.endSinkGesture();
-		this.handleHistoryStep(step);
 	};
 
 	// A frame's cd:key undo / redo is a request to check, not a keypress.

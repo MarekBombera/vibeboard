@@ -18,6 +18,7 @@
 	import IconButton from './ui/IconButton.svelte';
 	import { ignoreKeyRepeat } from './ui/keyRepeat';
 	import Message from './ui/Message.svelte';
+	import { ariaKeyshortcuts, type Platform, shortcutTitle } from './shortcuts';
 	import type { HistoryTarget } from './undoRedo';
 
 	// Frame data reaches the DOM only as field values, placeholders and text, never {@html}.
@@ -44,6 +45,7 @@
 		announcement: string;
 		onUndo: () => void;
 		onRedo: () => void;
+		platform: Platform;
 	};
 
 	let {
@@ -63,6 +65,7 @@
 		announcement,
 		onUndo,
 		onRedo,
+		platform,
 	}: Props = $props();
 
 	const fieldId = $props.id();
@@ -176,12 +179,16 @@
 				<IconButton
 					icon="undo"
 					label={historyLabel('Undo')}
+					title={shortcutTitle(historyLabel('Undo'), 'undo', platform)}
+					aria-keyshortcuts={ariaKeyshortcuts('undo', platform)}
 					aria-disabled={!canUndo}
 					onclick={() => runIf(canUndo, onUndo)}
 				/>
 				<IconButton
 					icon="redo"
 					label={historyLabel('Redo')}
+					title={shortcutTitle(historyLabel('Redo'), 'redo', platform)}
+					aria-keyshortcuts={ariaKeyshortcuts('redo', platform)}
 					aria-disabled={!canRedo}
 					onclick={() => runIf(canRedo, onRedo)}
 				/>

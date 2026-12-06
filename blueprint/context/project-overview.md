@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 40db883eabadc450c770a5be96f5fd0b338357a323618dfcc3edd338934a244c -->
+<!-- blueprint:source-hash e5f6005c2aa1dc4c22bfe723639d240023c9aea24f11b6af678a1330f86149d4 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 

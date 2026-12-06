@@ -8,6 +8,7 @@ import {
 	frameSizeText,
 	liveIframeIds,
 	mergeCanvasFrames,
+	readingOrder,
 	reloadFrame,
 	toChromeFrames,
 	withGestureOverride,
@@ -15,6 +16,7 @@ import {
 import type {
 	ChromeFrameMessage,
 	FrameHeightMessage,
+	FrameRect,
 	FrameWheelMessage,
 } from './frame/frameMessages';
 import {
@@ -46,14 +48,23 @@ import type {
 } from './hostMessages';
 import type { SavedFrameHeights } from './savedState';
 import {
+	clampNumber,
 	clampStageView,
 	fitStageView,
+	fitZoom,
+	jumpStageView,
 	layoutCanvasChrome,
+	MIN_STAGE_ZOOM,
 	panStage,
 	stageToScreen,
 	type StageView,
 	zoomStageTo,
 } from './stageGeometry';
+
+// Shift+2's zoom cap.
+// ponytail: zoom to selection never goes past 200%, so a tiny pick stays small; upgrade is a
+// cap that follows the pick size.
+const MAX_SELECTION_ZOOM = 2;
 
 export class CanvasState {
 	frames: FrameRecord[] = $state.raw([]);
@@ -65,6 +76,8 @@ export class CanvasState {
 	gesture: FrameGesture | undefined = $state.raw();
 	// Set by the first canvas:updated, even one with no frames.
 	framesKnown = $state(false);
+	// The frame whose label was last focused, picked in or revealed (13g1 roving stage focus).
+	#stopId: string | undefined = $state();
 	// $state: the popover and the thread place themselves inside the viewport.
 	viewportWidth = $state(0);
 	viewportHeight = $state(0);
@@ -100,6 +113,15 @@ export class CanvasState {
 			};
 		}),
 	);
+	// The stage's one tab stop: the last focused, picked or revealed frame, else the active
+	// artboard's, else the first in reading order; re-chosen the same way when its frame leaves.
+	readonly stopId: string | undefined = $derived.by(() => {
+		const ids = new Set(this.frames.map((frame) => frame.id));
+		if (this.#stopId !== undefined && ids.has(this.#stopId)) {
+			return this.#stopId;
+		}
+		return ids.has(this.artboardId) ? this.artboardId : readingOrder(this.frames)[0]?.id;
+	});
 	readonly transform = $derived(
 		this.committedView === undefined
 			? undefined
@@ -335,6 +357,57 @@ export class CanvasState {
 				viewportHeight: this.viewportHeight,
 			}),
 		);
+	};
+
+	setStop = (id: string): void => {
+		this.#stopId = id;
+	};
+
+	// Centres a frame (N, Shift+N); the zoom is lowered only when the frame would not fit.
+	// ponytail: never raises the zoom, so N over tall frames ratchets it down until the user zooms
+	// back; upgrade is restoring the zoom the walk started at.
+	revealFrame = (id: string): void => {
+		const frame = this.displayFrames.find((candidate) => candidate.id === id);
+		if (
+			frame === undefined ||
+			this.committedView === undefined ||
+			this.viewportWidth === 0 ||
+			this.viewportHeight === 0
+		) {
+			return;
+		}
+		const size = { viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight };
+		// The frame with its label above it, so the focused stop is in view too.
+		const top = this.layout.labels.find((label) => label.id === id)?.y ?? frame.y;
+		const height = frame.y + frame.height - top;
+		this.commitStageView(
+			jumpStageView({
+				view: this.#stageView,
+				center: { x: frame.x + frame.width / 2, y: top + height / 2 },
+				fitZoom: fitZoom({ width: frame.width, height, ...size }),
+				...size,
+			}),
+		);
+	};
+
+	// Shift+2: a stage-px box fills the view, zooming in or out (at most 200%). False for a zero box
+	// or an unmeasured viewport.
+	zoomToBox = (box: FrameRect): boolean => {
+		const size = { viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight };
+		const fit = fitZoom({ width: box.width, height: box.height, ...size });
+		if (fit === undefined) {
+			return false;
+		}
+		const zoom = clampNumber({ value: fit, min: MIN_STAGE_ZOOM, max: MAX_SELECTION_ZOOM });
+		this.commitStageView(
+			jumpStageView({
+				view: { ...this.#stageView, zoom },
+				center: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+				fitZoom: undefined,
+				...size,
+			}),
+		);
+		return true;
 	};
 
 	handleIframe = (id: string, iframe: HTMLIFrameElement | undefined): void => {

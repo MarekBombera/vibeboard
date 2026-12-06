@@ -93,7 +93,7 @@
 		if (action === undefined) {
 			return;
 		}
-		// Prevented keys are ignored by the window's mode keys, so this Escape never also leaves
+		// Prevented keys are ignored by the window key dispatcher, so this Escape never also leaves
 		// Comment mode.
 		event.preventDefault();
 		if (action === 'add') {

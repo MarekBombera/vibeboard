@@ -12,6 +12,7 @@ import {
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
 } from './frameMessages';
+import { FRAME_FORWARD_IDS } from './forwardKeys';
 
 const wheel = { type: FRAME_WHEEL_MESSAGE, deltaX: 1, deltaY: -2, ctrlKey: false, x: 3, y: 4 };
 
@@ -82,7 +83,7 @@ test('cd:ready, cd:hover and cd:pick parse; an extra key anywhere rejects the wh
 	assert.deepEqual(parseFrameMessage(pick), pick);
 	assert.deepEqual(parseFrameMessage(pagePick), pagePick);
 	const anchors = { type: FRAME_ANCHOR_RECTS_MESSAGE, anchors: [] };
-	const key = { type: FRAME_KEY_MESSAGE, key: 'c' };
+	const key = { type: FRAME_KEY_MESSAGE, key: 'mode-comment' };
 	const height = { type: FRAME_HEIGHT_MESSAGE, height: 1, width: 400 };
 	for (const message of [
 		height,
@@ -257,14 +258,25 @@ test('cd:pick with a bad edit field is rejected whole', () => {
 	}
 });
 
-test('cd:key accepts exactly c, Escape, undo and redo', () => {
-	for (const key of ['c', 'Escape', 'undo', 'redo'] as const) {
+test('cd:key accepts exactly the key table forward ids', () => {
+	for (const key of FRAME_FORWARD_IDS) {
 		assert.deepEqual(parseFrameMessage({ type: FRAME_KEY_MESSAGE, key }), {
 			type: FRAME_KEY_MESSAGE,
 			key,
 		});
 	}
-	for (const key of ['C', 'Enter', 'z', 'Undo', 7, undefined]) {
+	for (const key of [
+		'c',
+		'Escape',
+		'C',
+		'Enter',
+		'z',
+		'Undo',
+		'frame-enter',
+		'pick-parent',
+		7,
+		undefined,
+	]) {
 		assert.equal(parseFrameMessage({ type: FRAME_KEY_MESSAGE, key }), undefined, String(key));
 	}
 });

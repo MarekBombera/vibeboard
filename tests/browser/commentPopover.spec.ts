@@ -114,7 +114,7 @@ const pointInFrame = async (page: Page, frameId: string, selector: string): Prom
 
 test('C with chrome focus toggles Comment mode and Escape leaves it', async ({ page }) => {
 	await openTwoFrames(page);
-	await expect(commentButton(page)).toHaveAttribute('aria-keyshortcuts', 'c');
+	await expect(commentButton(page)).toHaveAttribute('aria-keyshortcuts', 'C');
 	await page.keyboard.press('c');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByText('Click an element to comment')).toBeVisible();
@@ -134,7 +134,7 @@ test('C and Escape with frame focus reach the chrome as cd:key', async ({ page }
 	await page.keyboard.press('c');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 	expect(await messagesOfType({ page, frameId: 'a', type: FRAME_KEY_MESSAGE })).toEqual([
-		{ type: FRAME_KEY_MESSAGE, key: 'c' },
+		{ type: FRAME_KEY_MESSAGE, key: 'mode-comment' },
 	]);
 	await page.keyboard.press('Escape');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
@@ -170,7 +170,7 @@ test('C with a modifier, a held C, or C in a shadow-root input never posts cd:ke
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 	await nextAnimationFrame(page);
 	expect(await messagesOfType({ page, frameId: 'a', type: FRAME_KEY_MESSAGE })).toEqual([
-		{ type: FRAME_KEY_MESSAGE, key: 'c' },
+		{ type: FRAME_KEY_MESSAGE, key: 'mode-comment' },
 	]);
 	await page.keyboard.press('Escape');
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
@@ -383,7 +383,7 @@ test('Escape closes the popover and returns focus to the frame; a second Escape 
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
 	expect(await messagesOfType({ page, frameId: 'a', type: FRAME_KEY_MESSAGE })).toContainEqual({
 		type: FRAME_KEY_MESSAGE,
-		key: 'Escape',
+		key: 'escape',
 	});
 });
 
@@ -521,7 +521,7 @@ test('a forged cd:key from the design never discards the open draft', async ({ p
 	await (
 		await frameOf(page, 'a')
 	).evaluate((type) => {
-		window.parent.postMessage({ type, key: 'c' }, '*');
+		window.parent.postMessage({ type, key: 'mode-comment' }, '*');
 	}, FRAME_KEY_MESSAGE);
 	await expect
 		.poll(

@@ -257,7 +257,7 @@ for (const theme of THEMES) {
 		await focusRing(
 			'focus ring (segment on the mode group)',
 			commentButton(page),
-			'.mode [aria-keyshortcuts]',
+			'.mode [aria-keyshortcuts="C"]',
 		);
 		await focusRing(
 			'focus ring (toolbar icon button)',

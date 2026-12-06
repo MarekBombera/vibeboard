@@ -2,11 +2,11 @@
 
 The short version is in the [README](../README.md#edit-mode). This page has every detail.
 
-Pick **Edit** in the toolbar's mode switch (it has no key; Esc or pressing **Edit** again goes back to Interact), then click an element.
+Pick **Edit** in the toolbar's mode switch or press **E** (pressing it again goes back to Interact), then click an element, or press Enter on a frame to pick its first element. Esc deselects the element first; with nothing selected it goes back to Interact. Press **?** for every shortcut.
 
 ## Picking an element
 
-As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the parent and ↓ the child; the Inspector's arrow buttons do the same. Clicking empty space in a frame selects its `body`.
+As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the parent and ↓ the child (with nothing to step back down to, ↓ picks the first child); the Inspector's arrow buttons do the same. ← and → pick the previous and next sibling. Clicking empty space in a frame selects its `body`.
 
 ## Inspector sections
 
@@ -19,7 +19,7 @@ As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the par
 ## Fields and saving
 
 - A blue dot and full-strength text mark a value set on this element's `style` attribute; grey text is the value the design's CSS computes.
-- Text boxes (Content, the lengths, the colours) preview as you type and save on Enter or when the field loses focus; an empty style box removes the declaration.
+- Text boxes (Content, the lengths, the colours) preview as you type and save on Enter or when the field loses focus; Esc drops the unsaved change and returns focus to the frame; an empty style box removes the declaration.
 - A colour field pairs its text box with a picker that saves when you release it.
 - Selects (Weight, Case, Overflow, border Style) and the Text style and Align toggles save on click (a select as soon as you choose), and always show the computed value.
 - Each section's **Reset** removes every value of that section from the `style` attribute in one save (one Undo step); it is greyed out when nothing is set.
@@ -41,7 +41,7 @@ Content is editable only when the element holds plain text. Text mixed with elem
 
 ## Undo and Redo
 
-**Undo** and **Redo** in the Inspector, or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z from the panel (outside a text field) or the focused frame, step through your saves in the frame you last picked in. Each step rewrites the file and reloads the frame. History is 20 steps per frame, and each page keeps its own (the same frame id on two pages has two histories). It stays in memory until the panel closes, the workspace folders change or its page is deleted. An outside change to the file (the Agent, an editor) clears that frame's history. After the panel reloads (for example when you switch to another tab and back) or you switch pages, Undo and Redo stay disabled until you pick an element in that frame again in Edit mode.
+**Undo** and **Redo** in the Inspector, or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z from the panel (outside a text field or an open menu, thread or sheet) or the focused frame, step through your saves in the frame you last picked in. In Interact and Comment mode the panel's keys step only when there is something to step; otherwise the editor gets them. Each step rewrites the file and reloads the frame. History is 20 steps per frame, and each page keeps its own (the same frame id on two pages has two histories). It stays in memory until the panel closes, the workspace folders change or its page is deleted. An outside change to the file (the Agent, an editor) clears that frame's history. After the panel reloads (for example when you switch to another tab and back) or you switch pages, Undo and Redo stay disabled until you pick an element in that frame again in Edit mode.
 
 ## Edits and comments
 

@@ -32,39 +32,18 @@ test('historyTarget names the frame and its flags, or nothing without one', () =
 	assert.equal(historyTarget({ frames, frameId: 'left' }), undefined);
 });
 
-test('Cmd/Ctrl+Z is undo and with Shift redo, in Edit mode only, never from a text field', () => {
-	const press = (overrides: Partial<Parameters<typeof historyKeyStep>[0]> = {}) =>
-		historyKeyStep({
-			key: 'z',
-			ctrlKey: false,
-			metaKey: true,
-			altKey: false,
-			shiftKey: false,
-			repeat: false,
-			isComposing: false,
-			inTextEntry: false,
-			mode: 'edit',
-			...overrides,
-		});
-	assert.equal(press(), 'undo');
-	assert.equal(press({ metaKey: false, ctrlKey: true }), 'undo');
-	assert.equal(press({ key: 'Z', shiftKey: true }), 'redo');
-	assert.equal(press({ shiftKey: true }), 'redo');
-	for (const blocked of [
-		{ metaKey: false },
-		{ altKey: true },
-		{ repeat: true },
-		{ isComposing: true },
-		{ inTextEntry: true },
-		{ key: 'y', ctrlKey: true },
-		{ mode: 'interact' },
-		{ mode: 'comment' },
-	] as const) {
-		assert.equal(press(blocked), undefined, JSON.stringify(blocked));
+test('historyKeyStep: Edit always steps; Interact and Comment only when the frame can step', () => {
+	for (const step of ['undo', 'redo'] as const) {
+		assert.equal(historyKeyStep({ step, mode: 'edit', canStep: true }), step);
+		assert.equal(historyKeyStep({ step, mode: 'edit', canStep: false }), step);
+		for (const mode of ['interact', 'comment'] as const) {
+			assert.equal(historyKeyStep({ step, mode, canStep: true }), step);
+			assert.equal(historyKeyStep({ step, mode, canStep: false }), undefined);
+		}
 	}
 });
 
-test('a forwarded undo counts only from the focused history frame in Edit mode', () => {
+test('a forwarded undo counts only from the focused history frame in Edit or Comment mode', () => {
 	const forwarded = (overrides: Partial<Parameters<typeof forwardedHistoryStep>[0]> = {}) =>
 		forwardedHistoryStep({
 			key: 'undo',
@@ -76,8 +55,9 @@ test('a forwarded undo counts only from the focused history frame in Edit mode',
 		});
 	assert.equal(forwarded(), 'undo');
 	assert.equal(forwarded({ key: 'redo' }), 'redo');
+	assert.equal(forwarded({ mode: 'comment' }), 'undo');
 	for (const blocked of [
-		{ mode: 'comment' },
+		{ mode: 'interact' },
 		{ senderFrameId: 'b' },
 		{ historyFrameId: undefined },
 		{ senderHasFocus: false },

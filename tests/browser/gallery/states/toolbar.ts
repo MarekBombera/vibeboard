@@ -7,7 +7,7 @@ import {
 	postToChrome,
 	zoomSelect,
 } from '../../harness';
-import { openPanelUi, toolbar } from '../interact';
+import { labelOf, openPanelUi, toolbar } from '../interact';
 import { HANDOFF_STALE, type Session, settle, type StateDefinition, withComments } from '../scene';
 
 export const toolbarStates: StateDefinition[] = [];
@@ -91,5 +91,17 @@ toolbarState(
 	async ({ open, shoot, page }) => {
 		await open({ noCanvas: true });
 		await shoot({ closeup: await boxOf(toolbar(page)) });
+	},
+);
+toolbarState(
+	'shortcut-sheet',
+	'Focus on the Pricing frame label, then ? opens the keyboard shortcut sheet.',
+	async ({ open, shoot, page }) => {
+		await open(withComments());
+		await labelOf(page, 'pricing').focus();
+		await page.keyboard.press('Shift+Slash');
+		await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+		await settle(page);
+		await shoot();
 	},
 );

@@ -1150,6 +1150,11 @@ test('comments.json does not change export files or bytes', async () => {
 	assert.deepEqual(withBytes, withoutBytes);
 	for (const contents of Object.values(withBytes)) {
 		assert.equal(contents.includes(marker), false);
-		assert.equal(contents.toLowerCase().includes('comments'), false);
+		// The embedded frame runtime names one key table row `comments-panel` (13g1); nothing else
+		// may mention comments.
+		assert.equal(
+			contents.toLowerCase().replaceAll('comments-panel', '').includes('comments'),
+			false,
+		);
 	}
 });

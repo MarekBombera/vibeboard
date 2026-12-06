@@ -18,6 +18,7 @@ import {
 	FRAME_MODE_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	PICK_CHILD_MESSAGE,
+	PICK_FIRST_MESSAGE,
 	PICK_PARENT_MESSAGE,
 	PICK_REFRESH_MESSAGE,
 	hasControlChars,
@@ -72,6 +73,9 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 	});
 	assert.deepEqual(parseChromeFrameMessage({ type: PICK_CHILD_MESSAGE }), {
 		type: PICK_CHILD_MESSAGE,
+	});
+	assert.deepEqual(parseChromeFrameMessage({ type: PICK_FIRST_MESSAGE, extra: 1 }), {
+		type: PICK_FIRST_MESSAGE,
 	});
 	for (const value of [
 		null,
@@ -239,6 +243,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:mode': true,
 	'cd:pick-parent': true,
 	'cd:pick-child': true,
+	'cd:pick-first': true,
 	'cd:anchors': true,
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,

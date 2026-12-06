@@ -39,7 +39,9 @@ export class PinThread {
 	#heldThreadId: string | undefined = $state();
 	// bind:this targets: raw (no proxy of the exports), not plain (binding_property_non_reactive).
 	pinsView: { focusPin: (id: string) => boolean } | undefined = $state.raw();
-	stage: { focusViewport: () => void } | undefined = $state.raw();
+	stage:
+		| { focusViewport: () => void; focusStop: (id: string, options: { reveal: boolean }) => void }
+		| undefined = $state.raw();
 	#flash: { commentId: string; sequence: number } | undefined = $state.raw();
 
 	// The drawn frames, like the outlines. Pins and panel items number from the full list, so a pin,

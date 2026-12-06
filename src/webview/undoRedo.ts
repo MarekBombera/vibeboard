@@ -25,47 +25,23 @@ export const historyTarget = ({
 			};
 };
 
-// Chrome focus: Cmd/Ctrl+Z undoes and with Shift redoes, in Edit mode only, never from a text
-// field (its own native undo wins). It ignores defaultPrevented: VS Code's webview host may prevent
-// undo / redo keydowns itself, to route them through the workbench. Ctrl+Y is not a shortcut.
-// ponytail: `key` is layout-dependent, like the C key; a layout without `z` has the buttons.
+// Cmd/Ctrl+Z / Shift+Cmd/Ctrl+Z, already matched by the key table (shortcuts.ts), from chrome or
+// stage focus. Edit always takes it (9f), even with nothing to step: VS Code's own undo must not
+// run on the editor behind the panel. Interact and Comment take it only when the history frame can
+// step; otherwise it is not prevented and goes on to the editor.
 export const historyKeyStep = ({
-	key,
-	ctrlKey,
-	metaKey,
-	altKey,
-	shiftKey,
-	repeat,
-	isComposing,
-	inTextEntry,
+	step,
 	mode,
+	canStep: canStepNow,
 }: {
-	key: string;
-	ctrlKey: boolean;
-	metaKey: boolean;
-	altKey: boolean;
-	shiftKey: boolean;
-	repeat: boolean;
-	isComposing: boolean;
-	inTextEntry: boolean;
+	step: HistoryStep;
 	mode: FrameMode;
-}): HistoryStep | undefined => {
-	if (
-		mode !== 'edit' ||
-		!(ctrlKey || metaKey) ||
-		altKey ||
-		repeat ||
-		isComposing ||
-		inTextEntry ||
-		(key !== 'z' && key !== 'Z')
-	) {
-		return undefined;
-	}
-	return shiftKey ? 'redo' : 'undo';
-};
+	canStep: boolean;
+}): HistoryStep | undefined => (mode === 'edit' || canStepNow ? step : undefined);
 
-// Frame focus: a forwarded cd:key undo / redo. A design's own script can post the same
-// message, so it counts only in Edit mode, from the history frame, while that frame holds focus.
+// Frame focus: a forwarded cd:key undo / redo. A design's own script can post the same message,
+// so it counts only in Edit or Comment (an Interact frame forwards none), from the history frame,
+// while that frame holds focus.
 export const forwardedHistoryStep = ({
 	key,
 	mode,
@@ -79,7 +55,7 @@ export const forwardedHistoryStep = ({
 	historyFrameId: string | undefined;
 	senderHasFocus: boolean;
 }): HistoryStep | undefined =>
-	mode === 'edit' && senderFrameId === historyFrameId && senderHasFocus ? key : undefined;
+	mode !== 'interact' && senderFrameId === historyFrameId && senderHasFocus ? key : undefined;
 
 export const canStep = (
 	flags: Pick<HistoryTarget, 'canUndo' | 'canRedo'>,

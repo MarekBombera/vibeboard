@@ -15,6 +15,8 @@ import {
 	reloadFrame,
 	toChromeFrames,
 	withGestureOverride,
+	nextFrameId,
+	readingOrder,
 } from './canvasFrames';
 import type { FrameGesture } from './frameGesture';
 import type { PostedCanvasFrame } from './hostMessages';
@@ -503,4 +505,31 @@ test('a height is saved at the width it was measured at, not the committed one',
 	// Same height measured at a new width still re-labels the entry.
 	const widened = applyFrameHeight({ record: reported, reported: 2400, measuredAt: 400 });
 	assert.equal(heightSaveNeeded({ before: reported, after: widened }), true);
+});
+
+test('readingOrder: top to bottom, then left to right, then id', () => {
+	const frames = [
+		{ id: 'c', x: 0, y: 100 },
+		{ id: 'b', x: 500, y: 0 },
+		{ id: 'z', x: 0, y: 0 },
+		{ id: 'a', x: 0, y: 0 },
+	];
+	assert.deepEqual(
+		readingOrder(frames).map((frame) => frame.id),
+		['a', 'z', 'b', 'c'],
+	);
+});
+
+test('nextFrameId wraps at both ends and starts at an end for an unknown id', () => {
+	const frames = [
+		{ id: 'one', x: 0, y: 0 },
+		{ id: 'two', x: 400, y: 0 },
+		{ id: 'three', x: 0, y: 900 },
+	];
+	assert.equal(nextFrameId({ frames, fromId: 'one', direction: 'next' }), 'two');
+	assert.equal(nextFrameId({ frames, fromId: 'three', direction: 'next' }), 'one');
+	assert.equal(nextFrameId({ frames, fromId: 'one', direction: 'previous' }), 'three');
+	assert.equal(nextFrameId({ frames, fromId: 'gone', direction: 'next' }), 'one');
+	assert.equal(nextFrameId({ frames, fromId: undefined, direction: 'previous' }), 'three');
+	assert.equal(nextFrameId({ frames: [], fromId: 'one', direction: 'next' }), undefined);
 });
