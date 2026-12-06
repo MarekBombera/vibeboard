@@ -4,6 +4,7 @@ import { FULL_SIDEBAR_STATE } from '../../harness';
 // The sidebar view's states for the gallery; `undefined` is before the host's first state.
 export const sidebarStates: { state: string; sidebarState: SidebarStateMessage | undefined }[] = [
 	{ state: 'full-card', sidebarState: FULL_SIDEBAR_STATE },
+	{ state: 'agent-rule-found', sidebarState: { ...FULL_SIDEBAR_STATE, agentRule: 'found' } },
 	{
 		state: 'no-folder',
 		sidebarState: {
@@ -12,6 +13,7 @@ export const sidebarStates: { state: string; sidebarState: SidebarStateMessage |
 			agents: [],
 			copySetup: false,
 			moreAgents: [],
+			agentRule: null,
 		},
 	},
 	{ state: 'loading', sidebarState: undefined },

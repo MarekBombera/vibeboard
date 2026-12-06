@@ -139,12 +139,21 @@
 				"command": "vibeboard.copyAgentSetup",
 				"title": "Copy MCP Setup for Other Agents",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.copyAgentRule",
+				"title": "Copy Agent Rule",
+				"category": "Vibeboard"
 			}
 		],
 		"menus": {
 			"commandPalette": [
 				{
 					"command": "vibeboard.openPage",
+					"when": "false"
+				},
+				{
+					"command": "vibeboard.copyAgentRule",
 					"when": "false"
 				}
 			]

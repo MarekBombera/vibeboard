@@ -21,7 +21,8 @@
 			(current.mcp !== null ||
 				current.agents.length > 0 ||
 				current.copySetup ||
-				current.moreAgents.length > 0),
+				current.moreAgents.length > 0 ||
+				current.agentRule !== null),
 	);
 </script>
 
@@ -60,8 +61,10 @@
 			agents={current.agents}
 			copySetup={current.copySetup}
 			moreAgents={current.moreAgents}
+			agentRule={current.agentRule}
 			onConnect={(agent) => bridge.post({ type: 'sidebar:connect', agent })}
 			onCopySetup={() => bridge.post({ type: 'sidebar:copy-setup' })}
+			onCopyRule={() => bridge.post({ type: 'sidebar:copy-rule' })}
 		/>
 	{/if}
 	<footer class="footer">

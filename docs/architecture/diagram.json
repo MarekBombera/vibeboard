@@ -42,7 +42,7 @@
 			"id": "disk",
 			"type": "database",
 			"label": ".vibeboard/ on disk",
-			"sublabel": "project.json, pages/<id>/ (manifest, canvas, comments, artboards), handoff/, deleted/, .lock, .ensure-panel",
+			"sublabel": "project.json, pages/<id>/ (manifest, canvas, comments, artboards), handoff/, deleted/, .lock, .ensure-panel, README.md",
 			"pos": [620, 40],
 			"size": [800, 64],
 			"sources": [
@@ -485,7 +485,7 @@
 			"id": "sidebar-runs-connect",
 			"from": "sidebar",
 			"to": "connect",
-			"label": "Connect, Copy setup",
+			"label": "Connect, Copy setup, Copy rule",
 			"fromSide": "bottom",
 			"toSide": "right"
 		},
@@ -586,9 +586,9 @@
 			"items": [
 				"The brain is the agent the user chats with; the extension never calls a model",
 				"The extension only registers a launch definition: the editor spawns dist/mcp.js; the agent CLIs Agent connect sets up (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI) start the home copy (dist/mcp.cjs) from their entry; other agents add the stdio server by hand (README)",
-				"On initialize the server sends the shipped skill body as its instructions",
+				"On initialize the server sends the shipped skill body as its instructions; get_guide returns the same text, whole or one section, for a client that cut it",
 				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root",
-				"Every tool parses its args with a strict schema, then resolves the open page once"
+				"Every tool parses its args with a strict schema; every tool that touches disk then resolves the open page once"
 			]
 		},
 		{
@@ -620,6 +620,7 @@
 				"It reads each agent's user config read only through one reader (~/.claude.json, ~/.codex/config.toml, ~/.gemini/settings.json, ~/.copilot/mcp-config.json, ~/.qwen/settings.json, ~/.config/opencode/opencode.json or .jsonc, ~/.grok/config.toml) and hands the sidebar each agent's entry (none, current, stale) and CLI (found, missing)",
 				"Connect, Reconnect and Copy MCP setup are sidebar buttons. Connect opens a terminal in the first folder and types the mcp add command (Reconnect: mcp remove first; OpenCode has none, its add replaces the entry) without running it; the user presses Enter and the CLI writes its own config, and the terminal's end refreshes the sidebar",
 				"Copy MCP setup puts a JSON snippet with the server path and the folder on the clipboard; the extension never writes an agent config",
+				"It also reads AGENTS.md and CLAUDE.md at the first trusted folder's root, read only, for the sidebar's Agent rule row (Found, or Not found with Copy rule), and after a Connect this window started turns current it shows a one-time restart hint",
 				"Cursor and VS Code still register the extension-folder server (dist/mcp.js)"
 			]
 		},

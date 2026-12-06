@@ -280,7 +280,7 @@ export const updateArtboard = async ({
 	await requireHtmlFile(page, resolvedId);
 	await requireExactHtmlFileName(page, resolvedId);
 
-	// ponytail: a write that skips the lock (the Agent's direct file edit, an editor save) can land
+	// ponytail: a write that skips the lock (a hand edit, an editor save) can land
 	// between the compare and the rename and be overwritten. Upgrade path: re-hash right before the
 	// rename (narrows the window; writers outside the extension can never be locked out).
 	return withWorkspaceLock({

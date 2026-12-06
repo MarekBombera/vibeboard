@@ -24,11 +24,13 @@ import {
 	VIBEBOARD_WORKSPACE_ROOT_ENV,
 	VIBEBOARD_WORKSPACE_ROOTS_ENV,
 } from './mcpIdentity';
+import { registerGuideTool } from './guideTool';
 import { registerPageTools } from './pageTools';
 import {
 	CREATE_PAGE_TOOL,
 	EXPORT_ARTBOARD_TOOL,
 	GET_COMMENT_TOOL,
+	GET_GUIDE_TOOL,
 	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	LIST_COMMENTS_TOOL,
@@ -57,6 +59,7 @@ const TOOL_NAMES = [
 	LIST_PAGES_TOOL,
 	CREATE_PAGE_TOOL,
 	OPEN_PAGE_TOOL,
+	GET_GUIDE_TOOL,
 ] as const;
 
 const HERO_HTML = '<!DOCTYPE html><html><body><main><h1>Hello</h1></main></body></html>';
@@ -79,6 +82,7 @@ const connectContractPair = async (): Promise<Client> => {
 	registerArtboardTools(contractServer);
 	registerCommentTools(contractServer);
 	registerPageTools(contractServer);
+	registerGuideTool(contractServer, undefined);
 	contractClient = new Client({ name: 'vibeboard-comment-contract', version: '0.0.0' });
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	await Promise.all([
@@ -226,7 +230,7 @@ const assertNoLeak = (result: unknown, workspaceRoot: string): void => {
 	assert.equal(/\n\s+at /.test(text), false, text);
 };
 
-test('listTools returns the 8 artboard, 3 comment and 3 page names', async () => {
+test('listTools returns the 8 artboard, 3 comment, 3 page and 1 guide names', async () => {
 	const client = await connectContractPair();
 	const { tools } = await client.listTools();
 	assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort());

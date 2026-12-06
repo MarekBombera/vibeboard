@@ -25,3 +25,5 @@ export const CONNECT_OPENCODE_COMMAND = 'vibeboard.connectOpenCode' as const;
 export const CONNECT_GROK_COMMAND = 'vibeboard.connectGrok' as const;
 
 export const COPY_AGENT_SETUP_COMMAND = 'vibeboard.copyAgentSetup' as const;
+
+export const COPY_AGENT_RULE_COMMAND = 'vibeboard.copyAgentRule' as const;

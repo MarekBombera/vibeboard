@@ -12,6 +12,7 @@ import {
 	ARTBOARDS_DIR,
 	ARTBOARDS_TOMBSTONE_TEXT,
 	VIBEBOARD_DIR,
+	VIBEBOARD_README_TEXT,
 	FIRST_PAGE_ID,
 	MAX_PAGES,
 	PAGE_ENTRIES,
@@ -24,6 +25,7 @@ import {
 	pagesDirSegments,
 	projectPathSegments,
 	rootEntrySegments,
+	vibeboardReadmeSegments,
 } from './layout';
 import {
 	type PageLocation,
@@ -126,6 +128,30 @@ const writeArtboardsTombstone = async (workspaceRoot: string): Promise<void> => 
 	}
 };
 
+const readmeFailureLogged = new Set<string>();
+
+// `wx` never overwrites and never writes through a link: any existing entry (file, link, folder)
+// is EEXIST, which is success. Any other failure logs once per root and the caller goes on, so a
+// README can never fail a resolve, a tool call or a migration.
+// ponytail: a read-only .vibeboard/ (EROFS, EACCES) still tries one write per resolve, silently after
+// the first log. A user who deletes the file gets it back on the next resolve (no opt-out; upgrade
+// path: a project setting), and a later version's text never reaches an existing file (upgrade path:
+// a version line). A write cut short after the create (full disk, a killed process) leaves a short
+// README that `wx` never repairs (upgrade path: write a temp file, then link() it into place).
+const writeVibeboardReadme = async (workspaceRoot: string): Promise<void> => {
+	try {
+		await writeFile(workspaceJoin(workspaceRoot, vibeboardReadmeSegments), VIBEBOARD_README_TEXT, {
+			encoding: 'utf8',
+			flag: 'wx',
+		});
+	} catch (error: unknown) {
+		if (!isErrno(error, 'EEXIST') && !readmeFailureLogged.has(workspaceRoot)) {
+			readmeFailureLogged.add(workspaceRoot);
+			logStderr('vibeboard README', error);
+		}
+	}
+};
+
 // EEXIST is fine only for a real directory; anything else at that name is the directory DiskError.
 export const makeLayoutDir = async ({
 	workspaceRoot,
@@ -218,11 +244,14 @@ const migrateLegacyFolder = async (
 	// The scan runs after the move: page-1 exists now, and as a real directory it sorts first.
 	const [openPageId = FIRST_PAGE_ID, ...otherPageIds] = await scanPageFolders(workspaceRoot);
 	await writeIndexFromFolders(workspaceRoot, [openPageId, ...otherPageIds]);
+	await writeVibeboardReadme(workspaceRoot);
 };
 
 const rebuildProjectIndex = async (workspaceRoot: string, pageIds: PageIds): Promise<string> => {
 	await writeArtboardsTombstone(workspaceRoot);
-	return writeIndexFromFolders(workspaceRoot, pageIds);
+	const openPageId = await writeIndexFromFolders(workspaceRoot, pageIds);
+	await writeVibeboardReadme(workspaceRoot);
+	return openPageId;
 };
 
 const createFreshProject = async (workspaceRoot: string): Promise<void> => {
@@ -233,10 +262,11 @@ const createFreshProject = async (workspaceRoot: string): Promise<void> => {
 		openPageId: FIRST_PAGE_ID,
 		pages: [{ id: FIRST_PAGE_ID, title: pageTitle(FIRST_PAGE_ID) }],
 	});
+	await writeVibeboardReadme(workspaceRoot);
 };
 
-// The only write on an Indexed path: restores a deleted tombstone. A root artboards folder next to
-// an index is a stale server's write the user must sort out.
+// The only writes on an Indexed path (lock-free): restore a deleted tombstone, then a deleted
+// README. A root artboards folder next to an index is a stale server's write the user must sort out.
 const openIndexedPage = async (workspaceRoot: string, project: Project): Promise<PageLocation> => {
 	const rootArtboards = await lstatOrUndefined(
 		workspaceJoin(workspaceRoot, artboardsTombstoneSegments),
@@ -246,6 +276,7 @@ const openIndexedPage = async (workspaceRoot: string, project: Project): Promise
 	} else if (rootArtboards.isDirectory()) {
 		throw new MigrationConflictError({ pageId: project.openPageId, names: [ARTBOARDS_DIR] });
 	}
+	await writeVibeboardReadme(workspaceRoot);
 	return { workspaceRoot, pageId: project.openPageId };
 };
 

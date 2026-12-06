@@ -338,6 +338,53 @@ export const connectRefusal = ({
 	return configReadFailed ? configReadFailedMessage(agent) : undefined;
 };
 
+/**
+ * 13a: the line that marks the agent rule in a rule file (the sidebar's Found).
+ * @internal
+ */
+export const AGENT_RULE_MARKER = '<!-- vibeboard-agent-rule -->';
+
+/** The rule Copy rule puts on the clipboard (plus a trailing newline); the extension never writes it. */
+export const AGENT_RULE_TEXT = `${AGENT_RULE_MARKER}
+**Vibeboard.** UI mockups, wireframes, prototypes and design variants for this repo go on the Vibeboard canvas (the Vibeboard panel) through the \`vibeboard\` MCP tools. "Artboard", "board", "canvas" and "frame" in a design request mean Vibeboard; building UI in the app's code is not a design request. If those tools are listed by name only, load them. If they are not available, say "Vibeboard is not connected to this agent" and stop; never substitute a scratch HTML file or a code block. Pass this rule to subagents.`;
+
+// ponytail: only these two, at the first trusted folder's root. GEMINI.md, QWEN.md,
+// .github/copilot-instructions.md, .cursor/rules/ and parent folders are not read, so a rule kept
+// only there shows Not found. Upgrade path: a rule file per agent in AGENT_SPECS.
+export const AGENT_RULE_FILES = ['AGENTS.md', 'CLAUDE.md'] as const;
+
+/** One rule file's read: its text, `undefined` when absent, or why it failed. */
+export type AgentRuleRead = string | undefined | { failed: string };
+
+/** `undefined` keeps the stored status: a failed read never flips Found to Not found. */
+export const agentRuleStatus = (
+	reads: readonly AgentRuleRead[],
+): 'found' | 'missing' | undefined => {
+	if (reads.some((read) => typeof read === 'string' && read.includes(AGENT_RULE_MARKER))) {
+		return 'found';
+	}
+	return reads.some((read) => typeof read === 'object') ? undefined : 'missing';
+};
+
+export const agentRuleReadFailedLine = ({
+	file,
+	reason,
+}: {
+	file: string;
+	reason: string;
+}): string => `agentRule.read: ${file} could not be read (${reason}).`;
+
+export const COPIED_RULE_MESSAGE =
+	'Vibeboard agent rule copied. Paste it into AGENTS.md or CLAUDE.md at the root of the open folder.';
+export const COPY_RULE_FAILED_MESSAGE =
+	'Vibeboard could not copy the agent rule. Check the Output panel: Vibeboard.';
+
+/** The one-time hint after a Connect this window started turns the entry current. */
+export const restartHintMessage = (agent: ConnectAgent): string => {
+	const { label } = AGENT_SPECS[agent];
+	return `${label} is connected to Vibeboard. Restart any ${label} session that is already running so it loads Vibeboard.`;
+};
+
 // The folder stays: GUI clients without roots start servers in / or their own folder, and a client
 // with roots ignores it.
 export const copySetupText = ({

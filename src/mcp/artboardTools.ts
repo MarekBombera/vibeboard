@@ -158,7 +158,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Set artboard',
 			description:
-				'Create a new artboard HTML id on disk. html is required (empty string allowed). Does not overwrite an existing id. Pass rootPath when more than one folder is open.',
+				'Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk. html is required (empty string allowed). Does not overwrite an existing id. Pass rootPath when more than one folder is open.',
 			inputSchema: zodToolInput(setArtboardInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
@@ -190,7 +190,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Update artboard',
 			description:
-				'Replace HTML for an existing artboard. Requires baseGeneration and/or baseHash from read_artboard. Mismatch returns conflict without clobbering HTML. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s.',
+				"Vibeboard design canvas: replace a design frame's HTML; the user sees the change live. Replace HTML for an existing artboard. Requires baseGeneration and/or baseHash from read_artboard. Mismatch returns conflict without clobbering HTML. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s.",
 			inputSchema: zodToolInput(updateArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
@@ -211,7 +211,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Read artboard',
 			description:
-				'Read artboard HTML and meta. artboardId optional (defaults to active). Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json or artboards file); otherwise does not write.',
+				'Read artboard HTML and meta. artboardId optional (defaults to active). Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.',
 			inputSchema: zodToolInput(readArtboardInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -231,7 +231,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				'List artboards/*.html ids on the open page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from the open page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. May first settle the design folder (move an older one into pages once, or restore a missing project.json or artboards file); otherwise does not write.',
+				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel. List artboards/*.html ids on the open page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from the open page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
 			inputSchema: zodToolInput(rootPathOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -312,7 +312,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Handoff status',
 			description:
-				"Read whether the recorded handoff is stale: any frame's HTML changed, or a frame was added or removed since the last export. Call this before implementing; if stale is true, call export_artboard again. May first settle the design folder (move an older one into pages once, or restore a missing project.json or artboards file); otherwise does not write. Pass rootPath when more than one folder is open.",
+				"Read whether the recorded handoff is stale: any frame's HTML changed, or a frame was added or removed since the last export. Call this before implementing; if stale is true, call export_artboard again. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write. Pass rootPath when more than one folder is open.",
 			inputSchema: zodToolInput(rootPathOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},

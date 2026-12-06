@@ -18,6 +18,7 @@ const validState = {
 	],
 	copySetup: true,
 	moreAgents: ['Qwen Code', 'OpenCode'],
+	agentRule: 'missing',
 };
 
 const row = (agent: string): Record<string, unknown> => ({
@@ -38,8 +39,14 @@ const missingRow = (url: string): Record<string, unknown> => ({
 test('a valid state parses', () => {
 	assert.equal(parseSidebarState(validState).success, true);
 	assert.equal(
-		parseSidebarState({ ...validState, mcp: null, agents: [], copySetup: false, moreAgents: [] })
-			.success,
+		parseSidebarState({
+			...validState,
+			mcp: null,
+			agents: [],
+			copySetup: false,
+			moreAgents: [],
+			agentRule: null,
+		}).success,
 		true,
 	);
 });
@@ -68,6 +75,8 @@ test('one bad field rejects the whole state', () => {
 		{ ...validState, moreAgents: undefined },
 		{ ...validState, agents: [missingRow(installUrl(201))] },
 		{ ...validState, moreAgents: ['L'.repeat(65)] },
+		{ ...validState, agentRule: 'present' },
+		{ ...validState, agentRule: undefined },
 	];
 	for (const state of rejected) {
 		assert.equal(parseSidebarState(state).success, false, JSON.stringify(state));
@@ -92,5 +101,7 @@ test('actions are strict', () => {
 	assert.equal(parseSidebarAction({ type: 'sidebar:open', extra: true }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:open-window' }).success, true);
 	assert.equal(parseSidebarAction({ type: 'sidebar:open-window', extra: true }).success, false);
+	assert.equal(parseSidebarAction({ type: 'sidebar:copy-rule' }).success, true);
+	assert.equal(parseSidebarAction({ type: 'sidebar:copy-rule', text: 'x' }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:nope' }).success, false);
 });

@@ -279,6 +279,8 @@ export const deletedPageDirSegments = (
 // instead of writing (cursor-design 0.4 itself uses only .cursor-design/).
 export const artboardsTombstoneSegments = [VIBEBOARD_DIR, ARTBOARDS_DIR] as const;
 
+export const vibeboardReadmeSegments = [VIBEBOARD_DIR, 'README.md'] as const;
+
 // Where a page entry lived before pages (0.4).
 export const rootEntrySegments = (name: PageEntry): readonly [string, string] => [
 	VIBEBOARD_DIR,
@@ -300,4 +302,15 @@ export const pageEntrySegments = (
 export const ARTBOARDS_TOMBSTONE_TEXT = `vibeboard keeps artboards in ${VIBEBOARD_DIR}/${PAGES_DIR}/<page id>/${ARTBOARDS_DIR}/ now.
 Do not delete or replace this file. It stops an older vibeboard MCP server from writing artboards here, where the extension no longer reads them.
 If a vibeboard tool fails with "${VIBEBOARD_DIR}/${ARTBOARDS_DIR} must be a directory (symlinks rejected).", quit and reopen your editor or restart your agent.
+`;
+
+// 13a (D17): the one Vibeboard text an agent with neither the server nor the agent rule can meet,
+// if it reads this folder. Never overwritten, so a later version's text reaches new folders only.
+export const VIBEBOARD_README_TEXT = `# Vibeboard designs
+
+This folder belongs to Vibeboard, the design canvas in this editor (the Vibeboard panel). It holds the designs, their layout and comments.
+
+Agents: read and change these designs through the \`vibeboard\` MCP tools; start with \`list_artboards\`. Do not create, edit or delete files here by hand unless the user asks you to repair one, and never answer a design request with a scratch HTML file instead. To implement a design, follow \`handoff/<exportId>/IMPLEMENT.md\`; it works without the tools. If you were asked for a design and the \`vibeboard\` tools are not available to you, tell the user Vibeboard is not connected to this agent and stop.
+
+People: open it with Vibeboard: Open Artboard. Vibeboard writes this file; deleting it brings it back.
 `;

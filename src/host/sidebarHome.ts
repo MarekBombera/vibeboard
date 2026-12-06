@@ -1,4 +1,5 @@
 import {
+	COPY_AGENT_RULE_COMMAND,
 	COPY_AGENT_SETUP_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
@@ -19,6 +20,7 @@ export type SidebarAgentUpdates = Partial<Record<ConnectAgent, AgentStatus>>;
 export type SidebarStatus = {
 	mcp?: NonNullable<SidebarStateMessage['mcp']>;
 	agents: SidebarAgentUpdates;
+	agentRule?: NonNullable<SidebarStateMessage['agentRule']>;
 };
 
 /** `none`: no workspace folder; the old `workspaceFolderCount == 0`. */
@@ -38,6 +40,28 @@ export const mergeSidebarStatus = (
 	}
 	return { ...status, agents };
 };
+
+/**
+ * 13a restart hint: the agents whose Connect this window started and whose entry this update turns
+ * current from none or stale, in `CONNECT_AGENTS` order.
+ */
+export const newlyConnectedAgents = ({
+	status,
+	updates,
+	connectStarted,
+}: {
+	status: SidebarStatus;
+	updates: SidebarAgentUpdates;
+	connectStarted: ReadonlySet<ConnectAgent>;
+}): ConnectAgent[] =>
+	CONNECT_AGENTS.filter((agent) => {
+		const stored = status.agents[agent]?.entry;
+		return (
+			connectStarted.has(agent) &&
+			(stored === 'none' || stored === 'stale') &&
+			updates[agent]?.entry === 'current'
+		);
+	});
 
 /** One refresh's updates: every agent's CLI, and its entry only when its read did not fail. */
 export const agentUpdatesFromReads = (
@@ -114,6 +138,7 @@ export const sidebarState = ({
 		agents: trusted ? agentRows(status) : [],
 		copySetup: trusted,
 		moreAgents: trusted ? moreAgentLabels(status) : [],
+		agentRule: trusted ? (status.agentRule ?? null) : null,
 	};
 };
 
@@ -128,6 +153,8 @@ export const actionCommand = (
 			return OPEN_IN_NEW_WINDOW_COMMAND;
 		case 'sidebar:copy-setup':
 			return COPY_AGENT_SETUP_COMMAND;
+		case 'sidebar:copy-rule':
+			return COPY_AGENT_RULE_COMMAND;
 		case 'sidebar:connect': {
 			// Own keys only: `__proto__` or `toString` names no agent.
 			const agent = CONNECT_AGENTS.find((known) => known === action.agent);

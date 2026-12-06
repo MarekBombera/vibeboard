@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
-  <img src="https://img.shields.io/badge/MCP-14%20tools-0d1925?style=flat-square" alt="14 MCP tools">
+  <img src="https://img.shields.io/badge/MCP-15%20tools-0d1925?style=flat-square" alt="15 MCP tools">
 </p>
 
 <p align="center">
@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them.
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -80,7 +80,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
   <img src="media/how-it-works.png" alt="You chat with your agent. The agent writes designs to .vibeboard/ on disk through MCP tools. The Vibeboard panel reloads them live, and you review, comment and tweak." width="900">
 </p>
 
-- **Disk is the source of truth.** Everything lives in `.vibeboard/` in your workspace. Add it to `.gitignore` unless you want designs in git.
+- **Disk is the source of truth.** Everything lives in `.vibeboard/` in your workspace, with a short `README.md` that tells agents to use the Vibeboard tools (written once; delete it and it comes back). Add the folder to `.gitignore` unless you want designs in git.
 - **The agent is the brain.** The panel has no chat, and the extension never calls a model.
 - **Artboards are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from outside.
 
@@ -167,6 +167,10 @@ Any MCP-capable agent can drive the artboard. The panel itself runs in Cursor or
 The sidebar reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `XDG_CONFIG_HOME` (OpenCode) and `GROK_HOME` from the editor's environment, not your shell's.
 
 Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get a row in the sidebar's agent card only when their CLI is on the editor's `PATH` or the entry exists. Otherwise run **Vibeboard: Connect …** from the Command Palette.
+
+After a Connect, restart any session of that agent that was already running: a running agent does not load a new MCP server.
+
+**Agent rule.** Agents use Vibeboard when you ask for a mockup, a wireframe, a prototype or design variants, or say "the artboard", "the board" or "the canvas". To make that hold in every session of a repo (and in subagents), paste the agent rule into `AGENTS.md` or `CLAUDE.md` at the root of the open folder: the sidebar's **Agent rule** row shows **Found** or **Not found**, and **Copy rule** copies the text. Vibeboard only reads those two files, never writes them. With the rule but no server, an agent says Vibeboard is not connected instead of writing a scratch HTML file. With neither the server nor the rule, the only thing Vibeboard ships that can reach the agent is `.vibeboard/README.md`, and only if the agent reads that folder.
 
 <details>
 <summary><strong>Claude Code</strong></summary>
@@ -330,31 +334,32 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 ## MCP tools
 
-Server name: `vibeboard`, 14 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
+Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
-| Tool                  | What it does                                                              |
-| --------------------- | ------------------------------------------------------------------------- |
-| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                        |
-| `set_artboard`        | Create a new artboard from HTML                                           |
-| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)             |
-| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`      |
-| `set_active_artboard` | Switch the active artboard                                                |
-| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas       |
-| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                     |
-| `handoff_status`      | Report whether the last handoff is stale                                  |
-| `list_comments`       | List comments on the open page (every unresolved one unless `status` set) |
-| `get_comment`         | Read one comment with its replies                                         |
-| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply        |
-| `list_pages`          | List the pages and which one is open                                      |
-| `create_page`         | Create a page with one blank artboard and open it                         |
-| `open_page`           | Open a page; every other tool then acts on it                             |
+| Tool                  | What it does                                                               |
+| --------------------- | -------------------------------------------------------------------------- |
+| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                         |
+| `set_artboard`        | Create a new artboard from HTML                                            |
+| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)              |
+| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`       |
+| `set_active_artboard` | Switch the active artboard                                                 |
+| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas        |
+| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                      |
+| `handoff_status`      | Report whether the last handoff is stale                                   |
+| `list_comments`       | List comments on the open page (every unresolved one unless `status` set)  |
+| `get_comment`         | Read one comment with its replies                                          |
+| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply         |
+| `list_pages`          | List the pages and which one is open                                       |
+| `create_page`         | Create a page with one blank artboard and open it                          |
+| `open_page`           | Open a page; every tool but the page tools and `get_guide` then acts on it |
+| `get_guide`           | Return the agent guide (the server instructions), whole or one section     |
 
 The server also offers two prompts, which clients that support MCP prompts show as slash commands:
 
 - `design`: start designing in Vibeboard.
 - `handoff`: export the open page and implement it from `IMPLEMENT.md`.
 
-> **Tip:** agents should use the tools, not edit `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied, allowlist the server; until then an agent can edit the open page's files under `.vibeboard/pages/<pageId>/` (`openPageId` in `.vibeboard/project.json`).
+> **Tip:** agents should use the tools, not edit `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied or not connected, allowlist or connect the server; the agent tells you instead of editing `.vibeboard/` by hand.
 
 ## Commands
 

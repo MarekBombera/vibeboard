@@ -3,6 +3,7 @@ import { test } from 'vite-plus/test';
 
 import {
 	CONNECT_CLAUDE_CODE_COMMAND,
+	COPY_AGENT_RULE_COMMAND,
 	COPY_AGENT_SETUP_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
@@ -14,6 +15,7 @@ import {
 	actionCommand,
 	agentUpdatesFromReads,
 	mergeSidebarStatus,
+	newlyConnectedAgents,
 	sidebarState,
 } from './sidebarHome';
 
@@ -157,6 +159,7 @@ test('actionCommand maps each action to its command id', () => {
 	assert.equal(actionCommand({ type: 'sidebar:open' }), OPEN_ARTBOARD_COMMAND);
 	assert.equal(actionCommand({ type: 'sidebar:open-window' }), OPEN_IN_NEW_WINDOW_COMMAND);
 	assert.equal(actionCommand({ type: 'sidebar:copy-setup' }), COPY_AGENT_SETUP_COMMAND);
+	assert.equal(actionCommand({ type: 'sidebar:copy-rule' }), COPY_AGENT_RULE_COMMAND);
 	assert.equal(
 		actionCommand({ type: 'sidebar:connect', agent: 'claude' }),
 		CONNECT_CLAUDE_CODE_COMMAND,
@@ -187,4 +190,48 @@ test('a refresh: a good read sets entry and CLI, each on its own agent', () => {
 	);
 	assert.deepEqual(updates.claude, { entry: 'stale', cli: 'found' });
 	assert.deepEqual(updates.codex, { entry: 'current', cli: 'missing' });
+});
+
+test('agentRule shows only in a trusted folder, once a read stored it', () => {
+	assert.equal(stateFor('trusted', { agents: {} }).agentRule, null);
+	assert.equal(stateFor('trusted', { agents: {}, agentRule: 'missing' }).agentRule, 'missing');
+	assert.equal(stateFor('trusted', { agents: {}, agentRule: 'found' }).agentRule, 'found');
+	for (const folder of ['none', 'untrusted'] as const) {
+		assert.equal(stateFor(folder, { agents: {}, agentRule: 'found' }).agentRule, null, folder);
+	}
+});
+
+test('newlyConnectedAgents: a started agent turning current from none or stale', () => {
+	const started = new Set(['claude', 'codex'] as const);
+	const status: SidebarStatus = {
+		agents: { claude: { entry: 'none' }, codex: { entry: 'stale' }, gemini: { entry: 'none' } },
+	};
+	const current = { entry: 'current' } as const;
+	// Both started agents at once, in CONNECT_AGENTS order; gemini was not started here.
+	assert.deepEqual(
+		newlyConnectedAgents({
+			status,
+			updates: { codex: current, claude: current, gemini: current },
+			connectStarted: started,
+		}),
+		['claude', 'codex'],
+	);
+	assert.deepEqual(
+		newlyConnectedAgents({ status, updates: { claude: current }, connectStarted: new Set() }),
+		[],
+	);
+	const notNewly: readonly [SidebarStatus['agents'], SidebarStatus['agents']][] = [
+		// unset → current, current → current, none → none, a failed read (no entry key)
+		[{}, { claude: current }],
+		[{ claude: current }, { claude: current }],
+		[{ claude: { entry: 'none' } }, { claude: { entry: 'none' } }],
+		[{ claude: { entry: 'none' } }, { claude: { cli: 'found' } }],
+	];
+	for (const [agents, updates] of notNewly) {
+		assert.deepEqual(
+			newlyConnectedAgents({ status: { agents }, updates, connectStarted: started }),
+			[],
+			JSON.stringify([agents, updates]),
+		);
+	}
 });

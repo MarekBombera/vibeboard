@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+	chmod,
 	lstat,
 	mkdir,
 	mkdtemp,
@@ -23,7 +24,7 @@ import {
 	PageNotFoundError,
 	UnsupportedProjectVersionError,
 } from './errors';
-import { PAGE_ENTRIES, type PageEntry } from './layout';
+import { PAGE_ENTRIES, VIBEBOARD_README_TEXT, type PageEntry } from './layout';
 import { resolveOpenPage, resolveRequestedPage } from './openPage';
 import type { WithWorkspaceLockArgs } from './workspaceLock';
 
@@ -68,6 +69,8 @@ const TOMBSTONE_TEXT = `vibeboard keeps artboards in .vibeboard/pages/<page id>/
 Do not delete or replace this file. It stops an older vibeboard MCP server from writing artboards here, where the extension no longer reads them.
 If a vibeboard tool fails with ".vibeboard/artboards must be a directory (symlinks rejected).", quit and reopen your editor or restart your agent.
 `;
+
+const README_ENTRY = `file:${VIBEBOARD_README_TEXT}`;
 
 const PAGE_ONE_PROJECT = {
 	version: 1,
@@ -131,7 +134,7 @@ const seedLegacy = async (root: string, names: readonly PageEntry[]): Promise<vo
 };
 
 // The tree a clean migration of `before` gives: page entries under pages/page-1/, plus the
-// tombstone and project.json; everything else where it was.
+// tombstone, the README and project.json; everything else where it was.
 const migratedTree = (before: Record<string, string>): Record<string, string> => {
 	const after: Record<string, string> = {};
 	for (const [path, value] of Object.entries(before)) {
@@ -143,6 +146,7 @@ const migratedTree = (before: Record<string, string>): Record<string, string> =>
 	after['.vibeboard/pages'] = 'dir';
 	after['.vibeboard/pages/page-1'] = 'dir';
 	after['.vibeboard/artboards'] = `file:${TOMBSTONE_TEXT}`;
+	after['.vibeboard/README.md'] = README_ENTRY;
 	after['.vibeboard/project.json'] = `file:${JSON.stringify(PAGE_ONE_PROJECT, null, 2)}\n`;
 	return after;
 };
@@ -294,6 +298,7 @@ const seedIndexed = async (root: string, openPageId = 'page-1'): Promise<void> =
 		`${JSON.stringify({ version: 1, openPageId, pages: [{ id: openPageId, title: 'Home' }] }, null, 2)}\n`,
 	);
 	await writeFile(designDir(root, 'artboards'), TOMBSTONE_TEXT);
+	await writeFile(designDir(root, 'README.md'), VIBEBOARD_README_TEXT);
 };
 
 test('an indexed folder with a root artboards folder is a conflict on the open page', async () => {
@@ -364,6 +369,7 @@ test('a tombstone is not legacy: with a page folder and no index it rebuilds', a
 	await resolveFirstPage(root);
 	assert.deepEqual(await readTree(root), {
 		...before,
+		'.vibeboard/README.md': README_ENTRY,
 		'.vibeboard/project.json': `file:${JSON.stringify(PAGE_ONE_PROJECT, null, 2)}\n`,
 	});
 });
@@ -425,6 +431,7 @@ test('a fresh write creates the index, the tombstone and an empty page-1', async
 	await resolveFirstPage(root, true);
 	assert.deepEqual(await readTree(root), {
 		'.vibeboard': 'dir',
+		'.vibeboard/README.md': README_ENTRY,
 		'.vibeboard/artboards': `file:${TOMBSTONE_TEXT}`,
 		'.vibeboard/pages': 'dir',
 		'.vibeboard/pages/page-1': 'dir',
@@ -532,6 +539,7 @@ const seedTwoPageProject = async (root: string): Promise<void> => {
 			],
 		}),
 	);
+	await writeFile(designDir(root, 'README.md'), VIBEBOARD_README_TEXT);
 };
 
 test('resolveRequestedPage returns the open page or another indexed page with a folder', async () => {
@@ -596,4 +604,72 @@ test('a .vibeboard/ holding only the stable server copy is fresh: created, the c
 		await readFile(designDir(root, 'server', 'dist', 'mcp.cjs'), 'utf8'),
 		'server bytes\n',
 	);
+});
+
+test('an indexed resolve writes back a deleted README and leaves an existing one byte for byte', async () => {
+	const root = await makeTempRoot();
+	await seedIndexed(root);
+	await unlink(designDir(root, 'README.md'));
+	await resolveFirstPage(root);
+	assert.equal(await readFile(designDir(root, 'README.md'), 'utf8'), VIBEBOARD_README_TEXT);
+
+	await writeFile(designDir(root, 'README.md'), 'my own notes\n');
+	const before = await readTree(root, { withMtime: true });
+	await resolveFirstPage(root);
+	assert.deepEqual(await readTree(root, { withMtime: true }), before);
+});
+
+test('a README.md link (dangling or live) or folder is left alone and the page resolves', async () => {
+	const dangling = await makeTempRoot();
+	await seedIndexed(dangling);
+	await unlink(designDir(dangling, 'README.md'));
+	await symlink(join(dangling, 'nowhere.md'), designDir(dangling, 'README.md'));
+	const live = await makeTempRoot();
+	await seedIndexed(live);
+	await writeFile(join(live, 'target.md'), 'target\n');
+	await unlink(designDir(live, 'README.md'));
+	await symlink(join(live, 'target.md'), designDir(live, 'README.md'));
+	const folder = await makeTempRoot();
+	await seedIndexed(folder);
+	await unlink(designDir(folder, 'README.md'));
+	await mkdir(designDir(folder, 'README.md'));
+	const stderrWrite = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	for (const root of [dangling, live, folder]) {
+		const before = await readTree(root, { withMtime: true });
+		await resolveFirstPage(root);
+		assert.deepEqual(await readTree(root, { withMtime: true }), before, root);
+	}
+	await assert.rejects(lstat(join(dangling, 'nowhere.md')));
+	assert.equal(stderrWrite.mock.calls.length, 0);
+});
+
+test('a README write that fails logs once per root and never fails the resolve', async (context) => {
+	if (process.platform === 'win32' || process.getuid?.() === 0) {
+		context.skip();
+	}
+	const root = await makeTempRoot();
+	await seedIndexed(root);
+	await unlink(designDir(root, 'README.md'));
+	const stderrWrite = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	await chmod(designDir(root), 0o555);
+	try {
+		await resolveFirstPage(root);
+		await resolveFirstPage(root);
+	} finally {
+		await chmod(designDir(root), 0o755);
+	}
+	const lines = stderrWrite.mock.calls.map(([text]) => String(text));
+	assert.equal(lines.length, 1);
+	assert.match(lines[0] ?? '', /^vibeboard: vibeboard README failed: /);
+});
+
+test('a folder holding only README.md is fresh: nothing migrates or rebuilds', async () => {
+	const root = await makeTempRoot();
+	await mkdir(designDir(root));
+	await writeFile(designDir(root, 'README.md'), VIBEBOARD_README_TEXT);
+	const before = await readTree(root, { withMtime: true });
+	await resolveFirstPage(root);
+	assert.deepEqual(await readTree(root, { withMtime: true }), before);
+	await resolveFirstPage(root, true);
+	assert.deepEqual(await readProject(root), PAGE_ONE_PROJECT);
 });

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 
+import { AGENT_RULE_TEXT } from '../host/agentConnect';
 import {
 	DEFAULT_FRAME_WIDTH,
 	FRAME_GAP,
@@ -13,9 +14,11 @@ import {
 	MAX_FRAME_WIDTH,
 	MAX_POSTED_ARTBOARD_HTML_CHARS,
 	MIN_FRAME_WIDTH,
+	VIBEBOARD_README_TEXT,
 } from '../disk/layout';
 import { artboardToolInputSchemas } from './artboardTools';
 import { commentToolInputSchemas } from './commentTools';
+import { guideToolInputSchemas } from './guideTool';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV } from './mcpIdentity';
 import { pageToolInputSchemas } from './pageTools';
 import { EXPORT_ARTBOARD_TOOL, HANDOFF_STATUS_TOOL, SET_ARTBOARD_TOOL } from './toolNames';
@@ -33,6 +36,7 @@ const DOCUMENTED_TOOLS = new Set([
 	...Object.keys(artboardToolInputSchemas),
 	...Object.keys(commentToolInputSchemas),
 	...Object.keys(pageToolInputSchemas),
+	...Object.keys(guideToolInputSchemas),
 ]);
 
 const ERROR_CODES = new Set(
@@ -41,13 +45,46 @@ const ERROR_CODES = new Set(
 	),
 );
 
+// Instructions cap (UTF-16 units of the MCP `instructions` string): the Essentials must end before
+// the smallest cap a Connect agent keeps, less 512 units of slack (which also covers a client that
+// counts bytes: the skill holds a few non-ASCII characters), rounded down to 64.
+// Measured 2026-12-06 (13a): Claude Code 2.1.332 keeps 4,060 units, defers tools (two runs agree).
+// Codex, Gemini CLI and Copilot CLI were not installed on the measuring machine; Cursor is pending
+// (a lower cap lowers this). floor((4060 - 512) / 64) * 64.
+const ESSENTIALS_MAX_UNITS = 3520;
+
+// 13a: an agent that sees only the first ~600 units still learns what Vibeboard requests look like.
+const TRIGGER_WINDOW_UNITS = 600;
+
+const TRIGGER_WORDS = [
+	'vibeboard',
+	'artboard',
+	'board',
+	'canvas',
+	'frame',
+	'mockup',
+	'wireframe',
+	'prototype',
+	'variant',
+	'design version',
+];
+
 // Panel-only codes: no MCP tool returns them.
 const HOST_ONLY_CODES = new Set(['FRAME_MOVED', 'PICK_OUTDATED', 'EDIT_REFUSED']);
 
 test('frontmatter names the skill and says when to use it', () => {
 	const frontmatter = /^---\nname: vibeboard\ndescription: (.+)\n---\n/.exec(skill);
 	assert.ok(frontmatter, 'frontmatter must start the file with name: vibeboard');
-	assert.ok((frontmatter[1] ?? '').trim().length > 0);
+	const description = frontmatter[1] ?? '';
+	assert.ok(description.trim().length > 0);
+	// A plain YAML scalar: `: ` or ` #` would make it a mapping or cut it at a comment.
+	assert.ok(!description.includes(': ') && !description.includes(' #'), description);
+});
+
+test('the skill never sends the agent around the tools', () => {
+	// 13a: no "ignore this skill" escape and no direct-edit path into .vibeboard/.
+	assert.doesNotMatch(skill, /ignore this skill/i);
+	assert.doesNotMatch(skill, /directly/i);
 });
 
 test('every registered MCP tool is documented in the skill', () => {
@@ -63,6 +100,14 @@ test('every registered MCP tool is documented in the skill', () => {
 test('every snake_case name anywhere in the skill is a real tool', () => {
 	for (const word of skill.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
 		assert.ok(DOCUMENTED_TOOLS.has(word), `skill mentions unknown tool \`${word}\``);
+	}
+});
+
+test('every snake_case name in the README and the agent rule is a real tool', () => {
+	for (const text of [VIBEBOARD_README_TEXT, AGENT_RULE_TEXT]) {
+		for (const word of text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
+			assert.ok(DOCUMENTED_TOOLS.has(word), `unknown tool \`${word}\``);
+		}
 	}
 });
 
@@ -122,10 +167,24 @@ test('the server advertises the skill body as MCP instructions, essentials first
 		const instructions = client.getInstructions() ?? '';
 		// No frontmatter and no Cursor-only managed-file note.
 		assert.ok(instructions.startsWith('# vibeboard\n'), 'instructions start at the skill heading');
-		// Some clients cut long instructions: the essentials must survive a ~2 KB cut.
+		// Some clients cut long instructions: the essentials must survive the smallest measured cut.
 		const essentialsEnd = instructions.indexOf('The sections below give every tool');
-		assert.ok(essentialsEnd > 0 && essentialsEnd < 2048, `essentials end at ${essentialsEnd}`);
+		assert.ok(
+			essentialsEnd > 0 && essentialsEnd <= ESSENTIALS_MAX_UNITS,
+			`essentials end at ${essentialsEnd}`,
+		);
 		assert.ok(instructions.includes('`DISK_ERROR`'), 'the full skill follows the essentials');
+	});
+});
+
+test('the trigger words open the instructions', async () => {
+	await withClient(async (client) => {
+		const instructions = client.getInstructions() ?? '';
+		const afterHeading = instructions.slice(instructions.indexOf('\n') + 1);
+		const opening = afterHeading.slice(0, TRIGGER_WINDOW_UNITS);
+		for (const word of TRIGGER_WORDS) {
+			assert.match(opening, new RegExp(`\\b${word}\\b`, 'i'), `the opening lacks "${word}"`);
+		}
 	});
 });
 

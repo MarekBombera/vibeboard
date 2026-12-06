@@ -537,8 +537,8 @@ const SIDEBAR_FILES: Record<string, string> = {
 	'/media/logo.svg': LOGO_PATH,
 };
 
-// Every row kind at once: the MCP row, one agent per status, the more-agents line and the Other
-// agents row.
+// Every row kind at once: the MCP row, one agent per status, the more-agents line, the Agent rule
+// row (Not found, with its Copy rule button) and the Other agents row.
 export const FULL_SIDEBAR_STATE: SidebarStateMessage = {
 	type: 'sidebar:state',
 	version: '0.5.0',
@@ -556,6 +556,7 @@ export const FULL_SIDEBAR_STATE: SidebarStateMessage = {
 	],
 	copySetup: true,
 	moreAgents: ['Qwen Code', 'OpenCode', 'Grok Build CLI'],
+	agentRule: 'missing',
 };
 
 // Every sidebar → host post so far, each checked against the host's parse schema.

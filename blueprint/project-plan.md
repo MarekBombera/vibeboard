@@ -20,7 +20,7 @@ Open-source (MIT). Not a multi-tenant SaaS. No accounts in v1.
 
 ## 3. Features - What does the MVP need?
 
-**Shipped** (full write-ups: `blueprint/history/project-plan-shipped.md`): v1 phases 0-4 (panel, disk-to-pixels, MCP loop, export, MIT; demo: hero+CTA exported into a Vite + plain HTML sample); 0.2 multi-frame canvas; 0.2.1 tooling; 0.3 comments for the Agent; 0.4 Edit-lite; 0.5 projects + pages; quality pass; 0.5.1 front door. Shipped MCP surface: 14 tools (`set_artboard`, `update_artboard`, `read_artboard`, `list_artboards`, `set_active_artboard`, `place_frame`, `export_artboard`, `handoff_status`, `list_comments`, `get_comment`, `resolve_comment`, `list_pages`, `create_page`, `open_page`) and 2 prompts (`design`, `handoff`).
+**Shipped** (full write-ups: `blueprint/history/project-plan-shipped.md`): v1 phases 0-4 (panel, disk-to-pixels, MCP loop, export, MIT; demo: hero+CTA exported into a Vite + plain HTML sample); 0.2 multi-frame canvas; 0.2.1 tooling; 0.3 comments for the Agent; 0.4 Edit-lite; 0.5 projects + pages; quality pass; 0.5.1 front door. Shipped MCP surface: 15 tools (`set_artboard`, `update_artboard`, `read_artboard`, `list_artboards`, `set_active_artboard`, `place_frame`, `export_artboard`, `handoff_status`, `list_comments`, `get_comment`, `resolve_comment`, `list_pages`, `create_page`, `open_page`, `get_guide` (13a)) and 2 prompts (`design`, `handoff`).
 
 When a release ships, move its write-up from this section to that file and add it to the line above, so this plan and the overview stay small.
 
@@ -32,7 +32,7 @@ When a release ships, move its write-up from this section to that file and add i
 
 No database. User-workspace disk under `.vibeboard/` (gitignored by default):
 
-- `project.json` (0.5, 10a) - `{ version: 1, openPageId, pages: [{ id, title }] }`. Page ids are `page-<n>` (1 to 100 pages); array order is menu order. It names the open page every tool and the panel work on.
+- `project.json` (0.5, 10a) - `{ version: 1, openPageId, pages: [{ id, title }] }`. Page ids are `page-<n>` (1 to 100 pages); array order is menu order. It names the open page the panel and every tool but the page tools and `get_guide` work on.
 - `pages/<pageId>/` (0.5, 10a) - one page's design files, schemas unchanged from 0.4:
   - `manifest.json` - `version`, `activeArtboardId`, `workspaceFolder`, `updatedAt`, `lastExport` (0.2 adds `lastExport.frames: [{ artboardId, artboardHash }]`, additive, manifest stays version 1)
   - `artboards/<id>.html` - full HTML document
@@ -44,7 +44,7 @@ No database. User-workspace disk under `.vibeboard/` (gitignored by default):
 
 0.5 (10a): the first call or panel open moves a 0.4 root layout into `pages/page-1/` ("Page 1") once, resumable and never overwriting; an entry in both places stops with `MIGRATION_CONFLICT`. A lost `project.json` is rebuilt from the page folders.
 
-Multi-artboard, one active. No gallery. MCP runs every tool through one process-wide queue (`enqueueDiskOp`, `src/mcp/mcpQueue.ts`).
+Multi-artboard, one active. No gallery. MCP runs every tool but `get_guide` through one process-wide queue (`enqueueDiskOp`, `src/mcp/mcpQueue.ts`).
 
 0.4: the panel becomes a second writer of `artboards/<id>.html` (Edit-lite), through `updateArtboard`'s compare-and-write, checked by content hash; 0.4 puts that compare-and-write under the workspace lock for both writers. Undo snapshots live in extension memory for the panel session only, never on disk.
 
@@ -54,7 +54,7 @@ Multi-artboard, one active. No gallery. MCP runs every tool through one process-
 - **Host:** TypeScript, `pnpm`. Bundler esbuild through 0.2; from 0.2.1 Vite+ (`vp check` / `vp test` on Vitest / `vp pack` on tsdown). `vscode.cursor.mcp.registerServer` (stdio) in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider` in VS Code, never both; other agents add the stdio server by hand.
 - **Chrome:** Svelte 5 + Vite under `src/webview/` from 0.3 (8b); shell in `src/panel/artboardChromeHtml.ts`. Through 0.2 it was a TS template-string document (decided 2026-10-13). Theme tokens: `--cd-*` in `src/webview/ui/theme.css`, the one place that maps `var(--vscode-*)`.
 - **Artboard:** nested sandboxed HTML iframe (`sandbox="allow-scripts"`). Scripts allowed; parent never `eval`s artboard HTML.
-- **MCP:** `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`, server name `vibeboard`, 14 tools. Two `vp pack` outputs: `dist/extension.js` and `dist/mcp.js`. The server takes its workspace folders from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`.
+- **MCP:** `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`, server name `vibeboard`, 15 tools. Two `vp pack` outputs: `dist/extension.js` and `dist/mcp.js`. The server takes its workspace folders from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`.
 - **Brain:** the user's agent over MCP; the extension never calls an LLM. Disk is SoT. Brand: `vibeboard`.
 - **Verify:** `pnpm verify` (check, the agent rules check, the architecture gate, knip and `knip --production`, svelte-check, the webview-tests typecheck, test, pack, chrome build) run locally and by GitHub CI on push/PR; `pnpm test:browser` (Playwright over the built chrome, local only); F5 Extension Development Host (`fixtures/dev-workspace`) for Cursor-only checks.
 - **Coding SoT:** `.claude/rules/` (00, 02-09), skills `vibeboard-build` (repo) and the shipped Agent skill `vibeboard` (`skills/vibeboard/SKILL.md`).

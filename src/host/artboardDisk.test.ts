@@ -26,6 +26,7 @@ import {
 import {
 	ARTBOARDS_TOMBSTONE_TEXT,
 	DEFAULT_ARTBOARD_ID,
+	VIBEBOARD_README_TEXT,
 	FIRST_PAGE_ID,
 	PROJECT_SCHEMA_VERSION,
 	artboardHtmlPathSegments,
@@ -35,6 +36,7 @@ import {
 	manifestPathSegments,
 	pageDirSegments,
 	projectPathSegments,
+	vibeboardReadmeSegments,
 } from '../disk/layout';
 import { readCanvasLayoutFile } from '../disk/layoutFs';
 import { resolveOpenPage } from '../disk/openPage';
@@ -158,11 +160,12 @@ const loaders = [
 
 const logScopes = (): unknown[] => ports.log.mock.calls.map(([scope]) => scope);
 
-// project.json indexing page-1 and page-2 (open), plus the tombstone, as the disk lib writes them
-// (a resolve restores a missing tombstone, which a tree compare would count).
+// project.json indexing page-1 and page-2 (open), plus the tombstone and the README, as the disk lib
+// writes them (a resolve restores either when missing, which a tree compare would count).
 const writeProject = async (workspaceRoot: string): Promise<void> => {
 	await mkdir(join(workspaceRoot, '.vibeboard'), { recursive: true });
 	await writeFile(join(workspaceRoot, ...artboardsTombstoneSegments), ARTBOARDS_TOMBSTONE_TEXT);
+	await writeFile(join(workspaceRoot, ...vibeboardReadmeSegments), VIBEBOARD_README_TEXT);
 	await writeFile(
 		projectPath(workspaceRoot),
 		JSON.stringify({

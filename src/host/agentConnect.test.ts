@@ -7,6 +7,8 @@ import { DiskError } from '../disk/errors';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
 import {
 	type ConnectAgent,
+	AGENT_RULE_MARKER,
+	AGENT_RULE_TEXT,
 	AGENT_SPECS,
 	CONNECT_AGENTS,
 	NO_TRUSTED_FOLDER_MESSAGE,
@@ -19,7 +21,9 @@ import {
 	createReadCache,
 	findOnPath,
 	isNewerVersion,
+	agentRuleStatus,
 	readFailureReason,
+	restartHintMessage,
 	stableServerPath,
 	terminalPathArg,
 } from './agentConnect';
@@ -350,4 +354,23 @@ test('createReadCache reuses a read while its key holds, per agent, and never ke
 	await cache({ agent: 'claude', key: 'c', read: read({ failed: 'empty file' }) });
 	await cache({ agent: 'claude', key: 'c', read: read({ failed: 'empty file' }) });
 	assert.equal(calls, 5);
+});
+
+test('agentRuleStatus: the marker in any read file wins; a failure without it keeps the stored value', () => {
+	const failed = { failed: 'EACCES' };
+	assert.equal(agentRuleStatus([AGENT_RULE_TEXT, undefined]), 'found');
+	assert.equal(agentRuleStatus([undefined, `# Notes\n\n${AGENT_RULE_MARKER}\n`]), 'found');
+	assert.equal(agentRuleStatus([AGENT_RULE_MARKER, failed]), 'found');
+	assert.equal(agentRuleStatus([undefined, failed]), undefined);
+	assert.equal(agentRuleStatus(['# no rule here', failed]), undefined);
+	assert.equal(agentRuleStatus([undefined, undefined]), 'missing');
+	assert.equal(agentRuleStatus(['# Agents', '']), 'missing');
+	assert.ok(AGENT_RULE_TEXT.startsWith(`${AGENT_RULE_MARKER}\n`));
+});
+
+test('restartHintMessage names the agent by its label', () => {
+	assert.equal(
+		restartHintMessage('claude'),
+		'Claude Code is connected to Vibeboard. Restart any Claude Code session that is already running so it loads Vibeboard.',
+	);
 });

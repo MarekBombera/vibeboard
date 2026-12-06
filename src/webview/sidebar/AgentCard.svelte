@@ -11,11 +11,22 @@
 		agents: readonly SidebarAgentRow[];
 		copySetup: boolean;
 		moreAgents: readonly string[];
+		agentRule: SidebarStateMessage['agentRule'];
 		onConnect: (agent: string) => void;
 		onCopySetup: () => void;
+		onCopyRule: () => void;
 	};
 
-	let { mcp, agents, copySetup, moreAgents, onConnect, onCopySetup }: Props = $props();
+	let {
+		mcp,
+		agents,
+		copySetup,
+		moreAgents,
+		agentRule,
+		onConnect,
+		onCopySetup,
+		onCopyRule,
+	}: Props = $props();
 
 	const headingId = $props.id();
 
@@ -104,6 +115,26 @@
 						<span class="name">{name}{last ? '' : ','}</span>{last ? '' : ' '}
 					{/each}
 				</p>
+			</li>
+		{/if}
+		{#if agentRule !== null}
+			<li class="row">
+				<span class="label">Agent rule</span>
+				<span class="status">
+					{#if agentRule === 'found'}
+						<Badge tone="success" icon="check" label="Found" />
+					{:else}
+						<Badge tone="neutral" label="Not found" />
+					{/if}
+				</span>
+				{#if agentRule === 'missing'}
+					<p class="note">Add it to AGENTS.md or CLAUDE.md so agents always use Vibeboard.</p>
+					<span class="actions">
+						<Button variant="secondary" size="sm" aria-label="Copy rule for agents" onclick={onCopyRule}
+							>Copy rule</Button
+						>
+					</span>
+				{/if}
 			</li>
 		{/if}
 		{#if copySetup}

@@ -180,7 +180,7 @@ for (const theme of THEMES) {
 					setup:
 						sidebarState === undefined
 							? 'Before the first sidebar:state.'
-							: `sidebar:state ${JSON.stringify({ mcp: sidebarState.mcp, agents: sidebarState.agents.map((row) => `${row.agent}:${row.status}`), copySetup: sidebarState.copySetup })}, 300 x 640.`,
+							: `sidebar:state ${JSON.stringify({ mcp: sidebarState.mcp, agents: sidebarState.agents.map((row) => `${row.agent}:${row.status}`), copySetup: sidebarState.copySetup, agentRule: sidebarState.agentRule })}, 300 x 640.`,
 					notes: '',
 				});
 			});

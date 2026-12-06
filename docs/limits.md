@@ -8,7 +8,7 @@ Facts, not a roadmap. The ones most people meet are in the [README](../README.md
 - **Distribution:** not on the Marketplace yet; install from `.vsix` (**Extensions: Install from VSIX…**).
 - **Updating in Cursor:** MCP settings may show **0 tools** until the server is toggled off/on. That fixes the tool count, not the version: after updating the extension, quit and reopen Cursor. Toggling the server or reloading the window keeps the old MCP server process running, so the Agent's tools run the old code, with the old descriptions, until Cursor quits.
 - **Coming from cursor-design 0.4:** on activate, on a trust grant and on every workspace-folder change, in a trusted workspace, Vibeboard renames `.cursor-design/` to `.vibeboard/` in each workspace folder that has only the old one; the first tool call or panel open then moves it into pages (see **Pages** below). When both folders exist, it uses `.vibeboard/` and warns once per session. cursor-design is a separate extension: uninstall it, then quit and reopen Cursor. Until then its MCP server keeps running and can write a new `.cursor-design/`, which Vibeboard ignores.
-- **Agent skill file:** on start in Cursor the extension copies `skills/vibeboard/SKILL.md` to `~/.cursor/skills/vibeboard/` when it differs. In a remote window that is the remote home, which Cursor may not read. Two extension versions running at once (F5 host plus an installed `.vsix`) overwrite each other's copy; the last window started wins. Uninstalling leaves the file; it tells Agents to ignore it when the tools are missing.
+- **Agent skill file:** on start in Cursor the extension copies `skills/vibeboard/SKILL.md` to `~/.cursor/skills/vibeboard/` when it differs. In a remote window that is the remote home, which Cursor may not read. Two extension versions running at once (F5 host plus an installed `.vsix`) overwrite each other's copy; the last window started wins. Uninstalling leaves the file, so a Cursor agent asked for a mockup says Vibeboard is not connected until you remove `~/.cursor/skills/vibeboard/`.
 - **Brain:** your agent over MCP: no in-panel chat, no model API keys, no `vscode.lm` model, chat or tool APIs (only its MCP server registration).
 
 ## Workspace
@@ -21,10 +21,10 @@ Facts, not a roadmap. The ones most people meet are in the [README](../README.md
 
 ## Writes and locking
 
-- **Queue:** one process-wide MCP queue for every tool, reads included (`mcpQueue.ts`).
+- **Queue:** one process-wide MCP queue for every tool but `get_guide` (which touches no disk), reads included (`mcpQueue.ts`).
 - **Lock:** `update_artboard`, panel edits and Undo / Redo (HTML + meta), and every `canvas.json` and `comments.json` read-modify-write run under a cross-process lock (`.vibeboard/.lock`, `workspaceLock.ts`) shared by every MCP process and the panel.
 - **Older server:** after an update, until Cursor is quit, the older MCP server keeps running (see **Updating in Cursor** above). A cursor-design server writes only to `.cursor-design/`. A stale server that still expects a root `artboards/` folder in `.vibeboard/` (a development build) fails on the `artboards` file there (`DISK_ERROR`) instead of writing artboards.
-- **Unlocked writes:** a write that skips the lock (an editor save, the Agent's direct file edit) can still land between `update_artboard`'s compare and its write and be overwritten (`artboardFs.ts` ponytail). `manifest.json` writes from `set_artboard` and `set_active_artboard` take no lock: across windows the last writer wins (`artboardFs.ts`).
+- **Unlocked writes:** a write that skips the lock (an editor save or a hand edit) can still land between `update_artboard`'s compare and its write and be overwritten (`artboardFs.ts` ponytail). `manifest.json` writes from `set_artboard` and `set_active_artboard` take no lock: across windows the last writer wins (`artboardFs.ts`).
 - **Export:** export's meta refresh and manifest write run under the lock and re-read first, so the meta refresh no longer overwrites a newer locked meta write, and an unlocked `set_active_artboard` change is reverted only if it lands during the locked tail (`exportFs.ts`).
 - **Failures:** failed multi-file writes leave partial files (no journal/rollback); orphan handoff dirs are never deleted.
 

@@ -44,6 +44,8 @@ const sidebarStateSchema = z.strictObject({
 			message: 'Each agent may appear only once.',
 		}),
 	),
+	// 13a: null until a read in a trusted folder stored a value (no Agent rule row).
+	agentRule: z.nullable(z.enum(['found', 'missing'])),
 });
 
 // Sidebar → host: fire-and-forget commands, no request ids.
@@ -53,6 +55,7 @@ const sidebarActionSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('sidebar:open-window') }),
 	z.strictObject({ type: z.literal('sidebar:connect'), agent: agentKey }),
 	z.strictObject({ type: z.literal('sidebar:copy-setup') }),
+	z.strictObject({ type: z.literal('sidebar:copy-rule') }),
 ]);
 
 export type SidebarStateMessage = z.output<typeof sidebarStateSchema>;

@@ -14,6 +14,7 @@ import {
 	readSidebarPages,
 } from './sidebarPages';
 import {
+	COPY_AGENT_RULE_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
 	RELOAD_FROM_DISK_COMMAND,
@@ -237,14 +238,17 @@ test('the home view is a webview view, and no welcome content names it (12f-D1)'
 	assert.ok(manifest.contributes.viewsWelcome.some(({ view }) => view === SIDEBAR_PAGES_VIEW_ID));
 });
 
-test('Open Page is contributed and hidden from the Command Palette', () => {
-	assert.ok(manifest.contributes.commands.some(({ command }) => command === OPEN_PAGE_COMMAND));
-	assert.ok(
-		manifest.contributes.menus.commandPalette.some(
-			({ command, when }) => command === OPEN_PAGE_COMMAND && when === 'false',
-		),
-	);
-});
+test.each([OPEN_PAGE_COMMAND, COPY_AGENT_RULE_COMMAND])(
+	'%s is contributed and hidden from the Command Palette',
+	(commandId) => {
+		assert.ok(manifest.contributes.commands.some(({ command }) => command === commandId));
+		assert.ok(
+			manifest.contributes.menus.commandPalette.some(
+				({ command, when }) => command === commandId && when === 'false',
+			),
+		);
+	},
+);
 
 test('Open Artboard in New Window is contributed and shown in the Command Palette', () => {
 	assert.ok(

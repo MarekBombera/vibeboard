@@ -4,33 +4,41 @@ import { homedir } from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
-import { COPY_AGENT_SETUP_COMMAND } from '../commands/commandIds';
+import { COPY_AGENT_RULE_COMMAND, COPY_AGENT_SETUP_COMMAND } from '../commands/commandIds';
 import { isErrno } from '../disk/errors';
 import { layoutEntryKind, readUtf8IfExists } from '../disk/layoutFs';
 import { VIBEBOARD_VERSION } from '../mcp/mcpIdentity';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
+	type AgentRuleRead,
 	type CliStatus,
 	type ConnectAgent,
+	AGENT_RULE_FILES,
+	AGENT_RULE_TEXT,
 	AGENT_SPECS,
 	CONNECT_AGENTS,
 	CONNECT_FAILED_MESSAGE,
+	COPIED_RULE_MESSAGE,
 	COPIED_SETUP_MESSAGE,
 	COPY_FAILED_MESSAGE,
+	COPY_RULE_FAILED_MESSAGE,
 	NO_TRUSTED_FOLDER_MESSAGE,
+	agentRuleReadFailedLine,
+	agentRuleStatus,
 	configReadFailedLine,
 	connectRefusal,
 	copySetupText,
 	createReadCache,
 	findOnPath,
 	readFailureReason,
+	restartHintMessage,
 	stableServerPath,
 	terminalPathArg,
 } from './agentConnect';
 import { type EntryRead, findProjectRoot, readEntry } from './agentEntries';
 import { firstWorkspaceFolder, logDiskError } from './hostFs';
 import { agentUpdatesFromReads } from './sidebarHome';
-import { setSidebarAgents } from './sidebarHomeView';
+import { setSidebarAgentRule, setSidebarAgents } from './sidebarHomeView';
 import { syncStableServer } from './stableServer';
 
 type ConnectState = {
@@ -43,6 +51,10 @@ let state: ConnectState | undefined;
 // Last started wins: a refresh that finishes after a newer one started sets nothing.
 let refreshGeneration = 0;
 const connectTerminals = new Set<vscode.Terminal>();
+// 13a restart hint: agents whose Connect this window typed, until a refresh sees them turn current.
+// ponytail: a Connect whose entry was already current never turns current again, so it shows no
+// hint and stays here; a window that did not start the Connect never hints.
+const connectStarted = new Set<ConnectAgent>();
 
 /** Syncs the stable server copy; logs a failure, never shows it or rethrows. */
 export const installStableServer = async ({
@@ -144,6 +156,29 @@ const readAgent = async (
 	}
 };
 
+// Each read catches its own failure, so one unreadable file never rejects the refresh. Only a
+// regular file is read (stat follows a link): a FIFO or a device would block or never end, on
+// every focus.
+const readAgentRule = async (
+	folder: vscode.WorkspaceFolder,
+	file: string,
+): Promise<AgentRuleRead> => {
+	const filePath = path.join(folder.uri.fsPath, file);
+	try {
+		if (!(await stat(filePath)).isFile()) {
+			return { failed: 'not a file' };
+		}
+		return await readConfigText(filePath);
+	} catch (error: unknown) {
+		return isErrno(error, 'ENOENT') ? undefined : { failed: readFailureReason(error) };
+	}
+};
+
+// ponytail: an edit saved outside this editor shows on the next window focus.
+const isAgentRuleFile = (filePath: string, folder: vscode.WorkspaceFolder): boolean =>
+	path.dirname(filePath) === folder.uri.fsPath &&
+	AGENT_RULE_FILES.some((file) => file.toLowerCase() === path.basename(filePath).toLowerCase());
+
 const isRunnable = async (filePath: string): Promise<boolean> => {
 	try {
 		await access(filePath, constants.X_OK);
@@ -178,9 +213,10 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 	}
 	refreshGeneration += 1;
 	const generation = refreshGeneration;
-	const [reads, clis] = await Promise.all([
+	const [reads, clis, ruleReads] = await Promise.all([
 		Promise.all(CONNECT_AGENTS.map((agent) => readAgent(agent, folder))),
 		Promise.all(CONNECT_AGENTS.map(cliStatus)),
+		Promise.all(AGENT_RULE_FILES.map((file) => readAgentRule(folder, file))),
 	]);
 	if (generation !== refreshGeneration) {
 		return;
@@ -192,7 +228,21 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 			current.outputChannel.appendLine(configReadFailedLine({ agent, reason: read.failed }));
 		}
 	}
-	setSidebarAgents(agentUpdatesFromReads(reads, clis));
+	for (const [index, file] of AGENT_RULE_FILES.entries()) {
+		const read = ruleReads[index];
+		if (typeof read === 'object') {
+			current.outputChannel.appendLine(agentRuleReadFailedLine({ file, reason: read.failed }));
+		}
+	}
+	const ruleStatus = agentRuleStatus(ruleReads);
+	if (ruleStatus !== undefined) {
+		setSidebarAgentRule(ruleStatus);
+	}
+	const connected = setSidebarAgents(agentUpdatesFromReads(reads, clis), connectStarted);
+	for (const agent of connected) {
+		connectStarted.delete(agent);
+		void vscode.window.showInformationMessage(restartHintMessage(agent));
+	}
 };
 
 /** Re-reads every agent's entry and CLI into the sidebar; a no-op before register. */
@@ -251,6 +301,7 @@ const connect = async (current: ConnectState, agent: ConnectAgent): Promise<void
 		cwd: folder.uri,
 	});
 	connectTerminals.add(terminal);
+	connectStarted.add(agent);
 	terminal.show();
 	// Typed, never run: the user reads it and presses Enter.
 	terminal.sendText(
@@ -285,6 +336,19 @@ const copySetup = async (current: ConnectState): Promise<void> => {
 	void vscode.window.showInformationMessage(COPIED_SETUP_MESSAGE);
 };
 
+// Hidden from the palette: the sidebar's Copy rule button runs it. No trust check: it only writes
+// the clipboard.
+const copyAgentRule = async (current: ConnectState): Promise<void> => {
+	try {
+		await current.ports.writeClipboard(`${AGENT_RULE_TEXT}\n`);
+	} catch (error: unknown) {
+		logDiskError({ scope: 'agentRule.copy', error, outputChannel: current.outputChannel });
+		void vscode.window.showErrorMessage(COPY_RULE_FAILED_MESSAGE);
+		return;
+	}
+	void vscode.window.showInformationMessage(COPIED_RULE_MESSAGE);
+};
+
 // ponytail: without shell integration the status updates only on terminal close, the home view
 // shown again, or a window refocus; upgrade path: a timed refresh while a connect terminal is open.
 export const registerAgentConnect = ({
@@ -314,6 +378,12 @@ export const registerAgentConnect = ({
 				refreshAgentConnect();
 			}
 		}),
+		vscode.workspace.onDidSaveTextDocument(({ uri }) => {
+			const folder = trustedFolder();
+			if (folder !== undefined && isAgentRuleFile(uri.fsPath, folder)) {
+				refreshAgentConnect();
+			}
+		}),
 		...CONNECT_AGENTS.map((agent) =>
 			vscode.commands.registerCommand(AGENT_SPECS[agent].commandId, () => {
 				runConnect(current, agent);
@@ -322,12 +392,16 @@ export const registerAgentConnect = ({
 		vscode.commands.registerCommand(COPY_AGENT_SETUP_COMMAND, () => {
 			void copySetup(current);
 		}),
+		vscode.commands.registerCommand(COPY_AGENT_RULE_COMMAND, () => {
+			void copyAgentRule(current);
+		}),
 		{
 			dispose: () => {
 				if (state === current) {
 					state = undefined;
 				}
 				connectTerminals.clear();
+				connectStarted.clear();
 			},
 		},
 	);

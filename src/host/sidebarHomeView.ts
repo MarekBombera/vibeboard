@@ -3,12 +3,14 @@ import * as vscode from 'vscode';
 import { VIBEBOARD_VERSION } from '../mcp/mcpIdentity';
 import { buildSidebarHtml, sidebarResourceRoots } from '../panel/sidebarHtml';
 import { parseSidebarAction } from '../webview/sidebar/sidebarMessages';
+import type { ConnectAgent } from './agentConnect';
 import {
 	type SidebarAgentUpdates,
 	type SidebarFolder,
 	type SidebarStatus,
 	actionCommand,
 	mergeSidebarStatus,
+	newlyConnectedAgents,
 	sidebarState,
 } from './sidebarHome';
 import { SIDEBAR_HOME_VIEW_ID, type SidebarPorts, mcpStatusValue } from './sidebarPages';
@@ -74,9 +76,23 @@ export const setSidebarMcpStatus = ({ mcpAvailable }: { mcpAvailable: boolean })
 	postSidebarState();
 };
 
-/** Merges agent entry and CLI reads (per field) and posts the new state. */
-export const setSidebarAgents = (updates: SidebarAgentUpdates): void => {
+/**
+ * Merges agent entry and CLI reads (per field) and posts the new state. Returns the started agents
+ * this update connected (13a restart hint), judged against the status before the merge.
+ */
+export const setSidebarAgents = (
+	updates: SidebarAgentUpdates,
+	connectStarted: ReadonlySet<ConnectAgent> = new Set(),
+): ConnectAgent[] => {
+	const connected = newlyConnectedAgents({ status, updates, connectStarted });
 	status = mergeSidebarStatus(status, updates);
+	postSidebarState();
+	return connected;
+};
+
+/** Records the agent rule's Found / Not found and posts the new state. */
+export const setSidebarAgentRule = (agentRule: NonNullable<SidebarStatus['agentRule']>): void => {
+	status = { ...status, agentRule };
 	postSidebarState();
 };
 

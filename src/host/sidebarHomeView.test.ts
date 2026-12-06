@@ -36,7 +36,7 @@ vi.mock('../panel/sidebarHtml', async (importOriginal) => ({
 	buildSidebarHtml: () => '',
 }));
 
-const { registerSidebarHome, setSidebarAgents, setSidebarMcpStatus } =
+const { registerSidebarHome, setSidebarAgentRule, setSidebarAgents, setSidebarMcpStatus } =
 	await import('./sidebarHomeView');
 
 const flush = (): Promise<void> =>
@@ -230,4 +230,15 @@ test('becoming visible again calls onVisible (agent status refresh on re-show)',
 	assert.equal(visibleCalls, 1);
 	view.changeVisibility(true);
 	assert.equal(visibleCalls, 2);
+});
+
+test('setSidebarAgents judges the restart hint before its merge; setSidebarAgentRule posts the rule', () => {
+	const view = openView();
+	setSidebarAgents({ claude: { entry: 'none' } });
+	const started = new Set(['claude'] as const);
+	assert.deepEqual(setSidebarAgents({ claude: { entry: 'current' } }, started), ['claude']);
+	// Stored current now: the same update connects nobody.
+	assert.deepEqual(setSidebarAgents({ claude: { entry: 'current' } }, started), []);
+	setSidebarAgentRule('found');
+	assert.equal(parseSidebarState(view.posts.at(-1)).data?.agentRule, 'found');
 });

@@ -24,6 +24,7 @@ const NO_CARD = {
 	agents: [],
 	copySetup: false,
 	moreAgents: [],
+	agentRule: null,
 };
 
 // No test may trip the CSP (an inline style, a style attribute, an unlisted source).
@@ -63,7 +64,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 		'Also in the Command Palette: Vibeboard: Open Artboard',
 	);
 	const rows = sidebarCard(page).getByRole('listitem');
-	await expect(rows).toHaveCount(7);
+	await expect(rows).toHaveCount(8);
 	await expect(rows.nth(0)).toHaveText(
 		/^MCP server\s*Registered\s*If your agent does not see it, allow it in the editor's MCP settings\. Quick start$/,
 	);
@@ -76,13 +77,17 @@ test('renders every row kind and posts each action', async ({ page }) => {
 		/^Also supported when installed:\s*Qwen Code,\s*OpenCode,\s*Grok Build CLI$/,
 	);
 	await expect(rows.nth(5).getByRole('button')).toHaveCount(0);
-	await expect(rows.nth(6)).toHaveText(/^Other agents\s*Copy MCP setup$/);
+	await expect(rows.nth(6)).toHaveText(
+		/^Agent rule\s*Not found\s*Add it to AGENTS\.md or CLAUDE\.md so agents always use Vibeboard\.\s*Copy rule$/,
+	);
+	await expect(rows.nth(7)).toHaveText(/^Other agents\s*Copy MCP setup$/);
 
 	await sidebarButton(page, 'Open Vibeboard').click();
 	await sidebarButton(page, 'Open in new window').click();
 	await sidebarButton(page, 'Reconnect Gemini CLI').click();
 	await sidebarButton(page, 'Connect Copilot CLI').click();
 	await sidebarButton(page, 'Connect anyway: Codex').click();
+	await sidebarButton(page, 'Copy rule for agents').click();
 	await sidebarButton(page, 'Copy MCP setup').click();
 	const actions = (await sidebarActions(page)).filter(
 		(message) => !isMessageOfType(message, 'sidebar:ready'),
@@ -93,6 +98,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 		{ type: 'sidebar:connect', agent: 'gemini' },
 		{ type: 'sidebar:connect', agent: 'copilot' },
 		{ type: 'sidebar:connect', agent: 'codex' },
+		{ type: 'sidebar:copy-rule' },
 		{ type: 'sidebar:copy-setup' },
 	]);
 });
@@ -146,6 +152,26 @@ test('names the supported agents without a row, only when there are some (12f-D1
 	// The line alone is enough for the card.
 	await postSidebarState(page, { ...NO_CARD, moreAgents: ['Qwen Code'] });
 	await expect(moreLine).toHaveText('Also supported when installed: Qwen Code');
+});
+
+test('the Agent rule row: Found has no button, none while null, the row alone shows the card (13a)', async ({
+	page,
+}) => {
+	await openSidebarHarness({ page });
+	const ruleRow = sidebarCard(page).getByRole('listitem').filter({ hasText: 'Agent rule' });
+	await postSidebarState(page, { ...FULL_SIDEBAR_STATE, agentRule: 'found' });
+	await expect(ruleRow).toHaveText(/^Agent rule\s*Found\s*$/);
+	await expect(ruleRow.getByRole('button')).toHaveCount(0);
+	await postSidebarState(page, { ...FULL_SIDEBAR_STATE, agentRule: null });
+	await expect(sidebarCard(page)).toBeVisible();
+	await expect(ruleRow).toHaveCount(0);
+	await postSidebarState(page, { ...NO_CARD, agentRule: 'missing' });
+	await expect(sidebarCard(page).getByRole('listitem')).toHaveCount(1);
+	await sidebarButton(page, 'Copy rule for agents').click();
+	const actions = (await sidebarActions(page)).filter(
+		(message) => !isMessageOfType(message, 'sidebar:ready'),
+	);
+	expect(actions).toEqual([{ type: 'sidebar:copy-rule' }]);
 });
 
 test('ignores a malformed state and keeps the last one', async ({ page }) => {
@@ -211,7 +237,7 @@ test('Tab order is Open, the card top to bottom, then the footer', async ({ page
 	await openSidebarHarness({ page });
 	await postSidebarState(page, FULL_SIDEBAR_STATE);
 	const names: string[] = [];
-	for (let presses = 0; presses < 10; presses += 1) {
+	for (let presses = 0; presses < 11; presses += 1) {
 		await page.keyboard.press('Tab');
 		names.push(
 			await page.evaluate(
@@ -230,6 +256,7 @@ test('Tab order is Open, the card top to bottom, then the footer', async ({ page
 		'Connect anyway: Codex',
 		'Reconnect Gemini CLI',
 		'Connect Copilot CLI',
+		'Copy rule for agents',
 		'Copy MCP setup',
 		'Report an issue',
 		'Changelog',

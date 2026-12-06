@@ -1,4 +1,4 @@
-# Stale artboard recovery (13h) - Overview for review
+# Agents always use Vibeboard (13a) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,101 +6,78 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13h-stale-artboard-recovery.md`. Shipped 2026-12-06; this file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13a-agents-always-use-vibeboard.md`. Shipped 2026-12-06; the audit's wording changes (spec Deviations) were accepted at landing. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-LT-3: a comment failed with "the artboard changed" and only closing the panel fixed it. The cause
-is reproduced: the comment popover remembers the frame version from the moment you clicked the
-element. If the Agent rewrites that frame while you type, every Add (and every retry, even after a
-tab switch) sends the old version and is refused. 13h makes the popover notice at once ("This frame
-was updated while you were commenting. It is current now and your text is kept: click the element
-again."), compares the file hash as well as the version on the host, reloads the panel from disk when
-the host still refuses, and adds **Vibeboard: Reload from Disk** (palette, and a button in that
-refusal) that re-reads the page and reloads every frame.
+Live testing (LT-16) caught agents answering "put it on the artboard" with a scratch HTML file. Claude Code keeps only the first ~4 KB of the server instructions and lists the tools by name only, and inside that cut the guide said "ignore this skill" when tools seem missing. 13a makes the first lines say, in the user's words, when to use Vibeboard and never to fall back silently; removes every "edit the files directly" path; gives the rest of the guide a tool (`get_guide`); puts "Vibeboard design canvas" at the front of the key tool descriptions; drops a README into `.vibeboard/`; and lets the repo carry a short agent rule that the sidebar can see.
 
 ## What you will see
 
-- Typing a comment while the Agent edits that frame: the popover says the frame was updated, Add
-  is disabled, your text stays. Click the element once, press Enter: the comment is added.
-- If the host still finds the pick out of date (the panel was behind disk): the same message, a
-  **Reload from disk** button, and every frame reloads from disk by itself.
-- Command Palette: **Vibeboard: Reload from Disk**. With the panel open it reloads every frame in
-  place (comment text, view and undo stay; an unsaved inspector edit on a reloaded frame is
-  dropped, as on an Agent write); with no panel it opens one (Open Artboard).
+- **Agent:** the instructions open with a ~660-character trigger paragraph (Vibeboard, mockup, wireframe, prototype, variant, design version; "the artboard / board / canvas / a frame" in a design request), which says code with its own canvas, frame or board is not a Vibeboard request. Essentials end with "if your copy stops before Errors, call `get_guide()`". A missing tool means "say Vibeboard is not connected and stop", never a scratch file.
+- **New tool:** `get_guide({ section })` returns the whole guide, or one of `background`, `tools`, `html`, `workflows`, `errors`, as markdown.
+- **`.vibeboard/README.md`:** written by Vibeboard when missing (never overwritten, never fails a call), tells any agent listing the folder to use the tools.
+- **Sidebar, Connect your agent card:** a new **Agent rule** row: Found, or Not found with **Copy rule**. Paste the rule into `AGENTS.md` or `CLAUDE.md`; saving the file flips the row.
+- **After Connect:** a one-time notification, only in the window that started the Connect: "Claude Code is connected to Vibeboard. Restart any Claude Code session that is already running…".
 
 ## Scope at a glance
 
-- In: draft hash and the outdated rule, `addComment` hash compare, the `PICK_OUTDATED` answer with
-  a reload action and a refresh, Reload from Disk (command, popover button, frame reload), README,
-  CHANGELOG, system map, architecture review.
-- Out: watcher changes (the missed-refresh theory has no evidence), a toolbar button, keeping the
-  target through a frame change, MCP tools and the Agent skill, 13g's keys, 13i's `Field`.
+- **In:** instruction-cap measurement, skill rewrite and guards, `get_guide`, tool description prefixes, `.vibeboard/README.md`, agent rule row and copy, restart hint, docs and map.
+- **Out:** `pageId` (13c), paged reads (13d), `edit_artboard` (13e), placement (13f), delete (13l), the comment Copy prompts (13e), a Claude Code plugin, writing any agent file, the webview chrome.
 
-## Root cause
-
-- Proven by a harness probe: the draft pins `generation` at pick time; retries and a tab switch
-  (the draft is saved in webview state) keep sending it; only a new click or closing the panel ends
-  it.
-- Hypotheses, not proven: a missed watcher refresh (H1), `isStalePreWrite` keeping a record after
-  an outside revert (H2). Reload from Disk recovers from both.
-
-## Data flow (13h, as built, on top of the shipped 8f1 flow)
+## Data flow (13a, as built)
 
 ```mermaid
-sequenceDiagram
-  participant U as User
-  participant C as Chrome (CommentPicker, CommentPopover)
-  participant H as Host (panelComments, refreshPanel, outbox)
-  participant D as Disk (.vibeboard, open page)
-  U->>C: click element in Comment mode
-  Note over C: draft keeps generation and hash of the frame record
-  D-->>H: watcher (Agent wrote the frame)
-  H->>C: canvas:updated (frame at new generation and hash)
-  Note over C: draft outdated. Copy shown, Add disabled, text kept
-  alt user clicks the element again
-    U->>C: click element
-    C->>H: comment:create {..., generation, hash, body}
-    H->>D: addComment (generation and hash match)
-    H->>C: comment:added {requestId}
-  else disk ahead of the panel (missed or in-flight refresh)
-    C->>H: comment:create {..., generation, hash, body}
-    H->>D: addComment refuses PICK_OUTDATED, writes nothing
-    H->>C: ui:error {requestId, message, action reload}
-    Note over C: copy and Reload from disk button, text kept
-    H->>D: refreshPanel reload, reads the open page
-    H->>C: canvas:updated {..., reload true}
+flowchart LR
+  Agent["Agent (Claude Code, Codex, Cursor, ...)"]
+  subgraph MCP["MCP process"]
+    Init["initialize: instructions = SKILL.md body<br/>(trigger paragraph first)"]
+    Guide["get_guide (section?)<br/>same string, no disk"]
+    Tools["set_artboard, list_artboards, update_artboard, ...<br/>descriptions start Vibeboard design canvas"]
   end
-  alt Reload from disk (popover button, after a PICK_OUTDATED answer)
-    U->>C: click Reload from disk
-    C->>H: panel:reload
-  else Vibeboard Reload from Disk (palette)
-    U->>H: command vibeboard.reloadFromDisk
+  subgraph Host["Extension host"]
+    Connect["Agent connect refresh<br/>reads AGENTS.md, CLAUDE.md (read only)"]
+    Store["sidebar status store<br/>agentRule, newlyConnectedAgents (connectStarted)"]
+    CopyRule["vibeboard.copyAgentRule (palette-hidden)"]
   end
-  H->>D: refreshPanel reload, reads the open page
-  H->>C: canvas:updated {..., reload true}
-  Note over C: every frame iframe reloads, replacedHashes dropped, draft text kept
+  subgraph Side["Sidebar webview"]
+    Card["Connect card: Agent rule row"]
+  end
+  Disk[(".vibeboard/<br/>README.md written wx by resolveOpenPage")]
+  Repo[("repo root: AGENTS.md, CLAUDE.md")]
+  Clip[("clipboard")]
+  User["User"]
+
+  Init --> Agent
+  Agent -->|"get_guide()"| Guide
+  Guide -->|"markdown text"| Agent
+  Agent -->|"tool calls"| Tools
+  Tools -->|"resolveOpenPage: README.md wx if missing, failure logged once"| Disk
+  Connect -->|"readConfigText per file, own catch, never writes"| Repo
+  Connect -->|"setSidebarAgentRule, setSidebarAgents"| Store
+  Store -->|"sidebar:state (agentRule)"| Card
+  Card -->|"sidebar:copy-rule"| CopyRule
+  CopyRule -->|"AGENT_RULE_TEXT"| Clip
+  Clip -->|"user pastes into AGENTS.md or CLAUDE.md, saves"| Repo
+  Repo -->|"onDidSaveTextDocument: refreshAgentConnect"| Connect
+  Store -->|"entry none or stale to current, Connect started here: restart notification"| User
 ```
 
-## Decisions (approved 2026-12-06 15:34 as recommended)
+Arrows not drawn: the panel's own `resolveOpenPage` also writes the README (same function); window focus and view-shown refreshes (unchanged triggers).
 
-- D4: fix the cause, hash compare, refresh on `PICK_OUTDATED`; Reload from disk as a palette command
-  and an action in the message, no toolbar button. Recommend approve.
-- 13h-D1: the fixed cause is the chrome draft, not the watcher. Recommend approve.
-- 13h-D2: Reload from Disk with no panel open runs Open Artboard (which can create `.vibeboard/`
-  in a fresh folder). Recommend.
-- 13h-D3: reload frames in place, keep the webview (comment text, view, undo survive; an unsaved
-  inspector edit on a reloaded frame is dropped). Recommend.
+## Decisions (all approved as recommended, 2026-12-06 15:34)
 
-## Parallel lanes
+1. D12: instructions, descriptions, agent rule + sidebar status, restart hint in 0.5.2; no Claude Code plugin. Recommend yes.
+2. Rule copied from its own sidebar row (palette-hidden command), not bundled into Copy MCP setup's JSON.
+3. Restart hint as a one-time notification, only in the window that started the Connect.
+4. Trigger scope: board / canvas / frame count only in a design request; code with its own canvas is not Vibeboard.
+5. Accept that a stale Cursor skill copy after uninstall makes the agent say "not connected" (it still writes a file if the user then asks).
+6. `get_guide` sections follow the skill's `##` headings; markdown, not JSON.
+7. Rule files: `AGENTS.md` and `CLAUDE.md` at the open folder's root only.
+8. Essentials guard = floor((smallest measured cap − 512) / 64) × 64 (provisional 3,520); stop if under 2,400.
+9. One yes for the agent quota that Step 1 and the live check spend (~100 sessions).
 
-Shared with 13g (land 13g first): `package.json`, `commandIds.ts`, `extension.ts`, README command
-table, CHANGELOG, `openArtboardPanel.ts`, both message schemas, `hostBridge.svelte.ts`,
-`frameMessages.test.ts`, the comment popover files, `editState.svelte.ts`, rules 05 and 08, the
-system map and the architecture diagram (a `stamp.json` conflict is re-rendered, never merged). 13h owns `vibeboard.reloadFromDisk`. Shared with 13i:
-CHANGELOG (and rule 08 or `editState.svelte.ts` only if 13i's fix lands there).
+## Your actions (F5 and live — pending, batched on main)
 
-## Your actions (F5 — pending, batched on main)
-
-Have the Agent rewrite a frame while you type a comment on it; click the element once and press
-Enter. Run **Vibeboard: Reload from Disk** with the panel open and with it closed.
+- F5: sidebar shows Agent rule Not found → Copy rule → paste into `AGENTS.md`, save → Found. Connect Claude Code, run the typed command → one restart notification.
+- Live (at `/check`): five prompts × 3 fresh sessions × Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, with tools and file writes allowed per run (real login, no user config written), Figma connected where possible; plus a negative check with the server off and the rule present (Gemini expected to miss it: it reads `GEMINI.md`).

@@ -39,10 +39,13 @@ export const rootPathArg = z.optional(
 
 type ToolArgsSchema = z.ZodMiniType<{ rootPath?: string | undefined }, unknown>;
 
+// get_guide takes no rootPath: the advertised schema and the parse accept any object schema.
+type AnyToolArgsSchema = z.ZodMiniType<object, unknown>;
+
 // The advertised schema. validate passes everything through so the SDK never answers with its own
 // text (it would drop our { code } body); parseToolArgs is the one parse.
 export const zodToolInput = (
-	schema: ToolArgsSchema,
+	schema: AnyToolArgsSchema,
 ): StandardSchemaWithJSON<Record<string, unknown>, Record<string, unknown>> => {
 	const jsonSchema = (): Record<string, unknown> =>
 		z.toJSONSchema(schema, { io: 'input', target: 'draft-2020-12' });
@@ -85,8 +88,7 @@ const toolArgsMessage = (tool: string, issues: readonly z.core.$ZodIssue[]): str
 	return first.message;
 };
 
-/** @internal */
-export const parseToolArgs = <Schema extends ToolArgsSchema>({
+export const parseToolArgs = <Schema extends AnyToolArgsSchema>({
 	tool,
 	schema,
 	args,
@@ -104,10 +106,11 @@ export const parseToolArgs = <Schema extends ToolArgsSchema>({
 	return parsed.data;
 };
 
-// ponytail: readOnlyHint describes the steady state. A read resolves the open page first, which can migrate an older
-// design folder once, rebuild a lost project.json or restore a missing tombstone (openPage.ts); the descriptions
-// say so. Upgrade path: drop the hint, or make reads never write, if a client ever auto-approves reads on a folder
-// that still needs settling.
+// ponytail: readOnlyHint describes the steady state. A read (every read-only tool but get_guide)
+// resolves the open page first, which can migrate an older design folder once, rebuild a lost
+// project.json or restore a missing tombstone or README.md (openPage.ts); the descriptions say so.
+// Upgrade path: drop the hint, or make reads never write, if a client ever auto-approves reads on a
+// folder that still needs settling.
 export const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
 
 const jsonResult = (body: unknown, isError = false): CallToolResult => ({
@@ -121,7 +124,6 @@ const logMcpError = (error: unknown): void => {
 	);
 };
 
-/** @internal */
 export const toMcpToolError = (error: unknown): CallToolResult => {
 	if (error instanceof VibeboardError) {
 		if (error instanceof DiskError) {
@@ -189,7 +191,7 @@ export const runQueued = async <Schema extends ToolArgsSchema>(
 	}
 };
 
-// Every existing tool's handler: resolve the open page once, then add `page` to the success result.
+// Every open-page tool's handler: resolve the open page once, then add `page` to the success result.
 // The title is read before the operation so no read after a write can fail (a corrupt index
 // already fails in the resolver). page is null when the read found no project.json or no entry
 // (a fresh folder, or a race). beforeResolve refuses args the schema cannot judge (set_artboard's

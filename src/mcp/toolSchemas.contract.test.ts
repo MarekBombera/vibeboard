@@ -22,10 +22,14 @@ const REQUIRED: Record<string, readonly string[]> = {
 	list_pages: [],
 	create_page: ['title'],
 	open_page: ['pageId'],
+	get_guide: [],
 };
 
+// Read before any test stubs process.cwd(): get_guide needs the shipped skill.
+const bundleDir = join(process.cwd(), 'dist');
+
 const connect = async (): Promise<{ client: Client; close: () => Promise<void> }> => {
-	const server = createVibeboardMcpServer(join(process.cwd(), 'dist'));
+	const server = createVibeboardMcpServer(bundleDir);
 	const client = new Client({ name: 'vibeboard-tool-schemas', version: '0.0.0' });
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
@@ -73,9 +77,22 @@ test('every tool advertises a strict, typed, described input schema', async () =
 	}
 });
 
+test('the design tools lead with the product words', async () => {
+	const { client, close } = await connect();
+	try {
+		const { tools } = await client.listTools();
+		for (const name of ['set_artboard', 'list_artboards', 'update_artboard', 'get_guide']) {
+			const description = tools.find((tool) => tool.name === name)?.description ?? '';
+			assert.ok(description.startsWith('Vibeboard design canvas: '), name);
+		}
+	} finally {
+		await close();
+	}
+});
+
 // Each tool names its schema twice (zodToolInput and the handler's parse): a call that sends every
 // advertised field must pass the parse and reach the roots, which answer NO_WORKSPACE with no env
-// and a filesystem root as the working folder.
+// and a filesystem root as the working folder. get_guide resolves no roots: it succeeds.
 const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 	set_artboard: {
 		artboardId: 'hero',
@@ -105,6 +122,7 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 	list_pages: { rootPath: '/x' },
 	create_page: { title: 'Page', rootPath: '/x' },
 	open_page: { pageId: 'page-2', rootPath: '/x' },
+	get_guide: { section: 'tools' },
 };
 
 afterEach(() => {
@@ -128,7 +146,12 @@ test('every tool parses a call carrying every field it advertises', async () => 
 				Object.keys(inputSchema.properties ?? {}).sort(),
 				name,
 			);
-			const body = bodyOf(await client.callTool({ name, arguments: args }));
+			const result = await client.callTool({ name, arguments: args });
+			if (name === 'get_guide') {
+				assert.notEqual(result.isError, true, name);
+				continue;
+			}
+			const body = bodyOf(result);
 			assert.equal(body.code, 'NO_WORKSPACE', `${name}: ${String(body.message)}`);
 		}
 	} finally {

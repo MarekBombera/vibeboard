@@ -1,4 +1,4 @@
-// ponytail: one process-wide queue for every tool, reads included. Upgrade path: let read-only
+// ponytail: one process-wide queue for every tool but `get_guide`, reads included. Upgrade path: let read-only
 // tools skip it; writes stay serialized (they share the one workspace lock anyway).
 let diskOpQueue: Promise<void> = Promise.resolve();
 

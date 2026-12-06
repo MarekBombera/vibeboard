@@ -25,3 +25,5 @@ export const LIST_PAGES_TOOL = 'list_pages' as const;
 export const CREATE_PAGE_TOOL = 'create_page' as const;
 
 export const OPEN_PAGE_TOOL = 'open_page' as const;
+
+export const GET_GUIDE_TOOL = 'get_guide' as const;
