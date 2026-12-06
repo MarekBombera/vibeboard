@@ -134,7 +134,7 @@ The page button at the left of the toolbar shows the open page. Click it for the
 - **New blank page.** Adds a page with one blank artboard, titled `Page <n>` (the next never-used page number), and opens it. A project holds up to 100 pages.
 - **Rename.** The pencil turns the title into a field: Enter saves; Esc or clicking elsewhere cancels. A title is 1 to 80 characters after trimming, with no control characters.
 - **Delete.** The trash button asks first, then moves the page's files to `.vibeboard/deleted/` (Vibeboard never empties it). Deleting the open page opens the page above it (below, for the first page). The last page cannot be deleted.
-- **Agent.** `open_page` and `create_page` move your panel to that page too (for the first workspace folder, the one the panel shows).
+- **Agent.** `open_page` and `create_page` move your panel to that page too (for the first workspace folder, the one the panel shows), except `create_page` with `open: false`. An Agent can also work on another page by passing `pageId`: your panel stays where it is.
 
 <details>
 <summary><strong>Keys</strong></summary>
@@ -336,28 +336,30 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
-| Tool                  | What it does                                                               |
-| --------------------- | -------------------------------------------------------------------------- |
-| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                         |
-| `set_artboard`        | Create a new artboard from HTML                                            |
-| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)              |
-| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`       |
-| `set_active_artboard` | Switch the active artboard                                                 |
-| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas        |
-| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                      |
-| `handoff_status`      | Report whether the last handoff is stale                                   |
-| `list_comments`       | List comments on the open page (every unresolved one unless `status` set)  |
-| `get_comment`         | Read one comment with its replies                                          |
-| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply         |
-| `list_pages`          | List the pages and which one is open                                       |
-| `create_page`         | Create a page with one blank artboard and open it                          |
-| `open_page`           | Open a page; every tool but the page tools and `get_guide` then acts on it |
-| `get_guide`           | Return the agent guide (the server instructions), whole or one section     |
+| Tool                  | What it does                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                                                    |
+| `set_artboard`        | Create a new artboard from HTML                                                                       |
+| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)                                         |
+| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                  |
+| `set_active_artboard` | Switch the active artboard                                                                            |
+| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                   |
+| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                 |
+| `handoff_status`      | Report whether the last handoff is stale                                                              |
+| `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set) |
+| `get_comment`         | Read one comment with its replies                                                                     |
+| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply                                    |
+| `list_pages`          | List the pages and which one is open in the panel                                                     |
+| `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                        |
+| `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                |
+| `get_guide`           | Return the agent guide (the server instructions), whole or one section                                |
+
+The artboard tools and `list_comments` take an optional `pageId`; `get_comment` and `resolve_comment` find the comment's page themselves.
 
 The server also offers two prompts, which clients that support MCP prompts show as slash commands:
 
 - `design`: start designing in Vibeboard.
-- `handoff`: export the open page and implement it from `IMPLEMENT.md`.
+- `handoff`: export the open page (or the page you name) and implement it from `IMPLEMENT.md`.
 
 > **Tip:** agents should use the tools, not edit `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied or not connected, allowlist or connect the server; the agent tells you instead of editing `.vibeboard/` by hand.
 

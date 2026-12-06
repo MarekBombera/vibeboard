@@ -251,10 +251,10 @@ export const MAX_PAGES = 100;
 
 export const MAX_PAGE_TITLE_CHARS = 80;
 
-const PAGE_ID_PATTERN = /^page-[1-9][0-9]{0,5}$/;
+export const PAGE_ID_PATTERN = /^page-[1-9][0-9]{0,5}$/;
 
-// The one page-id check: project.json entries, the page-folder scan, chrome messages and later MCP
-// args.
+// The one page-id check: project.json entries, the page-folder scan, chrome messages and MCP pageId
+// args (whose schema advertises PAGE_ID_PATTERN).
 export const isPageId = (value: unknown): value is string =>
 	typeof value === 'string' && PAGE_ID_PATTERN.test(value);
 

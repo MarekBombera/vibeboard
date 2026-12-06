@@ -12,8 +12,10 @@ import {
 	InvalidArgsError,
 	InvalidRootError,
 } from '../disk/errors';
+import { PAGE_ID_PATTERN } from '../disk/layout';
 import { type PageLocation, readProjectFile } from '../disk/layoutFs';
-import { resolveOpenPage } from '../disk/openPage';
+import { resolveOpenPage, resolveRequestedPage } from '../disk/openPage';
+import { PAGE_ID_MESSAGE, pageSummary } from '../disk/pageOps';
 import { enqueueDiskOp } from './mcpQueue';
 import { allowedWorkspaceRoots, resolveWorkspaceRoot } from './resolveWorkspaceRoot';
 
@@ -37,7 +39,23 @@ export const rootPathArg = z.optional(
 		.check(z.describe(ROOT_PATH_DESCRIPTION)),
 );
 
+const PAGE_ID_DESCRIPTION =
+	"Optional string. Page id from list_pages, e.g. page-2. The tool acts on that page; the user's panel does not move. Omitted: the open page.";
+
+// Malformed is INVALID_ARGS here, before roots or disk; an unknown id is PAGE_NOT_FOUND from the
+// resolver (open_page's codes for the same inputs). The message never echoes the value.
+export const pageIdArg = z.optional(
+	z
+		.string({ error: PAGE_ID_MESSAGE })
+		.check(z.regex(PAGE_ID_PATTERN, { error: PAGE_ID_MESSAGE }), z.describe(PAGE_ID_DESCRIPTION)),
+);
+
 type ToolArgsSchema = z.ZodMiniType<{ rootPath?: string | undefined }, unknown>;
+
+type PageToolArgsSchema = z.ZodMiniType<
+	{ rootPath?: string | undefined; pageId?: string | undefined },
+	unknown
+>;
 
 // get_guide takes no rootPath: the advertised schema and the parse accept any object schema.
 type AnyToolArgsSchema = z.ZodMiniType<object, unknown>;
@@ -74,12 +92,19 @@ const listedKeys = (keys: readonly string[]): string => {
 		: listed;
 };
 
+// Args this server added after 0.5.1: when one is refused as unknown, this server may be the old
+// one still running after an update (F-135). Later items append the args they introduce.
+const NEWER_SERVER_ARGS = ['pageId', 'offset', 'limit'];
+
 // zod lists field issues before unrecognized_keys, so the unknown key is looked for first; it also
 // has path [], so it must be matched before the root invalid_type case.
 const toolArgsMessage = (tool: string, issues: readonly z.core.$ZodIssue[]): string => {
 	const unknownKeys = issues.find((issue) => issue.code === 'unrecognized_keys');
 	if (unknownKeys !== undefined) {
-		return `${tool} does not take ${listedKeys(unknownKeys.keys)}. Fix args and retry.`;
+		const newerKey = unknownKeys.keys.find((key) => NEWER_SERVER_ARGS.includes(key));
+		return newerKey === undefined
+			? `${tool} does not take ${listedKeys(unknownKeys.keys)}. Fix args and retry.`
+			: `${tool} does not take ${listedKeys(unknownKeys.keys)}. If the vibeboard instructions list ${newerKey} for ${tool}, this server is older than the extension: ask the user to restart the agent or editor, and never retry without ${newerKey}. Otherwise fix the args and retry.`;
 	}
 	const [first] = issues;
 	if (first === undefined || (first.code === 'invalid_type' && first.path.length === 0)) {
@@ -191,12 +216,17 @@ export const runQueued = async <Schema extends ToolArgsSchema>(
 	}
 };
 
-// Every open-page tool's handler: resolve the open page once, then add `page` to the success result.
-// The title is read before the operation so no read after a write can fail (a corrupt index
-// already fails in the resolver). page is null when the read found no project.json or no entry
-// (a fresh folder, or a race). beforeResolve refuses args the schema cannot judge (set_artboard's
-// id characters) before a fresh project is created.
-export const runOnOpenPage = async <Schema extends ToolArgsSchema>({
+// Every page tool's handler: resolve the open page, or the page pageId names, once; then add `page`
+// to the success result unless the operation set its own (Object.hasOwn: the comment tools name the
+// page holding the comment). The title is read before the operation so no read after a write can
+// fail (a corrupt index already fails in the resolver). page is null when the read found no
+// project.json or no entry (a fresh folder, or a race). beforeResolve refuses args the schema
+// cannot judge (set_artboard's id characters) before a fresh project is created.
+// ensurePanel: the first root and the open page, so a write to another page never moves the panel.
+// ponytail: the open-page check reads project.json outside the lock, so a panel page switch between
+// this read and the write can give the marker to the page just left or withhold it from the page
+// just opened (as the marker could before pageId). Upgrade path: decide inside the write's lock.
+export const runOnPage = async <Schema extends PageToolArgsSchema>({
 	server,
 	tool,
 	schema,
@@ -214,15 +244,18 @@ export const runOnOpenPage = async <Schema extends ToolArgsSchema>({
 	operation: (
 		parsed: z.output<Schema>,
 		page: PageLocation,
-		isFirstRoot: boolean,
+		ensurePanel: boolean,
 	) => Promise<object>;
 }): Promise<CallToolResult> =>
 	runQueued({ server, tool, schema, args }, async (parsed, workspaceRoot, isFirstRoot) => {
 		beforeResolve?.(parsed);
-		const page = await resolveOpenPage({ workspaceRoot, createIfFresh });
-		const entry = (await readProjectFile(workspaceRoot))?.pages.find(
-			({ id }) => id === page.pageId,
-		);
-		const result = await operation(parsed, page, isFirstRoot);
-		return { ...result, page: entry === undefined ? null : { id: entry.id, title: entry.title } };
+		const page =
+			parsed.pageId === undefined
+				? await resolveOpenPage({ workspaceRoot, createIfFresh })
+				: await resolveRequestedPage({ workspaceRoot, pageId: parsed.pageId, createIfFresh });
+		const project = await readProjectFile(workspaceRoot);
+		const summary = pageSummary(project, page.pageId);
+		const isOpenPage = project === undefined || project.openPageId === page.pageId;
+		const result = await operation(parsed, page, isFirstRoot && isOpenPage);
+		return Object.hasOwn(result, 'page') ? result : { ...result, page: summary };
 	});

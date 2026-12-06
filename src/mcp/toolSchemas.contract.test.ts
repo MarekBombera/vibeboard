@@ -72,6 +72,8 @@ test('every tool advertises a strict, typed, described input schema', async () =
 		assert.equal(property('update_artboard', 'baseGeneration').type, 'integer');
 		assert.equal(property('update_artboard', 'baseGeneration').minimum, 1);
 		assert.deepEqual(property('list_comments', 'status').enum, ['open', 'sent', 'resolved']);
+		assert.equal(property('set_artboard', 'pageId').pattern, '^page-[1-9][0-9]{0,5}$');
+		assert.equal(property('create_page', 'open').type, 'boolean');
 	} finally {
 		await close();
 	}
@@ -99,6 +101,7 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 		html: '',
 		title: 'Hero',
 		viewport: '1280x800',
+		pageId: 'page-1',
 		rootPath: '/x',
 	},
 	update_artboard: {
@@ -108,19 +111,29 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 		baseHash: `sha256:${'0'.repeat(64)}`,
 		title: 'Hero',
 		viewport: '1280x800',
+		pageId: 'page-1',
 		rootPath: '/x',
 	},
-	read_artboard: { artboardId: 'hero', rootPath: '/x' },
-	list_artboards: { rootPath: '/x' },
-	set_active_artboard: { artboardId: 'hero', rootPath: '/x' },
-	export_artboard: { rootPath: '/x' },
-	handoff_status: { rootPath: '/x' },
-	place_frame: { id: 'hero', x: 0, y: 0, width: 400, label: 'Hero', group: '', rootPath: '/x' },
-	list_comments: { status: 'open', rootPath: '/x' },
+	read_artboard: { artboardId: 'hero', pageId: 'page-1', rootPath: '/x' },
+	list_artboards: { pageId: 'page-1', rootPath: '/x' },
+	set_active_artboard: { artboardId: 'hero', pageId: 'page-1', rootPath: '/x' },
+	export_artboard: { pageId: 'page-1', rootPath: '/x' },
+	handoff_status: { pageId: 'page-1', rootPath: '/x' },
+	place_frame: {
+		id: 'hero',
+		x: 0,
+		y: 0,
+		width: 400,
+		label: 'Hero',
+		group: '',
+		pageId: 'page-1',
+		rootPath: '/x',
+	},
+	list_comments: { status: 'open', pageId: 'page-1', rootPath: '/x' },
 	get_comment: { id: 'c1', rootPath: '/x' },
 	resolve_comment: { id: 'c1', note: 'done', rootPath: '/x' },
 	list_pages: { rootPath: '/x' },
-	create_page: { title: 'Page', rootPath: '/x' },
+	create_page: { title: 'Page', open: true, rootPath: '/x' },
 	open_page: { pageId: 'page-2', rootPath: '/x' },
 	get_guide: { section: 'tools' },
 };

@@ -323,9 +323,11 @@ export const resolveOpenPage = async ({
 	});
 };
 
-// The page a panel request names, checked against the index and its folder. The open page comes
-// back unchanged (no extra check); any other page must be indexed and have a folder. Writes
-// nothing beyond what resolveOpenPage writes, and takes no lock itself beyond its call.
+// The page a panel request or an MCP pageId names, checked against the index and its folder. The
+// open page comes back unchanged (no extra check); any other page must be indexed and have a
+// folder. Writes nothing beyond what resolveOpenPage writes, and takes no lock itself beyond its
+// call. createIfFresh creates a fresh project only for page-1: any other id in a fresh folder is
+// PAGE_NOT_FOUND with nothing written.
 // ponytail: a page deleted between this check and the op's write: createArtboard hits the
 // page-scoped write guard; every other op fails on writeUtf8 with the generic disk copy, not
 // PAGE_NOT_FOUND. Nothing recreates the folder, so no data is at risk. Upgrade path: re-check the
@@ -333,14 +335,19 @@ export const resolveOpenPage = async ({
 export const resolveRequestedPage = async ({
 	workspaceRoot,
 	pageId,
+	createIfFresh = false,
 }: {
 	workspaceRoot: string;
 	pageId: string;
+	createIfFresh?: boolean;
 }): Promise<PageLocation> => {
 	if (!isPageId(pageId)) {
 		throw new PageNotFoundError(pageId);
 	}
-	const openPage = await resolveOpenPage({ workspaceRoot, createIfFresh: false });
+	const openPage = await resolveOpenPage({
+		workspaceRoot,
+		createIfFresh: createIfFresh && pageId === FIRST_PAGE_ID,
+	});
 	if (pageId === openPage.pageId) {
 		return openPage;
 	}

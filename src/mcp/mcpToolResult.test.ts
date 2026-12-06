@@ -8,9 +8,10 @@ import * as z from 'zod/mini';
 
 import { VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
 import {
+	pageIdArg,
 	parseToolArgs,
 	rootPathArg,
-	runOnOpenPage,
+	runOnPage,
 	toMcpToolError,
 	zodToolInput,
 } from './mcpToolResult';
@@ -37,11 +38,11 @@ test('a foreign error reaches the Agent as the authored DISK_ERROR copy; its tex
 	assert.match(String(stderr.mock.calls[0]?.[0]), /\/Users\/x\/secret: EACCES\n\s+at /);
 });
 
-test('runOnOpenPage reads the page title before the operation, so a project.json the operation corrupts still yields page', async () => {
+test('runOnPage reads the page title before the operation, so a project.json the operation corrupts still yields page', async () => {
 	const workspaceRoot = await mkdtemp(join(tmpdir(), 'vibeboard-mcp-result-'));
 	try {
 		vi.stubEnv(VIBEBOARD_WORKSPACE_ROOTS_ENV, JSON.stringify([workspaceRoot]));
-		const result = await runOnOpenPage({
+		const result = await runOnPage({
 			server: new McpServer({ name: 'vibeboard-test', version: '0.0.0' }),
 			tool: 'test_tool',
 			schema: z.strictObject({ rootPath: rootPathArg }),
@@ -81,14 +82,78 @@ const argsError = (
 const argsMessage = (
 	args: unknown,
 	schema: z.ZodMiniType<{ rootPath?: string | undefined }> = placeLike,
+	tool = 'place_frame',
 ): string => {
 	try {
-		parseToolArgs({ tool: 'place_frame', schema, args });
+		parseToolArgs({ tool, schema, args });
 	} catch (error: unknown) {
 		return error instanceof Error ? error.message : String(error);
 	}
 	return 'parsed';
 };
+
+test('runOnPage keeps a page the operation set (null included) and adds the summary otherwise', async () => {
+	const workspaceRoot = await mkdtemp(join(tmpdir(), 'vibeboard-mcp-result-'));
+	try {
+		vi.stubEnv(VIBEBOARD_WORKSPACE_ROOTS_ENV, JSON.stringify([workspaceRoot]));
+		const run = async (result: object): Promise<unknown> => {
+			const called = await runOnPage({
+				server: new McpServer({ name: 'vibeboard-test', version: '0.0.0' }),
+				tool: 'test_tool',
+				schema: z.strictObject({ pageId: pageIdArg, rootPath: rootPathArg }),
+				args: { pageId: 'page-1' },
+				createIfFresh: true,
+				operation: async () => result,
+			});
+			const [block] = called.content;
+			return JSON.parse(block?.type === 'text' ? block.text : '');
+		};
+		assert.deepEqual(await run({ page: null }), { page: null });
+		assert.deepEqual(await run({ page: { id: 'page-2', title: 'Two' } }), {
+			page: { id: 'page-2', title: 'Two' },
+		});
+		assert.deepEqual(await run({ done: true }), {
+			done: true,
+			page: { id: 'page-1', title: 'Page 1' },
+		});
+	} finally {
+		await rm(workspaceRoot, { recursive: true, force: true });
+	}
+});
+
+const withPageId = z.strictObject({ pageId: pageIdArg, rootPath: rootPathArg });
+
+test('a malformed pageId is INVALID_ARGS with the page-id message, never echoing the value', () => {
+	for (const pageId of ['page-0', 'Page-2', '../x', '', 7]) {
+		assert.equal(
+			argsMessage({ pageId }, withPageId),
+			'pageId must be a page id such as page-2. Call list_pages for the page ids.',
+			String(pageId),
+		);
+	}
+	assert.deepEqual(
+		parseToolArgs({ tool: 'list_artboards', schema: withPageId, args: { pageId: 'page-2' } }),
+		{ pageId: 'page-2' },
+	);
+});
+
+test('an unknown pageId, offset or limit adds the restart sentence naming that key', () => {
+	const rootOnly = z.strictObject({ rootPath: rootPathArg });
+	for (const key of ['pageId', 'offset', 'limit']) {
+		assert.equal(
+			argsMessage({ id: 'hero', [key]: 1 }),
+			`place_frame does not take ${key}. If the vibeboard instructions list ${key} for place_frame, this server is older than the extension: ask the user to restart the agent or editor, and never retry without ${key}. Otherwise fix the args and retry.`,
+		);
+	}
+	assert.equal(
+		argsMessage({ notAnArg: 1 }, rootOnly, 'list_pages'),
+		'list_pages does not take notAnArg. Fix args and retry.',
+	);
+	assert.equal(
+		argsMessage({ notAnArg: 1, pageId: 'page-2' }, rootOnly, 'list_pages'),
+		'list_pages does not take notAnArg, pageId. If the vibeboard instructions list pageId for list_pages, this server is older than the extension: ask the user to restart the agent or editor, and never retry without pageId. Otherwise fix the args and retry.',
+	);
+});
 
 test('an unknown key is named even when a required field is missing too', () => {
 	argsError({ artboardId: 'hero' });

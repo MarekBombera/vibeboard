@@ -382,3 +382,27 @@ test('create_page writes .ensure-panel only for the first root', async () => {
 		assert.equal(await exists(join(first, ...ensurePanelPathSegments)), true);
 	});
 });
+
+test('create_page with open false keeps the open page and writes no marker; a non-boolean open refuses', async () => {
+	const root = await makeTempRoot();
+	await withRootsEnv([root], async () => {
+		const client = await connectContractPair();
+		assertSuccess(await callTool(client, CREATE_PAGE_TOOL, { title: 'Home' }));
+		await rm(join(root, ...ensurePanelPathSegments));
+		const created = assertSuccess(
+			await callTool(client, CREATE_PAGE_TOOL, { title: 'Later', open: false }),
+		);
+		assert.deepEqual(created.page, { id: 'page-2', title: 'Later' });
+		assert.equal(assertSuccess(await callTool(client, LIST_PAGES_TOOL)).openPageId, 'page-1');
+		assert.equal(await exists(join(root, ...ensurePanelPathSegments)), false);
+		const refused = requireErrorCode(
+			await callTool(client, CREATE_PAGE_TOOL, { title: 'No', open: 'no' }),
+			'INVALID_ARGS',
+		);
+		assert.equal(refused.message, 'open must be true or false. Fix args and retry.');
+		assert.equal(
+			(assertSuccess(await callTool(client, LIST_PAGES_TOOL)).pages as unknown[]).length,
+			2,
+		);
+	});
+});

@@ -610,3 +610,177 @@ test('CORRUPT_META results still carry artboardId and name the page meta path', 
 		);
 	});
 });
+
+// Every file under a folder, path to bytes (missing folder: empty).
+const readFiles = async (dir: string): Promise<Record<string, string>> => {
+	const files: Record<string, string> = {};
+	const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
+	for (const entry of entries) {
+		if (entry.isFile()) {
+			const path = join(entry.parentPath, entry.name);
+			files[path] = await readFile(path, 'utf8');
+		}
+	}
+	return files;
+};
+
+// page-1 open and non-blank, page-2 and page-3 indexed with folders; no .ensure-panel left.
+const seedThreePages = async (client: Client, workspaceRoot: string): Promise<void> => {
+	await seedArtboard(client, 'hero', '<p>hero</p>');
+	await rm(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel'));
+	for (const pageId of ['page-2', 'page-3']) {
+		await mkdir(join(workspaceRoot, VIBEBOARD_DIR, 'pages', pageId));
+	}
+	await writeFile(
+		join(workspaceRoot, VIBEBOARD_DIR, 'project.json'),
+		JSON.stringify({
+			version: 1,
+			openPageId: 'page-1',
+			pages: ['page-1', 'page-2', 'page-3'].map((id) => ({ id, title: `Page ${id.slice(5)}` })),
+		}),
+	);
+};
+
+test('every artboard tool with pageId acts on that page and leaves the open page and the panel alone', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		const projectPath = join(workspaceRoot, VIBEBOARD_DIR, 'project.json');
+		const page1Dir = join(workspaceRoot, VIBEBOARD_DIR, 'pages', 'page-1');
+		const before = {
+			project: await readFile(projectPath, 'utf8'),
+			page1: await readFiles(page1Dir),
+		};
+		const pageId = 'page-2';
+		const created = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: '<p>1</p>',
+				pageId,
+			}),
+		);
+		assert.equal(created.panelEnsured, false);
+		const calls: [string, Record<string, unknown>][] = [
+			[UPDATE_ARTBOARD_TOOL, { artboardId: 'side', html: '<p>2</p>', baseGeneration: 1, pageId }],
+			[READ_ARTBOARD_TOOL, { pageId }],
+			[LIST_ARTBOARDS_TOOL, { pageId }],
+			[PLACE_FRAME_TOOL, { id: 'side', x: 0, y: 0, pageId }],
+			[SET_ACTIVE_ARTBOARD_TOOL, { artboardId: 'side', pageId }],
+			[EXPORT_ARTBOARD_TOOL, { pageId }],
+			[HANDOFF_STATUS_TOOL, { pageId }],
+		];
+		const bodies = [created];
+		for (const [name, args] of calls) {
+			bodies.push(assertToolSuccess(await callArtboardTool(client, name, args)));
+		}
+		assert.deepEqual(
+			bodies.map(({ page }) => page),
+			Array(bodies.length).fill({ id: 'page-2', title: 'Page 2' }),
+		);
+		const [, , read, list, , , exported, status] = bodies;
+		assert.ok(read && list && exported && status);
+		assert.equal(read.html, '<p>2</p>');
+		assert.deepEqual(
+			(list.artboards as { artboardId: string }[]).map(({ artboardId }) => artboardId),
+			['side'],
+		);
+		assert.equal(status.stale, false);
+		const implement = await readFile(
+			join(workspaceRoot, String(exported.handoffPath), 'IMPLEMENT.md'),
+			'utf8',
+		);
+		assert.match(implement, /Page 2/);
+		assert.equal(
+			JSON.parse(
+				await readFile(
+					join(workspaceRoot, VIBEBOARD_DIR, 'pages', pageId, 'manifest.json'),
+					'utf8',
+				),
+			).lastExport?.exportId,
+			exported.exportId,
+		);
+		assert.deepEqual(
+			{ project: await readFile(projectPath, 'utf8'), page1: await readFiles(page1Dir) },
+			before,
+		);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel')));
+		// The open page named by pageId behaves as omitting it: the marker is written.
+		const onOpen = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'third',
+				html: '',
+				pageId: 'page-1',
+			}),
+		);
+		assert.equal(onOpen.panelEnsured, true);
+		await access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel'));
+	});
+});
+
+test('pageId refusals: unlisted and folderless pages are PAGE_NOT_FOUND, a malformed one INVALID_ARGS', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		await rm(join(workspaceRoot, VIBEBOARD_DIR, 'pages', 'page-3'), { recursive: true });
+		const unlisted = requireErrorCode(
+			await callArtboardTool(client, LIST_ARTBOARDS_TOOL, { pageId: 'page-9' }),
+			'PAGE_NOT_FOUND',
+		);
+		assert.equal(
+			unlisted.message,
+			'Page "page-9" does not exist. Call list_pages for the page ids.',
+		);
+		const folderless = requireErrorCode(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'x',
+				html: '',
+				pageId: 'page-3',
+			}),
+			'PAGE_NOT_FOUND',
+		);
+		assert.match(String(folderless.message), /has no folder/);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, 'pages', 'page-3')));
+		const malformed = requireErrorCode(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { pageId: 'Page 2' }),
+			'INVALID_ARGS',
+		);
+		assert.equal(
+			malformed.message,
+			'pageId must be a page id such as page-2. Call list_pages for the page ids.',
+		);
+	});
+});
+
+test('on a fresh root pageId page-1 acts like omitting it; any other pageId writes nothing', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		for (const name of [LIST_ARTBOARDS_TOOL, HANDOFF_STATUS_TOOL, READ_ARTBOARD_TOOL]) {
+			assert.deepEqual(
+				await callArtboardTool(client, name, { pageId: 'page-1' }),
+				await callArtboardTool(client, name),
+				name,
+			);
+		}
+		requireErrorCode(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				html: '',
+				pageId: 'page-2',
+			}),
+			'PAGE_NOT_FOUND',
+		);
+		assert.deepEqual(await readdir(workspaceRoot), []);
+		const created = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				html: '',
+				pageId: 'page-1',
+			}),
+		);
+		assert.deepEqual(created.page, PAGE_ONE);
+		assert.equal(created.panelEnsured, true);
+	});
+});

@@ -481,33 +481,43 @@ const seedCommentOnOtherPage = async (
 	return seeded;
 };
 
-test('get_comment and resolve_comment name the page holding a comment missing from the open page', async () => {
+test('get_comment and resolve_comment act on the page holding a comment missing from the open page', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
 		const { commentId } = await seedCommentOnOtherPage(client, workspaceRoot);
-		const commentsBefore = await readFile(
-			join(workspaceRoot, ...commentsPathSegments('page-2')),
+		const projectBefore = await readFile(join(workspaceRoot, ...projectPathSegments), 'utf8');
+		const page1CommentsBefore = await readFile(
+			join(workspaceRoot, ...commentsPathSegments('page-1')),
 			'utf8',
+		).catch(() => undefined);
+		const listed = assertSuccess(await callTool(client, LIST_COMMENTS_TOOL, { pageId: 'page-2' }));
+		assert.deepEqual(listed.page, { id: 'page-2', title: 'Page 2' });
+		assert.deepEqual(
+			(listed.comments as { id: string }[]).map(({ id }) => id),
+			[commentId],
 		);
-		for (const [name, args] of [
-			[GET_COMMENT_TOOL, { id: commentId }],
-			[RESOLVE_COMMENT_TOOL, { id: commentId, note: 'done' }],
-		] as const) {
-			const body = requireErrorCode(await callTool(client, name, args), 'COMMENT_NOT_FOUND');
-			assert.equal(
-				body.message,
-				`Comment "${commentId}" is on page page-2, which is not open. Call open_page({ pageId: "page-2" }), then ${name} again.`,
-			);
-		}
-		assert.equal(
-			await readFile(join(workspaceRoot, ...commentsPathSegments('page-2')), 'utf8'),
-			commentsBefore,
-		);
-		assertSuccess(await callTool(client, OPEN_PAGE_TOOL, { pageId: 'page-2' }));
 		const got = assertSuccess(await callTool(client, GET_COMMENT_TOOL, { id: commentId }));
 		assert.equal(got.id, commentId);
 		assert.deepEqual(got.page, { id: 'page-2', title: 'Page 2' });
+		const resolved = assertSuccess(
+			await callTool(client, RESOLVE_COMMENT_TOOL, { id: commentId, note: 'done' }),
+		);
+		assert.deepEqual(resolved.page, { id: 'page-2', title: 'Page 2' });
+		const page2Comments = JSON.parse(
+			await readFile(join(workspaceRoot, ...commentsPathSegments('page-2')), 'utf8'),
+		) as { comments: { id: string; status: string }[] };
+		assert.equal(page2Comments.comments.find(({ id }) => id === commentId)?.status, 'resolved');
+		assert.equal(
+			await readFile(join(workspaceRoot, ...projectPathSegments), 'utf8'),
+			projectBefore,
+		);
+		assert.equal(
+			await readFile(join(workspaceRoot, ...commentsPathSegments('page-1')), 'utf8').catch(
+				() => undefined,
+			),
+			page1CommentsBefore,
+		);
 	});
 });
 

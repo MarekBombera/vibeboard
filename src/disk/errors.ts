@@ -314,20 +314,8 @@ export class UnsupportedCommentsVersionError extends VibeboardError {
 export class CommentNotFoundError extends VibeboardError {
 	readonly code = 'COMMENT_NOT_FOUND' as const;
 
-	// found: the id is on another, unopened page (the Agent's get_comment / resolve_comment hint).
-	constructor({
-		found,
-		...options
-	}: {
-		found?: { id: string; pageId: string; tool: 'get_comment' | 'resolve_comment' };
-		cause?: unknown;
-	} = {}) {
-		super(
-			found === undefined
-				? 'Comment not found. Call list_comments to see current comment ids.'
-				: `Comment "${found.id}" is on page ${found.pageId}, which is not open. Call open_page({ pageId: "${found.pageId}" }), then ${found.tool} again.`,
-			options,
-		);
+	constructor(options?: { cause?: unknown }) {
+		super('Comment not found. Call list_comments to see current comment ids.', options);
 		this.name = 'CommentNotFoundError';
 	}
 }

@@ -12,7 +12,13 @@ import { listArtboards } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { MAX_FRAME_WIDTH, MIN_FRAME_WIDTH, isArtboardHash } from '../disk/layout';
 import { parseArtboardId } from '../disk/parse';
-import { READ_ONLY_ANNOTATIONS, rootPathArg, runOnOpenPage, zodToolInput } from './mcpToolResult';
+import {
+	READ_ONLY_ANNOTATIONS,
+	pageIdArg,
+	rootPathArg,
+	runOnPage,
+	zodToolInput,
+} from './mcpToolResult';
 import {
 	EXPORT_ARTBOARD_TOOL,
 	HANDOFF_STATUS_TOOL,
@@ -59,6 +65,7 @@ const setArtboardInputSchema = z.strictObject({
 	),
 	title: z.optional(stringArg('title', 'Optional string title.')),
 	viewport: viewportArg('Optional string viewport label, e.g. 1280x800.'),
+	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
@@ -90,6 +97,7 @@ const updateArtboardInputSchema = z.strictObject({
 		stringArg('title', 'Optional string title. Keeps the stored title when omitted.'),
 	),
 	viewport: viewportArg('Optional string viewport label. Keeps the stored viewport when omitted.'),
+	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
@@ -100,13 +108,15 @@ const readArtboardInputSchema = z.strictObject({
 			'Optional string artboard id. Defaults to the active artboard when omitted.',
 		),
 	),
+	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
-const rootPathOnlyInputSchema = z.strictObject({ rootPath: rootPathArg });
+const pageOnlyInputSchema = z.strictObject({ pageId: pageIdArg, rootPath: rootPathArg });
 
 const setActiveArtboardInputSchema = z.strictObject({
 	artboardId: stringArg('artboardId', 'Required string. Existing artboard id to make active.'),
+	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
@@ -136,6 +146,7 @@ const placeFrameInputSchema = z.strictObject({
 			'Optional string group name. Empty string clears the group. Keeps the current group when omitted.',
 		),
 	),
+	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
@@ -145,10 +156,10 @@ export const artboardToolInputSchemas = {
 	[SET_ARTBOARD_TOOL]: setArtboardInputSchema,
 	[UPDATE_ARTBOARD_TOOL]: updateArtboardInputSchema,
 	[READ_ARTBOARD_TOOL]: readArtboardInputSchema,
-	[LIST_ARTBOARDS_TOOL]: rootPathOnlyInputSchema,
+	[LIST_ARTBOARDS_TOOL]: pageOnlyInputSchema,
 	[SET_ACTIVE_ARTBOARD_TOOL]: setActiveArtboardInputSchema,
-	[EXPORT_ARTBOARD_TOOL]: rootPathOnlyInputSchema,
-	[HANDOFF_STATUS_TOOL]: rootPathOnlyInputSchema,
+	[EXPORT_ARTBOARD_TOOL]: pageOnlyInputSchema,
+	[HANDOFF_STATUS_TOOL]: pageOnlyInputSchema,
 	[PLACE_FRAME_TOOL]: placeFrameInputSchema,
 };
 
@@ -163,7 +174,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: SET_ARTBOARD_TOOL,
 				schema: setArtboardInputSchema,
@@ -173,14 +184,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 				beforeResolve: ({ artboardId }) => {
 					parseArtboardId(artboardId);
 				},
-				operation: ({ artboardId, html, title, viewport }, page, isFirstRoot) =>
+				operation: ({ artboardId, html, title, viewport }, page, ensurePanel) =>
 					createArtboard({
 						page,
 						artboardId,
 						html,
 						title,
 						viewport,
-						writeEnsurePanelMarker: isFirstRoot,
+						writeEnsurePanelMarker: ensurePanel,
 					}),
 			}),
 	);
@@ -195,7 +206,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: UPDATE_ARTBOARD_TOOL,
 				schema: updateArtboardInputSchema,
@@ -216,7 +227,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: READ_ARTBOARD_TOOL,
 				schema: readArtboardInputSchema,
@@ -231,15 +242,15 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel. List artboards/*.html ids on the open page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from the open page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
-			inputSchema: zodToolInput(rootPathOnlyInputSchema),
+				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
+			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: LIST_ARTBOARDS_TOOL,
-				schema: rootPathOnlyInputSchema,
+				schema: pageOnlyInputSchema,
 				args,
 				createIfFresh: false,
 				operation: (_parsed, page) => listArtboards({ page }),
@@ -251,12 +262,12 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Place frame',
 			description:
-				'Update one frame (x, y, width, label, group) in the open page (.vibeboard/pages/<pageId>/canvas.json) and return every frame. Omitted fields keep their current value; place_frame({ id }) pins an auto-placed frame. Call list_artboards first and avoid overlapping frames. Height is never stored. Pass rootPath when more than one folder is open.',
+				'Update one frame (x, y, width, label, group) in the open page, or the page pageId names (.vibeboard/pages/<pageId>/canvas.json), and return every frame. Omitted fields keep their current value; place_frame({ id }) pins an auto-placed frame. Call list_artboards first and avoid overlapping frames. Height is never stored. Pass rootPath when more than one folder is open.',
 			inputSchema: zodToolInput(placeFrameInputSchema),
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: PLACE_FRAME_TOOL,
 				schema: placeFrameInputSchema,
@@ -277,7 +288,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: SET_ACTIVE_ARTBOARD_TOOL,
 				schema: setActiveArtboardInputSchema,
@@ -293,14 +304,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 			title: 'Export artboard',
 			description:
 				'Export every frame on the canvas to .vibeboard/handoff/<exportId>/ (IMPLEMENT.md, canvas.html, tokens.json, <group>/<id>/index.html) and record lastExport. Takes no artboardId. Call this before implementing from a handoff. Does not bump generation. Pass rootPath when more than one folder is open. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s. The handoff folder is still written; a retry writes a new one.',
-			inputSchema: zodToolInput(rootPathOnlyInputSchema),
+			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: EXPORT_ARTBOARD_TOOL,
-				schema: rootPathOnlyInputSchema,
+				schema: pageOnlyInputSchema,
 				args,
 				createIfFresh: false,
 				operation: (_parsed, page) => exportArtboard({ page }),
@@ -313,14 +324,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 			title: 'Handoff status',
 			description:
 				"Read whether the recorded handoff is stale: any frame's HTML changed, or a frame was added or removed since the last export. Call this before implementing; if stale is true, call export_artboard again. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write. Pass rootPath when more than one folder is open.",
-			inputSchema: zodToolInput(rootPathOnlyInputSchema),
+			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
 		async (args) =>
-			runOnOpenPage({
+			runOnPage({
 				server,
 				tool: HANDOFF_STATUS_TOOL,
-				schema: rootPathOnlyInputSchema,
+				schema: pageOnlyInputSchema,
 				args,
 				createIfFresh: false,
 				operation: (_parsed, page) => readHandoffStatus({ page }),

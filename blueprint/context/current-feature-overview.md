@@ -1,4 +1,4 @@
-# Agents always use Vibeboard (13a) - Overview for review
+# Feature 13c: Page id on tools - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,78 +6,93 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13a-agents-always-use-vibeboard.md`. Shipped 2026-12-06; the audit's wording changes (spec Deviations) were accepted at landing. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13c-page-id-on-tools.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Live testing (LT-16) caught agents answering "put it on the artboard" with a scratch HTML file. Claude Code keeps only the first ~4 KB of the server instructions and lists the tools by name only, and inside that cut the guide said "ignore this skill" when tools seem missing. 13a makes the first lines say, in the user's words, when to use Vibeboard and never to fall back silently; removes every "edit the files directly" path; gives the rest of the guide a tool (`get_guide`); puts "Vibeboard design canvas" at the front of the key tool descriptions; drops a README into `.vibeboard/`; and lets the repo carry a short agent rule that the sidebar can see.
+An Agent can work on any page without moving your panel. The artboard tools and `list_comments`
+take an optional `pageId`; leaving it out works exactly as today (the open page). Comment tools
+find the comment's own page and say which it is. `create_page({ title, open: false })` makes a
+page without switching to it. Shipped on local main 2026-12-07 on top of 13a; the F5 and the
+13c-D4 live check are pending (batched F5 on main, live check after landing).
 
 ## What you will see
 
-- **Agent:** the instructions open with a ~660-character trigger paragraph (Vibeboard, mockup, wireframe, prototype, variant, design version; "the artboard / board / canvas / a frame" in a design request), which says code with its own canvas, frame or board is not a Vibeboard request. Essentials end with "if your copy stops before Errors, call `get_guide()`". A missing tool means "say Vibeboard is not connected and stop", never a scratch file.
-- **New tool:** `get_guide({ section })` returns the whole guide, or one of `background`, `tools`, `html`, `workflows`, `errors`, as markdown.
-- **`.vibeboard/README.md`:** written by Vibeboard when missing (never overwritten, never fails a call), tells any agent listing the folder to use the tools.
-- **Sidebar, Connect your agent card:** a new **Agent rule** row: Found, or Not found with **Copy rule**. Paste the rule into `AGENTS.md` or `CLAUDE.md`; saving the file flips the row.
-- **After Connect:** a one-time notification, only in the window that started the Connect: "Claude Code is connected to Vibeboard. Restart any Claude Code session that is already running…".
+- The panel stays where you are while the Agent writes to another page, and nothing opens if the
+  panel is closed. Switch to that page and the work is there. Your undo on the page you are on is
+  untouched.
+- An Agent asked about a comment on another page works on it there, instead of asking to switch
+  pages, and edits that page's frame.
+- A hand-off for another page exports that page, not the one you have open.
+- If an old Vibeboard server is still running after an update, the Agent asks you to restart it
+  instead of quietly writing to the page you have open.
 
-## Scope at a glance
+## In / out at a glance
 
-- **In:** instruction-cap measurement, skill rewrite and guards, `get_guide`, tool description prefixes, `.vibeboard/README.md`, agent rule row and copy, restart hint, docs and map.
-- **Out:** `pageId` (13c), paged reads (13d), `edit_artboard` (13e), placement (13f), delete (13l), the comment Copy prompts (13e), a Claude Code plugin, writing any agent file, the webview chrome.
+- **In:** `pageId` on 9 tools; comment tools follow the comment; `create_page({ open })`; no
+  panel open or switch for another page's write; a restart hint for `pageId`, `offset`, `limit`;
+  skill, `handoff` prompt, tool descriptions, README, CHANGELOG; rules 02 and 05, system map,
+  overview and architecture diagram.
+- **Out:** 13b's chip, dots and badge; 13d paged reads; 13e `edit_artboard`; 13f placement; 13a's
+  instruction work; any panel, chrome or host change.
 
-## Data flow (13a, as built)
+## Data flow
 
 ```mermaid
-flowchart LR
-  Agent["Agent (Claude Code, Codex, Cursor, ...)"]
-  subgraph MCP["MCP process"]
-    Init["initialize: instructions = SKILL.md body<br/>(trigger paragraph first)"]
-    Guide["get_guide (section?)<br/>same string, no disk"]
-    Tools["set_artboard, list_artboards, update_artboard, ...<br/>descriptions start Vibeboard design canvas"]
-  end
-  subgraph Host["Extension host"]
-    Connect["Agent connect refresh<br/>reads AGENTS.md, CLAUDE.md (read only)"]
-    Store["sidebar status store<br/>agentRule, newlyConnectedAgents (connectStarted)"]
-    CopyRule["vibeboard.copyAgentRule (palette-hidden)"]
-  end
-  subgraph Side["Sidebar webview"]
-    Card["Connect card: Agent rule row"]
-  end
-  Disk[(".vibeboard/<br/>README.md written wx by resolveOpenPage")]
-  Repo[("repo root: AGENTS.md, CLAUDE.md")]
-  Clip[("clipboard")]
-  User["User"]
-
-  Init --> Agent
-  Agent -->|"get_guide()"| Guide
-  Guide -->|"markdown text"| Agent
-  Agent -->|"tool calls"| Tools
-  Tools -->|"resolveOpenPage: README.md wx if missing, failure logged once"| Disk
-  Connect -->|"readConfigText per file, own catch, never writes"| Repo
-  Connect -->|"setSidebarAgentRule, setSidebarAgents"| Store
-  Store -->|"sidebar:state (agentRule)"| Card
-  Card -->|"sidebar:copy-rule"| CopyRule
-  CopyRule -->|"AGENT_RULE_TEXT"| Clip
-  Clip -->|"user pastes into AGENTS.md or CLAUDE.md, saves"| Repo
-  Repo -->|"onDidSaveTextDocument: refreshAgentConnect"| Connect
-  Store -->|"entry none or stale to current, Connect started here: restart notification"| User
+sequenceDiagram
+  participant A as Agent
+  participant M as MCP process
+  participant D as .vibeboard/
+  participant H as Extension host
+  participant C as Panel chrome (shows page-1)
+  A->>M: set_artboard({ artboardId, html, pageId: "page-2" })
+  M->>M: parseToolArgs (malformed pageId is INVALID_ARGS, no disk)
+  M->>D: resolveRequestedPage (page-2 listed with a folder, else PAGE_NOT_FOUND)
+  M->>D: read project.json once (page title, is page-2 the open page)
+  M->>D: write pages/page-2 artboard + meta + manifest (no .ensure-panel, openPageId unchanged)
+  M-->>A: { artboardId, generation, panelEnsured: false, page: { id: "page-2", title } }
+  D-->>H: fs event (watcher, 200ms)
+  H->>D: refreshPanel reads the open page-1
+  H->>C: canvas:updated { pageId: "page-1" } (same page, undo history kept)
+  A->>M: get_comment({ id }) for a comment on page-2
+  M->>D: open page comments.json misses, findCommentPage finds page-2
+  M->>D: read page-2 comment and its artboard (stale flags)
+  M-->>A: { ...comment, page: { id: "page-2", title } }
+  A->>M: update_artboard({ artboardId, html, baseGeneration, pageId: "page-2" })
+  M->>D: under .lock write page-2 html + meta (no .ensure-panel)
+  A->>M: resolve_comment({ id, note })
+  M->>D: under .lock write pages/page-2/comments.json
+  A->>M: create_page({ title, open: false })
+  M->>D: claim page-n, default artboard, under .lock append (openPageId unchanged), no .ensure-panel
+  M-->>A: { page, artboardId, generation, hash }
 ```
 
-Arrows not drawn: the panel's own `resolveOpenPage` also writes the README (same function); window focus and view-shown refreshes (unchanged triggers).
+Writes without `pageId`, or with the open page's id, are unchanged: `set_artboard` still writes
+`.ensure-panel` and the watcher opens the panel. Every MCP write fires the watcher as above; the
+panel only re-reads the page it shows.
 
-## Decisions (all approved as recommended, 2026-12-06 15:34)
+## Decisions locked (Bombic, 2026-12-06, all as recommended)
 
-1. D12: instructions, descriptions, agent rule + sidebar status, restart hint in 0.5.2; no Claude Code plugin. Recommend yes.
-2. Rule copied from its own sidebar row (palette-hidden command), not bundled into Copy MCP setup's JSON.
-3. Restart hint as a one-time notification, only in the window that started the Connect.
-4. Trigger scope: board / canvas / frame count only in a design request; code with its own canvas is not Vibeboard.
-5. Accept that a stale Cursor skill copy after uninstall makes the agent say "not connected" (it still writes a file if the user then asks).
-6. `get_guide` sections follow the skill's `##` headings; markdown, not JSON.
-7. Rule files: `AGENTS.md` and `CLAUDE.md` at the open folder's root only.
-8. Essentials guard = floor((smallest measured cap − 512) / 64) × 64 (provisional 3,520); stop if under 2,400.
-9. One yes for the agent quota that Step 1 and the live check spend (~100 sessions).
+- **D14:** another page's write never opens or moves the panel, even when no panel is open.
+- **D19:** `create_page({ open })`, default `true`.
+- **13c-D1:** malformed `pageId` is `INVALID_ARGS`, unknown is `PAGE_NOT_FOUND`, as `open_page`
+  does (overrides the plan's "one code").
+- **13c-D2:** comment tools take no `pageId`, act on the comment's page and name it.
+- **13c-D3:** the restart hint on an unknown `pageId` / `offset` / `limit`, and the skill line
+  scoped to tools that list `pageId`.
+- **13c-D4:** one recorded live check (Claude Code, Codex, 3 of 3) for a `pageId` write; the
+  old-server case stays test-only. Pending: live check after landing.
 
-## Your actions (F5 and live — pending, batched on main)
+## Your actions
 
-- F5: sidebar shows Agent rule Not found → Copy rule → paste into `AGENTS.md`, save → Found. Connect Claude Code, run the typed command → one restart notification.
-- Live (at `/check`): five prompts × 3 fresh sessions × Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor, with tools and file writes allowed per run (real login, no user config written), Figma connected where possible; plus a negative check with the server off and the rule present (Gemini expected to miss it: it reads `GEMINI.md`).
+- F5 (pending — batched F5 on main): open the panel on page 1, ask the Agent to put a frame on
+  page 2 with `pageId`: the panel stays on page 1; open page 2 from the Pages menu and the frame
+  is there; undo on page 1 still works.
+- 13c-D4 live check (pending — live check after landing): Claude Code and Codex, 3 fresh sessions
+  each, "put a second version of that frame on page 2, I'm staying on page 1"; pass when every
+  call carries `pageId: "page-2"` and the panel never moves.
+
+## Done means
+
+`pnpm verify` green (94 test files, 1193 tests passed); audit F-281 to F-288 closed or invalid;
+the two manual checks above pass or become a `/fix`.

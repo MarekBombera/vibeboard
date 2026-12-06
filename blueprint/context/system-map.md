@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-12-06, 13a agents always use Vibeboard: a fifteenth MCP tool `get_guide` (read-only, no roots, queue or disk: returns the instructions `initialize` sent, whole or one `##` section); the resolver writes `.vibeboard/README.md` (`wx`, never overwritten, a failure only logged); a seventh sidebar message `sidebar:copy-rule` runs the palette-hidden `vibeboard.copyAgentRule`; `sidebar:state` gains `agentRule` from Agent connect's read of `AGENTS.md` and `CLAUDE.md` at the first trusted folder's root (never written; refreshed on save too); a one-time restart hint after a Connect this window started. Before that, 2026-12-06, 13h stale artboard recovery: `comment:create` carries the pick's `hash` and `addComment` refuses `PICK_OUTDATED` on a generation or hash mismatch; the chrome flags an outdated comment draft at once; a `PICK_OUTDATED` answer is `ui:error` with `action: 'reload'` followed by a reload refresh; the **Vibeboard: Reload from Disk** command and the new chrome → host `panel:reload` run the same refresh, whose `canvas:updated` carries `reload: true` and reloads every frame. Before that, 2026-12-06, 13g1 keyboard model in the panel: `cd:key` carries a key-table row id (`FRAME_FORWARD_IDS`, `frame/forwardKeys.ts`) accepted only from the frame holding focus; new chrome → frame `cd:pick-first` (Enter on a frame stop in Edit or Comment); Cmd/Ctrl+Z from the stage steps in Interact and Comment only when the history can step; no host, disk or MCP change. Before that, 2026-12-06, 13i inspector copy and paste: no flow changed (`ui/Field.svelte` only; no message, disk or MCP change). Before that, 2026-12-06, fix open-in-new-window-sidebar-button: a sixth sidebar message `sidebar:open-window` (sidebar → host) runs the new `vibeboard.openInNewWindow`, which is Open Artboard (`handleOpenArtboard` with `newWindow`) followed by the built-in `workbench.action.moveEditorToNewWindow`, one move at a time; no disk, MCP or CSP change. Before that, 2026-12-06, 12f sidebar design: the `vibeboard.home` view is a webview view (`registerSidebarHome`, `sidebarHomeView.ts`, its own bundle `dist/sidebar/` under a strict CSP) fed by one host status store (`setSidebarMcpStatus`, `setSidebarAgents`, `sidebarState`) instead of the `setContext` keys and the 28 welcome entries; five new sidebar messages (`sidebar:state` host → sidebar; `sidebar:ready`, `sidebar:open`, `sidebar:connect`, `sidebar:copy-setup` sidebar → host), each action one existing command; the Pages view stays a native tree. Before that, 2026-12-05, 12e more agents: Agent connect covers seven agent CLIs from one table (`AGENT_SPECS`: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI), reads each user config read only through one `readEntry` (`agentEntries.ts`), sets one entry and one CLI context key per agent, and registers one Connect command per agent; no message, disk or MCP change. Before that, 2026-12-02, 12d one-click agent connect: a host Agent connect node copies the server into `~/.vibeboard/server/` on activate, reads the Claude Code and Codex configs read only, sets four sidebar context keys, and types the `mcp add` command into a terminal without running it; the MCP server gains a working-folder rung after env roots (never home or a filesystem root). Before that, 12c Open VSX publishing: no flow changed (a `package.json` publish script and docs only). Before that, 12b Sidebar: a Vibeboard activity-bar container with two native views (`sidebarView.ts`): a page list read from `project.json` (`readSidebarPages`, never resolves or writes), refreshed by the watcher, whose row switches the open page (`openPage`) and opens the panel; a connection line from the `vibeboard.mcpStatus` context key set from the registration result; no webview, no message change. Before that, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
+**Last verified against code:** 2026-12-06, 13c page id on tools: the artboard tools and `list_comments` take an optional `pageId` (`runOnPage` resolves it through `resolveRequestedPage`; a write to a page that is not open writes no `.ensure-panel` and never changes `openPageId`); `get_comment` / `resolve_comment` act on the page holding the comment; `create_page` takes `open`. Before that, 2026-12-06, 13a agents always use Vibeboard: a fifteenth MCP tool `get_guide` (read-only, no roots, queue or disk: returns the instructions `initialize` sent, whole or one `##` section); the resolver writes `.vibeboard/README.md` (`wx`, never overwritten, a failure only logged); a seventh sidebar message `sidebar:copy-rule` runs the palette-hidden `vibeboard.copyAgentRule`; `sidebar:state` gains `agentRule` from Agent connect's read of `AGENTS.md` and `CLAUDE.md` at the first trusted folder's root (never written; refreshed on save too); a one-time restart hint after a Connect this window started. Before that, 2026-12-06, 13h stale artboard recovery: `comment:create` carries the pick's `hash` and `addComment` refuses `PICK_OUTDATED` on a generation or hash mismatch; the chrome flags an outdated comment draft at once; a `PICK_OUTDATED` answer is `ui:error` with `action: 'reload'` followed by a reload refresh; the **Vibeboard: Reload from Disk** command and the new chrome → host `panel:reload` run the same refresh, whose `canvas:updated` carries `reload: true` and reloads every frame. Before that, 2026-12-06, 13g1 keyboard model in the panel: `cd:key` carries a key-table row id (`FRAME_FORWARD_IDS`, `frame/forwardKeys.ts`) accepted only from the frame holding focus; new chrome → frame `cd:pick-first` (Enter on a frame stop in Edit or Comment); Cmd/Ctrl+Z from the stage steps in Interact and Comment only when the history can step; no host, disk or MCP change. Before that, 2026-12-06, 13i inspector copy and paste: no flow changed (`ui/Field.svelte` only; no message, disk or MCP change). Before that, 2026-12-06, fix open-in-new-window-sidebar-button: a sixth sidebar message `sidebar:open-window` (sidebar → host) runs the new `vibeboard.openInNewWindow`, which is Open Artboard (`handleOpenArtboard` with `newWindow`) followed by the built-in `workbench.action.moveEditorToNewWindow`, one move at a time; no disk, MCP or CSP change. Before that, 2026-12-06, 12f sidebar design: the `vibeboard.home` view is a webview view (`registerSidebarHome`, `sidebarHomeView.ts`, its own bundle `dist/sidebar/` under a strict CSP) fed by one host status store (`setSidebarMcpStatus`, `setSidebarAgents`, `sidebarState`) instead of the `setContext` keys and the 28 welcome entries; five new sidebar messages (`sidebar:state` host → sidebar; `sidebar:ready`, `sidebar:open`, `sidebar:connect`, `sidebar:copy-setup` sidebar → host), each action one existing command; the Pages view stays a native tree. Before that, 2026-12-05, 12e more agents: Agent connect covers seven agent CLIs from one table (`AGENT_SPECS`: Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI), reads each user config read only through one `readEntry` (`agentEntries.ts`), sets one entry and one CLI context key per agent, and registers one Connect command per agent; no message, disk or MCP change. Before that, 2026-12-02, 12d one-click agent connect: a host Agent connect node copies the server into `~/.vibeboard/server/` on activate, reads the Claude Code and Codex configs read only, sets four sidebar context keys, and types the `mcp add` command into a terminal without running it; the MCP server gains a working-folder rung after env roots (never home or a filesystem root). Before that, 12c Open VSX publishing: no flow changed (a `package.json` publish script and docs only). Before that, 12b Sidebar: a Vibeboard activity-bar container with two native views (`sidebarView.ts`): a page list read from `project.json` (`readSidebarPages`, never resolves or writes), refreshed by the watcher, whose row switches the open page (`openPage`) and opens the panel; a connection line from the `vibeboard.mcpStatus` context key set from the registration result; no webview, no message change. Before that, 12a MCP prompts: the MCP server also answers `prompts/list` and `prompts/get` with two static prompts (`design`, `handoff`; `prompts.ts`), no disk, roots or queue; no other flow changed. Before that, fix docs-staleness-pass: no flow changed (docs, the Agent skill and two Agent-visible error strings only). Before that, 11h architecture diagram: no flow changed in code; the Runtime map was corrected where it was behind it (the 10d `page:*` messages, `panelEdit` / `panelPages`, the `.ensure-panel` open and delete, lock coverage, skill timing, a User node), and tests now pin its message, tool and identifier names to the code. Before that, fix frames-flash-as-provisional-white-boxes-on-page-open: `cd:frame-height` carries `{height, width}`; the chrome keeps measured frame heights per page in webview state (hash- and width-gated seeds) and conceals each iframe frame and its pins until its first report. Before that, 11g4 disk schemas (`feature/disk-schemas`): no cross-process flow changed; `canvas.json` parses through one `zod/mini` schema with the canvas types inferred, `Comment` inferred from the `comments.json` schema, and corrupt manifest / meta reads log one stderr line before they read as missing. Before that, 11g3 frame → chrome + guards: frame → chrome parses through one strict `zod/mini` schema (`frameMessageSchema`, chrome-only) with the frame → chrome types inferred; classic `zod` banned by lint; the frame runtime stays zod-free. Before that, 11g2 chrome ↔ host messages: both directions parse through one strict `zod/mini` schema (`chromeMessageSchema` on the host, `hostMessageSchema` in the chrome) with the message types inferred; unknown keys and a bad list entry reject the whole message; `comments:updated` entries fully checked; `artboard:error` requires `message`. Wire names and fields unchanged.
 
 ## Chart checklist
 
@@ -74,7 +74,7 @@ flowchart LR
   Tools -->|"initialize: instructions = skills/vibeboard/SKILL.md body"| Agent
   Register -->|"stdio launch: process.execPath dist/mcp.js, VIBEBOARD_WORKSPACE_ROOT(S) (fallback roots); a folder-less window does not register"| Tools
   Tools -->|"roots/list after initialize and after roots/list_changed (fallback: env roots, else the folder the server started in, never home or a filesystem root)"| Agent
-  Tools -->|"resolveOpenPage once per call (10a), then the disk lib on that page,<br/>withWorkspaceLock for canvas.json, comments.json<br/>and update_artboard's html + meta, project.json (create_page, open_page) and the export tail,<br/>set_artboard and create_page write .ensure-panel; the resolver writes a missing README.md (wx)"| Disk
+  Tools -->|"resolveOpenPage, or resolveRequestedPage for a pageId (13c), once per call, then the disk lib on that page,<br/>withWorkspaceLock for canvas.json, comments.json<br/>and update_artboard's html + meta, project.json (create_page, open_page) and the export tail,<br/>set_artboard (open page only) and create_page (unless open: false) write .ensure-panel; the resolver writes a missing README.md (wx)"| Disk
   Migrate -->|"before MCP registration: rename the pre-rename design folder to .vibeboard/ once, never over an existing one"| Disk
   Skill -->|copy shipped skills/vibeboard/SKILL.md when bytes differ; never through a symlink| Home
   Disk -->|fs events| Watcher
@@ -159,7 +159,8 @@ Workspace roots (fix MCP client roots): Cursor runs one shared server process fo
 Every per-page file lives in `.vibeboard/pages/<pageId>/` of the open page that
 `project.json` names (10a); the charts below write `pages/<id>/` for it. Handoffs, `tokens.json`,
 `assets/`, `.lock` and `.ensure-panel` stay at the `.vibeboard/` root. Every MCP tool but `get_guide` and
-every host entry point resolves the open page first: see Open page and migration (10a).
+every host entry point resolves the open page first (an MCP `pageId` or a page-bound panel request:
+the requested page, 13c): see Open page and migration (10a).
 
 ## Open page and migration (10a)
 
@@ -170,8 +171,8 @@ changes: errors reach the user through each caller's existing channel.
 ```mermaid
 flowchart TD
   subgraph Callers["Entry points (shipped, 10a): one resolve per call"]
-    MCPSet["MCP set_artboard, inside runOnOpenPage (10c):<br/>parseToolArgs, then parseArtboardId in beforeResolve,<br/>then createIfFresh true"]
-    MCPOther["MCP, the other 10 tools, inside runOnOpenPage (10c):<br/>createIfFresh false"]
+    MCPSet["MCP set_artboard, inside runOnPage (10c, 13c):<br/>parseToolArgs, then parseArtboardId in beforeResolve,<br/>then createIfFresh true"]
+    MCPOther["MCP, the other 10 tools, inside runOnPage (10c, 13c):<br/>createIfFresh false; a pageId goes through resolveRequestedPage"]
     HostOpen["Host loadActiveSnapshot via initAndLoadArtboard<br/>(Open Artboard): createIfFresh true"]
     HostOther["Host, after the trust check, createIfFresh false (createPage: true):<br/>readActiveArtboardFromDisk, postPanelComments, exportHandoff.<br/>Chrome requests (placeFrameFromChrome, answerEditRequest,<br/>answerHistoryRequest, answerCommentRequest) call resolveRequestedPage (10b),<br/>which calls it once, then checks the requested page.<br/>answerPageRequest (10d) calls it once, then the page op.<br/>openPageFromSidebar (12b) calls openPage, which resolves itself.<br/>readSidebarPages (12b) never resolves"]
   end
@@ -254,8 +255,11 @@ flowchart TD
 ## Agent page tools (10c)
 
 Shipped in 10c (`src/mcp/pageTools.ts`, `src/disk/pageOps.ts`). The three page tools run on plain
-`runQueued`; the other 11 run through `runOnOpenPage`, which resolves once, reads the page title
-before the op and adds `page: { id, title } | null` to each success result. The panel learns of an
+`runQueued`; the other 11 run through `runOnPage`, which resolves the open page, or the page an
+optional `pageId` names (13c, artboard tools and `list_comments`), once, reads the page title
+before the op and adds `page: { id, title } | null` to each success result. A `pageId` write to a
+page that is not open never writes `.ensure-panel` or `openPageId`. `get_comment` /
+`resolve_comment` act on the page holding the comment and name it in `page`. The panel learns of an
 Agent's page change only through the watcher (its own `page:*` requests refresh directly). `renamePage` and `deletePage` have no MCP tool; only the panel calls them (Pages menu (10d)).
 
 ```mermaid
@@ -265,16 +269,16 @@ sequenceDiagram
   participant D as .vibeboard/
   participant H as Extension host
   participant C as Panel chrome
-  A->>M: create_page({ title })
+  A->>M: create_page({ title, open })
   M->>M: parsePageTitle, INVALID_ARGS before any disk work
   M->>D: resolveOpenPage createIfFresh true
   alt sole page-1 titled Page 1: folder present, no manifest, artboards/ empty
     M->>D: createArtboard artboard into page-1, then under .lock re-check and retitle page-1
   else
     M->>D: mkdir pages/page-n (nextPageNumber, no lock), createArtboard artboard
-    M->>D: under .lock: re-read project.json, MAX_PAGES, append, openPageId = page-n
+    M->>D: under .lock: re-read project.json, MAX_PAGES, append, openPageId = page-n unless open false
   end
-  M->>D: .ensure-panel (first folder only), after the index write
+  M->>D: .ensure-panel (first folder, open not false), after the index write
   M-->>A: { page, artboardId, generation, hash }
   A->>M: open_page({ pageId })
   M->>D: resolveOpenPage, lock-free index check, then under .lock write openPageId
@@ -284,7 +288,8 @@ sequenceDiagram
   H->>C: canvas:updated { pageId }, comments:updated { pageId }
   A->>M: get_comment({ id }) for a comment on page-2
   M->>D: open page comments.json misses, findCommentPage reads the others
-  M-->>A: COMMENT_NOT_FOUND naming page-2 and open_page
+  M->>D: getComment on page-2 (resolve_comment: resolveComment under .lock)
+  M-->>A: the comment, page: { id: page-2, title }
 ```
 
 - `list_pages` resolves in the handler, then `listPages` reads `project.json` and stats each page
@@ -1248,7 +1253,8 @@ settles the gesture to disk (the Agent wins).
 
 ## Export
 
-`export_artboard` (MCP) and the **Export Handoff** command both resolve the open page, then call
+`export_artboard` (MCP) and the **Export Handoff** command both resolve the open page (MCP: or the
+`pageId` page), then call
 `exportArtboard({ page })` in the disk lib. It scans, reads and refreshes that page's files only.
 
 - They write `handoff/<exportId>/` at the `.vibeboard/` root: `IMPLEMENT.md`, `canvas.html`,

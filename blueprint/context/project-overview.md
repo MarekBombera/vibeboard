@@ -58,10 +58,10 @@ No database. Gitignored workspace folder `.vibeboard/`; one page is open at a ti
 Invariants (flows in `system-map.md`):
 
 - **Frames:** one artboard file = one frame at a fixed width (default 1280, 120-3840), full content height (never stored), its own sandboxed iframe; a frame missing from `canvas.json` is placed right of the last with a 24px gap.
-- **Open page:** `resolveOpenPage` runs once per call; it migrates an old root layout into `pages/page-1` once, rebuilds a lost `project.json`, and creates nothing on a read. Existing tools take no `pageId`; success results carry `page`.
+- **Open page:** `resolveOpenPage` runs once per call; it migrates an old root layout into `pages/page-1` once, rebuilds a lost `project.json`, and creates nothing on a read. The artboard tools and `list_comments` take an optional `pageId` (13c; resolved by `resolveRequestedPage`, never moving the panel); `get_comment` / `resolve_comment` act on the page holding the comment; success results carry `page`.
 - **Writes:** one cross-process lock `.vibeboard/.lock`. `update_artboard` needs `baseGeneration` (or `baseHash`); a mismatch is a conflict. The panel's Edit mode is a second writer through the same compare-and-write; undo lives in host memory per page and frame.
 - **Pristine:** disk and every exported `index.html` stay byte-equal to what the Agent or Edit mode wrote; canvas code (`data-cd-*`, runtime, source tags) exists only in the frame copy, asserted at export.
-- **Handoff:** exports the open page; stale when a frame changed, was added or removed since that page's export; old handoffs are never deleted.
+- **Handoff:** exports the open page, or the page `pageId` names; stale when a frame changed, was added or removed since that page's export; old handoffs are never deleted.
 
 ## Tech stack
 

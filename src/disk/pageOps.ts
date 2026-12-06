@@ -130,6 +130,12 @@ export const listedPage = (
 	return { project, entry };
 };
 
+// The one non-throwing summary lookup: null when there is no project.json or no entry for the id.
+export const pageSummary = (project: Project | undefined, pageId: string): PageSummary | null => {
+	const entry = project?.pages.find(({ id }) => id === pageId);
+	return entry === undefined ? null : { id: entry.id, title: entry.title };
+};
+
 const isNamedFile = (name: string): boolean =>
 	name.endsWith('.html') || name.endsWith('.meta.json');
 
@@ -284,21 +290,25 @@ const assertRoomForPage = (project: Project): void => {
 	}
 };
 
-// Claims the next id, writes its default artboard, then appends and opens it under the lock. An
+// Claims the next id, writes its default artboard, then appends it (and opens it when open) under
+// the lock. An
 // index rebuilt meanwhile (project.json deleted) may already list the claimed id: that entry is
 // retitled and opened, never listed twice.
 // ponytail: any failure after the folder claim leaves an orphan pages/page-<n>/ (never reused; an
 // index rebuild lists it as "Page <n>"), and repeated WORKSPACE_BUSY at the index write piles them
-// up, each with a default artboard. Upgrade path: remove the claimed folder when the locked index
-// write fails before it writes.
+// up, each with a default artboard. With open false, an index rebuilt meanwhile opens its first
+// scanned folder, not the page the user had open. Upgrade path: remove the claimed folder when the
+// locked index write fails before it writes.
 const appendNewPage = async ({
 	workspaceRoot,
 	title,
 	project,
+	open,
 }: {
 	workspaceRoot: string;
 	title: string | undefined;
 	project: Project;
+	open: boolean;
 }): Promise<CreatePageResult> => {
 	assertRoomForPage(project);
 	const pageId = await claimPageFolder(workspaceRoot);
@@ -314,7 +324,7 @@ const appendNewPage = async ({
 			const created = { id: pageId, title: title ?? rebuilt?.title ?? pageTitle(pageId) };
 			await writeProjectFile(workspaceRoot, {
 				...current,
-				openPageId: pageId,
+				openPageId: open ? pageId : current.openPageId,
 				pages:
 					rebuilt === undefined
 						? [...current.pages, created]
@@ -331,16 +341,20 @@ const appendNewPage = async ({
 	};
 };
 
-// A page with one blank artboard, opened. In a folder never opened it fills the blank page-1
-// instead of adding an empty extra page. Resolves first, so never call it inside withWorkspaceLock.
+// A page with one blank artboard, opened unless open is false (then openPageId stays and no
+// marker is written). In a folder never opened it fills the blank page-1 instead of adding an
+// empty extra page; that sole page is the open page whatever open says. Resolves first, so never
+// call it inside withWorkspaceLock.
 export const createPage = async ({
 	workspaceRoot,
 	title,
+	open = true,
 	writeEnsurePanelMarker,
 }: {
 	workspaceRoot: string;
 	// The caller parsed it (parsePageTitle at the boundary).
 	title?: string;
+	open?: boolean;
 	writeEnsurePanelMarker: boolean;
 }): Promise<CreatePageResult> => {
 	await resolveOpenPage({ workspaceRoot, createIfFresh: true });
@@ -348,9 +362,9 @@ export const createPage = async ({
 	const adopted = (await isBlankFirstPage(workspaceRoot, project))
 		? await adoptBlankFirstPage({ workspaceRoot, title })
 		: undefined;
-	const result = adopted ?? (await appendNewPage({ workspaceRoot, title, project }));
+	const result = adopted ?? (await appendNewPage({ workspaceRoot, title, project, open }));
 	// After the index write, so the panel never opens for an unindexed page.
-	if (writeEnsurePanelMarker) {
+	if (open && writeEnsurePanelMarker) {
 		try {
 			await writeEnsurePanelFile(workspaceRoot);
 		} catch (error: unknown) {

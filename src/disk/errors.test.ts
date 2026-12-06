@@ -4,11 +4,11 @@ import * as z from 'zod/mini';
 
 import {
 	ArtboardNotFoundError,
-	CommentNotFoundError,
 	CorruptManifestError,
 	CorruptMetaError,
 	CorruptProjectError,
 	DiskError,
+	CommentNotFoundError,
 	PageNotFoundError,
 	logStderr,
 	throwDiskError,
@@ -72,19 +72,10 @@ test('PageNotFoundError names a missing folder by default and an unlisted id wit
 	assert.equal(unlisted.message, 'Page "page-2" does not exist. Call list_pages for the page ids.');
 });
 
-test('CommentNotFoundError names the page holding the id when found elsewhere', () => {
-	assert.equal(
-		new CommentNotFoundError().message,
-		'Comment not found. Call list_comments to see current comment ids.',
-	);
-	const found = new CommentNotFoundError({
-		found: { id: 'c1', pageId: 'page-2', tool: 'resolve_comment' },
-	});
-	assert.equal(found.code, 'COMMENT_NOT_FOUND');
-	assert.equal(
-		found.message,
-		'Comment "c1" is on page page-2, which is not open. Call open_page({ pageId: "page-2" }), then resolve_comment again.',
-	);
+test('CommentNotFoundError points at list_comments and names no page', () => {
+	const error = new CommentNotFoundError();
+	assert.equal(error.code, 'COMMENT_NOT_FOUND');
+	assert.equal(error.message, 'Comment not found. Call list_comments to see current comment ids.');
 });
 
 test('logStderr prints a multi-line zod error on one line', () => {

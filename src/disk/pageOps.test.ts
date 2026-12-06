@@ -19,7 +19,7 @@ import { DiskError, InvalidArgsError, PageNotFoundError } from './errors';
 import { hashHtml } from './hash';
 import { DEFAULT_ARTBOARD_HTML } from './layout';
 import { resolveOpenPage } from './openPage';
-import { createPage, deletePage, listPages, openPage, renamePage } from './pageOps';
+import { createPage, deletePage, listPages, openPage, pageSummary, renamePage } from './pageOps';
 import type { WithWorkspaceLockArgs } from './workspaceLock';
 
 // onLocked runs once an op holds the lock, before its locked work.
@@ -247,6 +247,55 @@ test('createPage next to a page-1 with a manifest appends a page, opens it, and 
 			{ id: 'page-3', title: 'Page 3' },
 		],
 	});
+});
+
+test('createPage with open false appends the page, keeps openPageId and writes no marker', async () => {
+	const root = await makeTempRoot();
+	await createPage({ workspaceRoot: root, title: 'Home', writeEnsurePanelMarker: false });
+	const created = await createPage({
+		workspaceRoot: root,
+		title: 'Later',
+		open: false,
+		writeEnsurePanelMarker: true,
+	});
+	assert.deepEqual(created.page, { id: 'page-2', title: 'Later' });
+	assert.deepEqual(await readProject(root), {
+		version: 1,
+		openPageId: 'page-1',
+		pages: [
+			{ id: 'page-1', title: 'Home' },
+			{ id: 'page-2', title: 'Later' },
+		],
+	});
+	assert.equal(await exists(designDir(root, '.ensure-panel')), false);
+});
+
+test('createPage with open false on a blank sole page-1 adopts it and writes no marker', async () => {
+	const root = await makeTempRoot();
+	const created = await createPage({
+		workspaceRoot: root,
+		title: 'First',
+		open: false,
+		writeEnsurePanelMarker: true,
+	});
+	assert.deepEqual(created.page, { id: 'page-1', title: 'First' });
+	assert.deepEqual(await readProject(root), {
+		version: 1,
+		openPageId: 'page-1',
+		pages: [{ id: 'page-1', title: 'First' }],
+	});
+	assert.equal(await exists(designDir(root, '.ensure-panel')), false);
+});
+
+test('pageSummary returns the listed entry, null for an unlisted id or no project', () => {
+	const project = {
+		version: 1 as const,
+		openPageId: 'page-1',
+		pages: [{ id: 'page-2', title: 'Two' }],
+	};
+	assert.deepEqual(pageSummary(project, 'page-2'), { id: 'page-2', title: 'Two' });
+	assert.equal(pageSummary(project, 'page-3'), null);
+	assert.equal(pageSummary(undefined, 'page-1'), null);
 });
 
 test('createPage moves to the next id when another creator takes the number between the scan and the claim', async () => {

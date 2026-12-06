@@ -594,6 +594,24 @@ test('on a fresh folder page-1 is the open page and page-2 is not found; nothing
 	assert.deepEqual(await readdir(root), []);
 });
 
+test('on a fresh folder createIfFresh creates the project for page-1 only; page-2 writes nothing', async () => {
+	const root = await makeTempRoot();
+	await assert.rejects(
+		resolveRequestedPage({ workspaceRoot: root, pageId: 'page-2', createIfFresh: true }),
+		(error: unknown) =>
+			error instanceof PageNotFoundError && error.message.includes('does not exist'),
+	);
+	assert.deepEqual(await readdir(root), []);
+	assert.deepEqual(
+		await resolveRequestedPage({ workspaceRoot: root, pageId: 'page-1', createIfFresh: true }),
+		{ workspaceRoot: root, pageId: 'page-1' },
+	);
+	assert.equal(
+		JSON.parse(await readFile(designDir(root, 'project.json'), 'utf8')).openPageId,
+		'page-1',
+	);
+});
+
 test('a .vibeboard/ holding only the stable server copy is fresh: created, the copy untouched', async () => {
 	const root = await makeTempRoot();
 	await mkdir(designDir(root, 'server', 'dist'), { recursive: true });

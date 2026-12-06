@@ -30,7 +30,7 @@
 				},
 				{
 					"path": "src/mcp/mcpToolResult.ts",
-					"label": "runQueued: args, roots, queue, open page"
+					"label": "runQueued: args, roots, queue, page"
 				},
 				{
 					"path": "src/mcp/mcpQueue.ts",
@@ -588,7 +588,7 @@
 				"The extension only registers a launch definition: the editor spawns dist/mcp.js; the agent CLIs Agent connect sets up (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI) start the home copy (dist/mcp.cjs) from their entry; other agents add the stdio server by hand (README)",
 				"On initialize the server sends the shipped skill body as its instructions; get_guide returns the same text, whole or one section, for a client that cut it",
 				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root",
-				"Every tool parses its args with a strict schema; every tool that touches disk then resolves the open page once"
+				"Every tool parses its args with a strict schema; every tool that touches disk then resolves the open or requested page (pageId) once"
 			]
 		},
 		{
@@ -597,7 +597,7 @@
 			"items": [
 				"project.json names the open page; each page folder holds its manifest, canvas, comments and artboards",
 				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard and the export tail; set_artboard and set_active_artboard write without it",
-				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel, and the watcher opens the panel on it"
+				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only, and the watcher opens the panel on it"
 			]
 		},
 		{

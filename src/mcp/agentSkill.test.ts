@@ -142,6 +142,29 @@ test('the skill states the frame sandbox the panel uses', () => {
 	assert.ok(skill.includes(sandbox), `skill must state ${sandbox}`);
 });
 
+test('each Tools bullet lists pageId exactly when its tool takes pageId', () => {
+	const schemas: Record<string, { shape: object }> = {
+		...artboardToolInputSchemas,
+		...commentToolInputSchemas,
+		...pageToolInputSchemas,
+		...guideToolInputSchemas,
+	};
+	const tools = skill.slice(skill.indexOf('## Tools'), skill.indexOf('## Writing artboard HTML'));
+	const bullets = [...tools.matchAll(/^- `([a-z_]+)\(([^`]*)\)`/gm)];
+	assert.equal(bullets.length, DOCUMENTED_TOOLS.size);
+	for (const [, name = '', args = ''] of bullets) {
+		assert.equal(/\bpageId\b/.test(args), 'pageId' in (schemas[name]?.shape ?? {}), name);
+	}
+});
+
+test('the handoff prompt passes the same pageId to export_artboard', async () => {
+	await withClient(async (client) => {
+		assert.ok(
+			(await promptText(client, 'handoff')).includes('pass the same `pageId` to `export_artboard`'),
+		);
+	});
+});
+
 test('the skill never names the old artboards folder', () => {
 	// `.vibeboard/artboards` is the tombstone file now; with a slash it reads as a folder to edit.
 	assert.ok(!skill.includes('.vibeboard/artboards/'));
@@ -270,7 +293,13 @@ test('the handoff prompt names only fields the export and status results carry',
 				await client.callTool({ name: EXPORT_ARTBOARD_TOOL, arguments: {} }),
 			);
 			const status = toolBody(await client.callTool({ name: HANDOFF_STATUS_TOOL, arguments: {} }));
+			// The prompt may also name the two tools' args (pageId).
 			const resultKeys = keysDeep([exported, status]);
+			for (const tool of [EXPORT_ARTBOARD_TOOL, HANDOFF_STATUS_TOOL] as const) {
+				for (const arg of Object.keys(artboardToolInputSchemas[tool].shape)) {
+					resultKeys.add(arg);
+				}
+			}
 			const text = await promptText(client, 'handoff');
 			// camelCase anywhere, bare backticked words and path placeholders (`<lastExport.exportId>`).
 			const fields = [

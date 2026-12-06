@@ -329,7 +329,8 @@ export const getComment = async ({
 };
 
 // Lock-free: the first indexed page other than exceptPageId whose comments.json holds the id. An
-// unreadable index or comments file, or a symlinked page folder, is logged and skipped: a hint never replaces the caller's error.
+// unreadable index or comments file, or a symlinked page folder, is logged and skipped: a miss
+// keeps the caller's error.
 // ponytail: O(pages) comments.json reads on a miss; fine at MAX_PAGES. Upgrade path: a comment id
 // to page index.
 export const findCommentPage = async ({
