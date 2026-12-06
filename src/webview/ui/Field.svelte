@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+
 	import Icon from './Icon.svelte';
 	import type { IconName } from './icons';
 	import { ignoreKeyRepeat } from './keyRepeat';
@@ -73,6 +75,101 @@
 				oncommit();
 			}
 		};
+
+	// Text and colour boxes: an inherited value is the placeholder, which a browser never lets you
+	// select or copy. While focused, the box holds it as real text (the fill), selected whole; at
+	// rest it is empty again.
+	const textBox = $derived(
+		props.control === 'text' || props.control === 'color' ? props : undefined,
+	);
+	let input: HTMLInputElement | undefined = $state();
+	let fill: string | undefined = $state();
+	// The box's DOM value as these handlers last wrote or read it (Svelte's own writes aside).
+	let shown = $state('');
+	let pointerFocus = false;
+	const showsFill = $derived(fill !== undefined && shown === fill);
+
+	// ponytail: retyping exactly the inherited value leaves it inherited, never pins it inline (the
+	// selects share this ceiling). Upgrade: a "pin" action.
+	// ponytail: the fill survives a pick re-post only because Svelte's set_value skips a write when
+	// the value prop did not change; the "inherited value" browser tests catch an upgrade that
+	// changes this.
+	const fillOnFocus = (box: HTMLInputElement): void => {
+		if (textBox === undefined || textBox.value !== '' || box.value !== '') {
+			return;
+		}
+		const { placeholder } = textBox;
+		if (placeholder === '') {
+			return;
+		}
+		box.value = placeholder;
+		fill = placeholder;
+		shown = placeholder;
+		// A click places its caret after this handler, so the pointer path selects on pointerup.
+		if (!pointerFocus) {
+			box.select();
+		}
+	};
+
+	// A click then typing or pasting replaces the inherited value; a drag keeps its own selection.
+	const selectAfterClick = (box: HTMLInputElement): void => {
+		if (pointerFocus && showsFill && box.selectionStart === box.selectionEnd) {
+			box.select();
+		}
+		pointerFocus = false;
+	};
+
+	// Landing back on the fill (type then Backspace, paste then undo) is a draft of '': unchanged.
+	const inputFromBox = (box: HTMLInputElement): void => {
+		shown = box.value;
+		textBox?.oninput(fill !== undefined && box.value === fill ? '' : box.value);
+	};
+
+	const restoreOnBlur = (box: HTMLInputElement): void => {
+		textBox?.oncommit();
+		// Typed text is never reset by hand: Svelte holds it as its last write and would not redo it.
+		if (fill !== undefined && box.value === fill) {
+			box.value = '';
+		}
+		fill = undefined;
+		pointerFocus = false;
+	};
+
+	// One job: while the box holds the fill, keep it in step with the pick. It runs after Svelte's
+	// own value write.
+	$effect(() => {
+		if (textBox === undefined) {
+			return;
+		}
+		const { value, placeholder } = textBox;
+		untrack(() => {
+			const box = input;
+			if (box === undefined || fill === undefined) {
+				return;
+			}
+			if (value !== '') {
+				// A save's answer or an outside write, not the echo of typed text: Svelte shows it.
+				if (value !== shown || shown === fill) {
+					fill = undefined;
+					shown = value;
+				}
+				return;
+			}
+			if (shown !== fill) {
+				return;
+			}
+			if (placeholder !== '' && placeholder !== fill) {
+				// A fresh computed value (the focus's own pick refresh, a script pick).
+				box.value = placeholder;
+				fill = placeholder;
+				shown = placeholder;
+				box.select();
+			} else if (box.value !== fill) {
+				// The draft went back to '', so Svelte emptied the box: it still shows the fill.
+				box.value = fill;
+			}
+		});
+	});
 </script>
 
 <div
@@ -146,17 +243,24 @@
 			></textarea>
 		{:else}
 			<input
+				bind:this={input}
 				id={props.id}
 				type="text"
+				class={{ inherited: showsFill }}
 				value={props.value}
 				placeholder={props.placeholder}
 				aria-label={accessibleName}
 				aria-invalid={props.invalid}
 				aria-describedby={props.describedBy}
 				data-cd-field={props.field}
-				oninput={(event) => props.oninput(event.currentTarget.value)}
+				onpointerdown={(event) => {
+					pointerFocus = document.activeElement !== event.currentTarget;
+				}}
+				onfocus={(event) => fillOnFocus(event.currentTarget)}
+				onpointerup={(event) => selectAfterClick(event.currentTarget)}
+				oninput={(event) => inputFromBox(event.currentTarget)}
 				onkeydown={commitOnEnter(props.oncommit)}
-				onblur={props.oncommit}
+				onblur={(event) => restoreOnBlur(event.currentTarget)}
 			/>
 			{#if props.control === 'color'}
 				<!-- The native picker: input previews into the same draft, change (release) commits; no
@@ -250,6 +354,10 @@
 	.field textarea::placeholder {
 		color: var(--cd-fg-2);
 		opacity: 1;
+	}
+	/* The inherited value as real text while focused (copyable) reads as its placeholder did. */
+	.field input.inherited {
+		color: var(--cd-fg-2);
 	}
 	.control-textarea {
 		align-items: flex-start;

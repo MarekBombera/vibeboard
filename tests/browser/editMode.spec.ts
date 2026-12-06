@@ -42,11 +42,13 @@ import {
 	savedRecord,
 	untilHeightReported,
 } from './harness';
+import { type VscodeTheme } from './vscodeHost';
 
 const EDIT_FRAME = editFrame({ id: 'a', label: 'Edit' });
 
-const openEditStage = async (page: Page): Promise<void> => {
-	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+// `vscodeHost`: Cursor's theme variables, for a test that compares token colours.
+const openEditStage = async (page: Page, vscodeHost?: VscodeTheme): Promise<void> => {
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 }, vscodeHost });
 	await postToChrome(page, canvasUpdated([EDIT_FRAME]));
 	await untilHeightReported(page, 'a');
 };
@@ -784,6 +786,140 @@ const saveTitleEdit = async (page: Page): Promise<void> => {
 	);
 	await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'false');
 };
+
+// An inherited value shows as a placeholder at rest; while focused it is real, selected text.
+const writeClipboard = (page: Page, text: string): Promise<void> =>
+	page.evaluate((value) => navigator.clipboard.writeText(value), text);
+
+const readClipboard = (page: Page): Promise<string> =>
+	page.evaluate(() => navigator.clipboard.readText());
+
+const selectionOf = (page: Page, name: string) =>
+	field(page, name).evaluate((input: HTMLInputElement) => [
+		input.selectionStart,
+		input.selectionEnd,
+	]);
+
+// Whether the field's text reads in the secondary colour (--cd-fg-2), as a placeholder does.
+const readsSecondary = (page: Page, name: string): Promise<boolean> =>
+	field(page, name).evaluate((input) => {
+		const probe = document.createElement('span');
+		probe.style.color = 'var(--cd-fg-2)';
+		input.parentElement?.append(probe);
+		const expected = getComputedStyle(probe).color;
+		probe.remove();
+		return getComputedStyle(input).color === expected;
+	});
+
+const openingTag = async (page: Page, selector: string): Promise<string> =>
+	(await inFrame(page, selector)).evaluate((node) =>
+		node.outerHTML.slice(0, node.outerHTML.indexOf('>') + 1),
+	);
+
+test('an inherited value can be selected, copied and pasted; Enter or blur commits', async ({
+	page,
+}) => {
+	await openEditStage(page, 'light');
+	await enterEditMode(page);
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await writeClipboard(page, 'sentinel');
+	await clickElement(page, '#padded');
+	const background = field(page, 'background-color');
+	await background.click();
+	await expect(background).toHaveValue('#eeeeee');
+	expect(await selectionOf(page, 'background-color')).toEqual([0, 7]);
+	expect(await readsSecondary(page, 'background-color')).toBe(true);
+	await page.keyboard.press('ControlOrMeta+c');
+	expect(await readClipboard(page)).toBe('#eeeeee');
+	await background.blur();
+	await expect(background).toHaveValue('');
+	await expect(background).toHaveAttribute('placeholder', '#eeeeee');
+	expect(await editsPosted(page)).toHaveLength(0);
+
+	// A click then paste replaces the inherited value; it previews, Enter saves it.
+	const before = await openingTag(page, '#padded');
+	await writeClipboard(page, '#123456');
+	await background.click();
+	await page.keyboard.press('ControlOrMeta+v');
+	await expect(background).toHaveValue('#123456');
+	expect(await readsSecondary(page, 'background-color')).toBe(false);
+	await expect(await inFrame(page, '#padded')).toHaveAttribute(
+		'style',
+		/background-color: #123456/,
+	);
+	expect(await editsPosted(page)).toHaveLength(0);
+	await page.keyboard.press('Enter');
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
+	const [request] = await editsPosted(page);
+	expect(request?.styles).toEqual([{ field: 'background-color', value: '#123456' }]);
+	const after = await openingTag(page, '#padded');
+	await postToChrome(
+		page,
+		editedAnswer({
+			request: request ?? {},
+			change: (html) => html.replace(stripTag(before), stripTag(after)),
+			hash: hashHtml('bg'),
+			generation: 2,
+		}),
+	);
+
+	// Keyboard focus selects the whole value; a click then typing replaces it.
+	await clickElement(page, '#row');
+	const gap = field(page, 'gap');
+	await gap.focus();
+	await expect(gap).toHaveValue('12px');
+	expect(await selectionOf(page, 'gap')).toEqual([0, 4]);
+	await gap.blur();
+	await gap.click();
+	await page.keyboard.type('20px');
+	await gap.blur();
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(2);
+	expect((await editsPosted(page)).at(-1)?.styles).toEqual([{ field: 'gap', value: '20px' }]);
+});
+
+test('an inherited value left unchanged saves nothing', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+	await clickElement(page, '#row');
+	const gap = field(page, 'gap');
+	const row = await inFrame(page, '#row');
+	const savedNothing = async (): Promise<void> => {
+		await nextAnimationFrame(page);
+		expect(await editsPosted(page)).toHaveLength(0);
+		await expect(row).not.toHaveAttribute('style', /gap/);
+	};
+	await gap.click();
+	await gap.blur();
+	await savedNothing();
+	await gap.click();
+	await page.keyboard.type('x');
+	await page.keyboard.press('Backspace');
+	await gap.blur();
+	await savedNothing();
+	await gap.click();
+	await page.keyboard.press('ControlOrMeta+x');
+	await gap.blur();
+	await expect(gap).toHaveValue('');
+	await expect(gap).toHaveAttribute('placeholder', '12px');
+	await savedNothing();
+	// Undo of a paste lands back on the inherited text: a draft of '', unchanged.
+	await writeClipboard(page, '20px');
+	await gap.click();
+	await page.keyboard.press('ControlOrMeta+v');
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(gap).toHaveValue('12px');
+	await gap.blur();
+	await savedNothing();
+
+	// The field's own undo wins over the history step, even with nothing to undo in it.
+	await saveTitleEdit(page);
+	await clickElement(page, '#title');
+	await field(page, 'padding').focus();
+	await page.keyboard.press('ControlOrMeta+z');
+	await nextAnimationFrame(page);
+	expect(await historyPosted(page)).toHaveLength(0);
+});
 
 // The host's answer to a step: the file it restored, and the flags after it.
 const stepAnswer = ({

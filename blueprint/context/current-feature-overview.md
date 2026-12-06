@@ -1,85 +1,58 @@
-# Fix: Open in new window sidebar button - Overview for review
+# Inspector copy and paste (13i)
 
-Source of truth: `blueprint/history/fixes/open-in-new-window-sidebar-button.md`. This file is the steering summary, not the build spec.
+> **Generated file.** Human-facing steering summary of the active work item:
+> same content as `current-feature.md`, trimmed. Written at `/feature` when the
+> spec is created, and kept current if the spec is revised. `/complete` may
+> polish this into the archive-ready one-pager; it is not the first write.
+> Open in Markdown preview to render the diagrams.
 
-## TL;DR
+Source of truth: `blueprint/history/features/13i-inspector-copy-and-paste.md`. Shipped 2026-12-06; this file is the steering summary, not the build spec.
 
-The Vibeboard sidebar has a second button, **Open in new window**, under **Open Vibeboard**. It
-opens (or reveals) the panel the same way, waits until the panel is the active editor, then runs
-VS Code's built-in **Move Editor into New Window**, so the panel lands in its own OS window. The
-Command Palette has it too: **Vibeboard: Open Artboard in New Window**. The sacred panel-only rule
-is gone from the rules, plans, overview and Notion.
+## Goal
 
-## Key loop
+Select, copy and paste work in every inspector text field (LT-2, D3). Enter or blur still saves.
 
-```mermaid
-sequenceDiagram
-  participant UI as Sidebar webview (Sidebar.svelte)
-  participant View as sidebarHomeView (host)
-  participant Open as handleOpenArtboard(newWindow)
-  participant Panel as openArtboardPanel
-  participant WB as Workbench
-  UI->>View: sidebar:open-window (no fields)
-  Note over View: parseSidebarAction, strict. Extra key: dropped, log sidebar.message
-  View->>Open: vibeboard.openInNewWindow (actionCommand)
-  alt no workspace folder
-    Open->>WB: showErrorMessage(no folder), then the panel as a tab, no move
-  else a move is already pending
-    Open->>Open: log panel.newWindow, nothing else runs
-  else folder open
-    Open->>Open: await refreshPanel(initialize)
-    Open->>Panel: openArtboardPanel, reveal with focus
-    Open->>Open: ensureArtboardWatcher
-    Open->>Panel: wait for panel.active (view-state event, 1 s)
-    alt never active
-      Open->>Open: log panel.newWindow, not moved
-    else active
-      Open->>WB: await workbench.action.moveEditorToNewWindow
-      alt move rejected
-        Open->>Open: log panel.newWindow, panel stays a tab
-      else moved
-        WB-->>Panel: webview reloads in the new window
-        Panel->>Open: chrome ready, host re-posts the page (existing path)
-      end
-    end
-    Open->>Open: finally release the one-move guard
-  end
-```
+## Why it was broken
+
+An inherited value (one that comes from the design's stylesheet, not set on the element) is
+shown as the field's **placeholder**. Browsers never let you select or copy placeholder text, and
+most fields in a real design are inherited. Proven in the browser harness: a set value
+(`32px`) selects, copies and pastes fine; an inherited one has nothing to select and copies
+nothing. The pick re-post, the inspector focus handoff and the undo keys were checked and are not
+the cause.
 
 ## What you will see
 
-- Sidebar: **Open Vibeboard**, then **Open in new window** right under it, both full width.
-- Click it: the panel appears alone in a new OS window, same page, zoom and pan.
-- Click it again while it is already in its own window: it moves to a fresh window (a brief flash).
-- Double-click: one move only. No folder open: the usual error and the panel as a tab.
+- Click or Tab into an inherited field: its value (`#eeeeee`, `12px`) becomes real text, already
+  selected, in the muted colour. Cmd/Ctrl+C copies it; typing or Cmd/Ctrl+V replaces it.
+- Leave without changing it (or change it and come back to the same text, cut it, or undo a
+  paste): nothing is saved and the field looks exactly as before.
+- Paste or type a new value, then Enter or blur: one save, as today.
 
-## Decisions locked
+## Scope at a glance
 
-- One new command; `handleOpenArtboard` takes a `newWindow` flag. No setting, no new module.
-- Order: refresh, reveal, watcher, wait for active, move. Only the move is in try/catch.
-- One move at a time, taken after the no-folder check; a dropped press is logged.
-- A revealed panel waits for its active view-state (1 s); a new panel reports active at creation.
-- New strict sidebar action `sidebar:open-window`; a new `window` icon.
-- The panel-only rule (rule 00 item 6, plan non-goals) is removed; history files untouched.
+- **In:** the shared `ui/Field.svelte` text box (every text and colour field); two browser tests
+  (copy and paste works; an unchanged inherited value saves nothing).
+- **Out:** selects and segment buttons; the Content box (already works); any change to drafts,
+  commits or what counts as set; clipboard workarounds for the editor (only if M1 fails, as its
+  own required fix).
 
-## Out of scope
+## Locked decisions
 
-- A setting to always open in a new window; remembering the window across reloads.
-- CustomTextEditor (now allowed, not built).
+- Fix lives in the shared Field, not per field.
+- Clicking an inherited field selects its whole value, so typing replaces it (reviews: inserting
+  into it could silently save a wrong value).
+- The inherited text is never an edit: returning to it means "no change".
 
-## Glossary
+## Decided
 
-| Term | Why it exists |
-|------|---------------|
-| Aux window | VS Code's name for an extra OS window that holds editor tabs |
-| Active editor | The tab the built-in move command acts on; the panel must be it |
+1. Copy what you see (Bombic, 2026-12-06): a transparent or semi-transparent inherited colour
+   copies as `None` or `rgba(...)`, which a colour field refuses if pasted back.
 
-## Your actions
+## Your actions (F5, M1 — pending, batched on main)
 
-- Run the F5 live check V1-V7 in Cursor, then VS Code (the agent rig is broken).
-- Open lead F-76: Cursor can drop a new panel during its first-run settings import.
-
-## Done means
-
-- Shipped on local `main`: `pnpm verify` and `pnpm test:browser` green, dual audit closed.
-- Pending: live check V1-V7.
+In Cursor, Edit mode, pick an element styled from a stylesheet. Click Background (selected),
+Cmd+C, paste elsewhere: you get the value. Copy `#123456` elsewhere, click Background, Cmd+V,
+Enter: it saves. Cmd+X empties it and saves nothing. If any of these do nothing in Cursor, the
+editor's webview clipboard routing is at fault and a `/fix` follows (13i landed with M1 pending,
+Bombic's batched-check decision).
