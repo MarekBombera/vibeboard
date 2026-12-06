@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 3d6ee8679c9fa908be43a9510b259283d764e73be79cffb6c1a8a02dd44dc037 -->
+<!-- blueprint:source-hash 2b92e05c096d5061ee76127a7c8f61d5f919fdfe89a3c4a002de639e3f710f00 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -29,13 +29,11 @@ No accounts; not multi-tenant.
 
 Build-plan order. Headline: live Agent -> artboard -> export -> implement.
 
-**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12a MCP prompts; 12b sidebar; 12c Open VSX publishing; 12d one-click agent connect (Claude Code and Codex Connect/Reconnect from the sidebar, stable server copy at `~/.vibeboard/server/dist/mcp.cjs`); 12e more agents (the same Connect/Reconnect for Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI; the `agent-connect` workflow proves each command on Linux, macOS and Windows).
+**Shipped:** 1-5 v1 (panel, disk-to-pixels, MCP loop with `baseGeneration` conflicts, export + `handoff_status`, MIT); 6 0.2 multi-frame canvas; 7 0.2.1 Vite+ tooling and Verify CI; 8 0.3 Svelte chrome, frame drag/resize, comments for the Agent; 9 0.4 Edit-lite (text and inline styles saved straight to disk, undo/redo); 10 0.5 pages; 11 quality pass (smaller interfaces, zod at every trust boundary, Archify diagram gate); 12 0.5.1 front door (12a `design` / `handoff` MCP prompts; 12b and 12f Activity Bar sidebar, a webview view over the native Pages tree; 12c Open VSX publishing; 12d and 12e one-click Connect/Reconnect for Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI from a stable server copy at `~/.vibeboard/server/dist/mcp.cjs`, proven by the `agent-connect` workflow).
 
-**Now: 12. 0.5.1 Front door** (Notion proposal v5, D13, D14: https://app.notion.com/p/427500344e08819cb6c8d57c00068af9) - Vibeboard is easy to find, open and connect, and an agent knows when to use it. 12d may slip to 0.5.2.
+**Now: 13. 0.5.2 Quality of life** (Notion: https://app.notion.com/p/42d500344e0881879742ed643095002a; items, order and decisions D1-D26: `blueprint/reference/0.5.2-quality-of-life-plan.md`, read before `/feature`) - fix what live testing found (LT-1 to LT-16) before the first publish: 13a-13f agent side (agents always use Vibeboard, no focus stealing, `pageId` on tools, paged reads, `edit_artboard` patch edits, frame placement rules); 13g-13l panel (one keyboard model, stale-artboard recovery, inspector copy and paste, middle-mouse pan and frame titles, side panels, frame rename and delete); 13m-13n Edit (delete and reorder an element); 13o-13q onboarding (keyboard-only audit, first run and walkthrough, design skills list). 13a first; never cut 13a or 13g.
 
-- 12f. **Sidebar design** - restyle the 12b sidebar with Overlay Studio's as the reference (logo header, version badge, agent connect card, footer links with icons); a webview view (12f-D1, with its own CSP and messages); the Pages tree stays native; D14 still holds.
-
-Out of scope (0.5.1): agent screenshot tool (FD5, parked); any canvas, frame preview or chat in the sidebar (D14); 0.6.
+Out of scope (0.5.2): file-path writes and frame copy operations (0.6), `screenshot_artboard` (0.7 or later), moving an element into another container and a layers panel (0.8).
 
 **Non-goals:** in-panel chat; `vscode.lm` model / chat / tool APIs (its MCP server registration is allowed) or model keys; Next.js / TanStack Start / SvelteKit / Chrome extension; CustomTextEditor; OS auxiliary window; gallery UI; MCP writing production app source.
 
