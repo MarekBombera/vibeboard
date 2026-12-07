@@ -14,10 +14,12 @@ import {
 	type StartAction,
 } from './hostMessages';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
+import type { PanelWidths } from './panelWidths';
 import {
 	parseSavedAgentWork,
 	parseSavedCommentUi,
 	parseSavedFrameHeights,
+	parseSavedPanelWidths,
 	parseSavedSeenPages,
 	parseSavedStageView,
 	type SavedCommentUi,
@@ -115,6 +117,16 @@ export const readSavedCommentsPanelOpen = (): boolean => savedRecord().commentsP
 
 export const saveCommentsPanelOpen = (open: boolean): void => {
 	vscodeApi.setState({ ...savedRecord(), commentsPanelOpen: open });
+};
+
+export const readSavedPanelWidths = (): PanelWidths => parseSavedPanelWidths(vscodeApi.getState());
+
+// A plain integer snapshot, never the $state proxy (setState's structured clone throws on one).
+export const savePanelWidths = (widths: PanelWidths): void => {
+	vscodeApi.setState({
+		...savedRecord(),
+		panelWidths: { comments: widths.comments, inspector: widths.inspector },
+	});
 };
 
 export const readSavedCommentUi = (): SavedCommentUi => parseSavedCommentUi(vscodeApi.getState());

@@ -11,13 +11,15 @@ import {
 	matchRow,
 } from './frame/forwardKeys';
 import type { FrameMode } from './frame/frameMessages';
+import type { WidthStep } from './panelWidths';
 
 export type Platform = 'mac' | 'other';
 
 // anywhere: chrome focus outside text entry and overlays (DesignPage). frame-stop: only on a
 // frame's stop, its stage label (Stage). in-frame: only inside the frame (the runtime's picking
-// blocker); listed for the sheet and the hint.
-type Scope = 'anywhere' | 'frame-stop' | 'in-frame';
+// blocker); listed for the sheet and the hint. handle: only on a focused side-panel resize handle
+// (matchHandleKey).
+type Scope = 'anywhere' | 'frame-stop' | 'in-frame' | 'handle';
 
 type Group = 'General' | 'View' | 'Frames' | 'Selection';
 
@@ -30,7 +32,9 @@ type ChromeOnlyId =
 	| 'pick-parent'
 	| 'pick-child'
 	| 'pick-prev'
-	| 'pick-next';
+	| 'pick-next'
+	| 'panel-resize'
+	| 'panel-resize-ends';
 
 export type ShortcutId = FrameForwardId | ChromeOnlyId;
 
@@ -158,6 +162,25 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		label: 'Select the next sibling (Edit)',
 		group: 'Selection',
 	}),
+	// 13k
+	chromeOnly({
+		id: 'panel-resize',
+		keys: [arrow('ArrowLeft'), arrow('ArrowRight')],
+		repeat: true,
+		scope: 'handle',
+		label: 'Resize the side panel 8 px (Shift: 64 px)',
+		group: 'View',
+	}),
+	chromeOnly({
+		id: 'panel-resize-ends',
+		keys: [
+			{ kind: 'named', key: 'Home' },
+			{ kind: 'named', key: 'End' },
+		],
+		scope: 'handle',
+		label: 'Side panel to its narrowest / widest',
+		group: 'View',
+	}),
 ];
 
 // overlay: text entry or an open menu, thread, popover or the sheet (no row fires).
@@ -211,6 +234,23 @@ export const matchShortcut = (key: KeyInput, input: MatchContext): ShortcutId | 
 		key,
 	);
 	return row !== undefined && applies(row.id, input) ? row.id : undefined;
+};
+
+const HANDLE_STEPS: Record<string, [WidthStep, WidthStep]> = {
+	ArrowLeft: ['grow', 'grow-large'],
+	ArrowRight: ['shrink', 'shrink-large'],
+	Home: ['min', 'min'],
+	End: ['max', 'max'],
+};
+
+// The width step a key on a focused resize handle takes (the handle rows only); left grows, since
+// the handle sits on the panel's left edge.
+export const matchHandleKey = (key: KeyInput): WidthStep | undefined => {
+	const row = matchRow(
+		SHORTCUTS.filter((candidate) => candidate.scope === 'handle'),
+		key,
+	);
+	return row === undefined ? undefined : HANDLE_STEPS[key.key]?.[key.shiftKey ? 1 : 0];
 };
 
 export type EscapeResult = 'cancel-draft' | 'deselect' | 'leave-mode' | 'to-stop' | undefined;

@@ -44,6 +44,7 @@ import { answerError, panelStates } from './gallery/states/panel';
 import { pagesMenuStates } from './gallery/states/pagesMenu';
 import { pinsStates } from './gallery/states/pins';
 import { sidebarStates } from './gallery/states/sidebar';
+import { sidePanelsStates } from './gallery/states/sidePanels';
 import { popoverStates } from './gallery/states/popover';
 import { stageStates } from './gallery/states/stage';
 import { threadStates } from './gallery/states/thread';
@@ -97,6 +98,7 @@ const states: StateDefinition[] = [
 	...panelStates,
 	...focusStates,
 	...inspectorStates,
+	...sidePanelsStates,
 ];
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
@@ -240,7 +242,7 @@ for (const theme of THEMES) {
 		await text('badge label (missing flag)', `${item('h-old')} .flags .badge`);
 		await text('badge label (unchecked flag)', `${item('h-art')} .flags .badge`);
 		await text('badge label (handoff warning)', '.bar .badge');
-		await text('badge label (toolbar count)', '.icon-button .count');
+		await text('badge label (toolbar count)', '.bar .button .count');
 		await text('message text (inline error)', `${item('h-title')} .message.tone-error .text`);
 		await text('message text (banner error)', '.message.variant-banner.tone-error .text');
 		await text('message text (banner warning)', '.message.variant-banner.tone-warning .text');

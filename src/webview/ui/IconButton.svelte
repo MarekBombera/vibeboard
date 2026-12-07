@@ -4,16 +4,13 @@
 	import Icon from './Icon.svelte';
 	import type { IconName } from './icons';
 
-	// `label` is the accessible name and, unless rest sets a title, the tooltip. The count badge is
-	// visual only (aria-label replaces the content), so `label` must say any count it shows:
-	// "Comments, 3 unresolved".
+	// `label` is the accessible name and, unless rest sets a title, the tooltip.
 	type Props = Omit<HTMLButtonAttributes, 'class' | 'children' | 'aria-label'> & {
 		icon: IconName;
 		label: string;
-		count?: number;
 	};
 
-	let { icon, label, count = 0, ...rest }: Props = $props();
+	let { icon, label, ...rest }: Props = $props();
 </script>
 
 <button
@@ -24,9 +21,6 @@
 	{...rest}
 >
 	<Icon name={icon} />
-	{#if count > 0}
-		<span class="count">{count}</span>
-	{/if}
 </button>
 
 <style>
@@ -34,7 +28,6 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--cd-space-4);
 		box-sizing: border-box;
 		min-width: var(--cd-icon-btn);
 		height: var(--cd-icon-btn);
@@ -63,17 +56,5 @@
 		background: transparent;
 		color: var(--cd-fg-disabled);
 		cursor: default;
-	}
-	.count {
-		box-sizing: border-box;
-		min-width: 16px;
-		height: 16px;
-		padding: 0 var(--cd-space-4);
-		border-radius: var(--cd-radius-pill);
-		background: var(--cd-count-bg);
-		color: var(--cd-count-fg);
-		font: var(--cd-weight-strong) var(--cd-fs-xs) / 16px var(--cd-font);
-		font-variant-numeric: tabular-nums;
-		text-align: center;
 	}
 </style>

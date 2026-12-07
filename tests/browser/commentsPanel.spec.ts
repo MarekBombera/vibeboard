@@ -433,8 +433,8 @@ test('the panel lists unresolved in file order, then resolved; the toggle counts
 	const open = comment({ id: 'c-late', body: 'Late' });
 	await openStage(page, [TITLE, resolved, SENT, open]);
 	await expect(panelToggle(page)).toHaveAccessibleName('Comments, 3 unresolved');
-	// The icon button's only visible text is its count badge.
-	await expect(panelToggle(page)).toHaveText('3');
+	// 13k: the toggle's visible text is its label, then its count badge.
+	await expect(panelToggle(page)).toHaveText('Comments3');
 	await openPanel(page);
 
 	const unresolvedGroup = panel(page).locator('ol').nth(0);
@@ -701,7 +701,8 @@ test('the panel shows the empty state and the error state', async ({ page }) => 
 	await postToChrome(page, canvasUpdated([]));
 	await postToChrome(page, { type: 'comments:updated', pageId: 'page-1', comments: [] });
 	await expect(panelToggle(page)).toHaveAccessibleName('Comments');
-	await expect(panelToggle(page)).toHaveText('');
+	// No count badge at 0.
+	await expect(panelToggle(page)).toHaveText('Comments');
 	await openPanel(page);
 	await expect(panel(page).getByText('Comments', { exact: true })).toBeVisible();
 	await expect(panel(page).getByText('No comments yet', { exact: true })).toBeVisible();

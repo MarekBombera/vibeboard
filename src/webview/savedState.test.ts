@@ -7,6 +7,7 @@ import {
 	parseSavedAgentWork,
 	parseSavedCommentUi,
 	parseSavedFrameHeights,
+	parseSavedPanelWidths,
 	parseSavedSeenPages,
 	parseSavedStageView,
 } from './savedState';
@@ -346,4 +347,26 @@ test('saved seen pages: page ids and parseable times only; nothing valid reads a
 	assert.equal(parseSavedSeenPages({ seenPages: { 'page-2': 'x' } }), undefined);
 	assert.equal(parseSavedSeenPages({ seenPages: [] }), undefined);
 	assert.equal(parseSavedSeenPages(null), undefined);
+});
+
+test('saved panel widths: each field an integer within its limits, else its default', () => {
+	assert.deepEqual(parseSavedPanelWidths({ panelWidths: { comments: 500, inspector: 240 } }), {
+		comments: 500,
+		inspector: 240,
+	});
+	assert.deepEqual(parseSavedPanelWidths({ panelWidths: { comments: 641, inspector: 239 } }), {
+		comments: 320,
+		inspector: 296,
+	});
+	assert.deepEqual(parseSavedPanelWidths({ panelWidths: { comments: 400.5, inspector: '300' } }), {
+		comments: 320,
+		inspector: 296,
+	});
+	assert.deepEqual(parseSavedPanelWidths({ panelWidths: { comments: 400 } }), {
+		comments: 400,
+		inspector: 296,
+	});
+	for (const state of [undefined, null, 'x', {}, { panelWidths: null }, { panelWidths: [500] }]) {
+		assert.deepEqual(parseSavedPanelWidths(state), { comments: 320, inspector: 296 });
+	}
 });

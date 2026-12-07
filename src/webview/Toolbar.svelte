@@ -141,15 +141,16 @@
 	<IconButton icon="fit" label="Fit all" {...keys('Fit all', 'fit-all')} {disabled} onclick={onFit} />
 	<span class="divider"></span>
 	<!-- Never disabled: the panel lists comments whether or not a frame is drawn. -->
-	<IconButton
+	<Button
+		variant="ghost"
 		icon="comments"
-		label={unresolvedCount > 0 ? `Comments, ${unresolvedCount} unresolved` : 'Comments'}
 		count={unresolvedCount}
+		aria-label={unresolvedCount > 0 ? `Comments, ${unresolvedCount} unresolved` : 'Comments'}
 		aria-expanded={commentsPanelOpen}
 		aria-controls="cd-comments-panel"
 		{...keys('Comments', 'comments-panel')}
-		onclick={onToggleCommentsPanel}
-	/>
+		onclick={onToggleCommentsPanel}>Comments</Button
+	>
 </header>
 
 <style>

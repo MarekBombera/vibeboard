@@ -143,9 +143,8 @@ body {
 	--cd-pin: 24px;
 	--cd-pin-sm: 18px;
 	--cd-kbd-lh: 14px;
-	--cd-panel-w: 320px;
-	/* Two field columns need about 130px each, so a hex colour fits. */
-	--cd-inspector-w: 296px;
+	/* A side panel's resize handle hit area (13k); the widths are panelWidths.ts's. */
+	--cd-resize-hit: 6px;
 	/* The colour swatch inside a field, the "set on this element" dot, and a segment button inside
 	   a field (the field height minus its edge and 2px). */
 	--cd-swatch: 14px;

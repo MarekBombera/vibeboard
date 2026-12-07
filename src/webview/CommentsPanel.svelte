@@ -4,10 +4,14 @@
 	import CommentCard from './CommentCard.svelte';
 	import { type CommentActions, type CopyOpenState } from './commentActions';
 	import { handoffCopy, type PanelItem, type PanelSummary, summaryParts } from './commentsPanel';
+	import type { HandleProps } from './panelWidths';
+	import { ariaKeyshortcuts, type Platform, shortcutTitle } from './shortcuts';
 	import Button from './ui/Button.svelte';
 	import EmptyState from './ui/EmptyState.svelte';
 	import Icon from './ui/Icon.svelte';
 	import Message from './ui/Message.svelte';
+	import PanelHeader from './ui/PanelHeader.svelte';
+	import ResizeHandle from './ui/ResizeHandle.svelte';
 
 	// Always mounted (the toolbar toggle's aria-controls must resolve); its content renders only
 	// while open, so a closed panel costs nothing on each cd:anchor-rects.
@@ -33,6 +37,10 @@
 		copyOpen: CopyOpenState;
 		summary: PanelSummary;
 		onCopyOpen: () => void;
+		// Its fitted width, effective max and resize callbacks (panelWidths.svelte.ts).
+		resize: HandleProps;
+		platform: Platform;
+		onClose: () => void;
 	};
 
 	let {
@@ -53,6 +61,9 @@
 		summary,
 		onCopy,
 		onCopyOpen,
+		resize,
+		platform,
+		onClose,
 	}: Props = $props();
 
 	const copyOpenErrorId = $props.id();
@@ -169,49 +180,57 @@
 	{/if}
 {/snippet}
 
+{#snippet summaryLine()}
+	<p class="summary">
+		{#each parts as part, index (part.text)}
+			<!-- Hidden commas, so the line reads as a list, not one run of words. -->
+			{#if index > 0}<span class="visually-hidden">,&nbsp;</span>{/if}<span class="part"
+				><span class={['summary-icon', `tone-${part.tone}`]}
+					><Icon name={part.icon} size={12} /></span
+				>{part.text}</span
+			>
+		{/each}
+	</p>
+{/snippet}
+
 <aside
 	id="cd-comments-panel"
 	aria-label="Comments"
 	tabindex="-1"
 	data-cd-comments-panel
 	hidden={!open}
+	style:width="{resize.value}px"
 	bind:this={aside}
 >
 	{#if open}
+		<ResizeHandle label="Resize comments panel" {...resize} />
 		<!-- Outside the scrolling list, so a focused card control is never under it. -->
-		<div class="head">
-			<p class="title">Comments</p>
-			{#if error === undefined && !empty}
-				{#if parts.length > 0}
-					<p class="summary">
-						{#each parts as part, index (part.text)}
-							<!-- Hidden commas, so the line reads as a list, not one run of words. -->
-							{#if index > 0}<span class="visually-hidden">,&nbsp;</span>{/if}<span class="part"
-								><span class={['summary-icon', `tone-${part.tone}`]}
-									><Icon name={part.icon} size={12} /></span
-								>{part.text}</span
-							>
-						{/each}
-					</p>
+		<PanelHeader
+			title="Comments"
+			context={error === undefined && !empty && parts.length > 0 ? summaryLine : undefined}
+			closeLabel="Close comments"
+			closeTitle={shortcutTitle('Close comments', 'comments-panel', platform)}
+			closeKeyshortcuts={ariaKeyshortcuts('comments-panel', platform)}
+			{onClose}
+		/>
+		{#if error === undefined && !empty}
+			<div class="handoff">
+				<Button
+					variant={handoff.copied ? 'secondary' : 'primary'}
+					icon={handoff.copied ? 'check' : 'sparkle'}
+					block
+					aria-disabled={copyOpenDisabled}
+					aria-describedby={copyOpen.error === undefined ? undefined : copyOpenErrorId}
+					data-cd-copy-open
+					onclick={handleCopyOpen}>{handoff.label}</Button
+				>
+				{#if copyOpen.error !== undefined}
+					<Message tone="error" id={copyOpenErrorId}>{copyOpen.error}</Message>
+				{:else if handoff.hint !== undefined}
+					<p class="hint">{handoff.hint}</p>
 				{/if}
-				<div class="handoff">
-					<Button
-						variant={handoff.copied ? 'secondary' : 'primary'}
-						icon={handoff.copied ? 'check' : 'sparkle'}
-						block
-						aria-disabled={copyOpenDisabled}
-						aria-describedby={copyOpen.error === undefined ? undefined : copyOpenErrorId}
-						data-cd-copy-open
-						onclick={handleCopyOpen}>{handoff.label}</Button
-					>
-					{#if copyOpen.error !== undefined}
-						<Message tone="error" id={copyOpenErrorId}>{copyOpen.error}</Message>
-					{:else if handoff.hint !== undefined}
-						<p class="hint">{handoff.hint}</p>
-					{/if}
-				</div>
-			{/if}
-		</div>
+			</div>
+		{/if}
 		{#if error !== undefined}
 			<EmptyState icon="warning" title="Comments are unavailable"
 				>The notice above the canvas says why.</EmptyState
@@ -232,12 +251,11 @@
 <style>
 	/* display: flex is safe: the global [hidden] rule is !important. */
 	aside {
+		position: relative;
 		order: 1;
 		display: flex;
 		flex: none;
 		flex-direction: column;
-		width: var(--cd-panel-w);
-		max-width: 50%;
 		margin-left: auto;
 		box-sizing: border-box;
 		overflow: hidden;
@@ -252,27 +270,11 @@
 	p {
 		margin: 0;
 	}
-	.head {
-		display: grid;
-		flex: none;
-		gap: var(--cd-space-8);
-		padding: var(--cd-space-8) var(--cd-space-12) var(--cd-space-10);
-		border-bottom: 1px solid var(--cd-divider);
-	}
-	.title,
 	.section-title {
-		margin: 0;
+		margin: var(--cd-space-6) 0 0;
 		font: var(--cd-weight-strong) var(--cd-fs-xs) / var(--cd-lh-sm) var(--cd-font);
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-	}
-	.title {
-		display: flex;
-		align-items: center;
-		height: 24px;
-	}
-	.section-title {
-		margin-top: var(--cd-space-6);
 		color: var(--cd-fg-2);
 	}
 	.section-title:first-child {
@@ -304,7 +306,10 @@
 	}
 	.handoff {
 		display: grid;
+		flex: none;
 		gap: var(--cd-space-4);
+		padding: var(--cd-space-8) var(--cd-space-12) var(--cd-space-10);
+		border-bottom: 1px solid var(--cd-divider);
 	}
 	.hint {
 		color: var(--cd-fg-2);

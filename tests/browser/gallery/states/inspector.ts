@@ -108,12 +108,13 @@ pickedState({
 });
 inspectorState(
 	'narrow-one-column',
-	'Edit mode at an 820px-wide viewport (inspector about 246px): the fields stack in one column.',
+	'Edit mode, the inspector handle at its 240px min (Home): the fields stack in one column.',
 	async (session) => {
 		const { page } = session;
-		await page.setViewportSize({ width: 820, height: 800 });
 		await openEditMode(session);
 		await pickToEdit(page, '#title');
+		await page.getByRole('separator', { name: 'Resize inspector' }).focus();
+		await page.keyboard.press('Home');
 		await settle(page);
 		await session.shoot({ closeup: await boxOf(inspector(page)) });
 	},

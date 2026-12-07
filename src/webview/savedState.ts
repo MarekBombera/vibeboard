@@ -22,6 +22,7 @@ import {
 	isRecord,
 } from './frame/frameMessages';
 import { pickFieldsSchema } from './frame/frameMessageSchema';
+import { PANEL_LIMITS, type PanelId, type PanelWidths } from './panelWidths';
 import { MAX_STAGE_ZOOM, MIN_FRAME_HEIGHT, MIN_STAGE_ZOOM, type StageView } from './stageGeometry';
 
 // Webview state (getState / setState) survives a tab switch, which reloads the webview. Read it
@@ -219,4 +220,25 @@ export const parseSavedSeenPages = (state: unknown): SeenPages | undefined => {
 		),
 	);
 	return seen.size === 0 ? undefined : seen;
+};
+
+const parsePanelWidth = (value: unknown, panel: PanelId): number => {
+	const limits = PANEL_LIMITS[panel];
+	return typeof value === 'number' &&
+		Number.isSafeInteger(value) &&
+		value >= limits.min &&
+		value <= limits.max
+		? value
+		: limits.default;
+};
+
+// The `panelWidths` key ({ comments, inspector }, integer px). Per field: an integer within that
+// panel's limits is kept, anything else (missing, corrupt) reads as its default.
+export const parseSavedPanelWidths = (state: unknown): PanelWidths => {
+	const saved: Record<string, unknown> =
+		isRecord(state) && isRecord(state.panelWidths) ? state.panelWidths : {};
+	return {
+		comments: parsePanelWidth(saved.comments, 'comments'),
+		inspector: parsePanelWidth(saved.inspector, 'inspector'),
+	};
 };

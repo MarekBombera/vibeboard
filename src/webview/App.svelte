@@ -11,6 +11,7 @@
 		PanelAgentStatus,
 	} from './hostMessages';
 	import { PagesMenuState } from './pagesMenuState.svelte';
+	import { PanelWidthsState } from './panelWidths.svelte';
 	import { isPageChange, nextPageStart, type PageStart } from './pageStart';
 
 	// The state that spans pages. Everything bound to one page lives in DesignPage.
@@ -35,6 +36,7 @@
 	});
 	let page: DesignPage | undefined = $state.raw();
 	const pages = new PagesMenuState({ stagedPageId: () => stage.pageId });
+	const widths = new PanelWidthsState();
 
 	const NO_IFRAMES: ReadonlyMap<string, HTMLIFrameElement> = new Map();
 
@@ -130,5 +132,5 @@
 </script>
 
 {#key stage.pageId}
-	<DesignPage bind:this={page} start={stage} {mcpUnavailable} {handoffStale} {agentStatus} {pages} />
+	<DesignPage bind:this={page} start={stage} {mcpUnavailable} {handoffStale} {agentStatus} {pages} {widths} />
 {/key}

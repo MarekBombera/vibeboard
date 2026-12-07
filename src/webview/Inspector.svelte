@@ -12,12 +12,15 @@
 		type SelectOption,
 	} from './editInspector';
 	import { InspectorFocus } from './inspectorFocus.svelte';
+	import type { HandleProps } from './panelWidths';
 	import Button from './ui/Button.svelte';
 	import EmptyState from './ui/EmptyState.svelte';
 	import Field from './ui/Field.svelte';
 	import IconButton from './ui/IconButton.svelte';
 	import { ignoreKeyRepeat } from './ui/keyRepeat';
 	import Message from './ui/Message.svelte';
+	import PanelHeader from './ui/PanelHeader.svelte';
+	import ResizeHandle from './ui/ResizeHandle.svelte';
 	import { ariaKeyshortcuts, type Platform, shortcutTitle } from './shortcuts';
 	import type { HistoryTarget } from './undoRedo';
 
@@ -46,6 +49,10 @@
 		onUndo: () => void;
 		onRedo: () => void;
 		platform: Platform;
+		// Its fitted width, effective max and resize callbacks (panelWidths.svelte.ts).
+		resize: HandleProps;
+		// Leaves Edit mode.
+		onClose: () => void;
 	};
 
 	let {
@@ -66,11 +73,15 @@
 		onUndo,
 		onRedo,
 		platform,
+		resize,
+		onClose,
 	}: Props = $props();
 
 	const fieldId = $props.id();
 
 	const view = $derived(inspectorView(pick, drafted));
+	// The header's context line; an empty view has none.
+	const targetName = $derived(view.kind === 'empty' ? undefined : view.target);
 
 	const handoff = new InspectorFocus({ fieldId, view: () => view, pick: () => pick });
 
@@ -171,47 +182,63 @@
 	{/if}
 {/snippet}
 
-<aside aria-label="Inspector" data-cd-inspector onblurcapture={handoff.recordTab}>
-	<div class="head">
-		<p class="title">Inspector</p>
-		<span class="steps">
-			<span class="history">
-				<IconButton
-					icon="undo"
-					label={historyLabel('Undo')}
-					title={shortcutTitle(historyLabel('Undo'), 'undo', platform)}
-					aria-keyshortcuts={ariaKeyshortcuts('undo', platform)}
-					aria-disabled={!canUndo}
-					onclick={() => runIf(canUndo, onUndo)}
-				/>
-				<IconButton
-					icon="redo"
-					label={historyLabel('Redo')}
-					title={shortcutTitle(historyLabel('Redo'), 'redo', platform)}
-					aria-keyshortcuts={ariaKeyshortcuts('redo', platform)}
-					aria-disabled={!canRedo}
-					onclick={() => runIf(canRedo, onRedo)}
-				/>
-			</span>
+{#snippet headActions()}
+	<span class="steps">
+		<span class="history">
 			<IconButton
-				icon="arrow-up"
-				label="Select parent element"
-				aria-disabled={pick === undefined}
-				onclick={() => runIf(pick !== undefined, onParent)}
+				icon="undo"
+				label={historyLabel('Undo')}
+				title={shortcutTitle(historyLabel('Undo'), 'undo', platform)}
+				aria-keyshortcuts={ariaKeyshortcuts('undo', platform)}
+				aria-disabled={!canUndo}
+				onclick={() => runIf(canUndo, onUndo)}
 			/>
 			<IconButton
-				icon="arrow-down"
-				label="Select child element"
-				aria-disabled={pick === undefined}
-				onclick={() => runIf(pick !== undefined, onChild)}
+				icon="redo"
+				label={historyLabel('Redo')}
+				title={shortcutTitle(historyLabel('Redo'), 'redo', platform)}
+				aria-keyshortcuts={ariaKeyshortcuts('redo', platform)}
+				aria-disabled={!canRedo}
+				onclick={() => runIf(canRedo, onRedo)}
 			/>
 		</span>
-		{#if view.kind !== 'empty'}
-			<!-- The selected tag answers "what am I editing"; the frame is context. -->
-			<p class="target">{frameLabel} › <b>{view.target}</b></p>
-		{/if}
-		<p class="visually-hidden" aria-live="polite">{announcement}</p>
-	</div>
+		<IconButton
+			icon="arrow-up"
+			label="Select parent element"
+			aria-disabled={pick === undefined}
+			onclick={() => runIf(pick !== undefined, onParent)}
+		/>
+		<IconButton
+			icon="arrow-down"
+			label="Select child element"
+			aria-disabled={pick === undefined}
+			onclick={() => runIf(pick !== undefined, onChild)}
+		/>
+	</span>
+{/snippet}
+
+{#snippet target()}
+	<!-- The selected tag answers "what am I editing"; the frame is context. -->
+	<p class="target">{frameLabel} › <b>{targetName}</b></p>
+{/snippet}
+
+<aside
+	aria-label="Inspector"
+	data-cd-inspector
+	style:width="{resize.value}px"
+	onblurcapture={handoff.recordTab}
+>
+	<ResizeHandle label="Resize inspector" {...resize} />
+	<PanelHeader
+		title="Inspector"
+		actions={headActions}
+		context={targetName === undefined ? undefined : target}
+		closeLabel="Close inspector"
+		closeTitle={shortcutTitle('Close inspector', 'mode-edit', platform)}
+		closeKeyshortcuts={ariaKeyshortcuts('mode-edit', platform)}
+		{onClose}
+	/>
+	<p class="visually-hidden" aria-live="polite">{announcement}</p>
 	<!-- Focus on any control re-describes the pick, so a draft or choice starts from fresh style. -->
 	<div class="body" onfocusin={onFieldFocus}>
 		<!-- ponytail: a reload that empties the pick unmounts a focused field and focus falls to body;
@@ -343,12 +370,11 @@
 <style>
 	/* After the comments panel (order 1), so it is the right edge. */
 	aside {
+		position: relative;
 		order: 2;
 		display: flex;
 		flex: none;
 		flex-direction: column;
-		width: var(--cd-inspector-w);
-		max-width: 30%;
 		box-sizing: border-box;
 		/* The field grid goes to one column when a narrow panel squeezes the inspector (R17). */
 		container-type: inline-size;
@@ -359,16 +385,6 @@
 	p {
 		margin: 0;
 	}
-	.head {
-		display: grid;
-		flex: none;
-		grid-template-columns: 1fr auto;
-		align-items: center;
-		gap: var(--cd-space-4) var(--cd-space-8);
-		padding: var(--cd-space-8) var(--cd-space-12) var(--cd-space-10);
-		border-bottom: 1px solid var(--cd-divider);
-	}
-	.title,
 	.section-title {
 		font: var(--cd-weight-strong) var(--cd-fs-xs) / var(--cd-lh-sm) var(--cd-font);
 		letter-spacing: 0.04em;
@@ -385,7 +401,6 @@
 		border-inline-end: 1px solid var(--cd-divider);
 	}
 	.target {
-		grid-column: 1 / -1;
 		overflow: hidden;
 		color: var(--cd-fg-2);
 		font-size: var(--cd-fs-sm);

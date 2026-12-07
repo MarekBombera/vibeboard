@@ -222,6 +222,10 @@ const SIBLINGS_TITLE = 'arrows step parent, child and siblings in a three-child 
 const RENAME_TITLE = 'F2 on a stop opens the rename field; Enter posts frame:rename';
 const DELETE_TITLE = 'Delete posts frame:delete with the hash; Undo restores and focuses the label';
 
+// 13k's handle rows are proven in sidePanels.spec.ts.
+const HANDLE_KEYS_TITLE =
+	'each handle: Tab reaches it; arrows, Shift+arrows, Home and End resize it';
+
 // The stop and in-frame rows: the test that proves each.
 const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId>, string> = {
 	'frame-enter': ENTER_TITLE,
@@ -233,6 +237,8 @@ const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId>, string> = {
 	'pick-child': SIBLINGS_TITLE,
 	'pick-prev': SIBLINGS_TITLE,
 	'pick-next': SIBLINGS_TITLE,
+	'panel-resize': HANDLE_KEYS_TITLE,
+	'panel-resize-ends': HANDLE_KEYS_TITLE,
 };
 
 test('every keyed row of the key table has an expectation here', () => {

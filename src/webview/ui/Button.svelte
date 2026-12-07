@@ -6,9 +6,12 @@
 	import type { IconName } from './icons';
 
 	// `disabled` and `aria-disabled` pass through untouched, so callers keep their own click guards.
-	// Prefer aria-disabled: a disabled focused button drops focus to body.
+	// Prefer aria-disabled: a disabled focused button drops focus to body. The `count` badge after
+	// the label is visual only, so the caller's aria-label says any count it shows:
+	// "Comments, 3 unresolved".
 	type CommonProps = Omit<HTMLButtonAttributes, 'class' | 'children'> & {
 		icon?: IconName;
+		count?: number;
 		pending?: boolean;
 		block?: boolean;
 		children: Snippet;
@@ -28,6 +31,7 @@
 		size = 'md',
 		tone,
 		icon,
+		count = 0,
 		pending = false,
 		block = false,
 		children,
@@ -51,7 +55,7 @@
 		<Icon name="spinner" />
 	{:else if icon !== undefined}
 		<Icon name={icon} />
-	{/if}{@render children()}
+	{/if}{@render children()}{#if count > 0}<span class="count">{count}</span>{/if}
 </button>
 
 <style>
@@ -119,8 +123,9 @@
 	.variant-ghost.agent > :global(svg) {
 		color: var(--cd-agent);
 	}
-	/* A toggle (aria-pressed) uses VS Code's option style, as IconButton does. */
-	.button[aria-pressed='true'] {
+	/* A toggle (aria-pressed, or aria-expanded on a disclosure) uses VS Code's option style, as
+	   IconButton does. */
+	.button:is([aria-pressed='true'], [aria-expanded='true']) {
 		background: var(--cd-toggle-on-bg);
 		border-color: var(--cd-toggle-on-edge);
 		color: var(--cd-toggle-on-fg);
@@ -163,5 +168,17 @@
 	}
 	.button[aria-busy='true'] {
 		cursor: progress;
+	}
+	.count {
+		box-sizing: border-box;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 var(--cd-space-4);
+		border-radius: var(--cd-radius-pill);
+		background: var(--cd-count-bg);
+		color: var(--cd-count-fg);
+		font: var(--cd-weight-strong) var(--cd-fs-xs) / 16px var(--cd-font);
+		font-variant-numeric: tabular-nums;
+		text-align: center;
 	}
 </style>

@@ -137,20 +137,23 @@ export class PageKeys {
 		return step !== undefined;
 	};
 
+	// Shift+C and the panel's close button. Closing the panel from inside it unmounts what held
+	// focus: it goes to the stage.
+	toggleCommentsPanel = (): void => {
+		const inPanel = document.activeElement?.closest('#cd-comments-panel') != null;
+		this.#comments.handleToggleCommentsPanel();
+		if (inPanel) {
+			this.#pinThread.stage?.focusViewport();
+		}
+	};
+
 	// The dispatch map: one action per table row the chrome runs (undo / redo have their own path).
 	// False means not handled (the key is not prevented).
 	readonly #actions: Record<ActionId, (from: string | undefined) => boolean | void> = {
 		'mode-interact': () => this.#picker.handleChooseMode('interact'),
 		'mode-edit': () => this.#picker.handleChooseMode('edit'),
 		'mode-comment': () => this.#picker.handleChooseMode('comment'),
-		'comments-panel': () => {
-			// Closing the panel from inside it unmounts what held focus: it goes to the stage.
-			const inPanel = document.activeElement?.closest('#cd-comments-panel') != null;
-			this.#comments.handleToggleCommentsPanel();
-			if (inPanel) {
-				this.#pinThread.stage?.focusViewport();
-			}
-		},
+		'comments-panel': () => this.toggleCommentsPanel(),
 		'fit-all': () => this.#canvas.handleFit(),
 		'zoom-selection': () => this.#zoomToSelection(),
 		'zoom-100': () => this.#canvas.handlePreset(1),

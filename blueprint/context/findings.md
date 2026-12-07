@@ -351,3 +351,27 @@
 **Suggested fix:** Reword and move as noted.
 **Resolution:** Fixed: orphan line removed, own stamp test, 95 MB, wording narrowed (a toggle between stamp and load still waits for the answer; scripted clicks and pointer events pass, keys forwarded by the runtime still do not), ponytail names the hover too, rule 08 catalog lists `FRAME_MODE_ATTRIBUTE`, init-script comment notes it runs in frames too.
 
+
+### F-388 [P3] fixed - Nothing fails if a handle key stops being prevented
+
+**File:** src/webview/panelWidths.svelte.ts:64 (`handleKey`'s `event.preventDefault()`); tests/browser/sidePanels.spec.ts:156
+**Found:** 2026-12-07 by /audit (scope: current; lens: all; 13k side panels)
+**Why it matters:** The prevent is what makes the page dispatcher ignore a taken key. Without it, `←` / `→` on a focused inspector handle in Edit mode with a pick would resize the panel and also step the pick to its sibling (`pick-prev` / `pick-next` are `anywhere` bubble rows). Probe: deleting that line left "each handle: Tab reaches it..." and "E on a focused inspector handle leaves Edit" green, because the handle test runs in Edit mode with no pick.
+**Suggested fix:** In the handle-keys test (or one small sibling) pick an element in Edit mode, press `ArrowLeft` on the inspector handle and assert the pick (inspector target text) is unchanged.
+**Resolution:** Fixed: sidePanels.spec "an arrow on the inspector handle resizes it, is prevented and leaves the pick alone" (Edit mode, a pick, ArrowLeft on the inspector handle: the panel grows 8 px, the key reaches the window already prevented, the pick and its target text are unchanged); it fails with `event.preventDefault()` removed from `handleKey`. Note: in this tree plain-arrow sibling picks are `in-frame` rows, so a handle arrow never stepped the pick; the observable the prevent protects is `defaultPrevented` at the window (the dispatcher's only check), so the test asserts that.
+
+### F-389 [P3] fixed - `HandleProps` retypes `ResizeHandle`'s props
+
+**File:** src/webview/panelWidths.svelte.ts:14; src/webview/ui/ResizeHandle.svelte:8
+**Found:** 2026-12-07 by /audit (scope: current; lens: quality)
+**Why it matters:** The same nine fields (value, min, max, onkeydown, four drag callbacks, ondblclick) are declared twice, so a change to one compiles only until the spread mismatches; rule 05 treats a twin definition as a bug.
+**Suggested fix:** Derive it: `Omit<ComponentProps<typeof ResizeHandle>, 'label'>` (or export the primitive's `Props` type and omit `label`). Nothing is lost.
+**Resolution:** Fixed: `HandleProps` is declared once in `panelWidths.ts` and `ui/ResizeHandle.svelte` types its props as `HandleProps & { label: string }`; the suggested `ComponentProps<typeof ResizeHandle>` left the type-aware lint reading `any` from a `.ts` module.
+
+### F-390 [P3] fixed - Inspector's `target` snippet re-checks the condition its caller already gates on
+
+**File:** src/webview/Inspector.svelte (`{#snippet target()}` and `context={view.kind === 'empty' ? undefined : target}`)
+**Found:** 2026-12-07 by /audit (scope: current; lens: quality)
+**Why it matters:** `PanelHeader` renders `context` only when given, and the caller passes `target` only when `view.kind !== 'empty'`, so the `{#if view.kind !== 'empty'}` inside the snippet is dead; two places must agree.
+**Suggested fix:** Drop the `{#if}` inside the snippet (keep the caller's gate).
+**Resolution:** Fixed: dropping the inner check alone failed svelte-check (it narrowed `view` for `view.target`), so a `targetName` derived (undefined for an empty view) now feeds both the caller's gate and the snippet; the snippet has no second condition. svelte-autofixer clean on Inspector.svelte and ResizeHandle.svelte.

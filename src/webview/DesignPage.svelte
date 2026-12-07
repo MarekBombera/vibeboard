@@ -44,6 +44,7 @@
 	import { isPageComments, type PageStart } from './pageStart';
 	import PagesMenu from './PagesMenu.svelte';
 	import type { PagesMenuState } from './pagesMenuState.svelte';
+	import type { PanelWidthsState } from './panelWidths.svelte';
 	import Pins from './Pins.svelte';
 	import { PinThread } from './pinThread.svelte';
 	import Stage from './Stage.svelte';
@@ -53,19 +54,21 @@
 
 	// One page's chrome. App remounts it ({#key}) for another page, so nothing here outlives its
 	// page: frames, iframes, picks, pins, threads, composers, drafts and requests all start again.
-	// `pages` is App's: the page menu spans pages.
+	// `pages` and `widths` are App's: the page menu and the side-panel widths span pages.
 	let {
 		start,
 		mcpUnavailable,
 		handoffStale,
 		agentStatus,
 		pages,
+		widths,
 	}: {
 		start: PageStart;
 		mcpUnavailable: boolean;
 		handoffStale: boolean;
 		agentStatus: PanelAgentStatus;
 		pages: PagesMenuState;
+		widths: PanelWidthsState;
 	} = $props();
 
 	// Read once, untracked: App never changes a mounted page's start (another page remounts), and
@@ -292,6 +295,21 @@
 		applyComments(startComments);
 	}
 
+	// The side panels fit the workspace so the stage keeps its floor (13k).
+	const fit = $derived(
+		widths.fitted(comments.commentsPanelOpen, picker.picking.mode === 'edit'),
+	);
+
+	// Measured at once, so the first paint is fitted before the Stage's first measure.
+	const measureWorkspace = (node: HTMLElement): (() => void) => {
+		widths.workspace = node.clientWidth;
+		const observer = new ResizeObserver(() => {
+			widths.workspace = node.clientWidth;
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
+	};
+
 	// Idempotent body styles: safe on every mount.
 	canvas.installScrollSink();
 </script>
@@ -349,7 +367,7 @@
 />
 <!-- The inspector (Edit mode only) and the panel come first (Tab order inspector → panel → stage);
      CSS order draws them on the right, the inspector at the edge. -->
-<div class="workspace">
+<div class="workspace" {@attach measureWorkspace}>
 	{#if picker.picking.mode === 'edit'}
 		{const pick = $derived(picker.picking.pick)}
 		<Inspector
@@ -370,6 +388,8 @@
 			onUndo={() => edit.handleHistoryStep('undo')}
 			onRedo={() => edit.handleHistoryStep('redo')}
 			{platform}
+			resize={widths.handle('inspector', fit)}
+			onClose={() => picker.handleChooseMode('interact')}
 		/>
 	{/if}
 	<CommentsPanel
@@ -390,6 +410,9 @@
 		summary={comments.summary}
 		onCopy={comments.handleCopy}
 		onCopyOpen={comments.handleCopyOpen}
+		resize={widths.handle('comments', fit)}
+		{platform}
+		onClose={keys.toggleCommentsPanel}
 	/>
 	<Stage
 		bind:this={pinThread.stage}
@@ -534,6 +557,8 @@
 		display: flex;
 		flex: 1 1 auto;
 		min-height: 0;
+		/* 13k-D3: too narrow for the panels' mins, the rightmost panel clips; the page never scrolls. */
+		overflow: hidden;
 		background: var(--cd-bg-stage);
 	}
 	.toasts {

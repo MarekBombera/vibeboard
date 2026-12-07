@@ -7,6 +7,7 @@ import {
 	escapeStep,
 	hintRows,
 	type MatchContext,
+	matchHandleKey,
 	matchShortcut,
 	SHORTCUTS,
 	sheetGroups,
@@ -168,4 +169,32 @@ test('hintRows: the Edit pick hint, else empty', () => {
 	);
 	assert.equal(hintRows({ mode: 'edit', hasPick: false }), '');
 	assert.equal(hintRows({ mode: 'comment', hasPick: true }), '');
+});
+
+test('13k: matchHandleKey maps handle keys to width steps; matchShortcut never returns them', () => {
+	assert.equal(matchHandleKey(input({ key: 'ArrowLeft' })), 'grow');
+	assert.equal(matchHandleKey(input({ key: 'ArrowRight', shiftKey: true })), 'shrink-large');
+	assert.equal(
+		matchHandleKey(input({ key: 'ArrowLeft', shiftKey: true, repeat: true })),
+		'grow-large',
+	);
+	assert.equal(matchHandleKey(input({ key: 'Home' })), 'min');
+	assert.equal(matchHandleKey(input({ key: 'End' })), 'max');
+	assert.equal(matchHandleKey(input({ key: 'ArrowLeft', altKey: true })), undefined);
+	assert.equal(matchHandleKey(input({ key: 'ArrowUp' })), undefined);
+	assert.equal(matchHandleKey(input({ key: 'e' })), undefined);
+	for (const zone of ['chrome', 'frame-stop'] as const) {
+		for (const key of ['Home', 'End']) {
+			assert.equal(match({ key, zone }), undefined);
+		}
+		assert.notEqual(match({ key: 'ArrowLeft', zone }), 'panel-resize');
+	}
+	const view = sheetGroups('mac').find((group) => group.group === 'View');
+	assert.deepEqual(
+		view?.rows.filter((row) => row.id.startsWith('panel-')).map((row) => row.keys),
+		[
+			['←', '→'],
+			['Home', 'End'],
+		],
+	);
 });

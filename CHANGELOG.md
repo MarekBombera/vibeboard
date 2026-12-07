@@ -22,6 +22,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Agent work awareness: a chip with **Show** for Agent frames off screen, a dot on each frame label the Agent added or changed until you see it, a dot on the Pages button and row for changes on another page, and a badge on the Vibeboard Activity Bar icon (with `updated` Pages rows) while the panel is not visible.
 - Placing or dragging a frame never moves another frame: frames nobody placed are pinned where they stand. Agents fill a page's blank starter frame instead of adding beside it, and Codex finds Vibeboard from its first instruction line.
 - Frame rename and delete: F2 or a double-click on a frame's title renames it; Delete or Backspace on its focused title (or the title's right-click menu) deletes it, with an **Undo** toast. Deleted files move to `.vibeboard/deleted/` and are never destroyed. New MCP tool `delete_artboard` (16 tools).
+- Side panels: the toolbar's comments toggle reads **Comments** with its unresolved count; the comments panel and the inspector share one header with a close button (its tooltip names the key: `Shift+C`, `E`); drag a panel's left edge, or focus it and use `←` / `→` (Shift: 64 px), `Home` / `End`, to resize it (double-click resets). The canvas keeps at least 320 px, and each panel's width is kept while the Vibeboard tab stays open.
 
 ## [0.5.0]
 

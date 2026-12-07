@@ -221,8 +221,9 @@ test('the field grid is one column when the inspector is under 260px', async ({ 
 		boxOf(inspector(page).locator(`.field:has([data-cd-field="${name}"])`));
 	// 296px: Size and Color side by side.
 	expect((await fieldBox('color')).x).toBeGreaterThan((await fieldBox('font-size')).x);
-	// 30% of 820px is about 246px.
-	await page.setViewportSize({ width: 820, height: 720 });
+	// 13k: the inspector's handle at its narrowest is 240px.
+	await page.getByRole('separator', { name: 'Resize inspector' }).focus();
+	await page.keyboard.press('Home');
 	await expect.poll(async () => (await boxOf(inspector(page))).width).toBeLessThan(260);
 	await expect.poll(async () => (await fieldBox('color')).x).toBe((await fieldBox('font-size')).x);
 	expect((await fieldBox('color')).y).toBeGreaterThan((await fieldBox('font-size')).y);
