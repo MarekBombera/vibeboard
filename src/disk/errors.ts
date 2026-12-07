@@ -246,10 +246,60 @@ export class ConflictError extends VibeboardError {
 		options?: { cause?: unknown },
 	) {
 		super(
-			`Artboard "${artboardId}" is stale. Call read_artboard, then retry update_artboard with the current baseGeneration.`,
+			`Artboard "${artboardId}" changed since your base. Call read_artboard, then redo your change against the new version.`,
 			options,
 		);
 		this.name = 'ConflictError';
+	}
+}
+
+// edit_artboard copy names the index (0-based, like the array), never the HTML or the find text.
+export class FindNotFoundError extends VibeboardError {
+	readonly code = 'FIND_NOT_FOUND' as const;
+
+	readonly artboardId: string;
+
+	readonly index: number;
+
+	constructor(
+		{ artboardId, index }: { artboardId: string; index: number },
+		options?: { cause?: unknown },
+	) {
+		super(
+			`edit_artboard edits[${index}].find was not found in artboard "${artboardId}" (each find is matched against the document after the edits before it). Nothing was written. Read the artboard again and copy the text exactly: whitespace and line endings (\\r\\n or \\n) count.`,
+			options,
+		);
+		this.name = 'FindNotFoundError';
+		this.artboardId = artboardId;
+		this.index = index;
+	}
+}
+
+export class FindAmbiguousError extends VibeboardError {
+	readonly code = 'FIND_AMBIGUOUS' as const;
+
+	readonly artboardId: string;
+
+	readonly index: number;
+
+	readonly offsets: readonly [number, number];
+
+	constructor(
+		{
+			artboardId,
+			index,
+			offsets,
+		}: { artboardId: string; index: number; offsets: readonly [number, number] },
+		options?: { cause?: unknown },
+	) {
+		super(
+			`edit_artboard edits[${index}].find occurs more than once in artboard "${artboardId}" (at offsets ${offsets[0]} and ${offsets[1]} of the document after the edits before it). Nothing was written. Add surrounding text so it occurs exactly once.`,
+			options,
+		);
+		this.name = 'FindAmbiguousError';
+		this.artboardId = artboardId;
+		this.index = index;
+		this.offsets = offsets;
 	}
 }
 

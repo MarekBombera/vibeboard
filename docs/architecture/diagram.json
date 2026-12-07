@@ -602,7 +602,7 @@
 			"title": "Disk is the source of truth",
 			"items": [
 				"project.json names the open page; each page folder holds its manifest, canvas, comments and artboards",
-				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard and the export tail; set_artboard and set_active_artboard write without it",
+				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard, edit_artboard and the export tail; set_artboard and set_active_artboard write without it",
 				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only; the watcher opens a panel on it only when none exists, never bringing one forward"
 			]
 		},
@@ -614,7 +614,7 @@
 				"The watcher refreshes the panel only while it is open (one refresh posts a snapshot, then the comments) and the sidebar's page list on every settle",
 				"The activity-bar sidebar has a webview view and a native tree: the home view (its own bundle, strict CSP) shows the MCP status and an agent card from one host status store, posted whole as sidebar:state, and each button runs a command (Open in new window opens the panel, then moves it into its own window; Get started opens the walkthrough, as the panel empty state's Take the tour does); the Pages tree reads project.json without resolving or writing, and a row switches the open page and opens the panel",
 				"Each request with a requestId is answered once (its answer or ui:error) before the refresh it causes; page-bound requests act on the pageId they carry, never on the page open now",
-				"Edits and undo go through the same checked write as the Agent's update_artboard"
+				"Edits and undo go through the same checked write as the Agent's update_artboard and edit_artboard"
 			]
 		},
 		{

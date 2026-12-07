@@ -6,6 +6,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- New MCP tool `edit_artboard`: a small change to an artboard of any size is one small call of exact find-and-replace edits (all or nothing, checked against `baseHash`), and the result carries the new `generation` and `hash`, never the HTML. Copied comment prompts now name it and open with a line saying they come from Vibeboard.
 - MCP prompts `design` and `handoff`: clients that support MCP prompts show them as slash commands. Each one points the agent to the vibeboard skill.
 - One-click agent connect: the sidebar's **Connect Claude Code** / **Connect Codex** open a terminal with the `mcp add` command typed in, **Reconnect** replaces an out-of-date entry, and **Copy MCP setup** covers other agents. Entries point at a stable server copy in `~/.vibeboard/server/`, refreshed on every activation, so they survive extension updates.
 - Connect for more agents: Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get the same **Connect** / **Reconnect** as Claude Code and Codex, shown in the sidebar when their CLI is on `PATH` or an entry exists, and always in the Command Palette.

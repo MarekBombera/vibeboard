@@ -150,6 +150,9 @@ export const MAX_POSTED_ARTBOARD_HTML_CHARS = 1_500_000;
 // margin; upgrade path: subtract the escaped length of the other fields from the effective limit.
 export const MAX_READ_UNITS = 22_528;
 
+// edit_artboard's cap on edits per call (13e).
+export const MAX_PATCH_EDITS = 50;
+
 // comments.json comment `status` and reply `author` values; the chrome's message types derive from
 // them too.
 export const COMMENT_STATUSES = ['open', 'sent', 'resolved'] as const;

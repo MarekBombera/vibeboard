@@ -13,6 +13,7 @@ import {
 	FIRST_PAGE_ID,
 	VIBEBOARD_DIR,
 	LOCK_FILE,
+	MAX_PATCH_EDITS,
 	MAX_READ_UNITS,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
@@ -25,6 +26,7 @@ import {
 } from './mcpIdentity';
 import {
 	DELETE_ARTBOARD_TOOL,
+	EDIT_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
 	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
@@ -1023,5 +1025,171 @@ test('list_artboards size and hash equal read_artboard, upper-case stored hashes
 			{ size: broken?.size, hash: broken?.hash, generation: broken?.generation },
 			{ size: '<p>broken</p>'.length, hash: hashHtml('<p>broken</p>'), generation: undefined },
 		);
+	});
+});
+
+const pageOneHtmlPath = (workspaceRoot: string, artboardId: string): string =>
+	join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, artboardId));
+
+test('edit_artboard splices one value into a big artboard and returns generation and hash only', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const filler = `<p>${'x'.repeat(150_000)}</p>`;
+		const html = `<style>.cta{color:#c00}</style>${filler}`;
+		assert.ok(html.length > 150_000);
+		const created = assertToolSuccess(await seedArtboard(client, 'big', html));
+		const body = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'big',
+				baseHash: created.hash,
+				edits: [{ find: 'color:#c00', replace: 'color:#0a0' }],
+			}),
+		);
+		const onDisk = await readFile(pageOneHtmlPath(workspaceRoot, 'big'), 'utf8');
+		assert.equal(onDisk, `<style>.cta{color:#0a0}</style>${filler}`);
+		assert.deepEqual(body, {
+			artboardId: 'big',
+			generation: Number(created.generation) + 1,
+			hash: hashHtml(onDisk),
+			changed: true,
+			page: PAGE_ONE,
+		});
+	});
+});
+
+test('edit_artboard: a stale base is conflict, an ambiguous find writes nothing, $& lands literally', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const html = '<p>a</p><p>a</p><i>b</i>';
+		const created = assertToolSuccess(await seedArtboard(client, 'hero', html));
+		const htmlPath = pageOneHtmlPath(workspaceRoot, 'hero');
+		requireErrorCode(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: hashHtml('<p>older</p>'),
+				edits: [{ find: '<i>b</i>', replace: '' }],
+			}),
+			'conflict',
+		);
+		const ambiguous = requireErrorCode(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: created.hash,
+				edits: [{ find: '<p>a</p>', replace: '' }],
+			}),
+			'FIND_AMBIGUOUS',
+		);
+		assert.equal(ambiguous.artboardId, 'hero');
+		assert.match(String(ambiguous.message), /edits\[0\]\.find .* offsets 0 and 8 /);
+		assert.equal(await readFile(htmlPath, 'utf8'), html);
+		assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: created.hash,
+				edits: [{ find: 'b', replace: '$&' }],
+			}),
+		);
+		assert.equal(await readFile(htmlPath, 'utf8'), '<p>a</p><p>a</p><i>$&</i>');
+	});
+});
+
+test('edit_artboard accepts a find and a replace of exactly MAX_READ_UNITS', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const atCap = 'x'.repeat(MAX_READ_UNITS);
+		const created = assertToolSuccess(await seedArtboard(client, 'cap', `<p>${atCap}</p>`));
+		const body = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'cap',
+				baseHash: created.hash,
+				edits: [{ find: atCap, replace: 'y'.repeat(MAX_READ_UNITS) }],
+			}),
+		);
+		assert.equal(body.changed, true);
+		assert.equal(
+			await readFile(pageOneHtmlPath(workspaceRoot, 'cap'), 'utf8'),
+			`<p>${'y'.repeat(MAX_READ_UNITS)}</p>`,
+		);
+	});
+});
+
+test('edit_artboard refuses malformed args with the authored message and writes nothing', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const created = assertToolSuccess(await seedArtboard(client, 'hero', '<p>a</p>'));
+		const base = { artboardId: 'hero', baseHash: created.hash };
+		const edit = { find: 'a', replace: 'b' };
+		const editsMessage = `edits must be an array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects. Fix args and retry.`;
+		const entryMessage =
+			'Each edits entry must be an object { find, replace }. Fix args and retry.';
+		const findMessage =
+			'edits[].find must be 1 to 22,528 UTF-16 units of exact text with no lone surrogate. Fix args and retry.';
+		const replaceMessage =
+			'edits[].replace must be at most 22,528 UTF-16 units with no lone surrogate. Fix args and retry.';
+		const overCap = 'x'.repeat(MAX_READ_UNITS + 1);
+		const cases: [Record<string, unknown>, string][] = [
+			[base, editsMessage],
+			[{ ...base, edits: [] }, editsMessage],
+			[{ ...base, edits: Array(MAX_PATCH_EDITS + 1).fill(edit) }, editsMessage],
+			[{ ...base, edits: ['x'] }, entryMessage],
+			[{ ...base, edits: [null] }, entryMessage],
+			[{ ...base, edits: [{ find: '', replace: 'b' }] }, findMessage],
+			[{ ...base, edits: [{ find: overCap, replace: 'b' }] }, findMessage],
+			[{ ...base, edits: [{ find: 'a', replace: overCap }] }, replaceMessage],
+			[{ ...base, edits: [{ find: 'a\uD800', replace: 'b' }] }, findMessage],
+			[{ ...base, edits: [{ find: 'a', replace: '\uDC00' }] }, replaceMessage],
+			[
+				{ artboardId: 'hero', baseHash: 'sha256:xyz', edits: [edit] },
+				'baseHash must be sha256: plus 64 hex characters. Fix args and retry.',
+			],
+			[
+				{ ...base, edits: [{ ...edit, replaceAll: true }] },
+				'edit_artboard does not take replaceAll. Fix args and retry.',
+			],
+		];
+		for (const [args, message] of cases) {
+			const body = requireErrorCode(
+				await callArtboardTool(client, EDIT_ARTBOARD_TOOL, args),
+				'INVALID_ARGS',
+			);
+			assert.equal(body.message, message, JSON.stringify(args).slice(0, 120));
+		}
+		assert.equal(await readFile(pageOneHtmlPath(workspaceRoot, 'hero'), 'utf8'), '<p>a</p>');
+	});
+});
+
+test('edit_artboard with pageId edits that page and leaves the open page and the panel alone', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		const created = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: '<p>side</p>',
+				pageId: 'page-2',
+			}),
+		);
+		const projectPath = join(workspaceRoot, VIBEBOARD_DIR, 'project.json');
+		const projectBefore = await readFile(projectPath, 'utf8');
+		const body = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				baseHash: created.hash,
+				edits: [{ find: 'side', replace: 'edited' }],
+				pageId: 'page-2',
+			}),
+		);
+		assert.deepEqual(body.page, { id: 'page-2', title: 'Page 2' });
+		assert.equal(
+			await readFile(join(workspaceRoot, ...artboardHtmlPathSegments('page-2', 'side')), 'utf8'),
+			'<p>edited</p>',
+		);
+		assert.equal(await readFile(projectPath, 'utf8'), projectBefore);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel')));
 	});
 });

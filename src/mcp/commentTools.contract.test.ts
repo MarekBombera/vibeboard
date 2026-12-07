@@ -43,11 +43,13 @@ import {
 	SET_ACTIVE_ARTBOARD_TOOL,
 	SET_ARTBOARD_TOOL,
 	UPDATE_ARTBOARD_TOOL,
+	EDIT_ARTBOARD_TOOL,
 } from './toolNames';
 
 const TOOL_NAMES = [
 	SET_ARTBOARD_TOOL,
 	UPDATE_ARTBOARD_TOOL,
+	EDIT_ARTBOARD_TOOL,
 	READ_ARTBOARD_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	SET_ACTIVE_ARTBOARD_TOOL,
@@ -232,7 +234,7 @@ const assertNoLeak = (result: unknown, workspaceRoot: string): void => {
 	assert.equal(/\n\s+at /.test(text), false, text);
 };
 
-test('listTools returns the 9 artboard, 3 comment, 3 page and 1 guide names', async () => {
+test('listTools returns the 10 artboard, 3 comment, 3 page and 1 guide names', async () => {
 	const client = await connectContractPair();
 	const { tools } = await client.listTools();
 	assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort());

@@ -394,7 +394,7 @@ test('copy writes the clipboard, then marks sent, then answers, then refreshes',
 	assert.deepEqual(statusAtClipboard, ['open']);
 	assert.deepEqual(storedStatuses(SECOND_PAGE_ID), ['sent']);
 	assert.deepEqual(answers(), [{ type: 'ui:copied', requestId: 'req-4', count: 1 }]);
-	assert.equal(clipboard.startsWith(`Handle vibeboard comment ${id} only.`), true);
+	assert.equal(clipboard.split('\n')[1], `Handle vibeboard comment ${id} only.`);
 	await waitForComments(1);
 	assert.deepEqual(calls, ['clipboard', 'answer:ui:copied', 'comments']);
 });

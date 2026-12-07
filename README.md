@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
-  <img src="https://img.shields.io/badge/MCP-16%20tools-0d1925?style=flat-square" alt="16 MCP tools">
+  <img src="https://img.shields.io/badge/MCP-17%20tools-0d1925?style=flat-square" alt="17 MCP tools">
 </p>
 
 <p align="center">
@@ -108,7 +108,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
 - In the popover, Shift+Enter adds a newline and Esc cancels.
 - **Comments** in the toolbar opens the panel: Reply, Resolve, Reopen, and click a comment's target to jump to its pin.
 - Comments are saved to `.vibeboard/pages/<pageId>/comments.json`. Copied comments are marked `sent`.
-- The agent calls `get_comment`, changes the target with `update_artboard`, then `resolve_comment`.
+- The agent calls `get_comment`, changes the target with `edit_artboard`, then `resolve_comment`.
 
 </details>
 
@@ -339,7 +339,7 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 ## MCP tools
 
-Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
+Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
 | Tool                  | What it does                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -347,6 +347,7 @@ Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [
 | `set_artboard`        | Create a new artboard from HTML                                                                        |
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`) |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                   |
+| `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; needs `baseHash`         |
 | `set_active_artboard` | Switch the active artboard                                                                             |
 | `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                    |
 | `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                    |
@@ -400,7 +401,7 @@ Facts, not a roadmap. The ones you are most likely to meet:
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
 - **Self-contained artboards.** No external scripts, images, fonts or stylesheets, and no inline event handlers.
 - **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
-- **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` can overwrite it.
+- **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 
 The full list, with the locking and sandbox details: [Known limits](./docs/limits.md).
 

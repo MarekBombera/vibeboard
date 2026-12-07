@@ -10,6 +10,7 @@ import { createVibeboardMcpServer } from './vibeboardMcpServer';
 const REQUIRED: Record<string, readonly string[]> = {
 	set_artboard: ['artboardId', 'html'],
 	update_artboard: ['artboardId', 'html'],
+	edit_artboard: ['artboardId', 'baseHash', 'edits'],
 	read_artboard: [],
 	list_artboards: [],
 	set_active_artboard: ['artboardId'],
@@ -75,6 +76,14 @@ test('every tool advertises a strict, typed, described input schema', async () =
 		assert.deepEqual(property('list_comments', 'status').enum, ['open', 'sent', 'resolved']);
 		assert.equal(property('set_artboard', 'pageId').pattern, '^page-[1-9][0-9]{0,5}$');
 		assert.equal(property('create_page', 'open').type, 'boolean');
+		// The lone-surrogate rule is a refine: a `pattern` would be a regex every client re-runs.
+		const editItem = property('edit_artboard', 'edits').items as {
+			properties: Record<string, Record<string, unknown>>;
+		};
+		for (const key of ['find', 'replace']) {
+			assert.equal(editItem.properties[key]?.type, 'string', key);
+			assert.equal('pattern' in (editItem.properties[key] ?? {}), false, key);
+		}
 	} finally {
 		await close();
 	}
@@ -112,6 +121,13 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 		baseHash: `sha256:${'0'.repeat(64)}`,
 		title: 'Hero',
 		viewport: '1280x800',
+		pageId: 'page-1',
+		rootPath: '/x',
+	},
+	edit_artboard: {
+		artboardId: 'hero',
+		baseHash: `sha256:${'0'.repeat(64)}`,
+		edits: [{ find: 'a', replace: '' }],
 		pageId: 'page-1',
 		rootPath: '/x',
 	},

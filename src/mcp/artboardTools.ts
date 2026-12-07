@@ -11,7 +11,14 @@ import {
 import { listArtboards } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
-import { MAX_FRAME_WIDTH, MAX_READ_UNITS, MIN_FRAME_WIDTH, isArtboardHash } from '../disk/layout';
+import { patchArtboard } from '../disk/artboardEditFs';
+import {
+	MAX_FRAME_WIDTH,
+	MAX_PATCH_EDITS,
+	MAX_READ_UNITS,
+	MIN_FRAME_WIDTH,
+	isArtboardHash,
+} from '../disk/layout';
 import { parseArtboardId } from '../disk/parse';
 import { MAX_READ_TEXT, pageArtboardRead } from '../disk/readSlice';
 import {
@@ -22,6 +29,7 @@ import {
 	zodToolInput,
 } from './mcpToolResult';
 import {
+	EDIT_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
 	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
@@ -100,6 +108,64 @@ const updateArtboardInputSchema = z.strictObject({
 		stringArg('title', 'Optional string title. Keeps the stored title when omitted.'),
 	),
 	viewport: viewportArg('Optional string viewport label. Keeps the stored viewport when omitted.'),
+	pageId: pageIdArg,
+	rootPath: rootPathArg,
+});
+
+// A refine advertises no `pattern`, and \p{Cs} runs on every Node the stdio server may meet (unlike
+// isWellFormed).
+const hasNoLoneSurrogate = (value: string): boolean => !/\p{Cs}/u.test(value);
+
+const findError = `edits[].find must be 1 to ${MAX_READ_TEXT} UTF-16 units of exact text with no lone surrogate. Fix args and retry.`;
+
+const replaceError = `edits[].replace must be at most ${MAX_READ_TEXT} UTF-16 units with no lone surrogate. Fix args and retry.`;
+
+const editsError = `edits must be an array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects. Fix args and retry.`;
+
+const findReplaceEditSchema = z.strictObject(
+	{
+		find: z
+			.string({ error: findError })
+			.check(
+				z.minLength(1, { error: findError }),
+				z.maxLength(MAX_READ_UNITS, { error: findError }),
+				z.refine(hasNoLoneSurrogate, { error: findError }),
+				z.describe(
+					'Exact text that occurs once in the document as it stands after the edits before it.',
+				),
+			),
+		replace: z
+			.string({ error: replaceError })
+			.check(
+				z.maxLength(MAX_READ_UNITS, { error: replaceError }),
+				z.refine(hasNoLoneSurrogate, { error: replaceError }),
+				z.describe('Literal replacement text; may be empty.'),
+			),
+	},
+	{ error: 'Each edits entry must be an object { find, replace }. Fix args and retry.' },
+);
+
+const editArtboardInputSchema = z.strictObject({
+	artboardId: stringArg('artboardId', 'Required string. Existing artboard id.'),
+	baseHash: z
+		.string({ error: 'baseHash must be sha256: plus 64 hex characters. Fix args and retry.' })
+		.check(
+			z.refine(isArtboardHash, {
+				error: 'baseHash must be sha256: plus 64 hex characters. Fix args and retry.',
+			}),
+			z.describe(
+				'Required string. The hash from read_artboard, list_artboards, set_artboard, update_artboard or a previous edit_artboard.',
+			),
+		),
+	edits: z
+		.array(findReplaceEditSchema, { error: editsError })
+		.check(
+			z.minLength(1, { error: editsError }),
+			z.maxLength(MAX_PATCH_EDITS, { error: editsError }),
+			z.describe(
+				`Required array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects, applied in order; all or nothing.`,
+			),
+		),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
@@ -185,6 +251,7 @@ const deleteArtboardInputSchema = z.strictObject({
 export const artboardToolInputSchemas = {
 	[SET_ARTBOARD_TOOL]: setArtboardInputSchema,
 	[UPDATE_ARTBOARD_TOOL]: updateArtboardInputSchema,
+	[EDIT_ARTBOARD_TOOL]: editArtboardInputSchema,
 	[READ_ARTBOARD_TOOL]: readArtboardInputSchema,
 	[LIST_ARTBOARDS_TOOL]: pageOnlyInputSchema,
 	[SET_ACTIVE_ARTBOARD_TOOL]: setActiveArtboardInputSchema,
@@ -245,6 +312,26 @@ export const registerArtboardTools = (server: McpServer): void => {
 				createIfFresh: false,
 				operation: ({ artboardId, html, baseGeneration, baseHash, title, viewport }, page) =>
 					updateArtboard({ page, artboardId, html, baseGeneration, baseHash, title, viewport }),
+			}),
+	);
+
+	server.registerTool(
+		EDIT_ARTBOARD_TOOL,
+		{
+			title: 'Edit artboard',
+			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees the change live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order; each find is exact text (whitespace and line endings count) that must occur exactly once in the document as it stands after the edits before it (overlaps count). Any miss (FIND_NOT_FOUND) or repeat (FIND_AMBIGUOUS) writes nothing. replace is literal ($ has no meaning). Requires baseHash; a mismatch returns conflict without writing. Returns generation and hash, never the HTML. Read exact text first with read_artboard (slices for a big frame). WORKSPACE_BUSY: retry.`,
+			inputSchema: zodToolInput(editArtboardInputSchema),
+			annotations: { destructiveHint: true, openWorldHint: false },
+		},
+		async (args) =>
+			runOnPage({
+				server,
+				tool: EDIT_ARTBOARD_TOOL,
+				schema: editArtboardInputSchema,
+				args,
+				createIfFresh: false,
+				operation: ({ artboardId, baseHash, edits }, page) =>
+					patchArtboard({ page, artboardId, baseHash, edits }),
 			}),
 	);
 

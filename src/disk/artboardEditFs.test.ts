@@ -6,13 +6,15 @@ import { dirname, join } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import type { ArtboardEdit } from './artboardEdit';
-import { editArtboard } from './artboardEditFs';
+import { editArtboard, patchArtboard } from './artboardEditFs';
 import { createArtboard, readArtboard } from './artboardFs';
 import {
 	ArtboardNotFoundError,
 	ConflictError,
 	EditRefusedError,
 	type EditRefusedReason,
+	FindAmbiguousError,
+	FindNotFoundError,
 	InvalidArgsError,
 } from './errors';
 import { hashHtml } from './hash';
@@ -24,8 +26,8 @@ import {
 } from './layout';
 import { resolveOpenPage } from './openPage';
 
-// Test seam: rewrite the file once, synchronously, between editArtboard's pre-read parse and the
-// lock its updateArtboard call takes.
+// Test seam: rewrite the file once, synchronously, between the pre-read and the lock updateArtboard
+// takes: after editArtboard's parse, or after patchArtboard's edits.
 const seam = vi.hoisted(() => ({ rewrite: undefined as (() => void) | undefined }));
 
 vi.mock('./commentViews', async (importOriginal) => {
@@ -38,6 +40,20 @@ vi.mock('./commentViews', async (importOriginal) => {
 			seam.rewrite = undefined;
 			rewrite?.();
 			return document;
+		},
+	};
+});
+
+vi.mock('./patchEdits', async (importOriginal) => {
+	const original = await importOriginal<typeof import('./patchEdits')>();
+	return {
+		...original,
+		applyFindReplaceEdits: (...args: Parameters<typeof original.applyFindReplaceEdits>) => {
+			const result = original.applyFindReplaceEdits(...args);
+			const rewrite = seam.rewrite;
+			seam.rewrite = undefined;
+			rewrite?.();
+			return result;
 		},
 	};
 });
@@ -277,5 +293,169 @@ test('a write between the pre-read and the lock is a conflict and keeps the outs
 		(await readArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'hero' }))
 			.html,
 		'<p>outside</p>',
+	);
+});
+
+const page = (workspaceRoot: string) => ({ workspaceRoot, pageId: FIRST_PAGE_ID });
+
+const metaPathOf = (workspaceRoot: string): string =>
+	join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
+
+const readOrNull = async (path: string): Promise<string | null> => {
+	try {
+		return await readFile(path, 'utf8');
+	} catch {
+		return null;
+	}
+};
+
+test('patch: a write between the pre-read and the lock is a conflict and keeps the outside bytes', async () => {
+	const { workspaceRoot, htmlPath } = await seed('<p>a</p>');
+	seam.rewrite = () => {
+		writeFileSync(htmlPath, '<p>outside</p>', 'utf8');
+	};
+	await assert.rejects(
+		patchArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: hashHtml('<p>a</p>'),
+			edits: [{ find: 'a', replace: 'b' }],
+		}),
+		ConflictError,
+	);
+	assert.equal(await readFile(htmlPath, 'utf8'), '<p>outside</p>');
+});
+
+test('patch: a stale baseHash is a conflict, before any find runs, and writes nothing', async () => {
+	const html = '<p>a</p>';
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const metaBefore = await readOrNull(metaPathOf(workspaceRoot));
+	for (const find of ['a', 'absent']) {
+		await assert.rejects(
+			patchArtboard({
+				page: page(workspaceRoot),
+				artboardId: 'hero',
+				baseHash: hashHtml('<p>older</p>'),
+				edits: [{ find, replace: 'b' }],
+			}),
+			ConflictError,
+		);
+	}
+	assert.equal(await readFile(htmlPath, 'utf8'), html);
+	assert.equal(await readOrNull(metaPathOf(workspaceRoot)), metaBefore);
+});
+
+test('patch: an ambiguous find, or a missing second find, writes nothing', async () => {
+	const html = '<p>a</p><p>a</p>';
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const metaPath = metaPathOf(workspaceRoot);
+	await rm(metaPath, { force: true });
+	await assert.rejects(
+		patchArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: hashHtml(html),
+			edits: [{ find: 'a', replace: 'b' }],
+		}),
+		(error: unknown) => {
+			assert.ok(error instanceof FindAmbiguousError);
+			assert.equal(error.code, 'FIND_AMBIGUOUS');
+			assert.deepEqual([error.index, error.offsets], [0, [3, 11]]);
+			return true;
+		},
+	);
+	await assert.rejects(
+		patchArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: hashHtml(html),
+			edits: [
+				{ find: '<p>a</p><p>', replace: '<p>b</p><p>' },
+				{ find: 'absent', replace: 'x' },
+			],
+		}),
+		(error: unknown) => {
+			assert.ok(error instanceof FindNotFoundError);
+			assert.equal(error.code, 'FIND_NOT_FOUND');
+			assert.equal(error.index, 1);
+			return true;
+		},
+	);
+	assert.equal(await readFile(htmlPath, 'utf8'), html);
+	assert.equal(await readOrNull(metaPath), null);
+});
+
+test('patch: the same bytes write nothing and keep the generation', async () => {
+	const html = '<p>a</p>';
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const metaBefore = await readFile(metaPathOf(workspaceRoot), 'utf8');
+	const mtimeBefore = (await stat(htmlPath)).mtimeMs;
+	const result = await patchArtboard({
+		page: page(workspaceRoot),
+		artboardId: 'hero',
+		baseHash: hashHtml(html),
+		edits: [{ find: 'a', replace: 'a' }],
+	});
+	assert.deepEqual(result, {
+		artboardId: 'hero',
+		generation: 1,
+		hash: hashHtml(html),
+		changed: false,
+	});
+	assert.equal(await readFile(metaPathOf(workspaceRoot), 'utf8'), metaBefore);
+	assert.equal((await stat(htmlPath)).mtimeMs, mtimeBefore);
+});
+
+test('patch: a change bumps the generation once and returns the hash of the file', async () => {
+	const html = '<p class="a">a</p>';
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const result = await patchArtboard({
+		page: page(workspaceRoot),
+		artboardId: 'hero',
+		baseHash: hashHtml(html),
+		edits: [
+			{ find: 'class="a"', replace: 'class="b"' },
+			{ find: '>a<', replace: '>b<' },
+		],
+	});
+	const onDisk = await readFile(htmlPath, 'utf8');
+	assert.equal(onDisk, '<p class="b">b</p>');
+	assert.deepEqual(result, {
+		artboardId: 'hero',
+		generation: 2,
+		hash: hashHtml(onDisk),
+		changed: true,
+	});
+});
+
+test('patch: an artboard over the preview cap patches (no too-large)', async () => {
+	const over = `<p>a</p>${'x'.repeat(MAX_POSTED_ARTBOARD_HTML_CHARS)}`;
+	const { workspaceRoot, htmlPath } = await seed(over);
+	const result = await patchArtboard({
+		page: page(workspaceRoot),
+		artboardId: 'hero',
+		baseHash: hashHtml(over),
+		edits: [{ find: '<p>a</p>', replace: '<p>b</p>' }],
+	});
+	assert.equal(result.changed, true);
+	assert.equal(
+		await readFile(htmlPath, 'utf8'),
+		`<p>b</p>${'x'.repeat(MAX_POSTED_ARTBOARD_HTML_CHARS)}`,
+	);
+});
+
+// The hash compare now runs before the panel's size check: a stale base on an over-cap file is a
+// conflict, not too-large.
+test('edit: a stale base on an over-cap artboard is a conflict before too-large', async () => {
+	const over = `<p>${'x'.repeat(MAX_POSTED_ARTBOARD_HTML_CHARS)}</p>`;
+	const { workspaceRoot } = await seed(over);
+	await assert.rejects(
+		editArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: hashHtml('<p>older</p>'),
+			edit: fontSize(9, '12'),
+		}),
+		ConflictError,
 	);
 });

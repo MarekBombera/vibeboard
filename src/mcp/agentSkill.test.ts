@@ -12,6 +12,7 @@ import {
 	FRAME_GAP,
 	MAX_FRAME_HEIGHT,
 	MAX_FRAME_WIDTH,
+	MAX_PATCH_EDITS,
 	MAX_POSTED_ARTBOARD_HTML_CHARS,
 	MIN_FRAME_WIDTH,
 	VIBEBOARD_README_TEXT,
@@ -164,6 +165,18 @@ test('the skill and docs/limits.md state the read cap and the read_artboard slic
 			.find((line) => line.startsWith('- **Reads:**')),
 		'the docs/limits.md Reads line',
 	);
+});
+
+test('the edit_artboard bullet and docs/limits.md state the edit cap', () => {
+	const editBullet = skill.split('\n').find((line) => line.startsWith('- `edit_artboard('));
+	assert.ok(editBullet, 'edit_artboard bullet');
+	const args = /^- `edit_artboard\(\{ ([^}]*) \}\)`/.exec(editBullet)?.[1] ?? '';
+	assert.deepEqual(args.split(', '), ['artboardId', 'baseHash', 'edits', 'pageId']);
+	assert.ok(editBullet.includes(`1 to ${MAX_PATCH_EDITS} `), 'the bullet states MAX_PATCH_EDITS');
+	const limitsLine = readRepoFile('docs/limits.md')
+		.split('\n')
+		.find((line) => line.startsWith('- **Edits:**'));
+	assert.ok(limitsLine?.includes(`at most ${MAX_PATCH_EDITS} edits`), 'the limits Edits line');
 });
 
 test('the skill states the frame sandbox the panel uses', () => {
