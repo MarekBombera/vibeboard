@@ -5,7 +5,7 @@ description: Use when the user says Vibeboard, artboard, board, canvas or frame 
 
 > Managed by the vibeboard extension: on every start it replaces the `~/.cursor/skills/` copy of this file when the copy differs from the shipped one, so edits there are lost. A symlinked copy is left alone.
 
-# vibeboard
+# vibeboard: the design canvas in the user's editor. Use it for mockups, wireframes, prototypes, variants and new versions of a design, and for its artboards, frames and pages. Not for slides, documents or the app's own code.
 
 Vibeboard is the design canvas in the user's editor (the Vibeboard panel). Use these tools when the user says Vibeboard, asks for a mockup, wireframe, prototype, variant or design version, or asks to see, compare or iterate on UI before it is coded. "The artboard", "the board", "the canvas" and "a frame" in a design request always mean this panel; code with its own canvas, frame or board, or building UI in the app's code, is not a Vibeboard request. Never answer a design request with an HTML file, a scratchpad, a code block in chat or a design tool the user did not name. If the tools are listed by name only, load them. If a call fails, heed the error or tell the user; never fall back silently.
 
@@ -17,7 +17,7 @@ These hold even if the rest of this guide is cut off:
 
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
 - One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`.
-- Create with `set_artboard({ artboardId, html, title })`, then pin it at once with `place_frame({ id, x, y, width })`, left to right with a 24 px gap.
+- Create with `set_artboard({ artboardId, html, title })`, then pin it at once with `place_frame({ id, x, y, width })`, left to right with a 24 px gap. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
 - Edit: `read_artboard`, change only what was asked, then `update_artboard({ artboardId, html, baseGeneration })`. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
 - One page is open in the panel. Tools act on it unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool this guide lists with `pageId` answers that it does not take it, never retry without it: ask the user to restart the agent or editor.
@@ -44,7 +44,7 @@ Argument names differ between tools. Use these exact shapes: an argument name a 
 - `set_artboard({ artboardId, html, title, viewport, pageId })`: creates a new artboard, makes it the active one and returns its `generation`. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
 - `read_artboard({ artboardId, pageId })`: returns `html`, `generation` and `hash`. It defaults to the active artboard.
 - `update_artboard({ artboardId, html, baseGeneration, title, viewport, pageId })`: replaces the whole document and returns the new `generation`. `baseHash` (`sha256:` plus 64 hex characters) may replace `baseGeneration`. `title` and `viewport` are optional and keep their stored value when omitted. `title` changes the stored title only: a placed frame's visible name is its `label`, so rename it with `place_frame({ id, label })`. It waits for the workspace lock (`WORKSPACE_BUSY`: see Edit).
-- `place_frame({ id, x, y, width, label, group, pageId })`: positions one frame. It takes `id`, not `artboardId`. Omitted fields keep their value. Width is clamped to 120–3840. `group: ""` clears the group. Height is never stored. It returns every frame.
+- `place_frame({ id, x, y, width, label, group, pageId })`: positions one frame and pins every frame never placed where it stands; it never moves another frame. It takes `id`, not `artboardId`. Omitted fields keep their value. Width is clamped to 120–3840. `group: ""` clears the group. Height is never stored. It returns every frame.
 - `set_active_artboard({ artboardId, pageId })`: picks the default artboard for `read_artboard` and `handoff_status`.
 - `export_artboard({ pageId })`: exports every frame and returns `exportId` and `handoffPath`. It takes only `pageId`. On `WORKSPACE_BUSY`, retry.
 - `handoff_status({ pageId })`: reports whether the last export is `stale`. It needs an active artboard. Never exported counts as stale.
@@ -92,10 +92,11 @@ When the user wants a separate design (another screen set, a new idea) rather th
 
 1. `create_page({ title, open: false })` when the user is looking at another page and did not ask to see the new one; `create_page({ title })` opens it (the panel moves: tell them). Either way it holds one blank artboard `artboard`.
 2. `update_artboard({ artboardId: "artboard", html, baseHash, pageId })` with the `page.id` and `hash` it returned (`baseHash`, not `baseGeneration`: another page's `artboard` can share generation 1, so a call that lost its `pageId` conflicts instead of overwriting a design). Add more frames with `set_artboard({ ..., pageId })`. Pass that `pageId` on every call for this page.
+3. A page that already exists and whose only artboard is the blank starter `artboard` (body `Empty artboard.`) counts as new: `read_artboard({ artboardId: "artboard", pageId })`, then `update_artboard({ artboardId: "artboard", html, baseHash, title, pageId })` with the `hash` it returned, then `place_frame({ id: "artboard", label, pageId })` so the frame shows the new name. All three take that `pageId`: without it they act on the open page. Never add a frame beside an untouched starter.
 
 ### Several frames (responsive sets, states, flows)
 
-- Frames you never placed are auto-positioned on every read, and they can shift when other frames change. **Pin every new frame** with explicit coordinates as soon as you create it.
+- Frames you never placed are auto-positioned on every read until the next `place_frame` on the page pins them where they stand; it never moves another frame. **Pin every new frame** with explicit coordinates as soon as you create it.
 - Lay frames out left to right with a 24 px gap: `x` = previous frame's `x` + its `width` + 24, same `y`. Example: desktop 1280 at `x: 0`, tablet 768 at `x: 1304`, mobile 390 at `x: 2096`.
 - Put related frames in one `group` (for example `"Pricing"`).
 - For several rows, leave a lot of vertical room. Heights are not stored, and a page can be thousands of px tall.

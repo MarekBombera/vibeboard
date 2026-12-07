@@ -19,6 +19,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Open in new window: a second sidebar button (and **Vibeboard: Open Artboard in New Window**) opens the panel and moves it into its own OS window.
 - Fixed: an Agent's write no longer brings an open Vibeboard panel's tab to the front, visible or hidden (LT-14). With no panel open, the first write still opens one beside your editor without taking focus.
 - Agent work awareness: a chip with **Show** for Agent frames off screen, a dot on each frame label the Agent added or changed until you see it, a dot on the Pages button and row for changes on another page, and a badge on the Vibeboard Activity Bar icon (with `updated` Pages rows) while the panel is not visible.
+- Placing or dragging a frame never moves another frame: frames nobody placed are pinned where they stand. Agents fill a page's blank starter frame instead of adding beside it, and Codex finds Vibeboard from its first instruction line.
 
 ## [0.5.0]
 

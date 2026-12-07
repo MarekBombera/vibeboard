@@ -372,7 +372,8 @@ export const readArtboardWithStoredMeta = async ({
 export const readArtboard = async (args: ReadArtboardArgs): Promise<ReadArtboardResult> =>
 	(await readArtboardWithStoredMeta(args)).read;
 
-// Backs place_frame and the panel drag commit; writes only this frame's canvas.json entry.
+// Backs place_frame and the panel drag commit; writes this frame's canvas.json entry and pins
+// every frame never placed where it stands.
 export const placeFrame = async ({
 	page,
 	id,
@@ -399,10 +400,11 @@ export const placeFrame = async ({
 		workspaceRoot: page.workspaceRoot,
 		operation: async () => {
 			const stored = await readCanvasLayoutFile(page);
-			const current = resolveCanvasFrames({
+			const resolved = resolveCanvasFrames({
 				stored: stored.frames,
 				artboards: listed.artboards,
-			}).find((frame) => frame.id === resolvedId);
+			});
+			const current = resolved.find((frame) => frame.id === resolvedId);
 			if (current === undefined) {
 				throw new ArtboardNotFoundError(resolvedId);
 			}
@@ -412,7 +414,13 @@ export const placeFrame = async ({
 			) {
 				throw new FrameMovedError(resolvedId);
 			}
-			const placed = placeCanvasFrame({ layout: stored, current, placement });
+			// ponytail: listArtboards runs before the lock, so a frame whose HTML vanishes in between
+			// is pinned as an orphan, one added in between stays unplaced, and frames listed after it
+			// are pinned where they stood without it. Unplaced frames resolve ignoring orphans, so a
+			// frame pinned over an orphan's slot overlaps it if that HTML comes back. Ceiling: an
+			// artboard file removed or restored outside the tools; upgrade: list inside the lock and
+			// count orphans when resolving (13f owns placement).
+			const placed = placeCanvasFrame({ layout: stored, resolved, current, placement });
 			await writeUtf8({
 				...workspaceLayoutFile(page.workspaceRoot, canvasPathSegments(page.pageId)),
 				contents: serializeCanvasLayout(placed),

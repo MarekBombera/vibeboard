@@ -166,3 +166,19 @@
 **Why it matters:** `selectOption('none')` waited 30 s with "did not find some options" in one of three full `pnpm test:browser` runs; it passed 8/8 alone and in the next full run. 13b does not touch the inspector or edit mode, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, check whether the field rendered for an earlier pick when the select was read.
 **Resolution:**
+
+### F-295 [P3] fixed - Moving every placed frame to the end reordered export and handoff group folders
+
+**File:** src/disk/canvasLayout.ts (`placeCanvasFrame`)
+**Found:** 2026-12-07 by fresh review (Opus medium), fix/starter-frame-and-codex-routing
+**Why it matters:** The first F-294 build moved even a stored target to the end, so a label-only `place_frame` or an unmoved drag reordered `canvas.json`; export section order follows it and `assignGroupFolders` hands out `-2` suffixes in first-seen order, so two groups sharing a slug could swap folders between exports.
+**Suggested fix:** Keep a stored target in its slot; append only a target with no stored entry.
+**Resolution:** Fixed 2026-12-07: a stored target is updated in place; test "place keeps a stored target in its slot".
+
+### F-296 [P3] fixed - "Placed frame draws on top" holds only after the panel reloads
+
+**File:** src/disk/canvasLayout.ts (comment), blueprint/context/current-feature.md, findings F-294
+**Found:** 2026-12-07 by fresh review (Opus medium), fix/starter-frame-and-codex-routing
+**Why it matters:** An open panel keeps first-seen frame order (`mergeCanvasFrames`, Stage.svelte), so the disk order F-294 writes changes z-order only on the next panel load; the records claimed more.
+**Suggested fix:** Reword the records, or paint in posted order in the chrome (13f).
+**Resolution:** Fixed 2026-12-07 in the records and comment; live z-order left to 13f.

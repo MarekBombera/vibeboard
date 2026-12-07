@@ -184,20 +184,19 @@ test('place_frame writes the stored layout and returns every frame', async () =>
 			width: DEFAULT_FRAME_WIDTH,
 			group: 'Desktop',
 		};
+		const heroAlt = {
+			id: 'hero-alt',
+			label: 'hero-alt',
+			x: DEFAULT_FRAME_WIDTH + FRAME_GAP,
+			y: 0,
+			width: DEFAULT_FRAME_WIDTH,
+		};
+		// The unplaced sibling is pinned where it stood.
 		assert.equal(
 			await readCanvasText(workspaceRoot),
-			serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [heroFrame] }),
+			serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [heroAlt, heroFrame] }),
 		);
-		assert.deepEqual(bodyOf(result).frames, [
-			heroFrame,
-			{
-				id: 'hero-alt',
-				label: 'hero-alt',
-				x: DEFAULT_FRAME_WIDTH + FRAME_GAP,
-				y: 0,
-				width: DEFAULT_FRAME_WIDTH,
-			},
-		]);
+		assert.deepEqual(bodyOf(result).frames, [heroAlt, heroFrame]);
 	});
 });
 

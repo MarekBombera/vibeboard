@@ -243,10 +243,23 @@ test('resolve places several missing frames in the given order with a title-to-i
 	);
 });
 
+test('place keeps a stored target in its slot', () => {
+	const first = frame({ id: 'first', x: 0 });
+	const second = frame({ id: 'second', x: 2000 });
+	const next = placeCanvasFrame({
+		layout: layoutOf([first, second]),
+		resolved: [first, second],
+		current: first,
+		placement: { label: 'Renamed' },
+	});
+	assert.deepEqual(next.frames, [{ ...first, label: 'Renamed' }, second]);
+});
+
 test('place applies a partial update and keeps the other fields', () => {
 	const stored = frame({ id: 'hero', label: 'Hero', x: 10, y: 20, width: 400, group: 'Desktop' });
 	const next = placeCanvasFrame({
 		layout: layoutOf([stored]),
+		resolved: [stored],
 		current: stored,
 		placement: { x: 50, label: undefined },
 	});
@@ -257,6 +270,7 @@ test('place clamps width and deletes the group for an empty string', () => {
 	const stored = frame({ id: 'hero', group: 'Desktop' });
 	const narrow = placeCanvasFrame({
 		layout: layoutOf([stored]),
+		resolved: [stored],
 		current: stored,
 		placement: { width: 50, group: '' },
 	});
@@ -266,6 +280,7 @@ test('place clamps width and deletes the group for an empty string', () => {
 	assert.ok(!('group' in narrowFrame));
 	const wide = placeCanvasFrame({
 		layout: layoutOf([stored]),
+		resolved: [stored],
 		current: stored,
 		placement: { width: 9999 },
 	});
@@ -273,15 +288,17 @@ test('place clamps width and deletes the group for an empty string', () => {
 	assert.equal(wide.frames[0]?.group, 'Desktop');
 });
 
-test('place appends an unstored frame, keeps orphans, and adds no siblings', () => {
+test('place keeps orphans first, pins unstored siblings in resolved order, and puts a new target last', () => {
 	const orphan = frame({ id: 'orphan', x: 9999 });
-	const current = frame({ id: 'hero', x: DEFAULT_FRAME_WIDTH + FRAME_GAP });
+	const hero = frame({ id: 'hero', x: 0 });
+	const heroAlt = frame({ id: 'hero-alt', x: DEFAULT_FRAME_WIDTH + FRAME_GAP });
 	const next = placeCanvasFrame({
 		layout: layoutOf([orphan]),
-		current,
+		resolved: [hero, heroAlt],
+		current: hero,
 		placement: { group: 'Mobile' },
 	});
-	assert.deepEqual(next.frames, [orphan, { ...current, group: 'Mobile' }]);
+	assert.deepEqual(next.frames, [orphan, heroAlt, { ...hero, group: 'Mobile' }]);
 });
 
 test('an empty placement upserts the auto-placed current frame', () => {
@@ -290,6 +307,11 @@ test('an empty placement upserts the auto-placed current frame', () => {
 		artboards: [{ artboardId: 'hero', title: 'Hero' }],
 	});
 	assert.ok(current);
-	const next = placeCanvasFrame({ layout: layoutOf([]), current, placement: {} });
+	const next = placeCanvasFrame({
+		layout: layoutOf([]),
+		resolved: [current],
+		current,
+		placement: {},
+	});
 	assert.deepEqual(next, layoutOf([current]));
 });

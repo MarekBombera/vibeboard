@@ -44,6 +44,8 @@ import {
 	ARTBOARDS_DIR,
 	CANVAS_SCHEMA_VERSION,
 	VIBEBOARD_DIR,
+	DEFAULT_ARTBOARD_HTML,
+	DEFAULT_ARTBOARD_ID,
 	DEFAULT_ARTBOARD_TITLE,
 	DEFAULT_FRAME_WIDTH,
 	FRAME_GAP,
@@ -1039,7 +1041,7 @@ const frameAt = (id: string, x: number, width = DEFAULT_FRAME_WIDTH) => ({
 	width,
 });
 
-test('placeFrame keeps orphan entries and never stores unplaced siblings', async () => {
+test('placeFrame keeps orphan entries first and pins unplaced siblings', async () => {
 	const workspaceRoot = await makeTempRoot();
 	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
 	await createPlainArtboard(workspaceRoot, 'hero');
@@ -1052,12 +1054,13 @@ test('placeFrame keeps orphan entries and never stores unplaced siblings', async
 
 	const { frames } = await placeFrame({ page, id: 'hero-alt', width: 390 });
 
+	const hero = frameAt('hero', 0);
 	const heroAlt = frameAt('hero-alt', DEFAULT_FRAME_WIDTH + FRAME_GAP, 390);
 	assert.equal(
 		await readFile(canvasFileOf(workspaceRoot), 'utf8'),
-		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [orphan, heroAlt] }),
+		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [orphan, hero, heroAlt] }),
 	);
-	assert.deepEqual(frames, [heroAlt, frameAt('hero', heroAlt.x + heroAlt.width + FRAME_GAP)]);
+	assert.deepEqual(frames, [hero, heroAlt]);
 });
 
 test('placeFrame pins a later id among several unplaced frames', async () => {
@@ -1071,15 +1074,52 @@ test('placeFrame pins a later id among several unplaced frames', async () => {
 	});
 
 	const slot = DEFAULT_FRAME_WIDTH + FRAME_GAP;
+	const expected = [frameAt('artboard', 0), frameAt('hero-alt', 2 * slot), frameAt('hero', slot)];
 	assert.equal(
 		await readFile(canvasFileOf(workspaceRoot), 'utf8'),
-		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [frameAt('hero', slot)] }),
+		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: expected }),
 	);
-	assert.deepEqual(frames, [
-		frameAt('hero', slot),
-		frameAt('artboard', 2 * slot),
-		frameAt('hero-alt', 3 * slot),
-	]);
+	assert.deepEqual(frames, expected);
+});
+
+test('placing a frame never moves the unplaced blank starter', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	// The way create_page writes its starter: HTML, meta and manifest, no canvas.json entry.
+	await createArtboard({
+		page,
+		artboardId: DEFAULT_ARTBOARD_ID,
+		html: DEFAULT_ARTBOARD_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	await createPlainArtboard(workspaceRoot, 'hero-v2');
+
+	const { frames } = await placeFrame({ page, id: 'hero-v2', x: 1304 });
+
+	const expected = [frameAt(DEFAULT_ARTBOARD_ID, 0), frameAt('hero-v2', 1304)];
+	assert.deepEqual(frames, expected);
+	assert.equal(
+		await readFile(canvasFileOf(workspaceRoot), 'utf8'),
+		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: expected }),
+	);
+});
+
+test('a frame placed over the pinned starter comes last, so it draws on top', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createArtboard({
+		page,
+		artboardId: DEFAULT_ARTBOARD_ID,
+		html: DEFAULT_ARTBOARD_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	// Sorts before `artboard`, so it is first in the resolved list.
+	await createPlainArtboard(workspaceRoot, 'a-hero');
+
+	const { frames } = await placeFrame({ page, id: 'a-hero', x: 0 });
+
+	const slot = DEFAULT_FRAME_WIDTH + FRAME_GAP;
+	assert.deepEqual(frames, [frameAt(DEFAULT_ARTBOARD_ID, slot), frameAt('a-hero', 0)]);
 });
 
 test('placeFrame with group "" clears a stored group', async () => {

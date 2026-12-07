@@ -114,13 +114,19 @@ export const resolveCanvasFrames = ({
 	return resolved;
 };
 
-// Every other stored entry, orphans included, is kept as is.
+// Stored entries keep their order, orphans included (a stored target is updated in its slot, so
+// export order stays stable); every other frame of `resolved` with no stored entry is then pinned
+// where it stands, so placing one frame never moves another. A target placed for the first time
+// goes last, so it draws on top of a frame it overlaps once the panel loads the page (an open
+// panel keeps first-seen order).
 export const placeCanvasFrame = ({
 	layout,
+	resolved,
 	current,
 	placement,
 }: {
 	layout: CanvasLayout;
+	resolved: readonly CanvasFrame[];
 	current: CanvasFrame;
 	placement: CanvasPlacement;
 }): CanvasLayout => {
@@ -132,10 +138,11 @@ export const placeCanvasFrame = ({
 		width: placement.width === undefined ? current.width : clampFrameWidth(placement.width),
 		group: placement.group ?? current.group,
 	});
-	const storedIndex = layout.frames.findIndex(({ id }) => id === current.id);
-	const frames =
-		storedIndex === -1
-			? [...layout.frames, nextFrame]
-			: layout.frames.map((frame, index) => (index === storedIndex ? nextFrame : frame));
+	const storedIds = new Set(layout.frames.map(({ id }) => id));
+	const frames = [
+		...layout.frames.map((frame) => (frame.id === current.id ? nextFrame : frame)),
+		...resolved.filter(({ id }) => !storedIds.has(id) && id !== current.id).map(buildFrame),
+		...(storedIds.has(current.id) ? [] : [nextFrame]),
+	];
 	return { version: CANVAS_SCHEMA_VERSION, frames };
 };

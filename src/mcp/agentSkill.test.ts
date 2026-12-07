@@ -51,6 +51,9 @@ const ERROR_CODES = new Set(
 // Measured 2026-12-06 (13a): Claude Code 2.1.332 keeps 4,060 units, defers tools (two runs agree).
 // Codex, Gemini CLI and Copilot CLI were not installed on the measuring machine; Cursor is pending
 // (a lower cap lowers this). floor((4060 - 512) / 64) * 64.
+// Codex 0.174.0 (rollout read 2026-12-07) lists a deferred server by the first line of its
+// instructions, cut at 250 characters, and once a vibeboard tool loads it appends the whole
+// instructions to each vibeboard tool description: it sets no lower cap, only the first-line guard.
 const ESSENTIALS_MAX_UNITS = 3520;
 
 // 13a: an agent that sees only the first ~600 units still learns what Vibeboard requests look like.
@@ -189,7 +192,15 @@ test('the server advertises the skill body as MCP instructions, essentials first
 	await withClient(async (client) => {
 		const instructions = client.getInstructions() ?? '';
 		// No frontmatter and no Cursor-only managed-file note.
-		assert.ok(instructions.startsWith('# vibeboard\n'), 'instructions start at the skill heading');
+		// Codex 0.174.0 lists a deferred MCP server by this first line, cut at 250 characters (read
+		// from a Codex rollout 2026-12-07); length counts UTF-16 units, equal to characters while
+		// the line is ASCII.
+		const firstLine = instructions.split(/\r?\n/)[0] ?? '';
+		assert.ok(firstLine.startsWith('# vibeboard'), 'instructions start at the skill heading');
+		assert.ok(firstLine.length <= 250, `first line is ${firstLine.length} units`);
+		for (const word of ['vibeboard', 'design', 'canvas', 'frame', 'page', 'version']) {
+			assert.match(firstLine, new RegExp(`\\b${word}s?\\b`, 'i'), `first line names ${word}`);
+		}
 		// Some clients cut long instructions: the essentials must survive the smallest measured cut.
 		const essentialsEnd = instructions.indexOf('The sections below give every tool');
 		assert.ok(
