@@ -6,12 +6,14 @@ import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
+import { hashHtml } from '../disk/hash';
 import { registerArtboardTools } from './artboardTools';
 import {
 	ARTBOARDS_TOMBSTONE_TEXT,
 	FIRST_PAGE_ID,
 	VIBEBOARD_DIR,
 	LOCK_FILE,
+	MAX_READ_UNITS,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
 } from '../disk/layout';
@@ -816,5 +818,210 @@ test('on a fresh root pageId page-1 acts like omitting it; any other pageId writ
 		);
 		assert.deepEqual(created.page, PAGE_ONE);
 		assert.equal(created.panelEnsured, true);
+	});
+});
+
+// 3 * MAX_READ_UNITS + 17 units, lines of varied length, an emoji across the first window end.
+const bigHtml = (): string => {
+	const size = 3 * MAX_READ_UNITS + 17;
+	const head = 'x'.repeat(MAX_READ_UNITS - 1);
+	let body = `${head}\u{1F600}`;
+	for (let line = 0; body.length < size; line += 1) {
+		body += `${'y'.repeat(line % 97)}\n`;
+	}
+	return body.slice(0, size);
+};
+
+const readSlices = async (
+	client: Client,
+	args: Record<string, unknown>,
+): Promise<Record<string, unknown>[]> => {
+	const slices: Record<string, unknown>[] = [];
+	let offset: unknown = 0;
+	while (offset !== null) {
+		const body = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
+				...args,
+				offset,
+				limit: MAX_READ_UNITS,
+			}),
+		);
+		slices.push(body);
+		offset = body.nextOffset;
+	}
+	return slices;
+};
+
+const metaPath = (workspaceRoot: string, artboardId: string): string =>
+	join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, artboardId));
+
+const upperCaseStoredHash = async (workspaceRoot: string, artboardId: string): Promise<void> => {
+	const meta = JSON.parse(await readFile(metaPath(workspaceRoot, artboardId), 'utf8')) as {
+		hash: string;
+	};
+	meta.hash = `sha256:${meta.hash.slice('sha256:'.length).toUpperCase()}`;
+	await writeFile(metaPath(workspaceRoot, artboardId), JSON.stringify(meta));
+};
+
+test('read_artboard pages a big artboard; a whole read fails closed; hash shows a change', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const html = bigHtml();
+		await seedArtboard(client, 'big', html);
+		const fileText = await readFile(
+			join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'big')),
+			'utf8',
+		);
+		const slices = await readSlices(client, { artboardId: 'big' });
+		assert.equal(slices.map((slice) => slice.html).join(''), fileText);
+		assert.equal(slices[0]?.nextOffset, MAX_READ_UNITS - 1);
+		assert.ok(slices.every((slice) => slice.size === html.length && slice.hash === hashHtml(html)));
+
+		const whole = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'big' }),
+		);
+		assert.equal('html' in whole, false);
+		assert.equal(whole.tooLarge, true);
+		assert.equal(whole.size, html.length);
+		assert.match(String(whole.next), /"big"/);
+
+		const first = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
+				artboardId: 'big',
+				offset: 0,
+				limit: MAX_READ_UNITS,
+			}),
+		);
+		assertToolSuccess(
+			await callArtboardTool(client, UPDATE_ARTBOARD_TOOL, {
+				artboardId: 'big',
+				html: `${html}!`,
+				baseHash: first.hash,
+			}),
+		);
+		const second = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
+				artboardId: 'big',
+				offset: first.nextOffset,
+				limit: MAX_READ_UNITS,
+			}),
+		);
+		assert.notEqual(second.hash, first.hash);
+	});
+});
+
+test('a read_artboard slice of a page that is not open reads that page and writes no marker', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: '<p>side</p>',
+				pageId: 'page-2',
+			}),
+		);
+		const body = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				offset: 3,
+				limit: 4,
+				pageId: 'page-2',
+			}),
+		);
+		assert.deepEqual(
+			{ html: body.html, offset: body.offset, nextOffset: body.nextOffset, page: body.page },
+			{ html: 'side', offset: 3, nextOffset: 7, page: { id: 'page-2', title: 'Page 2' } },
+		);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel')));
+	});
+});
+
+test('read_artboard offset and limit refusals name the field; an unknown id is not-found first', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', '<p>hero</p>');
+		const max = MAX_READ_UNITS.toLocaleString('en-US');
+		const refusals: [Record<string, unknown>, string][] = [
+			[{ limit: 0 }, `limit must be an integer from 1 to ${max}. Fix args and retry.`],
+			[
+				{ limit: MAX_READ_UNITS + 1 },
+				`limit must be an integer from 1 to ${max}. Fix args and retry.`,
+			],
+			[{ offset: -1, limit: 10 }, 'offset must be an integer >= 0. Fix args and retry.'],
+			[{ offset: 1.5, limit: 10 }, 'offset must be an integer >= 0. Fix args and retry.'],
+			[
+				{ offset: 0 },
+				`read_artboard takes offset only with limit. Add limit (at most ${max}) and retry.`,
+			],
+			[
+				{ offset: 5 },
+				`read_artboard takes offset only with limit. Add limit (at most ${max}) and retry.`,
+			],
+		];
+		for (const [args, message] of refusals) {
+			const body = requireErrorCode(
+				await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'hero', ...args }),
+				'INVALID_ARGS',
+			);
+			assert.equal(body.message, message, JSON.stringify(args));
+		}
+		requireErrorCode(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'nope', offset: 0 }),
+			'ARTBOARD_NOT_FOUND',
+		);
+	});
+});
+
+test('list_artboards size and hash equal read_artboard, upper-case stored hashes, id-mismatched and corrupt meta included', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', '<p>h\u{1F600}</p>');
+		await seedArtboard(client, 'side', '<p>side</p>');
+		await seedArtboard(client, 'broken', '<p>broken</p>');
+		await seedArtboard(client, 'corrupt', '<p>corrupt</p>');
+		await upperCaseStoredHash(workspaceRoot, 'hero');
+		// A corrupt-JSON meta reads as defaults: listed and read alike, generation 1.
+		await writeFile(metaPath(workspaceRoot, 'corrupt'), '{ not json');
+		// A foreign-id meta lists the artboard without a generation.
+		await writeFile(
+			metaPath(workspaceRoot, 'broken'),
+			await readFile(metaPath(workspaceRoot, 'side'), 'utf8'),
+		);
+
+		const list = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
+		const listed = list.artboards as {
+			artboardId: string;
+			size: number;
+			hash: string;
+			generation?: number;
+		}[];
+		assert.deepEqual(listed.map(({ artboardId }) => artboardId).sort(), [
+			'broken',
+			'corrupt',
+			'hero',
+			'side',
+		]);
+		for (const artboardId of ['hero', 'side', 'corrupt']) {
+			const read = assertToolSuccess(
+				await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId }),
+			);
+			const entry = listed.find((artboard) => artboard.artboardId === artboardId);
+			assert.deepEqual(
+				{ size: entry?.size, hash: entry?.hash, generation: entry?.generation },
+				{ size: read.size, hash: read.hash, generation: read.generation },
+			);
+			assert.equal(read.hash, String(read.hash).toLowerCase());
+		}
+		assert.equal(listed.find((artboard) => artboard.artboardId === 'corrupt')?.generation, 1);
+		const broken = listed.find((artboard) => artboard.artboardId === 'broken');
+		assert.deepEqual(
+			{ size: broken?.size, hash: broken?.hash, generation: broken?.generation },
+			{ size: '<p>broken</p>'.length, hash: hashHtml('<p>broken</p>'), generation: undefined },
+		);
 	});
 });

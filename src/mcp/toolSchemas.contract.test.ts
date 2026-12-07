@@ -115,7 +115,7 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 		pageId: 'page-1',
 		rootPath: '/x',
 	},
-	read_artboard: { artboardId: 'hero', pageId: 'page-1', rootPath: '/x' },
+	read_artboard: { artboardId: 'hero', offset: 0, limit: 10, pageId: 'page-1', rootPath: '/x' },
 	list_artboards: { pageId: 'page-1', rootPath: '/x' },
 	set_active_artboard: { artboardId: 'hero', pageId: 'page-1', rootPath: '/x' },
 	export_artboard: { pageId: 'page-1', rootPath: '/x' },

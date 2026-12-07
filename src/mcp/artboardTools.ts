@@ -11,8 +11,9 @@ import {
 import { listArtboards } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
-import { MAX_FRAME_WIDTH, MIN_FRAME_WIDTH, isArtboardHash } from '../disk/layout';
+import { MAX_FRAME_WIDTH, MAX_READ_UNITS, MIN_FRAME_WIDTH, isArtboardHash } from '../disk/layout';
 import { parseArtboardId } from '../disk/parse';
+import { MAX_READ_TEXT, pageArtboardRead } from '../disk/readSlice';
 import {
 	READ_ONLY_ANNOTATIONS,
 	pageIdArg,
@@ -109,6 +110,27 @@ const readArtboardInputSchema = z.strictObject({
 			'artboardId',
 			'Optional string artboard id. Defaults to the active artboard when omitted.',
 		),
+	),
+	offset: z.optional(
+		z
+			.int({ error: 'offset must be an integer >= 0. Fix args and retry.' })
+			.check(
+				z.gte(0),
+				z.describe(
+					'Optional integer >= 0. Start of the slice in UTF-16 units (default 0). Needs limit; pass the previous nextOffset.',
+				),
+			),
+	),
+	limit: z.optional(
+		z
+			.int({ error: `limit must be an integer from 1 to ${MAX_READ_TEXT}. Fix args and retry.` })
+			.check(
+				z.gte(1),
+				z.lte(MAX_READ_UNITS),
+				z.describe(
+					`Optional integer 1..${MAX_READ_TEXT}. Slice length in UTF-16 units; the slice may end a little earlier, at a newline or before a surrogate pair.`,
+				),
+			),
 	),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
@@ -230,8 +252,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		READ_ARTBOARD_TOOL,
 		{
 			title: 'Read artboard',
-			description:
-				'Read artboard HTML and meta. artboardId optional (defaults to active). Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.',
+			description: `Vibeboard design canvas: read a design frame's HTML and meta. artboardId optional (defaults to active). size is the HTML length in UTF-16 units. With limit (at most ${MAX_READ_TEXT}), returns the slice from offset (default 0) and nextOffset (null at the end); a slice never splits a surrogate pair. offset needs limit. Without limit, a frame over ${MAX_READ_TEXT} units returns no html, only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice and compare hash between slices to catch a change. Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.`,
 			inputSchema: zodToolInput(readArtboardInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -242,7 +263,8 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: readArtboardInputSchema,
 				args,
 				createIfFresh: false,
-				operation: ({ artboardId }, page) => readArtboard({ page, artboardId }),
+				operation: async ({ artboardId, offset, limit }, page) =>
+					pageArtboardRead({ read: await readArtboard({ page, artboardId }), offset, limit }),
 			}),
 	);
 
@@ -251,7 +273,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
+				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},

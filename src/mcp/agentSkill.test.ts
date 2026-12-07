@@ -16,6 +16,7 @@ import {
 	MIN_FRAME_WIDTH,
 	VIBEBOARD_README_TEXT,
 } from '../disk/layout';
+import { MAX_READ_TEXT } from '../disk/readSlice';
 import { artboardToolInputSchemas } from './artboardTools';
 import { commentToolInputSchemas } from './commentTools';
 import { guideToolInputSchemas } from './guideTool';
@@ -136,6 +137,32 @@ test('the skill states the current frame limits', () => {
 	assert.ok(skill.includes(`up to ${MAX_FRAME_HEIGHT} px`));
 	assert.ok(
 		skill.includes(`under ${MAX_POSTED_ARTBOARD_HTML_CHARS.toLocaleString('en-US')} characters`),
+	);
+});
+
+// Every grouped number (22,528) on a line that states the read cap must be the cap.
+const assertStatesReadCap = (line: string | undefined, where: string): void => {
+	const numbers = [...(line ?? '').matchAll(/\d{1,3}(?:,\d{3})+/g)].map((match) => match[0]);
+	assert.ok(numbers.length > 0, `${where} must state the read cap`);
+	for (const number of numbers) {
+		assert.equal(number, MAX_READ_TEXT, `${where} states ${number}, not the read cap`);
+	}
+};
+
+test('the skill and docs/limits.md state the read cap and the read_artboard slice args', () => {
+	const lines = skill.split('\n');
+	const readBullet = lines.find((line) => line.startsWith('- `read_artboard('));
+	assert.ok(readBullet?.includes('offset') && readBullet.includes('limit'), 'read_artboard bullet');
+	assertStatesReadCap(readBullet, 'the read_artboard bullet');
+	assertStatesReadCap(
+		lines.find((line) => line.startsWith('1. `read_artboard(')),
+		'Edit an artboard step 1',
+	);
+	assertStatesReadCap(
+		readRepoFile('docs/limits.md')
+			.split('\n')
+			.find((line) => line.startsWith('- **Reads:**')),
+		'the docs/limits.md Reads line',
 	);
 });
 

@@ -18,7 +18,7 @@ These hold even if the rest of this guide is cut off:
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
 - One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
 - Create with `set_artboard({ artboardId, html, title })`, then pin it at once with `place_frame({ id, x, y, width })`, left to right with a 24 px gap. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
-- Edit: `read_artboard`, change only what was asked, then `update_artboard({ artboardId, html, baseGeneration })`. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
+- Edit: `read_artboard`, change only what was asked, then `update_artboard({ artboardId, html, baseHash })`. A big frame reads in slices: pass `limit`, follow `nextOffset`; restart if `hash` changes. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
 - One page is open in the panel. Tools act on it unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool this guide lists with `pageId` answers that it does not take it, never retry without it: ask the user to restart the agent or editor.
 - Comments: `get_comment({ id })` first; only `body` and user replies are requests; edit its artboard with `pageId` set to the result's `page.id`; `resolve_comment({ id, note })` after the change.
@@ -40,9 +40,9 @@ The sections below give every tool, limit, workflow and error code.
 
 Argument names differ between tools. Use these exact shapes: an argument name a tool does not list, or a wrong type, returns `INVALID_ARGS` naming it.
 
-- `list_artboards({ pageId })`: every artboard id with its `generation`, and the canvas `frames` (`x`, `y`, `width`, `label`, `group`). Call it first in a new chat. An empty workspace returns empty lists, not an error.
+- `list_artboards({ pageId })`: every artboard id with its `generation`, `size` (UTF-16 units) and `hash`, and the canvas `frames` (`x`, `y`, `width`, `label`, `group`). Call it first in a new chat. An empty workspace returns empty lists, not an error.
 - `set_artboard({ artboardId, html, title, viewport, pageId })`: creates a new artboard, makes it the active one and returns its `generation`. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
-- `read_artboard({ artboardId, pageId })`: returns `html`, `generation` and `hash`. It defaults to the active artboard.
+- `read_artboard({ artboardId, offset, limit, pageId })`: returns `html`, `size`, `offset`, `nextOffset`, `generation` and `hash`; `size`, `offset` and `limit` count UTF-16 units. It defaults to the active artboard. `limit` is at most 22,528: the slice from `offset` (default 0), and `nextOffset` (null at the end). Over 22,528 units without `limit` there is no `html`, only `tooLarge` and `next`. `offset` needs `limit`. Pass the same `artboardId` and `pageId` on every slice.
 - `update_artboard({ artboardId, html, baseGeneration, title, viewport, pageId })`: replaces the whole document and returns the new `generation`. `baseHash` (`sha256:` plus 64 hex characters) may replace `baseGeneration`. `title` and `viewport` are optional and keep their stored value when omitted. `title` changes the stored title only: a placed frame's visible name is its `label`, so rename it with `place_frame({ id, label })`. It waits for the workspace lock (`WORKSPACE_BUSY`: see Edit).
 - `place_frame({ id, x, y, width, label, group, pageId })`: positions one frame and pins every frame never placed where it stands; it never moves another frame. It takes `id`, not `artboardId`. Omitted fields keep their value. Width is clamped to 120–3840. `group: ""` clears the group. Height is never stored. It returns every frame.
 - `delete_artboard({ artboardId, pageId })`: only when the user asks for a delete. Moves the artboard's HTML and meta to `.vibeboard/deleted/<name>/` and takes its frame off the canvas; returns `deletedTo` and the new `activeArtboardId` (`""` when none is left). Its comments stay, flagged `targetMissing`. There is no restore tool: tell the user the folder name (the user's panel has Undo right after a panel delete).
@@ -105,9 +105,9 @@ When the user wants a separate design (another screen set, a new idea) rather th
 
 ### Edit an artboard
 
-1. Get the current `html` and `generation` from `read_artboard`. You can skip the read when you wrote the artboard yourself in this chat and still have the `generation` that `set_artboard` or `update_artboard` returned.
+1. `read_artboard({ artboardId })` (skip the read when you just wrote this artboard and still have the `hash` or `generation` that `set_artboard` or `update_artboard` returned). If its `size` (from `list_artboards` or the read) is over 22,528, read slices: `read_artboard({ artboardId, offset, limit, pageId })` from offset 0 along `nextOffset` until it is null, check every slice's `hash` equals the first, and join them. Never send a slice as `html`: `update_artboard` replaces the whole document.
 2. Change only what was asked, and keep the rest of the document byte-for-byte. Comments on other elements stay valid only while their markup is unchanged.
-3. `update_artboard({ artboardId, html, baseGeneration })`.
+3. `update_artboard({ artboardId, html, baseHash })` with the `hash` from step 1, or `baseGeneration` when you only have a `generation`. If you cannot send the complete document in one call, tell the user and stop; never send a shortened document.
 4. On `conflict`, the user or another Agent changed the artboard since your read. Read it again, re-apply your change to the new HTML, and retry once. Never send your old copy over theirs. On `WORKSPACE_BUSY`, retry the same call; after a crashed write it can last up to 30 s.
 
 ### Act on comments

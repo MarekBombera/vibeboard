@@ -341,24 +341,24 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
-| Tool                  | What it does                                                                                          |
-| --------------------- | ----------------------------------------------------------------------------------------------------- |
-| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                                                    |
-| `set_artboard`        | Create a new artboard from HTML                                                                       |
-| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)                                         |
-| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                  |
-| `set_active_artboard` | Switch the active artboard                                                                            |
-| `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                   |
-| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                   |
-| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                 |
-| `handoff_status`      | Report whether the last handoff is stale                                                              |
-| `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set) |
-| `get_comment`         | Read one comment with its replies                                                                     |
-| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply                                    |
-| `list_pages`          | List the pages and which one is open in the panel                                                     |
-| `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                        |
-| `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                |
-| `get_guide`           | Return the agent guide (the server instructions), whole or one section                                |
+| Tool                  | What it does                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                                                     |
+| `set_artboard`        | Create a new artboard from HTML                                                                        |
+| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`) |
+| `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                   |
+| `set_active_artboard` | Switch the active artboard                                                                             |
+| `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                    |
+| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                    |
+| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                  |
+| `handoff_status`      | Report whether the last handoff is stale                                                               |
+| `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set)  |
+| `get_comment`         | Read one comment with its replies                                                                      |
+| `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply                                     |
+| `list_pages`          | List the pages and which one is open in the panel                                                      |
+| `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                         |
+| `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                 |
+| `get_guide`           | Return the agent guide (the server instructions), whole or one section                                 |
 
 The artboard tools and `list_comments` take an optional `pageId`; `get_comment` and `resolve_comment` find the comment's page themselves.
 

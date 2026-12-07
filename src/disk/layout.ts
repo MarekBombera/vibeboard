@@ -136,6 +136,20 @@ export const MAX_EDIT_TEXT_CHARS = 5000;
 // tagged copy and the total per snapshot.
 export const MAX_POSTED_ARTBOARD_HTML_CHARS = 1_500_000;
 
+/**
+ * read_artboard's slice cap in UTF-16 units (13d). floor((C - 2,048) / 2 / 1,024) * 1,024, floored
+ * at 4,096, where C is the lowest Claude Code tool-result cap over the html and dense probes: 2,048
+ * covers the other result fields, / 2 covers JSON.stringify escaping `"`, `\` and newlines.
+ * Claude Code 2.1.337 (2026-12-07, MAX_MCP_OUTPUT_TOKENS unset, 25,000 tokens): every 200,000-unit
+ * probe spilled to a file reference; a result of at most 50,000 characters always stays inline,
+ * so the html probe's cap is 47,815 units and the dense probe's 49,892; C = 47,815, the lower:
+ * (47,815 - 2,048) / 2 / 1,024 -> 22 * 1,024.
+ */
+// ponytail: (1) a C0 control character other than tab, newline or CR escapes to 6 units; upgrade
+// path: cap the escaped length. (2) title and viewport have no length cap and eat into the 2,048
+// margin; upgrade path: subtract the escaped length of the other fields from the effective limit.
+export const MAX_READ_UNITS = 22_528;
+
 // comments.json comment `status` and reply `author` values; the chrome's message types derive from
 // them too.
 export const COMMENT_STATUSES = ['open', 'sent', 'resolved'] as const;

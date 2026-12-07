@@ -36,6 +36,9 @@ type ListedArtboard = {
 	title: string;
 	active: boolean;
 	generation?: number;
+	// UTF-16 units and hashHtml of the disk HTML, as read_artboard returns them (13d).
+	size: number;
+	hash: string;
 };
 
 export type ListArtboardsResult = {
@@ -95,6 +98,8 @@ const listedFromScan = (scanned: ScannedArtboard): ListedArtboard => {
 		artboardId: scanned.artboardId,
 		title: scanned.title,
 		active: scanned.active,
+		size: scanned.html.length,
+		hash: hashHtml(scanned.html),
 	};
 	if (scanned.generation !== undefined) {
 		listed.generation = scanned.generation;
