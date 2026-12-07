@@ -2,27 +2,35 @@ import { type McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/mini';
 
 import {
+	checkAfterArg,
 	createArtboard,
 	placeFrame,
+	placeNewFrame,
 	readArtboard,
+	requireAfterListed,
 	setActiveArtboard,
 	updateArtboard,
 } from '../disk/artboardFs';
-import { listArtboards } from '../disk/canvasView';
+import { listArtboards, scanArtboardTitles } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
 import { patchArtboard } from '../disk/artboardEditFs';
 import {
+	DEFAULT_FRAME_WIDTH,
+	FRAME_GAP,
 	MAX_FRAME_WIDTH,
 	MAX_PATCH_EDITS,
 	MAX_READ_UNITS,
 	MIN_FRAME_WIDTH,
+	ROW_GAP,
+	UNMEASURED_FRAME_HEIGHT,
 	isArtboardHash,
 } from '../disk/layout';
 import { parseArtboardId } from '../disk/parse';
 import { MAX_READ_TEXT, pageArtboardRead } from '../disk/readSlice';
 import {
 	READ_ONLY_ANNOTATIONS,
+	mcpErrorBody,
 	pageIdArg,
 	rootPathArg,
 	runOnPage,
@@ -40,6 +48,9 @@ import {
 	SET_ARTBOARD_TOOL,
 	UPDATE_ARTBOARD_TOOL,
 } from './toolNames';
+
+// Mirrors skills/vibeboard/SKILL.md § Layout (13f1); no client cuts tool descriptions.
+const LAYOUT_RULES = `It places the frame itself and never moves another: never send x / y. after (an artboard id on this page): the frame goes at the end of that frame's row, with its width and group unless given. group alone: the end of that group's row, or a new row. Neither: a new row ${ROW_GAP} px below every frame. Frames sit ${FRAME_GAP} px apart; unmeasured frames count as ${UNMEASURED_FRAME_HEIGHT} px tall. A page is one topic; a group is one screen or flow, one row. Versions oldest first, each after the last; breakpoints widest first, each with its width; flow steps in order; a state goes after its frame. "Start over" is a new group, an unrelated design a new page. Labels: <Screen> v<N>, plus " / <State>" for a state, unique on the page (title is the label). Returns frame { x, y, width, label, group }, or placementError { code, message } when the artboard was created but not placed. Tell the user where it went.`;
 
 // Mirrors skills/vibeboard/SKILL.md § Writing artboard HTML; both change with the frame CSPs
 // (artboardChromeHtml.ts, FRAME_CSP).
@@ -76,9 +87,49 @@ const setArtboardInputSchema = z.strictObject({
 	),
 	title: z.optional(stringArg('title', 'Optional string title.')),
 	viewport: viewportArg('Optional string viewport label, e.g. 1280x800.'),
+	width: finiteNumberArg(
+		'width',
+		`Optional finite number. Frame width in px, clamped to ${MIN_FRAME_WIDTH}..${MAX_FRAME_WIDTH}. Default: the after frame's width, else ${DEFAULT_FRAME_WIDTH}.`,
+	),
+	group: z.optional(
+		stringArg(
+			'group',
+			"Optional string group: one screen or flow, one row. The frame goes at the end of that group's row, or starts it as a new row. Empty string: no group. Default: the after frame's group.",
+		),
+	),
+	after: z.optional(
+		stringArg(
+			'after',
+			"Optional string. An artboard id on the same page: the frame goes at the end of that frame's row. For another version or a state of it.",
+		),
+	),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
+
+// set_artboard's placementError: the code and message toMcpToolError would give, plus what to do
+// now that the artboard exists unplaced (a retry would hit ARTBOARD_EXISTS).
+// place_frame has no group-row target, so a group retry goes through after.
+const placementErrorOf = ({
+	error,
+	after,
+	group,
+}: {
+	error: unknown;
+	after: string | undefined;
+	group: string | undefined;
+}): { code: string; message: string } => {
+	const { code, message } = mcpErrorBody(error);
+	const next =
+		code === 'CORRUPT_CANVAS' || code === 'UNSUPPORTED_CANVAS_VERSION'
+			? 'tell the user canvas.json needs repair.'
+			: after !== undefined
+				? "call place_frame with this id and the same after, plus width and group: the ones you passed, else the after frame's."
+				: group !== undefined && group !== ''
+					? "call place_frame with this id, the same group and width, and after: the last frame of that group's row (none yet: leave after out)."
+					: 'call place_frame({ id }) to pin it where it stands now.';
+	return { code, message: `${message} The artboard was created but not placed: ${next}` };
+};
 
 const updateArtboardInputSchema = z.strictObject({
 	artboardId: stringArg('artboardId', 'Required string. Existing artboard id.'),
@@ -236,6 +287,12 @@ const placeFrameInputSchema = z.strictObject({
 			'Optional string group name. Empty string clears the group. Keeps the current group when omitted.',
 		),
 	),
+	after: z.optional(
+		stringArg(
+			'after',
+			"Optional string. Another artboard id on the same page: move this frame to the end of that frame's row. Not with x or y.",
+		),
+	),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
@@ -266,8 +323,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		SET_ARTBOARD_TOOL,
 		{
 			title: 'Set artboard',
-			description:
-				'Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk. html is required (empty string allowed). Does not overwrite an existing id. Pass rootPath when more than one folder is open.',
+			description: `Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk. html is required (empty string allowed). Does not overwrite an existing id. Pass rootPath when more than one folder is open. ${LAYOUT_RULES}`,
 			inputSchema: zodToolInput(setArtboardInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
@@ -278,19 +334,42 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: setArtboardInputSchema,
 				args,
 				createIfFresh: true,
-				// A bad-character id refuses before the resolver, so it never creates a fresh project.
-				beforeResolve: ({ artboardId }) => {
+				// A bad-character id or after refuses before the resolver, so it never creates a fresh
+				// project.
+				beforeResolve: ({ artboardId, after }) => {
 					parseArtboardId(artboardId);
+					checkAfterArg({ after, id: artboardId });
 				},
-				operation: ({ artboardId, html, title, viewport }, page, ensurePanel) =>
-					createArtboard({
+				operation: async (
+					{ artboardId, html, title, viewport, width, group, after },
+					page,
+					ensurePanel,
+				) => {
+					if (after !== undefined) {
+						requireAfterListed({ after, listed: await scanArtboardTitles(page) });
+					}
+					const created = await createArtboard({
 						page,
 						artboardId,
 						html,
 						title,
 						viewport,
 						writeEnsurePanelMarker: ensurePanel,
-					}),
+					});
+					try {
+						const frame = await placeNewFrame({
+							page,
+							id: created.artboardId,
+							after,
+							group,
+							width,
+							label: created.title === '' ? created.artboardId : created.title,
+						});
+						return { ...created, frame };
+					} catch (error: unknown) {
+						return { ...created, placementError: placementErrorOf({ error, after, group }) };
+					}
+				},
 			}),
 	);
 
@@ -360,7 +439,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
+				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right; a frame carries height when the panel has measured it. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -380,7 +459,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Place frame',
 			description:
-				'Place one frame (x, y, width, label, group) in the open page, or the page pageId names (.vibeboard/pages/<pageId>/canvas.json), and return every frame. It never moves another frame: frames never placed are pinned where they stand. Omitted fields keep their current value; place_frame({ id }) pins an auto-placed frame. Call list_artboards first and avoid overlapping frames. Height is never stored. Pass rootPath when more than one folder is open.',
+				"Place one frame (x, y, width, label, group) in the open page, or the page pageId names (.vibeboard/pages/<pageId>/canvas.json), and return every frame plus overlaps: the ids of frames it now overlaps. It never moves another frame: frames never placed are pinned where they stand. Omitted fields keep their current value; place_frame({ id }) pins an auto-placed frame. after (another artboard id, not with x / y) moves it to the end of that frame's row, keeping its own group. Use x / y only when the user asks for a position. Pass rootPath when more than one folder is open.",
 			inputSchema: zodToolInput(placeFrameInputSchema),
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
@@ -391,8 +470,8 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: placeFrameInputSchema,
 				args,
 				createIfFresh: false,
-				operation: ({ id, x, y, width, label, group }, page) =>
-					placeFrame({ page, id, x, y, width, label, group }),
+				operation: ({ id, x, y, width, label, group, after }, page) =>
+					placeFrame({ page, id, x, y, width, label, group, after }),
 			}),
 	);
 

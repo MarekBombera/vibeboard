@@ -4,6 +4,7 @@ import { test } from 'vite-plus/test';
 import {
 	type CanvasFrame,
 	type CanvasLayout,
+	computePlacement,
 	parseCanvasLayout,
 	placeCanvasFrame,
 	resolveCanvasFrames,
@@ -17,6 +18,8 @@ import {
 	FRAME_GAP,
 	MAX_FRAME_WIDTH,
 	MIN_FRAME_WIDTH,
+	ROW_GAP,
+	UNMEASURED_FRAME_HEIGHT,
 } from './layout';
 
 const frame = ({ id, ...overrides }: Partial<CanvasFrame> & { id: string }): CanvasFrame => ({
@@ -314,4 +317,146 @@ test('an empty placement upserts the auto-placed current frame', () => {
 		placement: {},
 	});
 	assert.deepEqual(next, layoutOf([current]));
+});
+
+const noHeights: ReadonlyMap<string, number> = new Map();
+
+test('after lands at the end of an ungrouped row, at the anchor y, inheriting its width', () => {
+	const first = frame({ id: 'first', x: 0, y: 0, width: 400 });
+	const second = frame({ id: 'second', x: 424, y: 0, width: 600 });
+	const below = frame({ id: 'below', x: 5000, y: 2000 });
+	const frames = [first, second, below];
+	const before = structuredClone(frames);
+	assert.deepEqual(
+		computePlacement({
+			frames,
+			heights: noHeights,
+			target: { kind: 'after', anchor: first, height: UNMEASURED_FRAME_HEIGHT },
+		}),
+		{ x: 1024 + FRAME_GAP, y: 0, width: 400 },
+	);
+	// No input frame changes.
+	assert.deepEqual(frames, before);
+});
+
+test('after in a grouped row uses the group, inherits it when omitted and clears it with an empty string', () => {
+	const anchor = frame({ id: 'v1', x: 0, y: 0, width: 400, group: 'Pricing' });
+	// Same group on another y still belongs to the row; a stranger at the same y does not.
+	const v2 = frame({ id: 'v2', x: 424, y: 40, width: 400, group: 'Pricing' });
+	const stranger = frame({ id: 'stranger', x: 3000, y: 5000, width: 400 });
+	const frames = [anchor, v2, stranger];
+	const base = { kind: 'after', anchor, height: 100 } as const;
+	assert.deepEqual(computePlacement({ frames, heights: noHeights, target: base }), {
+		x: 824 + FRAME_GAP,
+		y: 0,
+		width: 400,
+		group: 'Pricing',
+	});
+	assert.deepEqual(
+		computePlacement({ frames, heights: noHeights, target: { ...base, group: '' } }),
+		{ x: 824 + FRAME_GAP, y: 0, width: 400 },
+	);
+	assert.equal(
+		computePlacement({ frames, heights: noHeights, target: { ...base, group: 'Other' } }).group,
+		'Other',
+	);
+});
+
+test('group appends after the largest right edge, the first frame keeping a tie', () => {
+	const frames = [
+		frame({ id: 'a', x: 0, y: 0, width: 600, group: 'Flow' }),
+		frame({ id: 'b', x: 200, y: 300, width: 400, group: 'Flow' }),
+		frame({ id: 'c', x: 0, y: 9000, width: 5000 }),
+	];
+	assert.deepEqual(
+		computePlacement({
+			frames,
+			heights: noHeights,
+			target: { kind: 'group', group: 'Flow', height: 10 },
+		}),
+		{ x: 600 + FRAME_GAP, y: 0, width: DEFAULT_FRAME_WIDTH, group: 'Flow' },
+	);
+});
+
+test('a new row goes 160 px below the lowest box, or at the origin on an empty page', () => {
+	const frames = [frame({ id: 'short', x: 0, y: 0 }), frame({ id: 'tall', x: 2000, y: 100 })];
+	const heights = new Map([
+		['short', 3000],
+		['tall', 500],
+	]);
+	assert.deepEqual(
+		computePlacement({ frames, heights, target: { kind: 'newRow', height: 1, group: 'G' } }),
+		{ x: 0, y: 3000 + ROW_GAP, width: DEFAULT_FRAME_WIDTH, group: 'G' },
+	);
+	// Unmeasured: 1200 px; an empty group is no group.
+	assert.deepEqual(
+		computePlacement({
+			frames: [frame({ id: 'only', y: 50 })],
+			heights: noHeights,
+			target: { kind: 'newRow', height: 1, group: '' },
+		}),
+		{ x: 0, y: 50 + UNMEASURED_FRAME_HEIGHT + ROW_GAP, width: DEFAULT_FRAME_WIDTH },
+	);
+	assert.deepEqual(
+		computePlacement({
+			frames: [],
+			heights: noHeights,
+			target: { kind: 'newRow', height: 1, width: 50 },
+		}),
+		{ x: 0, y: 0, width: MIN_FRAME_WIDTH },
+	);
+});
+
+test('push-right skips past the largest right edge among the frames the candidate overlaps', () => {
+	const anchor = frame({ id: 'anchor', x: 0, y: 0, width: 400 });
+	// Two tall frames of another row both reach up into the candidate's box.
+	const tallNear = frame({ id: 'near', x: 300, y: -2000, width: 300 });
+	const tallFar = frame({ id: 'far', x: 500, y: -2000, width: 700 });
+	assert.deepEqual(
+		computePlacement({
+			frames: [anchor, tallNear, tallFar],
+			heights: new Map([
+				['near', 3000],
+				['far', 3000],
+			]),
+			target: { kind: 'after', anchor, height: 100, width: 9999 },
+		}),
+		{ x: 1200 + FRAME_GAP, y: 0, width: MAX_FRAME_WIDTH },
+	);
+});
+
+test('touching edges do not overlap', () => {
+	const anchor = frame({ id: 'anchor', x: 0, y: 0, width: 400 });
+	// Ends exactly where the candidate starts (y 0) and starts exactly at its bottom (y 100).
+	const above = frame({ id: 'above', x: 424, y: -100, width: 400 });
+	const below = frame({ id: 'below', x: 424, y: 100, width: 400 });
+	assert.deepEqual(
+		computePlacement({
+			frames: [anchor, above, below],
+			heights: new Map([
+				['above', 100],
+				['below', 100],
+				['anchor', 100],
+			]),
+			target: { kind: 'after', anchor, height: 100 },
+		}),
+		{ x: 424, y: 0, width: 400 },
+	);
+});
+
+test('an after candidate as tall as its anchor stays in row 1 above a row 160 px below', () => {
+	const anchor = frame({ id: 'r1a', x: 0, y: 0, width: 400 });
+	const row2 = frame({ id: 'r2a', x: 0, y: 400 + ROW_GAP, width: 2000 });
+	const heights = new Map([
+		['r1a', 400],
+		['r2a', 400],
+	]);
+	assert.deepEqual(
+		computePlacement({
+			frames: [anchor, row2],
+			heights,
+			target: { kind: 'after', anchor, height: 400 },
+		}),
+		{ x: 424, y: 0, width: 400 },
+	);
 });

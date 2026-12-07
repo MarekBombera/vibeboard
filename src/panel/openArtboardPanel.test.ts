@@ -90,6 +90,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 			calls.push(['onVisible', undefined]);
 		},
 		onFramePlace: handler('onFramePlace'),
+		onFrameHeights: handler('onFrameHeights'),
 		onEditRequest: handler('onEditRequest'),
 		onHistoryRequest: handler('onHistoryRequest'),
 		onCommentRequest: handler('onCommentRequest'),
@@ -113,6 +114,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 	assert.equal(viewStates, 1);
 	const cases: [string, unknown][] = [
 		['onFramePlace', { type: 'frame:place' }],
+		['onFrameHeights', { type: 'frame:heights' }],
 		['onEditRequest', { type: 'artboard:edit' }],
 		['onHistoryRequest', { type: 'artboard:history' }],
 		['onCommentRequest', { type: 'comment:reply' }],

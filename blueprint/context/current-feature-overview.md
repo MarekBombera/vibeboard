@@ -1,4 +1,4 @@
-# Go to and palette commands (13g2) - Overview for review
+# Frame placement and layout rules (13f1) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,66 +6,67 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13g2-go-to-and-palette-commands.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13f1-frame-placement-and-layout-rules.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Shipped 2026-12-07 (LT-7, part 2), rebased onto 13k. **Vibeboard: Go to...** opens a native QuickPick: pages first, then every frame as `Pricing v3 · Marketing`. Picking a frame opens its page if needed, pans to it, flashes it and makes it the stage's stop. `G` in the panel and Cmd/Ctrl+Shift+O while the panel has focus open it. The toolbar's actions (Fit All, the three modes, Toggle Comments, Copy Open Comments, Keyboard Shortcuts) become palette commands, visible only while the panel is active. Open Page shows in the palette and lists pages. Also fixed on the way: anything sent to a panel whose tab is in the background now waits until the tab is shown again, instead of being lost.
+An agent never computes a coordinate again. `set_artboard` places every new frame itself: at the end of its source's row, at the end of its group's row, or in a new row below everything. Nothing existing moves, and nothing overlaps by the heights the panel measured (1200 px when unmeasured). The panel saves measured frame heights to a small hint file so rows stack without collisions. The skill teaches the agent what a group, a version and a state are, and when to pass `width`. Targeting (who set the active frame, Copy frame reference) is 13f2.
 
 ## What you will see
 
-- Cmd/Ctrl+Shift+O in the panel (or `G`): a list of pages, then frames. Type to filter, Enter to jump.
-- The jumped-to frame pans into view and flashes, like the Agent chip's Show.
-- Cmd/Ctrl+Shift+P → "Vibeboard: Fit All", "Vibeboard: Edit Mode", ... while the panel is the active editor; gone when it is not. A command that cannot act (Fit All on an empty page) does nothing, as its key does.
-- "Copy Open Comments for Agent" from the palette opens the comments panel, so you see "Copied".
-- No pages yet: an info message instead of an empty list.
-- In a text editor, Cmd/Ctrl+Shift+O is still Go to Symbol.
+- Ask for "three variants": they land in one row, 24 px apart, at the end of the source's row.
+- Ask for "a new idea" or a flow: a new row starts at the left, 160 px below every frame.
+- A frame you placed by hand never moves. A tall frame from another row is skipped, not overlapped.
+- The agent says where it put the frame ("Added Pricing v4 right of v3, page Marketing").
+- If placement fails (busy lock, broken `canvas.json`), the frame still exists and the agent is told how to pin it or to ask you to repair the file.
+- An agent on an older MCP server that refuses `after`, `group` or `width` is told to ask you to restart it.
 
 ## Scope at a glance
 
-- In: Go to QuickPick, `G` and the chord, frame reveal from the host, seven palette commands, Open Page in the palette, the hidden-panel outbox fix, README.
-- Out: Reload from Disk (13h has it), an in-panel palette, Rename/Delete Frame in the palette, MCP, disk writes, skill, CSP.
+- **In:** `set_artboard({ width, group, after })` places; `place_frame({ after })` and `overlaps`; `frame-heights.json` hint per page; `list_artboards` frames carry `height`; skill Layout rules replacing the old "pin with x/y" text; README and rule 02 updated.
+- **Out:** 13f2 targeting; moving existing frames; inserting mid-row; the starter frame; 13l restore overlap; gitignore (users gitignore `.vibeboard/`); copy tools (0.6).
 
-## Data flow (built, 13g2)
+## Data flow (as built)
 
 ```mermaid
 flowchart LR
-  User((User))
-  Frame["Frame in Edit / Comment<br/>(runtime)"]
-  Chrome["Chrome<br/>App + DesignPage"]
-  Host["Extension host<br/>runGoTo, outbox"]
-  Disk[(".vibeboard/<br/>read only")]
-
-  User -->|"G (chrome keydown)"| Chrome
-  User -->|"G or Cmd/Ctrl+Shift+O"| Frame
-  Frame -->|"cd:key go-to (only from the focused frame)"| Chrome
-  Chrome -->|"panel:go-to (new)"| Host
-  User -->|"Cmd/Ctrl+Shift+O keybinding, palette Go to, Open Page"| Host
-  Host -->|"readSidebarPages, readCanvasView per page"| Disk
-  Host -->|"QuickPick, or info / error message"| User
-  Host -->|"openPageFromSidebar: openPage, then refreshPanel + open panel"| Disk
-  Host -->|"canvas:updated (shipped), then panel:reveal-frame (new; held while not ready or hidden; skipped when the open failed)"| Chrome
-  Chrome -->|"page staged and view committed: revealFrame, flashFrame, setStop, focusStop if focused; other page staged: dropped"| Chrome
-  User -->|"palette Fit All, modes, Toggle Comments, Copy Open Comments, Shortcuts (panel active)"| Host
-  Host -->|"panel:command (new; only while ready, else dropped)"| Chrome
-  Chrome -->|"runCommand: key rule holds → action; else nothing; '' page → dropped"| Chrome
+  A[Agent] -->|"set_artboard { html, width?, group?, after? }"| M[MCP server]
+  M -->|"1. createArtboard (no lock)"| D[(artboards/*.html, meta, manifest)]
+  M -->|"2. placeNewFrame under workspace lock:<br/>id+title scan (no HTML), canvas.json, frame-heights.json,<br/>computePlacement, write canvas.json"| C[(canvas.json)]
+  M -->|"frame or placementError"| A
+  A -->|"place_frame { id, after | x,y }"| M
+  M -->|"same lock: place + overlaps"| C
+  D -.->|watcher refresh| P[Panel]
+  C -.->|watcher refresh| P
+  P -->|"frame:heights (first settle, then on change, 500 ms)"| H[Extension host]
+  H -->|"scan ids on the page, merge, write if bytes differ (no lock, no refresh)"| F[(frame-heights.json)]
+  F -.->|"ignored by the watcher"| H
+  F -->|"height hint"| M
 ```
 
 ## Locked decisions
 
-- D25: Cmd/Ctrl+Shift+O is the panel's Go to, scoped by `activeWebviewPanelId == 'vibeboard.artboard' && !inputFocus && !terminalFocus`; F5 confirms.
-- D30: Reload from Disk stays 13h's.
-- Inside an Edit or Comment frame the frame forwards the chord (the editor never sees that keydown). In the chrome only `G` posts, so the chord never opens two QuickPicks. The `?` sheet shows only `G`.
-- Go to reads pages the way the sidebar does and reads every page's frames before the list shows (`ponytail:`; upgrade to a title-only scan if it gets slow).
-- A frame jump reveals only when the page actually opened.
-- Bombic decided (F-395): a palette mode command sets its mode; in that mode already, nothing. Its key still toggles.
-- Defaults Bombic may override: palette Copy Open Comments opens the comments panel; no pages → info message; a second Go to replaces an open one; the reveal focuses the frame only while the panel has focus.
+- D11: tool-side placement; existing frames never move. D21: measured heights in a page cache file, 1200 px when unmeasured.
+- 13f split in two (Bombic, 2026-12-07).
+- A failed placement after a successful create returns the artboard plus `placementError`, never an error (a retry would hit `ARTBOARD_EXISTS`).
+- `place_frame` with `after` keeps the frame's group, label and width unless given.
+- No gitignore for the hint file: `.vibeboard/` is gitignored by users.
+- A reused id is a new frame: its old height hint is dropped when it is placed.
+
+## Glossary
+
+| Term | Why it exists |
+|---|---|
+| Row | One group's frames side by side, 24 px apart; rows stack 160 px apart |
+| Height hint | The panel's last measured frame height, saved so placement knows how tall frames are |
+| `after` | Names the frame whose row the new one joins (at the row's end) |
+| `overlaps` | Ids a `place_frame` result lands on top of, so the agent can say so |
 
 ## Your actions
 
-- F5 (batched on main, step 6 of the spec): chord from the chrome and from an Edit frame, not from chat or terminal; Go to Symbol in a text editor; the chord in a chrome text field (record it); focus back after the QuickPick; a jump to a frame on another page; a jump with the panel tab in the background; F-397: hide/show the tab, maximise another group, move the panel to a new window, then check the panel still updates after an agent write.
-- Notion 0.5.2 page: add the 13g2 deviations (no copy-open-comments key row, no resolver use, palette mode commands set).
+- Live agent check with the panel open and visible: three variants at desktop and mobile, then a four-step flow; no `x`/`y` sent, one row per group, Fit all legible, nothing overlaps.
+- F5 in Cursor: open a page with frames, confirm `frame-heights.json` appears in the page folder and nothing refreshes in a loop.
 
 ## Done means
 
-`goTo.test.ts`, the outbox, guard and key-table Vitests and the `keyboard.spec.ts` Go to, reveal and `panel:command` cases pass; `pnpm verify` green (1335 passed); full `pnpm test:browser` green (364 passed).
+- Shipped 2026-12-07: `pnpm verify` (1365 tests) and `pnpm test:browser` (365 passed) green; dual audit plus dual re-review, findings 13f1/F-399 to 13f1/F-412 closed.

@@ -7,7 +7,9 @@ import {
 	readFile,
 	readdir,
 	readlink,
+	rename,
 	rm,
+	symlink,
 	utimes,
 	writeFile,
 } from 'node:fs/promises';
@@ -33,6 +35,7 @@ import {
 	artboardsDirSegments,
 	artboardsTombstoneSegments,
 	canvasPathSegments,
+	frameHeightsPathSegments,
 	manifestPathSegments,
 	pageDirSegments,
 	projectPathSegments,
@@ -48,6 +51,7 @@ import {
 	initAndLoadArtboard,
 	placeFrameFromChrome,
 	readActiveArtboardFromDisk,
+	saveFrameHeightsFromChrome,
 } from './artboardDisk';
 
 const HERO_HTML = '<h1>Hi</h1>';
@@ -414,5 +418,87 @@ test('a page Open just initialized is listed with its new files time', async () 
 	assert.ok(
 		pageTwo.updatedAt !== null && Date.parse(pageTwo.updatedAt) > past.getTime(),
 		String(pageTwo.updatedAt),
+	);
+});
+
+const heightsFile = (pageId: string): string => join(root, ...frameHeightsPathSegments(pageId));
+
+test('frame:heights merges over the hint file, drops ids not on the page, and never answers or refreshes', async () => {
+	await buildTwoPages();
+	await createArtboard({
+		page: pageAt(FIRST_PAGE_ID),
+		artboardId: 'side',
+		html: HERO_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	// A stored hint for a frame since deleted drops out; one still on the page stays.
+	await writeFile(
+		heightsFile(FIRST_PAGE_ID),
+		JSON.stringify({ version: 1, heights: { gone: 300, side: 200 } }),
+	);
+	await saveFrameHeightsFromChrome({
+		value: {
+			type: 'frame:heights',
+			pageId: FIRST_PAGE_ID,
+			heights: { hero: 640.4, missing: 900, 'bad id': 10 },
+		},
+		ports,
+	});
+	assert.equal(
+		await readFile(heightsFile(FIRST_PAGE_ID), 'utf8'),
+		`${JSON.stringify({ version: 1, heights: { hero: 641, side: 200 } }, null, 2)}\n`,
+	);
+	// Only page-1's file: page-2 (the open page) is untouched.
+	assert.equal(await readFile(heightsFile('page-2'), 'utf8').catch(() => undefined), undefined);
+	assert.equal(ports.postAnswer.mock.calls.length, 0);
+	assert.equal(ports.postSnapshot.mock.calls.length, 0);
+	assert.equal(ports.log.mock.calls.length, 0);
+
+	// Malformed: logged, nothing written.
+	const before = await readTree();
+	await saveFrameHeightsFromChrome({
+		value: { type: 'frame:heights', pageId: FIRST_PAGE_ID, heights: { hero: 0 } },
+		ports,
+	});
+	assert.deepEqual(logScopes(), ['artboardDisk.saveFrameHeights']);
+	assert.deepEqual(await readTree(), before);
+	assert.equal(ports.postSnapshot.mock.calls.length, 0);
+});
+
+// F-401: like every other page op, frame:heights refuses a symlinked layout dir.
+test('frame:heights on a symlinked artboards dir is logged and writes nothing', async () => {
+	await buildTwoPages();
+	const artboardsDir = join(root, ...artboardsDirSegments(FIRST_PAGE_ID));
+	const elsewhere = join(root, 'elsewhere');
+	await rename(artboardsDir, elsewhere);
+	await symlink(elsewhere, artboardsDir);
+	const before = await readTree();
+	await saveFrameHeightsFromChrome({
+		value: { type: 'frame:heights', pageId: FIRST_PAGE_ID, heights: { hero: 640 } },
+		ports,
+	});
+	assert.deepEqual(logScopes(), ['artboardDisk.saveFrameHeights']);
+	assert.deepEqual(await readTree(), before);
+});
+
+// F-403: __proto__ is a legal artboard id; its height reaches the hint file.
+test('frame:heights keeps a __proto__ frame height', async () => {
+	await buildTwoPages();
+	await createArtboard({
+		page: pageAt(FIRST_PAGE_ID),
+		artboardId: '__proto__',
+		html: HERO_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	await saveFrameHeightsFromChrome({
+		value: JSON.parse(
+			`{"type":"frame:heights","pageId":"${FIRST_PAGE_ID}","heights":{"__proto__":500,"hero":640}}`,
+		) as unknown,
+		ports,
+	});
+	assert.equal(ports.log.mock.calls.length, 0);
+	assert.equal(
+		await readFile(heightsFile(FIRST_PAGE_ID), 'utf8'),
+		'{\n  "version": 1,\n  "heights": {\n    "__proto__": 500,\n    "hero": 640\n  }\n}\n',
 	);
 });

@@ -42,11 +42,13 @@ import {
 import type {
 	ArtboardEditedMessage,
 	CanvasUpdatedMessage,
+	FrameHeightsMessage,
 	FramePlacement,
 	FramePlaceMessage,
 	PagePost,
 	PostedComment,
 } from './hostMessages';
+import { MAX_POSTED_FRAME_HEIGHTS } from '../disk/layout';
 import { JUMP_FLASH_MS } from './pins';
 import type { SavedFrameHeights } from './savedState';
 import {
@@ -62,6 +64,9 @@ import {
 	type StageView,
 	zoomStageTo,
 } from './stageGeometry';
+
+// frame:heights waits this long after the last height change (13f1).
+const HEIGHTS_POST_DEBOUNCE_MS = 500;
 
 // Shift+2's zoom cap.
 // ponytail: zoom to selection never goes past 200%, so a tiny pick stays small; upgrade is a
@@ -88,7 +93,7 @@ export class CanvasState {
 	readonly iframes = new Map<string, HTMLIFrameElement>();
 	// The page this state belongs to ('' is "no page"); only the saved stage view is matched to it.
 	readonly #pageId: string;
-	readonly #post: PagePost<FramePlaceMessage>;
+	readonly #post: PagePost<FramePlaceMessage | FrameHeightsMessage>;
 	// The saved view, only when it is this page's: another page's fits all instead.
 	readonly #savedView: StageView | undefined;
 	#stageView: StageView;
@@ -96,6 +101,9 @@ export class CanvasState {
 	// them, not at 800 (records then carry the seed as their measuredHeight / measuredHash).
 	readonly #seedHeights: SavedFrameHeights;
 	#initialViewApplied = false;
+	// 13f1: the pending frame:heights post, and whether this session posted its first one.
+	#heightsTimer: ReturnType<typeof setTimeout> | undefined;
+	#heightsScheduled = false;
 	// Scroll sink: where the last recentre landed, and the last frame wheel or sink pan.
 	#sinkRestX = 0;
 	#sinkRestY = 0;
@@ -148,7 +156,13 @@ export class CanvasState {
 			: `translate(${this.committedView.x}px, ${this.committedView.y}px) scale(${this.committedView.zoom})`,
 	);
 
-	constructor({ pageId, post }: { pageId: string; post: PagePost<FramePlaceMessage> }) {
+	constructor({
+		pageId,
+		post,
+	}: {
+		pageId: string;
+		post: PagePost<FramePlaceMessage | FrameHeightsMessage>;
+	}) {
 		this.#pageId = pageId;
 		this.#post = post;
 		const saved = readSavedStageView();
@@ -156,6 +170,11 @@ export class CanvasState {
 			saved?.pageId === pageId ? { x: saved.x, y: saved.y, zoom: saved.zoom } : undefined;
 		this.#stageView = this.#savedView ?? { x: 0, y: 0, zoom: 1 };
 		this.#seedHeights = pageId === '' ? new Map() : readSavedFrameHeights(pageId);
+
+		// A pending heights post dies with this page's state; the next session's first post repairs it.
+		$effect(() => () => {
+			clearTimeout(this.#heightsTimer);
+		});
 
 		// Each flash restarts the timer.
 		$effect(() => {
@@ -238,6 +257,10 @@ export class CanvasState {
 		if (this.frames.length === 0) {
 			return;
 		}
+		// Once per session, so heights already in webview state reach a missing hint file.
+		if (!this.#heightsScheduled) {
+			this.#scheduleHeightsPost();
+		}
 		this.#applyInitialView();
 		this.commitStageView(this.#stageView);
 	};
@@ -286,7 +309,30 @@ export class CanvasState {
 	}): void => {
 		if (this.#pageId !== '' && heightSaveNeeded({ before, after })) {
 			saveFrameHeights(this.#pageId, frameHeightsToSave(this.frames));
+			this.#scheduleHeightsPost();
 		}
+	};
+
+	// The host's placement hint (13f1): this page's saved heights, debounced; the map is taken now.
+	// ponytail: at most MAX_POSTED_FRAME_HEIGHTS, in frame list order; a page with more frames
+	// leaves the rest at the unmeasured height. Upgrade path: post in chunks.
+	#scheduleHeightsPost = (): void => {
+		if (this.#pageId === '') {
+			return;
+		}
+		this.#heightsScheduled = true;
+		const heights = Object.fromEntries(
+			[...frameHeightsToSave(this.frames)]
+				.slice(0, MAX_POSTED_FRAME_HEIGHTS)
+				.map(([frameId, saved]) => [frameId, saved.height]),
+		);
+		clearTimeout(this.#heightsTimer);
+		this.#heightsTimer = setTimeout(() => {
+			this.#heightsTimer = undefined;
+			if (Object.keys(heights).length > 0) {
+				this.#post({ type: 'frame:heights', heights });
+			}
+		}, HEIGHTS_POST_DEBOUNCE_MS);
 	};
 
 	handleFrameWheel = (frame: FrameRecord, message: FrameWheelMessage): void => {

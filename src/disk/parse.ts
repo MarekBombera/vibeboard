@@ -108,8 +108,12 @@ export type ArtboardManifest = z.infer<typeof manifestSchema>;
 
 export type ArtboardMeta = z.infer<typeof metaSchema>;
 
+// The one artboard-id guard; parseArtboardId is its throwing wrapper.
+export const isArtboardId = (value: unknown): value is string =>
+	typeof value === 'string' && ARTBOARD_ID_PATTERN.test(value);
+
 export const parseArtboardId = (value: unknown): string => {
-	if (typeof value === 'string' && ARTBOARD_ID_PATTERN.test(value)) {
+	if (isArtboardId(value)) {
 		return value;
 	}
 	throw new InvalidArtboardIdError(typeof value === 'string' ? value : '');

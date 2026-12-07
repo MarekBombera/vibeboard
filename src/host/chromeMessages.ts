@@ -30,6 +30,10 @@ const claimsType = (
 // Valid or not: every claimed attempt gets an answer.
 export const isFramePlaceAttempt = (value: unknown): boolean => claimsType(value, 'frame:place');
 
+// Never answered; claimed by type so a malformed one is still logged.
+export const isFrameHeightsAttempt = (value: unknown): boolean =>
+	claimsType(value, 'frame:heights');
+
 export const isArtboardEditAttempt = (value: unknown): boolean =>
 	claimsType(value, 'artboard:edit');
 

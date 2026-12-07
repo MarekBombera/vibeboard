@@ -17,7 +17,7 @@ These hold even if the rest of this guide is cut off:
 
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
 - One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
-- Create with `set_artboard({ artboardId, html, title })`, then pin it at once with `place_frame({ id, x, y, width })`, left to right with a 24 px gap. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
+- Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A `group` is one screen or flow, one row; another version or a state of a frame goes `after` it (end of its row); a breakpoint passes its `width`; "start over" is a new group, an unrelated design a new page. Say where it went. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
 - Edit: `read_artboard` (a big frame in slices: pass `limit`, follow `nextOffset`), then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })` with exact text that occurs once; `update_artboard` only to replace the whole document. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
 - One page is open in the panel. Tools act on it unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool this guide lists with `pageId` answers that it does not take it, never retry without it: ask the user to restart the agent or editor.
@@ -29,7 +29,7 @@ The sections below give every tool, limit, workflow and error code.
 
 ## Background
 
-- Disk is the source of truth: `.vibeboard/` in the workspace folder. `.vibeboard/project.json` names the open page (`openPageId`), and the tools work on that page's files, or on the page `pageId` names, in `.vibeboard/pages/<pageId>/` (`manifest.json`, `canvas.json`, `comments.json`, `artboards/`).
+- Disk is the source of truth: `.vibeboard/` in the workspace folder. `.vibeboard/project.json` names the open page (`openPageId`), and the tools work on that page's files, or on the page `pageId` names, in `.vibeboard/pages/<pageId>/` (`manifest.json`, `canvas.json`, `comments.json`, `artboards/`, and `frame-heights.json`, the panel's measured frame heights, a hint for placement).
 - The first vibeboard call after an update may move an older design folder into `.vibeboard/pages/page-1/`, once. That is expected.
 - `.vibeboard/artboards` is a file, not a folder. Never delete or replace it. A tool failing with `.vibeboard/artboards must be a directory (symlinks rejected).` means an older vibeboard MCP server is still running: ask the user to restart whatever started it (quit and reopen Cursor or VS Code, or restart the agent).
 - The tools may be listed by name only: load them before deciding they are missing. If they really are missing and the user asked for a design, tell the user Vibeboard is not connected to this agent and stop; write a design file only if the user then asks for one. Implementing an exported handoff needs no tools: follow its `IMPLEMENT.md`. If the server is set up but disabled or failing, see the last paragraph of Errors.
@@ -41,12 +41,12 @@ The sections below give every tool, limit, workflow and error code.
 
 Argument names differ between tools. Use these exact shapes: an argument name a tool does not list, or a wrong type, returns `INVALID_ARGS` naming it.
 
-- `list_artboards({ pageId })`: every artboard id with its `generation`, `size` (UTF-16 units) and `hash`, and the canvas `frames` (`x`, `y`, `width`, `label`, `group`). Call it first in a new chat. An empty workspace returns empty lists, not an error.
-- `set_artboard({ artboardId, html, title, viewport, pageId })`: creates a new artboard, makes it the active one and returns its `generation`. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
+- `list_artboards({ pageId })`: every artboard id with its `generation`, `size` (UTF-16 units) and `hash`, and the canvas `frames` (`x`, `y`, `width`, `label`, `group`, and `height` when the panel has measured it). Call it first in a new chat. An empty workspace returns empty lists, not an error.
+- `set_artboard({ artboardId, html, title, viewport, width, group, after, pageId })`: creates a new artboard, makes it the active one, places its frame (see Layout) and returns its `generation` and `frame` (`x`, `y`, `width`, `label`, `group`). `after` is another artboard id on the page: the frame goes at the end of that frame's row and takes its width and group unless you pass them. `group` alone appends to that group's row, or starts a new row. Neither: a new row below every frame. `group: ""` means no group. If placing fails the artboard still exists, and the result has `placementError` (`code`, `message`) instead of `frame`: do what its message says. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
 - `read_artboard({ artboardId, offset, limit, pageId })`: returns `html`, `size`, `offset`, `nextOffset`, `generation` and `hash`; `size`, `offset` and `limit` count UTF-16 units. It defaults to the active artboard. `limit` is at most 22,528: the slice from `offset` (default 0), and `nextOffset` (null at the end). Over 22,528 units without `limit` there is no `html`, only `tooLarge` and `next`. `offset` needs `limit`. Pass the same `artboardId` and `pageId` on every slice.
 - `update_artboard({ artboardId, html, baseGeneration, title, viewport, pageId })`: replaces the whole document and returns the new `generation`. Use it only when you replace the whole document. `baseHash` (`sha256:` plus 64 hex characters) may replace `baseGeneration`. `title` and `viewport` are optional and keep their stored value when omitted. `title` changes the stored title only: a placed frame's visible name is its `label`, so rename it with `place_frame({ id, label })`. It waits for the workspace lock (`WORKSPACE_BUSY`: see Edit).
 - `edit_artboard({ artboardId, baseHash, edits, pageId })`: `edits` is 1 to 50 `{ find, replace }`, applied in order, all or nothing; each `find` is exact text (whitespace and line endings included) that occurs exactly once in the document as it stands after the edits before it; `replace` is literal and may be empty. Returns `generation`, `hash` and `changed`, never the HTML. Takes `baseHash` only.
-- `place_frame({ id, x, y, width, label, group, pageId })`: positions one frame and pins every frame never placed where it stands; it never moves another frame. It takes `id`, not `artboardId`. Omitted fields keep their value. Width is clamped to 120–3840. `group: ""` clears the group. Height is never stored. It returns every frame.
+- `place_frame({ id, x, y, width, label, group, after, pageId })`: positions one frame and pins every frame never placed where it stands; it never moves another frame. It takes `id`, not `artboardId`. Omitted fields keep their value. `after` (not with `x` / `y`) moves it to the end of that frame's row, keeping its own group. Width is clamped to 120–3840. `group: ""` clears the group. It returns every frame and `overlaps`: the ids of frames it now overlaps.
 - `delete_artboard({ artboardId, pageId })`: only when the user asks for a delete. Moves the artboard's HTML and meta to `.vibeboard/deleted/<name>/` and takes its frame off the canvas; returns `deletedTo` and the new `activeArtboardId` (`""` when none is left). Its comments stay, flagged `targetMissing`. There is no restore tool: tell the user the folder name (the user's panel has Undo right after a panel delete).
 - `set_active_artboard({ artboardId, pageId })`: picks the default artboard for `read_artboard` and `handoff_status`.
 - `export_artboard({ pageId })`: exports every frame and returns `exportId` and `handoffPath`. It takes only `pageId`. On `WORKSPACE_BUSY`, retry.
@@ -76,7 +76,7 @@ Each frame renders in a sandboxed iframe (`sandbox="allow-scripts"`, opaque orig
 
 Size and layout:
 
-- **Width** is the frame's width on the canvas: default 1280, changed with `place_frame`. Media queries see that width, so a 390 px frame is a phone layout.
+- **Width** is the frame's width on the canvas: default 1280, set with `set_artboard`'s `width` or changed with `place_frame`. Media queries see that width, so a 390 px frame is a phone layout.
 - **Height** grows to fit the content, up to 20000 px. Do not use viewport-height units anywhere (`vh`, `dvh`, `svh`, `lvh`): the frame's viewport _is_ its content height, so they freeze or distort the frame. Use px or content-based sizing, for example `min-height: 800px` for a screen-sized hero.
 - Scrollable boxes inside the page work. The wheel pans the canvas when nothing under the pointer can scroll.
 - **File size:** keep each artboard under 1,500,000 characters. The panel does not preview or edit a bigger file, and editing gets slower as a file approaches that size.
@@ -86,8 +86,7 @@ Size and layout:
 ### First design
 
 1. `list_artboards()`. Empty is fine.
-2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open Artboard** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu.
-3. Pin the frame right away with `place_frame({ id, x: 0, y: 0, width })`.
+2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open Artboard** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu. `set_artboard` places the frame itself.
 
 ### A new design on its own page
 
@@ -97,13 +96,18 @@ When the user wants a separate design (another screen set, a new idea) rather th
 2. `update_artboard({ artboardId: "artboard", html, baseHash, pageId })` with the `page.id` and `hash` it returned (`baseHash`, not `baseGeneration`: another page's `artboard` can share generation 1, so a call that lost its `pageId` conflicts instead of overwriting a design). Add more frames with `set_artboard({ ..., pageId })`. Pass that `pageId` on every call for this page.
 3. A page that already exists and whose only artboard is the blank starter `artboard` (body `Empty artboard.`) counts as new: `read_artboard({ artboardId: "artboard", pageId })`, then `update_artboard({ artboardId: "artboard", html, baseHash, title, pageId })` with the `hash` it returned, then `place_frame({ id: "artboard", label, pageId })` so the frame shows the new name. All three take that `pageId`: without it they act on the open page. Never add a frame beside an untouched starter.
 
-### Several frames (responsive sets, states, flows)
+### Layout
 
-- Frames you never placed are auto-positioned on every read until the next `place_frame` on the page pins them where they stand; it never moves another frame. **Pin every new frame** with explicit coordinates as soon as you create it.
-- Lay frames out left to right with a 24 px gap: `x` = previous frame's `x` + its `width` + 24, same `y`. Example: desktop 1280 at `x: 0`, tablet 768 at `x: 1304`, mobile 390 at `x: 2096`.
-- Put related frames in one `group` (for example `"Pricing"`).
-- For several rows, leave a lot of vertical room. Heights are not stored, and a page can be thousands of px tall.
-- Use descriptive ids (`pricing-desktop`, `pricing-mobile`) and human titles.
+`set_artboard` places every new frame; never send `x` / `y`. You choose `after`, `group` and `width`:
+
+- A page is one topic. A group is one screen or flow, and one row.
+- Versions oldest first: each new version goes `after` the last one. Breakpoints widest first, each with its `width`. Flow steps in order. A state of a frame goes `after` it.
+- `after` names the row; the frame lands at its end, with a 24 px gap. With neither `after` nor an existing `group`, the frame starts a new row 160 px below every frame. "Start over" is a new group; an unrelated design is a new page.
+- Heights are the panel's measured hint; a frame not yet measured counts as 1200 px tall, so keep the panel open for tight rows.
+- Labels: `<Screen> v<N>`, plus ` / <State>` for a state (`Pricing v2 / Empty`), unique on the page. The `title` you pass is the label.
+- Never move or resize a frame the user placed unless asked. Use `place_frame` with `x` / `y` only when the user asks for a position, and check its `overlaps`.
+- Say where it went: "Added Pricing v4 right of v3, page Marketing".
+- Use descriptive ids (`pricing-desktop`, `pricing-mobile`).
 
 ### Edit an artboard
 

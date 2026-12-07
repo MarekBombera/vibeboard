@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash d4875bcc8f7dfe2b4b1a21807156e7cd5aac2cd22d3e5199c5293745784297ef -->
+<!-- blueprint:source-hash 5c0f6f0243c1c4b2715fba9dcfeaa1b789b92aa80713642d1231e2d87e0fe7ee -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -58,7 +58,7 @@ No database. Gitignored workspace folder `.vibeboard/`; one page is open at a ti
 
 Invariants (flows in `system-map.md`):
 
-- **Frames:** one artboard file = one frame at a fixed width (default 1280, 120-3840), full content height (never stored), its own sandboxed iframe; a frame missing from `canvas.json` is placed right of the last with a 24px gap, until the next `place_frame` on its page pins it there (placing a frame never moves another).
+- **Frames:** one artboard file = one frame at a fixed width (default 1280, 120-3840), full content height (never in `canvas.json`; the panel's last measured height is a placement hint in the page's `frame-heights.json`, never a conflict base), its own sandboxed iframe; `set_artboard` places each new frame under the lock (after its source, at the end of its group's row, or in a new row 160 px below every frame; 13f1); a frame missing from `canvas.json` is placed right of the last with a 24px gap, until the next `place_frame` on its page pins it there (placing a frame never moves another).
 - **Open page:** `resolveOpenPage` runs once per call; it migrates an old root layout into `pages/page-1` once, rebuilds a lost `project.json`, and creates nothing on a read. The artboard tools and `list_comments` take an optional `pageId` (13c; resolved by `resolveRequestedPage`, never moving the panel); `get_comment` / `resolve_comment` act on the page holding the comment; success results carry `page`.
 - **Writes:** one cross-process lock `.vibeboard/.lock`. `update_artboard` needs `baseGeneration` (or `baseHash`); a mismatch is a conflict. The panel's Edit mode is a second writer through the same compare-and-write; undo lives in host memory per page and frame.
 - **Pristine:** disk and every exported `index.html` stay byte-equal to what the Agent or Edit mode wrote; canvas code (`data-cd-*`, runtime, source tags) exists only in the frame copy, asserted at export.

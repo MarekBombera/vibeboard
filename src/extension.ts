@@ -28,7 +28,7 @@ import {
 	registerAgentConnect,
 } from './host/agentConnectView';
 import { syncAgentSkill } from './host/agentSkill';
-import { placeFrameFromChrome } from './host/artboardDisk';
+import { placeFrameFromChrome, saveFrameHeightsFromChrome } from './host/artboardDisk';
 import { handleOpenArtboard } from './host/handleOpenArtboard';
 import { migrateLegacyDesignFolders } from './host/hostFs';
 import { clearEditHistories } from './host/editHistory';
@@ -143,6 +143,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 				.catch((error: unknown) => {
 					ports.log('extension.framePlace', error);
 				});
+		},
+		onFrameHeights: (value) => {
+			void saveFrameHeightsFromChrome({ value, ports });
 		},
 		onEditRequest: (value) => {
 			void answerEditRequest({ value, ports });

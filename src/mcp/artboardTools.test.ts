@@ -7,19 +7,24 @@ import { afterEach, test, vi } from 'vite-plus/test';
 import { type CallToolResult, type McpServer } from '@modelcontextprotocol/server';
 
 import { registerArtboardTools } from './artboardTools';
-import { serializeCanvasLayout } from '../disk/canvasLayout';
+import { createArtboard } from '../disk/artboardFs';
+import { type CanvasFrame, serializeCanvasLayout } from '../disk/canvasLayout';
 import {
 	FIRST_PAGE_ID,
 	CANVAS_SCHEMA_VERSION,
 	DEFAULT_FRAME_WIDTH,
 	FRAME_GAP,
+	ROW_GAP,
+	UNMEASURED_FRAME_HEIGHT,
 	artboardsDirSegments,
 	canvasPathSegments,
+	frameHeightsPathSegments,
 	manifestPathSegments,
 } from '../disk/layout';
 import { resolveOpenPage } from '../disk/openPage';
 import { VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
 import {
+	DELETE_ARTBOARD_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
@@ -157,22 +162,24 @@ const readCanvasText = async (workspaceRoot: string): Promise<string | undefined
 	}
 };
 
-const seedArtboards = async (ids: readonly string[]): Promise<void> => {
-	const setArtboard = handlerFor(SET_ARTBOARD_TOOL);
+// Through the disk lib, not set_artboard, so the frames stay unplaced (no canvas.json entry).
+const seedArtboards = async (workspaceRoot: string, ids: readonly string[]): Promise<void> => {
+	const page = await resolveOpenPage({ workspaceRoot, createIfFresh: true });
 	for (const artboardId of ids) {
-		const result = await setArtboard({
+		await createArtboard({
+			page,
 			artboardId,
 			html: `<p>${artboardId}</p>`,
 			title: artboardId,
+			writeEnsurePanelMarker: false,
 		});
-		assert.equal(result.isError, false);
 	}
 };
 
 test('place_frame writes the stored layout and returns every frame', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
-		await seedArtboards(['hero', 'hero-alt']);
+		await seedArtboards(workspaceRoot, ['hero', 'hero-alt']);
 		const result = await handlerFor(PLACE_FRAME_TOOL)({ id: 'hero', group: 'Desktop' });
 		assert.equal(result.isError, false);
 
@@ -203,7 +210,7 @@ test('place_frame writes the stored layout and returns every frame', async () =>
 test('list_artboards returns frames with auto-placed artboards and does not write', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
-		await seedArtboards(['hero']);
+		await seedArtboards(workspaceRoot, ['hero']);
 		const result = await handlerFor(LIST_ARTBOARDS_TOOL)({});
 		assert.equal(result.isError, false);
 		assert.deepEqual(bodyOf(result).frames, [
@@ -218,7 +225,7 @@ test('place_frame with an unknown id is ARTBOARD_NOT_FOUND and creates no file',
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
 		const placeFrame = handlerFor(PLACE_FRAME_TOOL);
 		assert.equal(errorCodeOf(await placeFrame({ id: 'hero' })), 'ARTBOARD_NOT_FOUND');
-		await seedArtboards(['hero']);
+		await seedArtboards(workspaceRoot, ['hero']);
 		const result = await placeFrame({ id: 'missing' });
 		assert.equal(errorCodeOf(result), 'ARTBOARD_NOT_FOUND');
 		assert.equal(bodyOf(result).artboardId, 'missing');
@@ -229,7 +236,7 @@ test('place_frame with an unknown id is ARTBOARD_NOT_FOUND and creates no file',
 test('a symlinked canvas.json is DISK_ERROR and is left alone', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
-		await seedArtboards(['hero']);
+		await seedArtboards(workspaceRoot, ['hero']);
 		const targetPath = join(workspaceRoot, 'elsewhere.json');
 		const targetText = serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames: [] });
 		await writeFile(targetPath, targetText);
@@ -247,7 +254,7 @@ test('a symlinked canvas.json is DISK_ERROR and is left alone', async () => {
 test('list_artboards fails with DISK_ERROR on a symlinked canvas.json', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
-		await seedArtboards(['hero']);
+		await seedArtboards(workspaceRoot, ['hero']);
 		const targetPath = join(workspaceRoot, 'elsewhere.json');
 		await writeFile(targetPath, '{}');
 		await symlink(targetPath, canvasFileOf(workspaceRoot));
@@ -257,16 +264,16 @@ test('list_artboards fails with DISK_ERROR on a symlinked canvas.json', async ()
 	});
 });
 
-test('place_frame surfaces a corrupt manifest and writes nothing', async () => {
+// 13f1: placement lists through the cheap scan, which never reads the manifest.
+test('place_frame places past a corrupt manifest and leaves it alone', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
-		await seedArtboards(['hero']);
-		await writeFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), '{ not json');
-		assert.equal(
-			errorCodeOf(await handlerFor(PLACE_FRAME_TOOL)({ id: 'hero', x: 10 })),
-			'CORRUPT_MANIFEST',
-		);
-		assert.equal(await readCanvasText(workspaceRoot), undefined);
+		await seedArtboards(workspaceRoot, ['hero']);
+		const manifestPath = join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID));
+		await writeFile(manifestPath, '{ not json');
+		const result = await handlerFor(PLACE_FRAME_TOOL)({ id: 'hero', x: 10 });
+		assert.equal(result.isError, false, textOf(result));
+		assert.equal(await readFile(manifestPath, 'utf8'), '{ not json');
 	});
 });
 
@@ -280,5 +287,314 @@ test('list_artboards without an artboards dir returns empty frames and skips can
 		assert.equal(result.isError, false);
 		assert.deepEqual(bodyOf(result).frames, []);
 		assert.deepEqual(bodyOf(result).artboards, []);
+	});
+});
+
+const writeCanvas = async (workspaceRoot: string, frames: CanvasFrame[]): Promise<void> => {
+	await writeFile(
+		canvasFileOf(workspaceRoot),
+		serializeCanvasLayout({ version: CANVAS_SCHEMA_VERSION, frames }),
+	);
+};
+
+const storedFrames = async (workspaceRoot: string): Promise<CanvasFrame[]> =>
+	(JSON.parse((await readCanvasText(workspaceRoot)) ?? '{}') as { frames: CanvasFrame[] }).frames;
+
+const createWith = async (args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+	const result = await handlerFor(SET_ARTBOARD_TOOL)({ html: '<p>new</p>', ...args });
+	assert.equal(result.isError, false, textOf(result));
+	return bodyOf(result);
+};
+
+test('set_artboard with neither group nor after starts a new row below every frame', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		const first = await createWith({ artboardId: 'first', title: '' });
+		// An empty page: the origin; an empty title labels the frame with its id.
+		assert.deepEqual(first.frame, { label: 'first', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH });
+		const second = await createWith({ artboardId: 'second', title: 'Second', width: 390 });
+		assert.deepEqual(second.frame, {
+			label: 'Second',
+			x: 0,
+			y: UNMEASURED_FRAME_HEIGHT + ROW_GAP,
+			width: 390,
+		});
+		assert.deepEqual(await storedFrames(workspaceRoot), [
+			{ id: 'first', label: 'first', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH },
+			{ id: 'second', label: 'Second', x: 0, y: UNMEASURED_FRAME_HEIGHT + ROW_GAP, width: 390 },
+		]);
+	});
+});
+
+test('set_artboard after lands at the end of the anchor row; group appends to its row; nothing else moves', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['v1', 'v2', 'zz-hand']);
+		const stored: CanvasFrame[] = [
+			{ id: 'v1', label: 'v1', x: 0, y: 500, width: 400, group: 'Pricing' },
+			{ id: 'v2', label: 'v2', x: 424, y: 500, width: 400, group: 'Pricing' },
+		];
+		await writeCanvas(workspaceRoot, stored);
+		// zz-hand has no entry: it resolves right of v2, and must stay there.
+		const handBefore = {
+			id: 'zz-hand',
+			label: 'zz-hand',
+			x: 824 + FRAME_GAP,
+			y: 500,
+			width: DEFAULT_FRAME_WIDTH,
+		};
+		const v3 = await createWith({ artboardId: 'v3', title: 'Pricing v3', after: 'v1' });
+		// The row is the anchor's group; the hand-written frame at the same y is pushed past.
+		assert.deepEqual(v3.frame, {
+			label: 'Pricing v3',
+			x: handBefore.x + DEFAULT_FRAME_WIDTH + FRAME_GAP,
+			y: 500,
+			width: 400,
+			group: 'Pricing',
+		});
+		const afterFirst = await storedFrames(workspaceRoot);
+		assert.deepEqual(afterFirst.slice(0, 3), [...stored, handBefore]);
+
+		const v4 = await createWith({ artboardId: 'v4', title: 'Pricing v4', group: 'Pricing' });
+		assert.deepEqual(v4.frame, {
+			label: 'Pricing v4',
+			x: (v3.frame as CanvasFrame).x + 400 + FRAME_GAP,
+			y: 500,
+			width: DEFAULT_FRAME_WIDTH,
+			group: 'Pricing',
+		});
+		assert.deepEqual((await storedFrames(workspaceRoot)).slice(0, 4), afterFirst);
+	});
+});
+
+test('set_artboard keeps an unplaced frame whose id sorts after the new id in its old slot', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['a', 'z']);
+		await writeCanvas(workspaceRoot, [{ id: 'a', label: 'a', x: 0, y: 0, width: 400 }]);
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as CanvasFrame[];
+		const zBefore = listed.find(({ id }) => id === 'z');
+		await createWith({ artboardId: 'm', title: 'M' });
+		const zAfter = (await storedFrames(workspaceRoot)).find(({ id }) => id === 'z');
+		assert.deepEqual(zAfter, zBefore);
+	});
+});
+
+test('set_artboard with an unknown after, or after naming itself, writes no artboard', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['hero']);
+		const setArtboard = handlerFor(SET_ARTBOARD_TOOL);
+		for (const after of ['missing', 'new', 'bad id!']) {
+			const result = await setArtboard({ artboardId: 'new', html: '', after });
+			assert.equal(errorCodeOf(result), 'INVALID_ARGS', after);
+			assert.equal(
+				bodyOf(result).message,
+				'after names no artboard on this page. Fix args and retry.',
+			);
+		}
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).artboards as {
+			artboardId: string;
+		}[];
+		assert.deepEqual(
+			listed.map(({ artboardId }) => artboardId),
+			['hero'],
+		);
+	});
+});
+
+test('set_artboard on a corrupt canvas.json creates the artboard and returns placementError', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['hero']);
+		await writeFile(canvasFileOf(workspaceRoot), '{ not json');
+		const body = await createWith({ artboardId: 'new' });
+		assert.equal(body.artboardId, 'new');
+		assert.equal('frame' in body, false);
+		const placementError = body.placementError as { code: string; message: string };
+		assert.equal(placementError.code, 'CORRUPT_CANVAS');
+		assert.match(
+			placementError.message,
+			/ The artboard was created but not placed: tell the user canvas\.json needs repair\.$/,
+		);
+		assert.equal(await readCanvasText(workspaceRoot), '{ not json');
+	});
+});
+
+// place_frame has no group-row target: a group retry is told to use after, and a plain one that
+// place_frame({ id }) pins the frame where it stands.
+test('set_artboard placementError retry advice matches what place_frame can do', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['hero']);
+		const targetPath = join(workspaceRoot, 'elsewhere.json');
+		await writeFile(targetPath, '{}');
+		await symlink(targetPath, canvasFileOf(workspaceRoot));
+		const stderr = spyStderr();
+		const advice = async (args: Record<string, unknown>): Promise<string> => {
+			const placementError = (await createWith(args)).placementError as {
+				code: string;
+				message: string;
+			};
+			assert.equal(placementError.code, 'DISK_ERROR');
+			return placementError.message;
+		};
+		assert.match(
+			await advice({ artboardId: 'grouped', group: 'checkout' }),
+			/ The artboard was created but not placed: call place_frame with this id, the same group and width, and after: the last frame of that group's row \(none yet: leave after out\)\.$/,
+		);
+		assert.match(
+			await advice({ artboardId: 'next', after: 'hero' }),
+			/ call place_frame with this id and the same after, plus width and group: the ones you passed, else the after frame's\.$/,
+		);
+		assert.match(
+			await advice({ artboardId: 'ungrouped', group: '' }),
+			/ call place_frame\(\{ id \}\) to pin it where it stands now\.$/,
+		);
+		assert.match(
+			await advice({ artboardId: 'plain' }),
+			/ call place_frame\(\{ id \}\) to pin it where it stands now\.$/,
+		);
+		assert.ok(loggedSymlinkDiskError(stderr));
+	});
+});
+
+test('place_frame after moves the frame to the end of the anchor row, keeping its group, label and width', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['v1', 'v2', 'moved']);
+		await writeCanvas(workspaceRoot, [
+			{ id: 'v1', label: 'v1', x: 0, y: 0, width: 400, group: 'Pricing' },
+			{ id: 'v2', label: 'v2', x: 424, y: 0, width: 400, group: 'Pricing' },
+			{ id: 'moved', label: 'Moved', x: 0, y: 3000, width: 390, group: 'Mobile' },
+		]);
+		const result = await handlerFor(PLACE_FRAME_TOOL)({ id: 'moved', after: 'v1' });
+		assert.equal(result.isError, false, textOf(result));
+		const body = bodyOf(result);
+		// The row is the anchor's group; the frame keeps its own group (never the anchor's).
+		assert.deepEqual(
+			(body.frames as CanvasFrame[]).find(({ id }) => id === 'moved'),
+			{
+				id: 'moved',
+				label: 'Moved',
+				x: 824 + FRAME_GAP,
+				y: 0,
+				width: 390,
+				group: 'Mobile',
+			},
+		);
+		assert.deepEqual(body.overlaps, []);
+	});
+});
+
+test('place_frame refuses after with x or y, after naming itself and an unknown after', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['hero', 'side']);
+		const placeFrame = handlerFor(PLACE_FRAME_TOOL);
+		const both = await placeFrame({ id: 'hero', after: 'side', x: 0 });
+		assert.equal(errorCodeOf(both), 'INVALID_ARGS');
+		assert.equal(
+			errorCodeOf(await placeFrame({ id: 'hero', after: 'side', y: 0 })),
+			'INVALID_ARGS',
+		);
+		for (const after of ['hero', 'missing']) {
+			const result = await placeFrame({ id: 'hero', after });
+			assert.equal(errorCodeOf(result), 'INVALID_ARGS', after);
+			assert.equal(
+				bodyOf(result).message,
+				'after names no artboard on this page. Fix args and retry.',
+			);
+		}
+		assert.equal(await readCanvasText(workspaceRoot), undefined);
+	});
+});
+
+test('place_frame lists the frames the placed one overlaps, in list order', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['a', 'b', 'c']);
+		await writeCanvas(workspaceRoot, [
+			{ id: 'b', label: 'b', x: 0, y: 0, width: 400 },
+			{ id: 'a', label: 'a', x: 5000, y: 0, width: 400 },
+			{ id: 'c', label: 'c', x: 300, y: 1000, width: 400 },
+		]);
+		const placeFrame = handlerFor(PLACE_FRAME_TOOL);
+		// Unmeasured frames are 1200 px tall: at y 100 it reaches into b and c.
+		assert.deepEqual(bodyOf(await placeFrame({ id: 'a', x: 200, y: 100 })).overlaps, ['b', 'c']);
+		// Its left edge touches c's right edge: no overlap.
+		assert.deepEqual(bodyOf(await placeFrame({ id: 'a', x: 700, y: 0 })).overlaps, []);
+	});
+});
+
+const writeHeights = async (
+	workspaceRoot: string,
+	heights: Record<string, number>,
+): Promise<void> => {
+	await writeFile(
+		join(workspaceRoot, ...frameHeightsPathSegments(FIRST_PAGE_ID)),
+		JSON.stringify({ version: 1, heights }),
+	);
+};
+
+test('placement and list_artboards use the measured height hint', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await seedArtboards(workspaceRoot, ['tall', 'plain']);
+		await writeCanvas(workspaceRoot, [
+			{ id: 'tall', label: 'tall', x: 0, y: 0, width: 400 },
+			{ id: 'plain', label: 'plain', x: 424, y: 0, width: 400 },
+		]);
+		// A hint for an id not on the page is ignored.
+		await writeHeights(workspaceRoot, { tall: 3000, ghost: 9000 });
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as Record<
+			string,
+			unknown
+		>[];
+		assert.deepEqual(
+			listed.map(({ id, height }) => [id, height]),
+			[
+				['tall', 3000],
+				['plain', undefined],
+			],
+		);
+		assert.equal('height' in (listed[1] ?? {}), false);
+		const next = await createWith({ artboardId: 'next' });
+		assert.deepEqual(next.frame, {
+			label: 'Artboard',
+			x: 0,
+			y: 3000 + ROW_GAP,
+			width: DEFAULT_FRAME_WIDTH,
+		});
+	});
+});
+
+// F-404: a reused id is a new frame; the deleted frame's height hint never applies to it.
+test('set_artboard drops a stale height hint left by a deleted frame with the same id', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await createWith({ artboardId: 'hero' });
+		await createWith({ artboardId: 'side' });
+		await writeHeights(workspaceRoot, { hero: 3000, side: 500 });
+		const deleted = await handlerFor(DELETE_ARTBOARD_TOOL)({ artboardId: 'hero' });
+		assert.equal(deleted.isError, false, textOf(deleted));
+		await createWith({ artboardId: 'hero' });
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as Record<
+			string,
+			unknown
+		>[];
+		assert.deepEqual(
+			listed.map(({ id, height }) => [id, height]),
+			[
+				['side', 500],
+				['hero', undefined],
+			],
+		);
+		assert.deepEqual(
+			JSON.parse(
+				await readFile(join(workspaceRoot, ...frameHeightsPathSegments(FIRST_PAGE_ID)), 'utf8'),
+			),
+			{ version: 1, heights: { side: 500 } },
+		);
 	});
 });

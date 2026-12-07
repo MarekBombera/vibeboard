@@ -82,7 +82,7 @@ Per release, in order:
 F5 in the Extension Development Host with `fixtures/dev-workspace` open:
 
 1. Command Palette → **Vibeboard: Open Artboard**. No handoff badge.
-2. Design at least two frames via your agent (`set_artboard` / `update_artboard`), for example a desktop page and a mobile page, and lay them out with `place_frame` (with `group`).
+2. Design at least two frames via your agent (`set_artboard` / `update_artboard`), for example a desktop page and a mobile page, in one `group`; `set_artboard` places each one (`group`, `after`, `width`).
 3. Call `export_artboard` (or Command Palette → **Vibeboard: Export Handoff**). Confirm `.vibeboard/handoff/<exportId>/` holds `IMPLEMENT.md`, `canvas.html`, `tokens.json`, and one `<group-folder>/<frame-id>/index.html` per frame, and that `.vibeboard/pages/page-1/manifest.json` `lastExport.frames` lists every frame. Badge still hidden. `canvas.html` opens in a browser as a view-only preview of the canvas.
 4. In a second Agent session, open `.vibeboard/handoff/<exportId>/IMPLEMENT.md` (from `lastExport.exportId` in `.vibeboard/pages/page-1/manifest.json`) and implement into `fixtures/dev-workspace/sample-app/`: one responsive page from the desktop and mobile variants. Do not copy `.vibeboard/` into the app.
 5. Edit any frame's `.vibeboard/pages/page-1/artboards/<id>.html` and save. Within ~200ms the panel shows **Handoff out of date**.

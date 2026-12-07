@@ -351,7 +351,6 @@
 **Suggested fix:** Reword and move as noted.
 **Resolution:** Fixed: orphan line removed, own stamp test, 95 MB, wording narrowed (a toggle between stamp and load still waits for the answer; scripted clicks and pointer events pass, keys forwarded by the runtime still do not), ponytail names the hover too, rule 08 catalog lists `FRAME_MODE_ATTRIBUTE`, init-script comment notes it runs in frames too.
 
-
 ### F-388 [P3] fixed - Nothing fails if a handle key stops being prevented
 
 **File:** src/webview/panelWidths.svelte.ts:64 (`handleKey`'s `event.preventDefault()`); tests/browser/sidePanels.spec.ts:156

@@ -17,12 +17,14 @@ import {
 } from './errors';
 import {
 	CANVAS_SCHEMA_VERSION,
+	MAX_FRAME_HEIGHT,
 	VIBEBOARD_DIR,
 	artboardHtmlFileName,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
 	artboardsDirSegments,
 	canvasPathSegments,
+	frameHeightsPathSegments,
 	handoffRootSegments,
 	manifestPathSegments,
 	pageDirSegments,
@@ -33,6 +35,8 @@ import {
 	type ArtboardManifest,
 	type ArtboardMeta,
 	type Project,
+	isArtboardId,
+	isJsonRecord,
 	parseManifest,
 	parseMeta,
 	parseProject,
@@ -295,6 +299,77 @@ export const readCanvasLayoutFile = async (page: PageLocation): Promise<CanvasLa
 		throw new CorruptCanvasError({ pageId: page.pageId }, { cause: error });
 	}
 	return parseCanvasLayout(parsedJson, page.pageId);
+};
+
+const FRAME_HEIGHTS_VERSION = 1;
+
+const isFrameHeightEntry = ([artboardId, height]: [string, unknown]): boolean =>
+	isArtboardId(artboardId) &&
+	Number.isInteger(height) &&
+	Number(height) >= 1 &&
+	Number(height) <= MAX_FRAME_HEIGHT;
+
+// The panel's height hint (13f1): never an error. A missing file is empty; an unreadable or
+// wrong-shape one reads as empty and a bad entry drops alone, logged once per read.
+export const readFrameHeightsFile = async (page: PageLocation): Promise<Map<string, number>> => {
+	const file = workspaceLayoutFile(page.workspaceRoot, frameHeightsPathSegments(page.pageId));
+	let parsed: unknown;
+	try {
+		const text = await readUtf8IfExists(file);
+		if (text === undefined) {
+			return new Map();
+		}
+		parsed = JSON.parse(text) as unknown;
+	} catch (error: unknown) {
+		if (error instanceof DiskError || error instanceof SyntaxError) {
+			logStderr(`${file.relativePath} read`, error.cause ?? error);
+			return new Map();
+		}
+		throw error;
+	}
+	const entries =
+		isJsonRecord(parsed) && parsed.version === FRAME_HEIGHTS_VERSION && isJsonRecord(parsed.heights)
+			? Object.entries(parsed.heights)
+			: undefined;
+	const kept = (entries ?? []).filter(isFrameHeightEntry);
+	if (entries === undefined || kept.length < entries.length) {
+		logStderr(`${file.relativePath} read`, new Error('Dropped a malformed frame height hint.'));
+	}
+	return new Map(kept.map(([artboardId, height]) => [artboardId, Number(height)]));
+};
+
+// Writes only when the bytes change. Never creates the page folder: a missing one is logged and
+// dropped.
+// ponytail: lock-free, last writer wins, so a stale hint can win over a newer one (placement then
+// counts the old height until the panel's next post). Upgrade path: write under withWorkspaceLock.
+// ponytail: two overlapping writers in one process share writeUtf8's per-pid tmp name and can
+// collide; the loser logs and the panel's next post repairs it. Upgrade path: a unique tmp name.
+export const writeFrameHeightsFile = async (
+	page: PageLocation,
+	heights: ReadonlyMap<string, number>,
+): Promise<void> => {
+	const file = workspaceLayoutFile(page.workspaceRoot, frameHeightsPathSegments(page.pageId));
+	const sorted = [...heights]
+		.map(([artboardId, height]): [string, number] => [artboardId, Math.ceil(height)])
+		.filter(([, height]) => height >= 1 && height <= MAX_FRAME_HEIGHT)
+		.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+	const contents = `${JSON.stringify(
+		{ version: FRAME_HEIGHTS_VERSION, heights: Object.fromEntries(sorted) },
+		null,
+		2,
+	)}\n`;
+	if ((await readUtf8IfExists(file)) === contents) {
+		return;
+	}
+	try {
+		await writeUtf8({ ...file, contents });
+	} catch (error: unknown) {
+		if (error instanceof DiskError && isErrno(error.cause, 'ENOENT')) {
+			logStderr(`${file.relativePath} write`, error.cause);
+			return;
+		}
+		throw error;
+	}
 };
 
 const isBenignMetaParseError = (error: unknown): boolean =>

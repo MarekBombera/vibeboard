@@ -10,6 +10,8 @@ import { AGENT_RULE_TEXT } from '../host/agentConnect';
 import {
 	DEFAULT_FRAME_WIDTH,
 	FRAME_GAP,
+	ROW_GAP,
+	UNMEASURED_FRAME_HEIGHT,
 	MAX_FRAME_HEIGHT,
 	MAX_FRAME_WIDTH,
 	MAX_PATCH_EDITS,
@@ -86,6 +88,12 @@ test('frontmatter names the skill and says when to use it', () => {
 	assert.ok(!description.includes(': ') && !description.includes(' #'), description);
 });
 
+// 13f1: set_artboard places every new frame; the skill never asks for a coordinate pin.
+test('the skill has no coordinate pin instruction', () => {
+	assert.ok(!skill.includes('place_frame({ id, x: '));
+	assert.doesNotMatch(skill, /Pin every new frame/i);
+});
+
 test('the skill never sends the agent around the tools', () => {
 	// 13a: no "ignore this skill" escape and no direct-edit path into .vibeboard/.
 	assert.doesNotMatch(skill, /ignore this skill/i);
@@ -135,6 +143,8 @@ test('the skill states the current frame limits', () => {
 	assert.ok(skill.includes(`${MIN_FRAME_WIDTH}–${MAX_FRAME_WIDTH}`));
 	assert.ok(skill.includes(`default ${DEFAULT_FRAME_WIDTH}`));
 	assert.ok(skill.includes(`${FRAME_GAP} px gap`));
+	assert.ok(skill.includes(`${ROW_GAP} px`));
+	assert.ok(skill.includes(`${UNMEASURED_FRAME_HEIGHT} px`));
 	assert.ok(skill.includes(`up to ${MAX_FRAME_HEIGHT} px`));
 	assert.ok(
 		skill.includes(`under ${MAX_POSTED_ARTBOARD_HTML_CHARS.toLocaleString('en-US')} characters`),

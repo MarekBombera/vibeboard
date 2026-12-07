@@ -6,26 +6,32 @@ import {
 	CorruptCanvasError,
 	CorruptMetaError,
 	DiskError,
-	InvalidArtboardIdError,
 	UnsupportedCanvasVersionError,
 	logStderr,
 	throwDiskError,
 } from './errors';
 import { type HandoffCompare, compareCanvasHandoff } from './handoff';
 import { hashHtml } from './hash';
-import { artboardHtmlPathSegments, artboardMetaPathSegments, artboardsDirSegments } from './layout';
+import {
+	DEFAULT_ARTBOARD_TITLE,
+	artboardHtmlPathSegments,
+	artboardMetaPathSegments,
+	artboardsDirSegments,
+} from './layout';
 import {
 	type PageLocation,
 	assertLayoutDirsOwned,
 	layoutEntryKind,
 	readCanvasLayoutFile,
+	readFrameHeightsFile,
 	readManifestFile,
+	readdirOrEmpty,
 	readStoredMeta,
 	readUtf8IfExists,
 	workspaceJoin,
 	workspaceLayoutFile,
 } from './layoutFs';
-import { type ArtboardManifest, type ArtboardMeta, parseArtboardId } from './parse';
+import { type ArtboardManifest, type ArtboardMeta, isArtboardId } from './parse';
 
 export type ListArtboardsArgs = {
 	page: PageLocation;
@@ -44,7 +50,8 @@ type ListedArtboard = {
 export type ListArtboardsResult = {
 	activeArtboardId: string;
 	artboards: ListedArtboard[];
-	frames: CanvasFrame[];
+	// height: the panel's measured hint (13f1); absent when unmeasured.
+	frames: (CanvasFrame & { height?: number })[];
 };
 
 export type CanvasViewFrame = CanvasFrame & {
@@ -167,13 +174,8 @@ export const scanArtboardFiles = async ({
 			continue;
 		}
 		const candidateId = fileName.slice(0, -'.html'.length);
-		try {
-			parseArtboardId(candidateId);
-		} catch (error: unknown) {
-			if (error instanceof InvalidArtboardIdError) {
-				continue;
-			}
-			throw error;
+		if (!isArtboardId(candidateId)) {
+			continue;
 		}
 
 		const htmlLayout = workspaceLayoutFile(
@@ -269,6 +271,43 @@ export const scanArtboardFiles = async ({
 	return scanned;
 };
 
+// Placement's listing (13f1): each artboard id with the title listArtboards reports, in its order,
+// reading only the folder and the metas (never HTML or canvas.json), so it fits under the lock.
+export const scanArtboardTitles = async (
+	page: PageLocation,
+): Promise<{ artboardId: string; title: string }[]> => {
+	await assertLayoutDirsOwned(page);
+	const fileNames = await readdirOrEmpty(
+		workspaceJoin(page.workspaceRoot, artboardsDirSegments(page.pageId)),
+	);
+	const artboards: { artboardId: string; title: string }[] = [];
+	for (const fileName of fileNames) {
+		const artboardId = fileName.slice(0, -'.html'.length);
+		if (
+			!fileName.endsWith('.html') ||
+			!isArtboardId(artboardId) ||
+			(await layoutEntryKind(
+				workspaceJoin(page.workspaceRoot, artboardHtmlPathSegments(page.pageId, artboardId)),
+			)) !== 'file'
+		) {
+			continue;
+		}
+		let title: string;
+		try {
+			title = (await readStoredMeta(page, artboardId))?.title ?? DEFAULT_ARTBOARD_TITLE;
+		} catch (error: unknown) {
+			if (error instanceof DiskError || error instanceof CorruptMetaError) {
+				// As scanArtboardFiles: an unreadable meta lists with no title.
+				title = '';
+			} else {
+				throw error;
+			}
+		}
+		artboards.push({ artboardId, title });
+	}
+	return artboards.sort((left, right) => left.artboardId.localeCompare(right.artboardId));
+};
+
 // hashHtml of the disk HTML as read, never the stored meta hash (its hex case is as written);
 // undefined when the file was not readable.
 const scannedHashes = (scanned: ScannedArtboards): Map<string, string | undefined> =>
@@ -312,9 +351,13 @@ export const listArtboards = async ({ page }: ListArtboardsArgs): Promise<ListAr
 		return { activeArtboardId: '', artboards: [], frames: [] };
 	}
 	const layout = await readCanvasLayoutFile(page);
+	const heights = await readFrameHeightsFile(page);
 	const frames = resolveCanvasFrames({
 		stored: layout.frames,
 		artboards: artboards.map(({ artboardId, title }) => ({ artboardId, title })),
+	}).map((frame) => {
+		const height = heights.get(frame.id);
+		return height === undefined ? frame : { ...frame, height };
 	});
 	return { activeArtboardId: scanned.activeArtboardId, artboards, frames };
 };

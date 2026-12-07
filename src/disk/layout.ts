@@ -41,6 +41,13 @@ export const MAX_FRAME_HEIGHT = 20000;
 
 export const FRAME_GAP = 24;
 
+// Vertical gap between rows that set_artboard places (13f1).
+export const ROW_GAP = 160;
+
+// ponytail: placement counts a frame with no measured height hint as this tall, so an unmeasured
+// frame taller than this can overlap the row below it. Upgrade path: measure heights in the host.
+export const UNMEASURED_FRAME_HEIGHT = 1200;
+
 // Bound on frame-local pick geometry (rect, point, box) and a chrome-sent frame:place width. Frame
 // positions are not capped anywhere (MCP, canvas.json, panel drags).
 export const MAX_FRAME_COORDINATE = 100_000;
@@ -332,6 +339,17 @@ export const pageDirSegments = (pageId: string): readonly [string, string, strin
 	...pagesDirSegments,
 	pageId,
 ];
+
+// 13f1 (D21): the panel's measured frame heights, a placement hint. Not in PAGE_ENTRIES: openPage
+// migrates those from the 0.4 root, which never had this file.
+export const FRAME_HEIGHTS_FILE = 'frame-heights.json' as const;
+
+export const frameHeightsPathSegments = (
+	pageId: string,
+): readonly [string, string, string, string] => [...pageDirSegments(pageId), FRAME_HEIGHTS_FILE];
+
+// Cap on the heights one frame:heights message carries.
+export const MAX_POSTED_FRAME_HEIGHTS = 500;
 
 export const pageEntrySegments = (
 	pageId: string,

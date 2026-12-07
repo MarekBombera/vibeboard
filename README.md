@@ -343,14 +343,14 @@ Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [
 
 | Tool                  | What it does                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
-| `list_artboards`      | List artboard ids and the canvas layout (`frames`)                                                     |
-| `set_artboard`        | Create a new artboard from HTML                                                                        |
+| `list_artboards`      | List artboard ids and the canvas layout (`frames`, with measured `height`)                             |
+| `set_artboard`        | Create a new artboard from HTML and place its frame (`after`, `group`, `width`)                        |
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`) |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                   |
 | `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; needs `baseHash`         |
 | `set_active_artboard` | Switch the active artboard                                                                             |
 | `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                    |
-| `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                    |
+| `place_frame`         | Move one frame (`x` / `y` or `after`, `width`, `label`, `group`); returns `overlaps`                   |
 | `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                  |
 | `handoff_status`      | Report whether the last handoff is stale                                                               |
 | `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set)  |

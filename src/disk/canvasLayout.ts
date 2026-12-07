@@ -7,6 +7,8 @@ import {
 	FRAME_GAP,
 	MAX_FRAME_WIDTH,
 	MIN_FRAME_WIDTH,
+	ROW_GAP,
+	UNMEASURED_FRAME_HEIGHT,
 } from './layout';
 import { artboardIdString, isJsonRecord } from './parse';
 
@@ -21,7 +23,7 @@ export type CanvasPlacement = {
 const clampFrameWidth = (width: number): number =>
 	Math.min(MAX_FRAME_WIDTH, Math.max(MIN_FRAME_WIDTH, width));
 
-// Stage px. Height is never stored; the panel measures it. z.number() already rejects ±Infinity.
+// Stage px. Height is not in canvas.json: the panel's measured hint is frame-heights.json. z.number() already rejects ±Infinity.
 const frameFieldsSchema = z.object({
 	id: artboardIdString,
 	label: z.string(),
@@ -145,4 +147,144 @@ export const placeCanvasFrame = ({
 		...(storedIds.has(current.id) ? [] : [nextFrame]),
 	];
 	return { version: CANVAS_SCHEMA_VERSION, frames };
+};
+
+// set_artboard's target (13f1): after a frame (end of its row), the end of an existing group's
+// row, or a new row below every frame. height is the candidate's own box height.
+export type PlacementTarget =
+	| {
+			kind: 'after';
+			anchor: CanvasFrame;
+			height: number;
+			width?: number | undefined;
+			group?: string | undefined;
+	  }
+	| { kind: 'group'; group: string; height: number; width?: number | undefined }
+	| { kind: 'newRow'; height: number; width?: number | undefined; group?: string | undefined };
+
+type FrameBox = { x: number; y: number; width: number; height: number };
+
+type ComputedPlacement = { x: number; y: number; width: number; group?: string };
+
+// A frame's box: its stored geometry and its measured height hint, else UNMEASURED_FRAME_HEIGHT.
+export const frameBoxHeight = (frame: CanvasFrame, heights: ReadonlyMap<string, number>): number =>
+	heights.get(frame.id) ?? UNMEASURED_FRAME_HEIGHT;
+
+const boxOf = (frame: CanvasFrame, heights: ReadonlyMap<string, number>): FrameBox => ({
+	x: frame.x,
+	y: frame.y,
+	width: frame.width,
+	height: frameBoxHeight(frame, heights),
+});
+
+// Open intervals: boxes that only touch do not overlap.
+const boxesOverlap = (left: FrameBox, right: FrameBox): boolean =>
+	left.x < right.x + right.width &&
+	right.x < left.x + left.width &&
+	left.y < right.y + right.height &&
+	right.y < left.y + left.height;
+
+const rightEdge = (frame: CanvasFrame): number => frame.x + frame.width;
+
+const startOf = ({
+	frames,
+	heights,
+	target,
+}: {
+	frames: readonly CanvasFrame[];
+	heights: ReadonlyMap<string, number>;
+	target: PlacementTarget;
+}): { x: number; y: number; width: number; group: string | undefined } => {
+	if (target.kind === 'after') {
+		const { anchor } = target;
+		// ponytail: an ungrouped row is the frames at exactly the anchor's y, so a row dragged to a
+		// fractional y falls back to the anchor alone (push-right still avoids overlap). Upgrade
+		// path: match rows by vertical overlap.
+		const row = frames.filter((frame) =>
+			anchor.group === undefined ? frame.y === anchor.y : frame.group === anchor.group,
+		);
+		return {
+			x: Math.max(rightEdge(anchor), ...row.map(rightEdge)) + FRAME_GAP,
+			y: anchor.y,
+			width: target.width ?? anchor.width,
+			group: target.group ?? anchor.group,
+		};
+	}
+	if (target.kind === 'group') {
+		let last: CanvasFrame | undefined;
+		for (const frame of frames) {
+			// Strict greater-than: the first frame keeps a tied right edge.
+			if (
+				frame.group === target.group &&
+				(last === undefined || rightEdge(frame) > rightEdge(last))
+			) {
+				last = frame;
+			}
+		}
+		return {
+			x: last === undefined ? 0 : rightEdge(last) + FRAME_GAP,
+			y: last?.y ?? 0,
+			width: target.width ?? DEFAULT_FRAME_WIDTH,
+			group: target.group,
+		};
+	}
+	return {
+		x: 0,
+		y:
+			frames.length === 0
+				? 0
+				: Math.max(...frames.map((frame) => frame.y + frameBoxHeight(frame, heights))) + ROW_GAP,
+		width: target.width ?? DEFAULT_FRAME_WIDTH,
+		group: target.group,
+	};
+};
+
+// Where a new frame goes: the target's start, then pushed right past every frame it would
+// overlap. Pure; frames never includes the frame being placed.
+export const computePlacement = ({
+	frames,
+	heights,
+	target,
+}: {
+	frames: readonly CanvasFrame[];
+	heights: ReadonlyMap<string, number>;
+	target: PlacementTarget;
+}): ComputedPlacement => {
+	const start = startOf({ frames, heights, target });
+	const candidate: FrameBox = {
+		x: start.x,
+		y: start.y,
+		width: clampFrameWidth(start.width),
+		height: target.height,
+	};
+	const boxes = frames.map((frame) => boxOf(frame, heights));
+	// x only grows past finite right edges of the frames it overlaps, so this ends.
+	for (;;) {
+		const overlapped = boxes.filter((box) => boxesOverlap(candidate, box));
+		if (overlapped.length === 0) {
+			break;
+		}
+		candidate.x = Math.max(...overlapped.map((box) => box.x + box.width)) + FRAME_GAP;
+	}
+	const placed: ComputedPlacement = { x: candidate.x, y: candidate.y, width: candidate.width };
+	if (start.group !== undefined && start.group.length > 0) {
+		placed.group = start.group;
+	}
+	return placed;
+};
+
+// place_frame's overlaps: ids whose boxes intersect the frame's box, in list order, itself excluded.
+export const overlapsOf = ({
+	frames,
+	heights,
+	frame,
+}: {
+	frames: readonly CanvasFrame[];
+	heights: ReadonlyMap<string, number>;
+	frame: CanvasFrame;
+}): string[] => {
+	const box = boxOf(frame, heights);
+	return frames
+		.filter((other) => other.id !== frame.id && boxesOverlap(box, boxOf(other, heights)))
+		.map(({ id }) => id);
 };

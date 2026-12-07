@@ -1,3 +1,6 @@
+import { basename } from 'node:path';
+
+import { FRAME_HEIGHTS_FILE } from '../disk/layout';
 import { isLockOrTempPath } from '../disk/workspaceLock';
 
 type WatchState = { readonly markerPending: boolean };
@@ -23,7 +26,8 @@ export const stepWatch = (
 	event: WatchEvent,
 ): { state: WatchState; effect: WatchEffect } => {
 	if (event.type === 'disk') {
-		if (isLockOrTempPath(event.path)) {
+		// 13f1: the height hint is the panel's own write; a refresh would re-measure and could loop.
+		if (isLockOrTempPath(event.path) || basename(event.path) === FRAME_HEIGHTS_FILE) {
 			return { state, effect: 'ignore' };
 		}
 		const isMarker = event.path === event.markerPath;

@@ -6,6 +6,8 @@ import type { StyleChange } from '../disk/editValues';
 import {
 	MAX_EDIT_TEXT_CHARS,
 	MAX_FRAME_COORDINATE,
+	MAX_FRAME_HEIGHT,
+	MAX_POSTED_FRAME_HEIGHTS,
 	MAX_PAGE_TITLE_CHARS,
 	MAX_PICK_TEXT_CHARS,
 } from '../disk/layout';
@@ -14,6 +16,7 @@ import {
 	isArtboardEditAttempt,
 	commentRequestType,
 	frameRequestType,
+	isFrameHeightsAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
 	parseChromeMessage,
@@ -599,4 +602,39 @@ test('13l frame requests parse strictly; every claim is answerable', () => {
 	}
 	assert.equal(frameRequestType({ type: 'frame:place' }), undefined);
 	assert.equal(frameRequestType({ type: 'frame:saved' }), undefined);
+});
+
+test('frame:heights parses up to 500 finite heights in 1..MAX_FRAME_HEIGHT, strictly', () => {
+	const heights = (count: number, height = 640): Record<string, number> =>
+		Object.fromEntries(Array.from({ length: count }, (_, index) => [`f${index}`, height]));
+	const valid = {
+		type: 'frame:heights',
+		pageId: 'page-1',
+		heights: { hero: 1, side: MAX_FRAME_HEIGHT, half: 12.5 },
+	};
+	assert.deepEqual(parsed(valid), valid);
+	assert.ok(parsed({ ...valid, heights: heights(MAX_POSTED_FRAME_HEIGHTS) }));
+	for (const bad of [
+		heights(MAX_POSTED_FRAME_HEIGHTS + 1),
+		{ hero: 0 },
+		{ hero: MAX_FRAME_HEIGHT + 1 },
+		{ hero: Number.POSITIVE_INFINITY },
+		{ hero: Number.NaN },
+		{ hero: '640' },
+		[640],
+	]) {
+		assert.equal(parsed({ ...valid, heights: bad }), undefined, JSON.stringify(bad));
+	}
+	// __proto__ is a legal artboard id: its height is checked and kept, never dropped.
+	const proto = JSON.parse('{"__proto__": 640}') as Record<string, number>;
+	const protoMessage = parsed({ ...valid, heights: proto });
+	assert(protoMessage?.type === 'frame:heights');
+	assert.deepEqual(Object.entries(protoMessage.heights), [['__proto__', 640]]);
+	for (const bad of ['{"__proto__": 0}', '{"__proto__": "640"}']) {
+		assert.equal(parsed({ ...valid, heights: JSON.parse(bad) as unknown }), undefined, bad);
+	}
+	assert.equal(parsed({ ...valid, requestId: 'r-1' }), undefined);
+	assert.equal(parsed({ ...valid, pageId: '../x' }), undefined);
+	assert.equal(isFrameHeightsAttempt({ type: 'frame:heights', heights: 'x' }), true);
+	assert.equal(isFrameHeightsAttempt({ type: 'frame:place' }), false);
 });

@@ -8,7 +8,7 @@ import {
 	type CanvasSnapshot,
 } from './canvasSnapshot';
 import { createArtboard, placeFrame, setActiveArtboard } from '../disk/artboardFs';
-import { type CanvasView, readCanvasView } from '../disk/canvasView';
+import { type CanvasView, readCanvasView, scanArtboardTitles } from '../disk/canvasView';
 import { ArtboardExistsError, PageNotFoundError, toSafeArtboardErrorMessage } from '../disk/errors';
 import {
 	DEFAULT_ARTBOARD_HTML,
@@ -20,7 +20,9 @@ import {
 	type PageLocation,
 	lstatOrUndefined,
 	pageFolderExists,
+	readFrameHeightsFile,
 	workspaceJoin,
+	writeFrameHeightsFile,
 } from '../disk/layoutFs';
 import { resolveOpenPage, resolveRequestedPage } from '../disk/openPage';
 import { listPages } from '../disk/pageOps';
@@ -247,5 +249,49 @@ export const placeFrameFromChrome = async ({
 	} catch (error: unknown) {
 		ports.log('artboardDisk.placeFrameFromChrome', error);
 		return toSafeArtboardErrorMessage(error);
+	}
+};
+
+// The panel's frame:heights (13f1): merges the posted heights over the page's hint file. Never
+// answers and never refreshes the panel (a refresh re-measures and could loop); a failure is only
+// logged. Never rejects.
+export const saveFrameHeightsFromChrome = async ({
+	value,
+	ports,
+}: {
+	value: unknown;
+	ports: PanelPorts;
+}): Promise<void> => {
+	try {
+		const checked = checkedPanelMessage({
+			value,
+			type: 'frame:heights',
+			malformedMessage: '',
+			refuse: (_message, error) => {
+				ports.log('artboardDisk.saveFrameHeights', error);
+			},
+			ports,
+		});
+		if (checked === undefined) {
+			return;
+		}
+		const page = await resolveRequestedPage({
+			workspaceRoot: checked.workspaceRoot,
+			pageId: checked.message.pageId,
+		});
+		// scanArtboardTitles asserts the layout dirs are real directories first (never written through a
+		// symlink).
+		const onPage = new Set((await scanArtboardTitles(page)).map(({ artboardId }) => artboardId));
+		const merged = new Map(
+			[...(await readFrameHeightsFile(page))].filter(([artboardId]) => onPage.has(artboardId)),
+		);
+		for (const [artboardId, height] of Object.entries(checked.message.heights)) {
+			if (onPage.has(artboardId)) {
+				merged.set(artboardId, height);
+			}
+		}
+		await writeFrameHeightsFile(page, merged);
+	} catch (error: unknown) {
+		ports.log('artboardDisk.saveFrameHeights', error);
 	}
 };

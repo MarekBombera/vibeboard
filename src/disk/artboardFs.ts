@@ -2,11 +2,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import {
 	type CanvasFrame,
+	type CanvasPlacement,
+	type PlacementTarget,
+	computePlacement,
+	frameBoxHeight,
+	overlapsOf,
 	placeCanvasFrame,
 	resolveCanvasFrames,
 	serializeCanvasLayout,
 } from './canvasLayout';
-import { listArtboards } from './canvasView';
+import { scanArtboardTitles } from './canvasView';
 import { conflictFields } from './conflict';
 import { effectiveArtboardMeta } from './effectiveMeta';
 import {
@@ -16,8 +21,10 @@ import {
 	DiskError,
 	FrameMovedError,
 	InvalidArgsError,
+	InvalidArtboardIdError,
 	PageNotFoundError,
 	isErrno,
+	logStderr,
 	throwDiskError,
 } from './errors';
 import { hashHtml, normalizeHash } from './hash';
@@ -25,6 +32,7 @@ import {
 	DEFAULT_ARTBOARD_TITLE,
 	DEFAULT_VIEWPORT,
 	SCHEMA_VERSION,
+	UNMEASURED_FRAME_HEIGHT,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
 	artboardsDirSegments,
@@ -37,6 +45,7 @@ import {
 	assertLayoutDirsOwned,
 	layoutEntryKind,
 	readCanvasLayoutFile,
+	readFrameHeightsFile,
 	readManifestFile,
 	readManifestFileLenient,
 	readStoredMeta,
@@ -48,6 +57,7 @@ import {
 	requireHtmlFile,
 	workspaceJoin,
 	workspaceLayoutFile,
+	writeFrameHeightsFile,
 	writeUtf8,
 } from './layoutFs';
 import {
@@ -121,13 +131,28 @@ export type PlaceFrameArgs = {
 	width?: number | undefined;
 	label?: string | undefined;
 	group?: string | undefined;
+	// MCP only: place at the end of this frame's row (not with x / y).
+	after?: string | undefined;
 	// Panel drag only: the frame's x/y/width when the gesture started; MCP never passes it.
 	base?: FramePlacement;
 };
 
 export type PlaceFrameResult = {
 	frames: CanvasFrame[];
+	// Ids whose boxes intersect the placed frame's box, in list order (13f1).
+	overlaps: string[];
 };
+
+export type PlaceNewFrameArgs = {
+	page: PageLocation;
+	id: string;
+	after?: string | undefined;
+	group?: string | undefined;
+	width?: number | undefined;
+	label: string;
+};
+
+export type PlacedFrame = Omit<CanvasFrame, 'id'>;
 
 export type SetActiveArtboardArgs = {
 	page: PageLocation;
@@ -374,7 +399,7 @@ export const readArtboard = async (args: ReadArtboardArgs): Promise<ReadArtboard
 	(await readArtboardWithStoredMeta(args)).read;
 
 // Backs place_frame and the panel drag commit; writes this frame's canvas.json entry and pins
-// every frame never placed where it stands.
+// every frame never placed where it stands. With after, the position comes from computePlacement.
 export const placeFrame = async ({
 	page,
 	id,
@@ -383,36 +408,34 @@ export const placeFrame = async ({
 	width,
 	label,
 	group,
+	after,
 	base,
 }: PlaceFrameArgs): Promise<PlaceFrameResult> => {
 	const resolvedId = parseArtboardId(id);
-	const placement = { x, y, width, label, group };
+	if (after !== undefined && (x !== undefined || y !== undefined)) {
+		throw new InvalidArgsError('place_frame takes after or x / y, not both. Fix args and retry.');
+	}
+	checkAfterArg({ after, id: resolvedId });
 
 	await assertLayoutDirsOwned(page);
 	await requireHtmlFile(page, resolvedId);
 	await requireExactHtmlFileName(page, resolvedId);
-	const listed = await listArtboards({ page });
-	if (!listed.artboards.some(({ artboardId }) => artboardId === resolvedId)) {
-		throw new ArtboardNotFoundError(resolvedId);
-	}
 
-	// Only the canvas.json read-modify-write runs under the lock, so the hold stays tiny.
-	const next = await withWorkspaceLock({
+	// The listing, the canvas.json read-modify-write and overlaps share one lock hold, so a frame
+	// added or deleted meanwhile is never pinned as an orphan or left out.
+	return withWorkspaceLock({
 		workspaceRoot: page.workspaceRoot,
 		operation: async () => {
+			const listed = await scanArtboardTitles(page);
 			// 13l: a delete may have moved the HTML since the checks above; never pin a gone id.
-			const htmlKind = await layoutEntryKind(
-				workspaceJoin(page.workspaceRoot, artboardHtmlPathSegments(page.pageId, resolvedId)),
-			);
-			if (htmlKind !== 'file') {
+			if (!listed.some(({ artboardId }) => artboardId === resolvedId)) {
 				throw new ArtboardNotFoundError(resolvedId);
 			}
+			requireAfterListed({ after, listed });
 			const stored = await readCanvasLayoutFile(page);
-			const resolved = resolveCanvasFrames({
-				stored: stored.frames,
-				artboards: listed.artboards,
-			});
+			const resolved = resolveCanvasFrames({ stored: stored.frames, artboards: listed });
 			const current = resolved.find((frame) => frame.id === resolvedId);
+			const anchor = resolved.find((frame) => frame.id === after);
 			if (current === undefined) {
 				throw new ArtboardNotFoundError(resolvedId);
 			}
@@ -422,25 +445,129 @@ export const placeFrame = async ({
 			) {
 				throw new FrameMovedError(resolvedId);
 			}
-			// ponytail: listArtboards runs before the lock, so a frame whose HTML vanishes in between
-			// is pinned as an orphan, one added in between stays unplaced, and frames listed after it
-			// are pinned where they stood without it. Unplaced frames resolve ignoring orphans, so a
-			// frame pinned over an orphan's slot overlaps it if that HTML comes back. Ceiling: an
-			// artboard file removed or restored between the list and the lock (by hand, or a
-			// delete_artboard or panel Undo racing this call); upgrade: list inside the lock and
-			// count orphans when resolving (13f owns placement).
+			const heights = await readFrameHeightsFile(page);
+			let placement: CanvasPlacement = { x, y, width, label, group };
+			if (anchor !== undefined) {
+				// Never regroups by itself: the given group, else its own (never the anchor's).
+				const computed = computePlacement({
+					frames: resolved.filter((frame) => frame.id !== resolvedId),
+					heights,
+					target: {
+						kind: 'after',
+						anchor,
+						height: frameBoxHeight(current, heights),
+						width: width ?? current.width,
+						group: group ?? current.group ?? '',
+					},
+				});
+				placement = { ...computed, label, group: computed.group ?? '' };
+			}
 			const placed = placeCanvasFrame({ layout: stored, resolved, current, placement });
 			await writeUtf8({
 				...workspaceLayoutFile(page.workspaceRoot, canvasPathSegments(page.pageId)),
 				contents: serializeCanvasLayout(placed),
 			});
-			return placed;
+			const frames = resolveCanvasFrames({ stored: placed.frames, artboards: listed });
+			const placedFrame = frames.find((frame) => frame.id === resolvedId) ?? current;
+			return { frames, overlaps: overlapsOf({ frames, heights, frame: placedFrame }) };
 		},
 	});
-	return {
-		frames: resolveCanvasFrames({ stored: next.frames, artboards: listed.artboards }),
-	};
 };
+
+const AFTER_NOT_FOUND_MESSAGE = 'after names no artboard on this page. Fix args and retry.';
+
+// The checks on `after` that need no listing: its charset, and never the frame itself.
+export const checkAfterArg = ({ after, id }: { after: string | undefined; id: string }): void => {
+	if (after === undefined) {
+		return;
+	}
+	try {
+		parseArtboardId(after);
+	} catch (error: unknown) {
+		if (error instanceof InvalidArtboardIdError) {
+			throw new InvalidArgsError(AFTER_NOT_FOUND_MESSAGE, { cause: error });
+		}
+		throw error;
+	}
+	if (after === id) {
+		throw new InvalidArgsError(AFTER_NOT_FOUND_MESSAGE);
+	}
+};
+
+export const requireAfterListed = ({
+	after,
+	listed,
+}: {
+	after: string | undefined;
+	listed: readonly { artboardId: string }[];
+}): void => {
+	if (after !== undefined && !listed.some(({ artboardId }) => artboardId === after)) {
+		throw new InvalidArgsError(AFTER_NOT_FOUND_MESSAGE);
+	}
+};
+
+// set_artboard's placement (13f1), after the lock-free createArtboard: one locked canvas.json
+// read-modify-write that places the new frame and pins every other unplaced frame where it stood.
+export const placeNewFrame = async ({
+	page,
+	id,
+	after,
+	group,
+	width,
+	label,
+}: PlaceNewFrameArgs): Promise<PlacedFrame> =>
+	withWorkspaceLock({
+		workspaceRoot: page.workspaceRoot,
+		operation: async () => {
+			const listed = await scanArtboardTitles(page);
+			// A delete racing this call.
+			if (!listed.some(({ artboardId }) => artboardId === id)) {
+				throw new ArtboardNotFoundError(id);
+			}
+			const stored = await readCanvasLayoutFile(page);
+			// The new id is left out, so every other unplaced frame keeps the slot it had before the
+			// create; a stored entry or height hint under a reused id is ignored (a new frame).
+			const resolved = resolveCanvasFrames({
+				stored: stored.frames,
+				artboards: listed.filter(({ artboardId }) => artboardId !== id),
+			});
+			const heights = await readFrameHeightsFile(page);
+			const anchor = after === undefined ? undefined : resolved.find((frame) => frame.id === after);
+			const groupRow =
+				group === undefined || group === ''
+					? []
+					: resolved.filter((frame) => frame.group === group);
+			let target: PlacementTarget;
+			if (anchor !== undefined) {
+				target = { kind: 'after', anchor, height: frameBoxHeight(anchor, heights), width, group };
+			} else if (group !== undefined && groupRow.length > 0) {
+				target = {
+					kind: 'group',
+					group,
+					height: Math.max(...groupRow.map((frame) => frameBoxHeight(frame, heights))),
+					width,
+				};
+			} else {
+				target = { kind: 'newRow', height: UNMEASURED_FRAME_HEIGHT, width, group };
+			}
+			const placement = computePlacement({ frames: resolved, heights, target });
+			const current: CanvasFrame = { id, label, ...placement };
+			const placed = placeCanvasFrame({ layout: stored, resolved, current, placement: {} });
+			// A reused id is a new frame: drop its stale hint so list_artboards and later placements
+			// never use the deleted frame's height. One write only when there is one to drop.
+			// A hint: a failed rewrite is logged and never blocks the placement.
+			if (heights.delete(id)) {
+				await writeFrameHeightsFile(page, heights).catch((error: unknown) =>
+					logStderr('frame-heights.json rewrite', error),
+				);
+			}
+			await writeUtf8({
+				...workspaceLayoutFile(page.workspaceRoot, canvasPathSegments(page.pageId)),
+				contents: serializeCanvasLayout(placed),
+			});
+			return { label, ...placement };
+		},
+	});
 
 export const setActiveArtboard = async ({
 	page,

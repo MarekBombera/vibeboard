@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import { hashHtml } from '../../src/disk/hash';
 import { MIN_FRAME_WIDTH } from '../../src/disk/layout';
-import { FRAME_WHEEL_MESSAGE } from '../../src/webview/frame/frameMessages';
+import { FRAME_HEIGHT_MESSAGE, FRAME_WHEEL_MESSAGE } from '../../src/webview/frame/frameMessages';
 import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
 import { parseSavedStageView } from '../../src/webview/savedState';
 import { NUDGE_STEP, type StageView } from '../../src/webview/stageGeometry';
@@ -22,8 +22,10 @@ import {
 	nextAnimationFrame,
 	openHarness,
 	type Point,
+	lastRequest,
 	posted,
 	postToChrome,
+	requestsOf,
 	savedState,
 	stageBox,
 	untilHeightReported,
@@ -853,3 +855,26 @@ test('a width change at the same height still reports, and re-labels the saved h
 		})
 		.toBe(600);
 });
+
+// 13f1: the host's placement hint. Waits out the 500 ms debounce in the quiet window.
+test(
+	'a measured frame posts frame:heights once after settling, and not again when nothing changed',
+	{ tag: '@serial' },
+	async ({ page }) => {
+		await openHarness(page);
+		await postToChrome(page, canvasUpdated([frameA()]));
+		await untilHeightReported(page, 'a');
+		const heightsPost = await lastRequest(page, 'frame:heights');
+		const reported = (await messagesOfType({ page, frameId: 'a', type: FRAME_HEIGHT_MESSAGE })).at(
+			-1,
+		);
+		expect(heightsPost).toEqual({
+			type: 'frame:heights',
+			pageId: 'page-1',
+			heights: { a: reported?.height },
+		});
+		await postToChrome(page, canvasUpdated([frameA()]));
+		await quietWindow(page);
+		expect(await requestsOf(page, 'frame:heights')).toHaveLength(1);
+	},
+);

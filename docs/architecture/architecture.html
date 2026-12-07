@@ -6001,7 +6001,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>project.json names the open page; each page folder holds its manifest, canvas, comments and artboards</li>
-          <li>One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard, edit_artboard and the export tail; set_artboard and set_active_artboard write without it</li>
+          <li>One cross-process lock (.vibeboard/.lock) guards canvas.json (set_artboard&#39;s placement and place_frame included), comments.json, project.json, update_artboard, edit_artboard and the export tail; set_artboard&#39;s html, meta and manifest, set_active_artboard and the panel&#39;s frame-heights.json are written without it</li>
           <li>The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only; the watcher opens a panel on it only when none exists, never bringing one forward</li>
         </ul>
       </div>

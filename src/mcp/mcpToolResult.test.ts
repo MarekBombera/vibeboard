@@ -137,9 +137,9 @@ test('a malformed pageId is INVALID_ARGS with the page-id message, never echoing
 	);
 });
 
-test('an unknown pageId, offset or limit adds the restart sentence naming that key', () => {
+test('an unknown newer arg (pageId, offset, limit, after, group, width) adds the restart sentence naming that key', () => {
 	const rootOnly = z.strictObject({ rootPath: rootPathArg });
-	for (const key of ['pageId', 'offset', 'limit']) {
+	for (const key of ['pageId', 'offset', 'limit', 'after', 'group', 'width']) {
 		assert.equal(
 			argsMessage({ id: 'hero', [key]: 1 }),
 			`place_frame does not take ${key}. If the vibeboard instructions list ${key} for place_frame, this server is older than the extension: ask the user to restart the agent or editor, and never retry without ${key}. Otherwise fix the args and retry.`,

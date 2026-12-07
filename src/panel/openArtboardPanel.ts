@@ -6,6 +6,7 @@ import {
 	frameRequestType,
 	isArtboardEditAttempt,
 	isArtboardHistoryAttempt,
+	isFrameHeightsAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
 	parseChromeMessage,
@@ -37,6 +38,7 @@ type ArtboardPanelHandlers = {
 	// On create, every view-state change and dispose (13b: the sidebar badge follows visibility).
 	onViewState: () => void;
 	onFramePlace: (value: unknown) => void;
+	onFrameHeights: (value: unknown) => void;
 	onEditRequest: (value: unknown) => void;
 	onHistoryRequest: (value: unknown) => void;
 	onCommentRequest: (value: unknown) => void;
@@ -167,6 +169,10 @@ export const openArtboardPanel = ({
 	panel.webview.onDidReceiveMessage((message: unknown) => {
 		if (isFramePlaceAttempt(message)) {
 			handlers?.onFramePlace(message);
+			return;
+		}
+		if (isFrameHeightsAttempt(message)) {
+			handlers?.onFrameHeights(message);
 			return;
 		}
 		if (isArtboardHistoryAttempt(message)) {

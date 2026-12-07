@@ -602,7 +602,7 @@
 			"title": "Disk is the source of truth",
 			"items": [
 				"project.json names the open page; each page folder holds its manifest, canvas, comments and artboards",
-				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard, edit_artboard and the export tail; set_artboard and set_active_artboard write without it",
+				"One cross-process lock (.vibeboard/.lock) guards canvas.json (set_artboard's placement and place_frame included), comments.json, project.json, update_artboard, edit_artboard and the export tail; set_artboard's html, meta and manifest, set_active_artboard and the panel's frame-heights.json are written without it",
 				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only; the watcher opens a panel on it only when none exists, never bringing one forward"
 			]
 		},

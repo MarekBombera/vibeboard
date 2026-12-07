@@ -94,7 +94,7 @@ const listedKeys = (keys: readonly string[]): string => {
 
 // Args this server added after 0.5.1: when one is refused as unknown, this server may be the old
 // one still running after an update (F-135). Later items append the args they introduce.
-const NEWER_SERVER_ARGS = ['pageId', 'offset', 'limit'];
+const NEWER_SERVER_ARGS = ['pageId', 'offset', 'limit', 'after', 'group', 'width'];
 
 // zod lists field issues before unrecognized_keys, so the unknown key is looked for first; it also
 // has path [], so it must be matched before the root invalid_type case.
@@ -149,7 +149,9 @@ const logMcpError = (error: unknown): void => {
 	);
 };
 
-export const toMcpToolError = (error: unknown): CallToolResult => {
+// The one error-to-body mapping (toMcpToolError, set_artboard's placementError): logs a DiskError
+// or a foreign error; a foreign error's text never reaches the body.
+export const mcpErrorBody = (error: unknown): McpErrorBody => {
 	if (error instanceof VibeboardError) {
 		if (error instanceof DiskError) {
 			logMcpError(error);
@@ -174,18 +176,17 @@ export const toMcpToolError = (error: unknown): CallToolResult => {
 		if (error instanceof InvalidRootError) {
 			body.roots = error.roots;
 		}
-		return jsonResult(body, true);
+		return body;
 	}
 	logMcpError(error);
-	return jsonResult(
-		{
-			code: 'DISK_ERROR',
-			message:
-				'Could not read or write artboard files. Check Output/stderr; fix folder permissions.',
-		},
-		true,
-	);
+	return {
+		code: 'DISK_ERROR',
+		message: 'Could not read or write artboard files. Check Output/stderr; fix folder permissions.',
+	};
 };
+
+export const toMcpToolError = (error: unknown): CallToolResult =>
+	jsonResult(mcpErrorBody(error), true);
 
 // isFirstRoot: the host watches only its first folder for `.ensure-panel`, so only that one gets it.
 // Args are parsed first, so a schema error answers before roots/list and never touches disk.

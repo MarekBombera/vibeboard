@@ -28,6 +28,8 @@ describe('stepWatch', () => {
 			'/ws/.vibeboard/.lock',
 			'/ws/.vibeboard/.lock.123',
 			'/ws/.vibeboard/pages/page-1/canvas.json.tmp',
+			// 13f1: the panel's own height hint.
+			'/ws/.vibeboard/pages/page-1/frame-heights.json',
 		]
 			.flatMap((path) => (['write', 'delete'] as const).map((change) => ({ path, change })))
 			.flatMap((row) => [false, true].map((markerPending) => ({ ...row, markerPending }))),

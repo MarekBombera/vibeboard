@@ -16,11 +16,14 @@ import {
 	HISTORY_STEPS,
 	MAX_EDIT_TEXT_CHARS,
 	MAX_FRAME_COORDINATE,
+	MAX_FRAME_HEIGHT,
+	MAX_POSTED_FRAME_HEIGHTS,
 	DELETED_FRAME_NAME_PATTERN,
 	MAX_PAGE_TITLE_CHARS,
 	isArtboardHash,
 	isPageId,
 } from '../disk/layout';
+import { isRecord } from '../webview/frame/frameMessages';
 
 // Node-free, so hostMessages.ts can `import type` the inferred message types into the chrome
 // (webview tsconfig, `types: []`). Every object is strict: an unknown key makes the message
@@ -47,6 +50,24 @@ const framePlaceSchema = z.strictObject({
 	id: z.string(),
 	...placementShape,
 	base: z.strictObject(placementShape),
+});
+
+// 13f1: the panel's measured heights, a placement hint. No requestId (like frame:place), never
+// answered or refreshed; the host checks each id against the page's artboards. z.custom, not
+// z.record: zod's record skips an own __proto__ key (neither checked nor kept), and __proto__ is a
+// legal artboard id. z.custom passes the checked object through as is.
+const frameHeightsSchema = z.strictObject({
+	type: z.literal('frame:heights'),
+	pageId: pageIdField,
+	heights: z.custom<Record<string, number>>(
+		(heights) =>
+			isRecord(heights) &&
+			!Array.isArray(heights) &&
+			Object.keys(heights).length <= MAX_POSTED_FRAME_HEIGHTS &&
+			Object.values(heights).every(
+				(height) => typeof height === 'number' && height >= 1 && height <= MAX_FRAME_HEIGHT,
+			),
+	),
 });
 
 // A user pick plus the typed body. `box` is the target's unclipped border-box size, so the host
@@ -219,6 +240,7 @@ export const chromeMessageSchema = z.union([
 			action: z.enum(['connect', 'copy-prompt', 'tour']),
 		}),
 		framePlaceSchema,
+		frameHeightsSchema,
 		commentCreateSchema,
 		commentReplySchema,
 		commentSetStatusSchema,
