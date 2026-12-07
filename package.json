@@ -154,6 +154,16 @@
 				"command": "vibeboard.copyStarterPrompt",
 				"title": "Copy Starter Prompt",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.renameFrame",
+				"title": "Rename Frame",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.deleteFrame",
+				"title": "Delete Frame",
+				"category": "Vibeboard"
 			}
 		],
 		"menus": {
@@ -165,6 +175,26 @@
 				{
 					"command": "vibeboard.copyAgentRule",
 					"when": "false"
+				},
+				{
+					"command": "vibeboard.renameFrame",
+					"when": "false"
+				},
+				{
+					"command": "vibeboard.deleteFrame",
+					"when": "false"
+				}
+			],
+			"webview/context": [
+				{
+					"command": "vibeboard.renameFrame",
+					"when": "webviewId == 'vibeboard.artboard' && webviewSection == 'frameTitle'",
+					"group": "frame@1"
+				},
+				{
+					"command": "vibeboard.deleteFrame",
+					"when": "webviewId == 'vibeboard.artboard' && webviewSection == 'frameTitle'",
+					"group": "frame@2"
 				}
 			]
 		},

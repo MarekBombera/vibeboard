@@ -397,6 +397,11 @@ export class CanvasState {
 		);
 	};
 
+	// 13l: a rename's frame:saved shows the new name before the refresh echoes it.
+	setFrameLabel = (id: string, label: string): void => {
+		this.#updateFrame(id, (record) => ({ ...record, label }));
+	};
+
 	setStop = (id: string): void => {
 		this.#stopId = id;
 	};

@@ -51,6 +51,7 @@ No database. Gitignored workspace folder `.vibeboard/`; one page is open at a ti
     artboards/<id>.html     # full HTML document (the pixels) + optional <id>.meta.json { generation, hash, ... }
   artboards                 # tombstone FILE so a stale pre-pages server fails; never a directory, never delete
   deleted/<pageId>-<stamp>/ # deleted pages
+  deleted/frame-<pageId>-<stamp>-<id>/ # deleted frames (Undo restores them)
   handoff/<exportId>/       # IMPLEMENT.md, canvas.html, <group>/<frame-id>/index.html, tokens.json
   tokens.json  assets/  .lock  .ensure-panel
 ```

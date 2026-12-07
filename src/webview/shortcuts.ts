@@ -23,6 +23,8 @@ type Group = 'General' | 'View' | 'Frames' | 'Selection';
 
 type ChromeOnlyId =
 	| 'frame-enter'
+	| 'frame-rename'
+	| 'frame-delete'
 	| 'frame-nudge'
 	| 'frame-width'
 	| 'pick-parent'
@@ -104,6 +106,24 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		label: 'Frame width 8 px (Shift: 64 px)',
 		group: 'Frames',
 	}),
+	// 13l
+	chromeOnly({
+		id: 'frame-rename',
+		keys: [{ kind: 'named', key: 'F2' }],
+		scope: 'frame-stop',
+		label: 'Rename the frame',
+		group: 'Frames',
+	}),
+	chromeOnly({
+		id: 'frame-delete',
+		keys: [
+			{ kind: 'named', key: 'Backspace' },
+			{ kind: 'named', key: 'Delete' },
+		],
+		scope: 'frame-stop',
+		label: 'Delete the frame (Undo in the toast)',
+		group: 'Frames',
+	}),
 	chromeOnly({
 		id: 'pick-parent',
 		keys: [plainArrow('ArrowUp')],
@@ -150,6 +170,8 @@ export type MatchContext = {
 	hasLiveFrames: boolean;
 	hasStop: boolean;
 	popoverOpen: boolean;
+	// Edit mode with a pick: Backspace / Delete belong to the element (13m), never the frame.
+	hasEditPick: boolean;
 };
 
 const MODE_IDS: readonly ShortcutId[] = ['mode-interact', 'mode-edit', 'mode-comment'];
@@ -170,6 +192,9 @@ const applies = (id: ShortcutId, input: MatchContext): boolean => {
 	}
 	if (FRAME_IDS.includes(id)) {
 		return input.hasFrames;
+	}
+	if (id === 'frame-delete') {
+		return !input.hasEditPick;
 	}
 	return id === 'zoom-selection' ? input.hasStop : true;
 };

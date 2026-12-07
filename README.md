@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
-  <img src="https://img.shields.io/badge/MCP-15%20tools-0d1925?style=flat-square" alt="15 MCP tools">
+  <img src="https://img.shields.io/badge/MCP-16%20tools-0d1925?style=flat-square" alt="16 MCP tools">
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@
 Coding agents write good UI, but you only see it after it lands in your app. Vibeboard gives the agent a canvas first: it designs, you point at what to change, and when you like the result you hand it off to build.
 
 - **Any agent, one click.** Cursor Agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
-- **Live canvas.** Every artboard is a real HTML page in a sandboxed frame. Pan, zoom, drag and resize.
+- **Live canvas.** Every artboard is a real HTML page in a sandboxed frame. Pan, zoom, drag and resize. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
 - **Pages.** Keep several designs per project and switch from the Pages menu.
 - **Comments.** Click an element, leave a comment, copy it to your agent. The agent fixes it and replies.
 - **Edit mode.** Change text, colours, spacing and borders yourself, with Undo / Redo.
@@ -339,7 +339,7 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 ## MCP tools
 
-Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
+Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
 | Tool                  | What it does                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -348,6 +348,7 @@ Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one)                                         |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                  |
 | `set_active_artboard` | Switch the active artboard                                                                            |
+| `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                   |
 | `place_frame`         | Set one frame's `x`, `y`, `width`, `label` or `group` on the canvas                                   |
 | `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                 |
 | `handoff_status`      | Report whether the last handoff is stale                                                              |

@@ -13,6 +13,7 @@ import {
 	claimedRequestId,
 	isArtboardEditAttempt,
 	commentRequestType,
+	frameRequestType,
 	isFramePlaceAttempt,
 	pageRequestType,
 	parseChromeMessage,
@@ -553,4 +554,44 @@ test('every message type with one unknown key is malformed', () => {
 	]) {
 		assert.equal(parsed(nested), undefined, JSON.stringify(nested));
 	}
+});
+
+const frameRequests = [
+	{ type: 'frame:rename', requestId: 'f-1', pageId: 'page-1', id: 'hero', label: ' raw ' },
+	{
+		type: 'frame:delete',
+		requestId: 'f-2',
+		pageId: 'page-1',
+		id: 'hero',
+		hash: `sha256:${'a'.repeat(64)}`,
+	},
+	{ type: 'frame:delete', requestId: 'f-3', pageId: 'page-1', id: 'hero' },
+	{
+		type: 'frame:restore',
+		requestId: 'f-4',
+		pageId: 'page-1',
+		deletionId: 'frame-page-1-20261206T123456789Z-hero',
+	},
+] as const;
+
+test('13l frame requests parse strictly; every claim is answerable', () => {
+	for (const request of frameRequests) {
+		assert.deepEqual(parsed(request), request, request.type);
+		assert.equal(parsed({ ...request, extra: 1 }), undefined, request.type);
+		assert.equal(parsed({ ...request, pageId: '../x' }), undefined, request.type);
+		assert.equal(frameRequestType({ ...request, pageId: 7 }), request.type);
+	}
+	const [rename, withHash, , restore] = frameRequests;
+	assert.equal(parsed({ ...rename, label: 'x'.repeat(MAX_PAGE_TITLE_CHARS * 4 + 1) }), undefined);
+	assert.equal(parsed({ ...withHash, hash: 'sha256:short' }), undefined);
+	for (const deletionId of [
+		'hero',
+		'page-1-20261206T123456789Z',
+		'frame-page-1-2026-hero',
+		'../x',
+	]) {
+		assert.equal(parsed({ ...restore, deletionId }), undefined, deletionId);
+	}
+	assert.equal(frameRequestType({ type: 'frame:place' }), undefined);
+	assert.equal(frameRequestType({ type: 'frame:saved' }), undefined);
 });

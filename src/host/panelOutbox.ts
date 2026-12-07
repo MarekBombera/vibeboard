@@ -5,6 +5,8 @@ import type {
 	CanvasUpdatedMessage,
 	CommentsUpdatedMessage,
 	CopiedMessage,
+	FrameActionMessage,
+	FrameSavedMessage,
 	HostMessage,
 	PanelAgentStatus,
 	PageSavedMessage,
@@ -26,13 +28,16 @@ type CanvasHostView = {
 
 type UiStatusPartial = Partial<Omit<UiStatusMessage, 'type'>>;
 
-// Every answer to one chrome request: posted only while ready, never held or replayed.
+// Every answer to one chrome request: posted only while ready, never held or replayed. 13l's
+// frame:action is not an answer but rides this path: a right-click needs a mounted chrome.
 export type PanelAnswer =
 	| CommentAddedMessage
 	| CommentSavedMessage
 	| CopiedMessage
 	| ArtboardEditedMessage
 	| PageSavedMessage
+	| FrameSavedMessage
+	| FrameActionMessage
 	| UiErrorMessage;
 
 type PanelOutbox = {

@@ -16,6 +16,7 @@ import {
 	MAX_COMMENTS,
 	MAX_COMMENT_REPLIES,
 	MAX_FRAME_WIDTH,
+	DELETED_FRAME_NAME_PATTERN,
 	MIN_FRAME_WIDTH,
 	isPageId,
 } from '../disk/layout';
@@ -127,6 +128,20 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('comment:saved'), requestId }),
 	// Success answer to any page:* request, a cancelled delete included.
 	z.strictObject({ type: z.literal('page:saved'), requestId }),
+	// 13l: success answer to frame:rename, frame:delete (with the deleted/ folder its Undo restores)
+	// and frame:restore.
+	z.strictObject({
+		type: z.literal('frame:saved'),
+		requestId,
+		deletionId: z.optional(z.string().check(z.regex(DELETED_FRAME_NAME_PATTERN))),
+	}),
+	// 13l: the frame title's context menu (Rename Frame, Delete Frame); not an answer.
+	z.strictObject({
+		type: z.literal('frame:action'),
+		pageId: pageIdField,
+		frameId: z.string(),
+		action: z.enum(['rename', 'delete']),
+	}),
 	z.strictObject({
 		type: z.literal('ui:error'),
 		message: z.string(),

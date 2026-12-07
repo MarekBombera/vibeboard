@@ -96,7 +96,7 @@
 			"id": "commands",
 			"type": "backend",
 			"label": "Commands",
-			"sublabel": "Open, Export, Reveal, Reload",
+			"sublabel": "Open, Export, Reveal, Reload, Frame",
 			"pos": [760, 230],
 			"size": [170, 64],
 			"sources": [
@@ -415,7 +415,7 @@
 			"id": "commands-open-panel",
 			"from": "commands",
 			"to": "panel",
-			"label": "open, or open in a new window"
+			"label": "open, new window, frame action"
 		},
 		{
 			"id": "commands-export",

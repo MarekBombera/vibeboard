@@ -14,6 +14,8 @@ export const HANDOFF_STATUS_TOOL = 'handoff_status' as const;
 
 export const PLACE_FRAME_TOOL = 'place_frame' as const;
 
+export const DELETE_ARTBOARD_TOOL = 'delete_artboard' as const;
+
 export const LIST_COMMENTS_TOOL = 'list_comments' as const;
 
 export const GET_COMMENT_TOOL = 'get_comment' as const;

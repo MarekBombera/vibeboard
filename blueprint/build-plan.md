@@ -38,7 +38,7 @@ From the Notion release page https://app.notion.com/p/42d500344e0881879742ed6430
   - [x] 13i. **Inspector copy and paste** (LT-2) - `/debug` first; select, copy and paste work in every inspector text field (fix in the shared `Field`); commit stays Enter or blur
   - [ ] 13j. **Stage: middle-mouse pan, frame titles, one vocabulary** (LT-9, LT-10) - middle button pans in every mode, over frames too; titles larger and full contrast, grip only on hover; the UI says Vibeboard, canvas and frame, tab `Vibeboard · <page>`
   - [ ] 13k. **Side panels** (LT-5, LT-6) - labelled Comments toggle; same header and close on comments and inspector; keyboard-usable resize handles; stage floor 320 px; widths remembered per user
-  - [ ] 13l. **Frame rename and delete** (review) - rename on `F2` or double-click, delete to `.vibeboard/deleted/` with an Undo toast; agent `delete_artboard`
+  - [x] 13l. **Frame rename and delete** (review) - rename on `F2` or double-click, delete to `.vibeboard/deleted/` with an Undo toast; agent `delete_artboard`
   - [ ] 13m. **Delete element** (LT-1) - Backspace or Delete in the stage zone removes the selected element's source range through the edit compare-and-write; Undo toast; sibling comment retargeting handled; changes the 0.4 own-edit rule (spec and Notion record it)
   - [ ] 13n. **Reorder element** (LT-4) - Move earlier / later and `Alt+Up/Down` first, then the drag with a drop indicator, on one move core; siblings only; the drag may slip to 0.8 (LT-4 then stays open)
   - [ ] 13o. **Keyboard-only audit** (LT-7) - a keyboard-only pass over every surface verifies 13g's table and fixes gaps, proven in the browser tests

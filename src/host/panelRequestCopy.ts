@@ -1,17 +1,24 @@
 import {
+	ArtboardExistsError,
 	ArtboardNotFoundError,
 	CommentNotFoundError,
 	ConflictError,
+	CorruptCanvasError,
 	DiskError,
 	EditRefusedError,
 	InvalidArgsError,
 	InvalidArtboardIdError,
 	LockTimeoutError,
 	PageNotFoundError,
+	UnsupportedCanvasVersionError,
 	toSafeArtboardErrorMessage,
 } from '../disk/errors';
 import { MAX_PAGES, MAX_PAGE_TITLE_CHARS } from '../disk/layout';
-import type { CommentRequestMessage, PageRequestMessage } from '../webview/hostMessages';
+import type {
+	CommentRequestMessage,
+	FrameRequestMessage,
+	PageRequestMessage,
+} from '../webview/hostMessages';
 
 // Allowlists that keep the disk lib's Agent copy out of the panel.
 
@@ -153,4 +160,49 @@ export const pageRequestErrorMessage = ({
 		return error.message;
 	}
 	return PAGES_FALLBACK_MESSAGE;
+};
+
+// 13l: a frame:* request that fails the parse, or a bad id or deletion name.
+export const MALFORMED_FRAME_REQUEST_MESSAGE = 'Could not change the frame. Try again.';
+
+const FRAMES_FALLBACK_MESSAGE = 'Could not change the frame. Check the Output panel: Vibeboard.';
+
+// Panel copy for a failed frame:* request, an allowlist: ConflictError, ArtboardNotFoundError,
+// ArtboardExistsError and PageNotFoundError carry Agent copy.
+export const frameRequestErrorMessage = ({
+	type,
+	error,
+}: {
+	type: FrameRequestMessage['type'];
+	error: unknown;
+}): string => {
+	if (error instanceof InvalidArgsError) {
+		return type === 'frame:rename'
+			? `A frame name needs 1 to ${MAX_PAGE_TITLE_CHARS} characters and no control characters.`
+			: MALFORMED_FRAME_REQUEST_MESSAGE;
+	}
+	if (error instanceof InvalidArtboardIdError) {
+		return MALFORMED_FRAME_REQUEST_MESSAGE;
+	}
+	if (error instanceof ConflictError) {
+		return 'This frame changed since you last saw it. Nothing was deleted.';
+	}
+	if (error instanceof ArtboardNotFoundError) {
+		return 'That frame no longer exists.';
+	}
+	if (error instanceof ArtboardExistsError) {
+		return 'A frame with this id exists again. The deleted copy stays in .vibeboard/deleted/.';
+	}
+	if (error instanceof PageNotFoundError) {
+		return PAGE_GONE_MESSAGE;
+	}
+	if (
+		error instanceof DiskError ||
+		error instanceof LockTimeoutError ||
+		error instanceof CorruptCanvasError ||
+		error instanceof UnsupportedCanvasVersionError
+	) {
+		return error.message;
+	}
+	return FRAMES_FALLBACK_MESSAGE;
 };

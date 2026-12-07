@@ -22,6 +22,7 @@ import {
 	VIBEBOARD_WORKSPACE_ROOTS_ENV,
 } from './mcpIdentity';
 import {
+	DELETE_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
 	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
@@ -325,6 +326,38 @@ test('place_frame unknown id returns ARTBOARD_NOT_FOUND', async () => {
 		const result = await callArtboardTool(client, PLACE_FRAME_TOOL, { id: 'missing' });
 		const body = requireErrorCode(result, 'ARTBOARD_NOT_FOUND');
 		assert.equal(body.artboardId, 'missing');
+	});
+});
+
+test('delete_artboard moves the files to deleted/ and names the folder; a missing id or unknown key is refused', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', '<p>hero</p>');
+		const body = assertToolSuccess(
+			await callArtboardTool(client, DELETE_ARTBOARD_TOOL, { artboardId: 'hero' }),
+		);
+		assert.equal(body.artboardId, 'hero');
+		assert.equal(body.activeArtboardId, '');
+		assert.deepEqual(body.page, { id: FIRST_PAGE_ID, title: 'Page 1' });
+		assert.match(String(body.deletedTo), /^\.vibeboard\/deleted\/frame-page-1-[0-9T]+Z-hero\/$/);
+		assert.deepEqual((await readdir(join(workspaceRoot, String(body.deletedTo)))).sort(), [
+			'frame.json',
+			'hero.html',
+			'hero.meta.json',
+		]);
+		await assert.rejects(
+			access(join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero'))),
+		);
+
+		requireErrorCode(
+			await callArtboardTool(client, DELETE_ARTBOARD_TOOL, { artboardId: 'hero' }),
+			'ARTBOARD_NOT_FOUND',
+		);
+		requireErrorCode(
+			await callArtboardTool(client, DELETE_ARTBOARD_TOOL, { artboardId: 'hero', baseHash: 'x' }),
+			'INVALID_ARGS',
+		);
 	});
 });
 
@@ -669,6 +702,7 @@ test('every artboard tool with pageId acts on that page and leaves the open page
 			[SET_ACTIVE_ARTBOARD_TOOL, { artboardId: 'side', pageId }],
 			[EXPORT_ARTBOARD_TOOL, { pageId }],
 			[HANDOFF_STATUS_TOOL, { pageId }],
+			[DELETE_ARTBOARD_TOOL, { artboardId: 'side', pageId }],
 		];
 		const bodies = [created];
 		for (const [name, args] of calls) {

@@ -27,6 +27,7 @@
 	import { CommentsState } from './commentsState.svelte';
 	import { EditState } from './editState.svelte';
 	import FirstRun from './FirstRun.svelte';
+	import { FrameActions } from './frameActions.svelte';
 	import { pageBoundPost, postPanelReload, postStartAction } from './hostBridge.svelte';
 	import { PageKeys } from './pageKeys.svelte';
 	import type { Platform } from './shortcuts';
@@ -92,6 +93,7 @@
 	const picker = new CommentPicker({ canvas, pinThread, post, mode, heldDraft });
 	const edit = new EditState({ canvas, picker, post });
 	const keys = new PageKeys({ canvas, picker, edit, comments, pinThread });
+	const frameActions = new FrameActions({ pageId, canvas, post, stage: () => pinThread.stage });
 	// Read once: shortcut labels are macOS symbols or words.
 	const platform: Platform = /Mac/.test(navigator.userAgent) ? 'mac' : 'other';
 
@@ -108,6 +110,7 @@
 		keepLiveCommentState();
 		picker.restoreHeldDraft();
 		edit.handleFramesChanged();
+		frameActions.framesChanged();
 	};
 
 	const applyComments = (message: CommentsUpdatedMessage): void => {
@@ -139,12 +142,21 @@
 			picker.handleCommentAnswer(message);
 			return;
 		}
-		// A ui:error answers a draft, an action, the copy-open request or an edit; UUIDs never
-		// cross-match.
+		// A ui:error answers a draft, an action, the copy-open request, an edit or a frame request;
+		// UUIDs never cross-match.
 		if (message.type === 'ui:error') {
 			picker.handleCommentAnswer(message);
 			comments.handleAnswer(message);
 			edit.handleEditAnswer(message);
+			frameActions.handleAnswer(message);
+			return;
+		}
+		if (message.type === 'frame:saved') {
+			frameActions.handleAnswer(message);
+			return;
+		}
+		if (message.type === 'frame:action') {
+			frameActions.handleAction(message);
 			return;
 		}
 		if (message.type === 'comment:saved' || message.type === 'ui:copied') {
@@ -239,11 +251,32 @@
 		if (
 			agentWork.chip === undefined &&
 			document.hasFocus() &&
-			(document.activeElement?.closest('[data-cd-toast]') ?? null) !== null
+			(document.activeElement?.closest('[data-cd-agent-toast]') ?? null) !== null
 		) {
 			pinThread.stage?.focusViewport();
 		}
 	});
+
+	const dismissFrameToast = (): void => {
+		frameActions.dismissToast();
+		pinThread.stage?.focusViewport();
+	};
+
+	// Escape inside the Undo toast closes it (rung 1), so the escape row never also leaves the mode.
+	const handleFrameToastKeydown = (event: KeyboardEvent): void => {
+		if (event.key === 'Escape' && !event.isComposing && frameActions.toast !== undefined) {
+			event.preventDefault();
+			dismissFrameToast();
+		}
+	};
+
+	// 13l-D7: an empty canvas stays up while its last frame's Undo toast shows, and until a
+	// restore's snapshot lands (no first-run flash).
+	const stageEmpty = $derived(
+		canvas.frames.length === 0 &&
+			frameActions.toast === undefined &&
+			!frameActions.restoreSettling,
+	);
 
 	const handleRenderError = (id: string): void => {
 		canvas.handleRenderError(id);
@@ -368,7 +401,17 @@
 		{runtimeSource}
 		transform={canvas.transform}
 		zoom={canvas.committedView?.zoom ?? 1}
-		hidden={canvas.frames.length === 0}
+		hidden={stageEmpty}
+		{pageId}
+		rename={frameActions.rename}
+		renameError={frameActions.renameError}
+		renamePending={frameActions.request?.kind === 'rename'}
+		onRenameStart={frameActions.startRename}
+		onRenameEdit={frameActions.editRename}
+		onRenameSubmit={frameActions.submitRename}
+		onRenameBlur={frameActions.blurRename}
+		onRenameCancel={frameActions.cancelRename}
+		onFrameDelete={frameActions.deleteFrame}
 		mode={picker.picking.mode}
 		stopId={canvas.stopId}
 		hasPick={picker.picking.pick !== undefined}
@@ -439,20 +482,46 @@
 				onReload={postPanelReload}
 			/>
 		{/if}
-		<!-- Last, so Tab goes stop, pins, then Show and Dismiss. -->
-		<div class="agent-toast">
-			<Toast
-				message={agentWork.chip?.text}
-				actionLabel="Show"
-				actionAriaLabel={agentWork.chip?.showLabel}
-				onAction={showAgentWork}
-				dismissLabel="Dismiss"
-				onDismiss={dismissAgentWork}
-			/>
+		<!-- Last, so Tab goes stop, pins, then the Undo toast, then Show and Dismiss. -->
+		<div class="toasts">
+			<div
+				role="presentation"
+				data-cd-frame-toast
+				onkeydown={handleFrameToastKeydown}
+				onpointerenter={() => frameActions.holdToast('hover', true)}
+				onpointerleave={() => frameActions.holdToast('hover', false)}
+				onfocusin={() => frameActions.holdToast('focus', true)}
+				onfocusout={() => frameActions.holdToast('focus', false)}
+			>
+				<Toast
+					message={frameActions.toast?.message}
+					actionLabel={frameActions.toast?.deletionId === undefined
+						? undefined
+						: frameActions.toast.restoring
+							? 'Restoring…'
+							: 'Undo'}
+					actionAriaLabel={frameActions.toast?.restoring === true
+						? 'Restoring…'
+						: `Undo delete of ${frameActions.toast?.label ?? ''}`}
+					onAction={frameActions.undoDelete}
+					dismissLabel="Dismiss"
+					onDismiss={dismissFrameToast}
+				/>
+			</div>
+			<div data-cd-agent-toast>
+				<Toast
+					message={agentWork.chip?.text}
+					actionLabel="Show"
+					actionAriaLabel={agentWork.chip?.showLabel}
+					onAction={showAgentWork}
+					dismissLabel="Dismiss"
+					onDismiss={dismissAgentWork}
+				/>
+			</div>
 		</div>
 	</Stage>
 	<!-- In the stage's place, centred in the space the panel leaves. -->
-	<FirstRun {agentStatus} hidden={canvas.frames.length > 0} onAction={postStartAction} />
+	<FirstRun {agentStatus} hidden={!stageEmpty} onAction={postStartAction} />
 </div>
 <span class="visually-hidden" aria-live="polite">{liveRegionText(comments.announcement)}</span>
 {#if keys.sheetOpen}
@@ -467,10 +536,14 @@
 		min-height: 0;
 		background: var(--cd-bg-stage);
 	}
-	.agent-toast {
+	.toasts {
 		position: absolute;
 		bottom: var(--cd-space-16);
 		left: 50%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--cd-space-8);
 		width: max-content;
 		max-width: calc(100% - 2 * var(--cd-space-16));
 		transform: translateX(-50%);

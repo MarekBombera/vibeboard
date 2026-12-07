@@ -10,6 +10,7 @@ import {
 } from '../disk/artboardFs';
 import { listArtboards } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
+import { deleteArtboard } from '../disk/frameDelete';
 import { MAX_FRAME_WIDTH, MIN_FRAME_WIDTH, isArtboardHash } from '../disk/layout';
 import { parseArtboardId } from '../disk/parse';
 import {
@@ -24,6 +25,7 @@ import {
 	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
+	DELETE_ARTBOARD_TOOL,
 	READ_ARTBOARD_TOOL,
 	SET_ACTIVE_ARTBOARD_TOOL,
 	SET_ARTBOARD_TOOL,
@@ -150,6 +152,12 @@ const placeFrameInputSchema = z.strictObject({
 	rootPath: rootPathArg,
 });
 
+const deleteArtboardInputSchema = z.strictObject({
+	artboardId: stringArg('artboardId', 'Required string. Existing artboard id to delete.'),
+	pageId: pageIdArg,
+	rootPath: rootPathArg,
+});
+
 // Exported for tests: agentSkill.test.ts reads the tool names (skill drift guard).
 /** @internal */
 export const artboardToolInputSchemas = {
@@ -161,6 +169,7 @@ export const artboardToolInputSchemas = {
 	[EXPORT_ARTBOARD_TOOL]: pageOnlyInputSchema,
 	[HANDOFF_STATUS_TOOL]: pageOnlyInputSchema,
 	[PLACE_FRAME_TOOL]: placeFrameInputSchema,
+	[DELETE_ARTBOARD_TOOL]: deleteArtboardInputSchema,
 };
 
 export const registerArtboardTools = (server: McpServer): void => {
@@ -275,6 +284,34 @@ export const registerArtboardTools = (server: McpServer): void => {
 				createIfFresh: false,
 				operation: ({ id, x, y, width, label, group }, page) =>
 					placeFrame({ page, id, x, y, width, label, group }),
+			}),
+	);
+
+	server.registerTool(
+		DELETE_ARTBOARD_TOOL,
+		{
+			title: 'Delete artboard',
+			description:
+				'Delete one artboard from a page: its HTML and meta move to .vibeboard/deleted/<name>/ and its frame leaves the canvas. Only when the user asks for a delete. Comments on it stay, flagged targetMissing. There is no restore tool: tell the user the folder name. Pass pageId for a page that is not open; rootPath when more than one folder is open. WORKSPACE_BUSY: retry.',
+			inputSchema: zodToolInput(deleteArtboardInputSchema),
+			annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
+		},
+		async (args) =>
+			runOnPage({
+				server,
+				tool: DELETE_ARTBOARD_TOOL,
+				schema: deleteArtboardInputSchema,
+				args,
+				createIfFresh: false,
+				// 13l-D6: no base hash; the bytes stay in deleted/.
+				operation: async ({ artboardId }, page) => {
+					const deleted = await deleteArtboard({ page, artboardId, now: new Date() });
+					return {
+						artboardId: deleted.artboardId,
+						deletedTo: deleted.deletedTo,
+						activeArtboardId: deleted.activeArtboardId,
+					};
+				},
 			}),
 	);
 

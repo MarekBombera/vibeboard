@@ -1,6 +1,13 @@
 import { hashHtml } from '../../../../src/disk/hash';
 import { type PostedCanvasFrame } from '../../../../src/webview/hostMessages';
-import { boxOf, canvasUpdated, clickChrome, postToChrome, zoomSelect } from '../../harness';
+import {
+	boxOf,
+	canvasUpdated,
+	clickChrome,
+	lastRequest,
+	postToChrome,
+	zoomSelect,
+} from '../../harness';
 import { frameGesture, handleOf, labelOf } from '../interact';
 import { FRAMES, MOBILE_HTML, type Session, settle, type StateDefinition } from '../scene';
 
@@ -260,6 +267,56 @@ stageState(
 				),
 			),
 		);
+		await settle(page);
+		await shoot();
+	},
+);
+
+// 13l: the rename field (plain and with the host's error) and the Undo toast after a delete.
+stageState(
+	'frame-rename',
+	'F2 on the Home label: the rename field.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await labelOf(page, 'home').focus();
+		await page.keyboard.press('F2');
+		await settle(page);
+		await shoot();
+	},
+);
+stageState(
+	'frame-rename-error',
+	'An emptied name sent; the host answers ui:error: the field stays open with the copy.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await labelOf(page, 'home').focus();
+		await page.keyboard.press('F2');
+		await page.keyboard.press('Backspace');
+		await page.keyboard.press('Enter');
+		const request = await lastRequest(page, 'frame:rename');
+		await postToChrome(page, {
+			type: 'ui:error',
+			requestId: String(request.requestId),
+			message: 'A frame name needs 1 to 80 characters and no control characters.',
+		});
+		await settle(page);
+		await shoot();
+	},
+);
+stageState(
+	'frame-undo-toast',
+	'Delete on the Pricing label, answered: the Undo toast.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await labelOf(page, 'pricing').focus();
+		await page.keyboard.press('Delete');
+		const request = await lastRequest(page, 'frame:delete');
+		await postToChrome(page, {
+			type: 'frame:saved',
+			requestId: String(request.requestId),
+			deletionId: 'frame-page-1-20261206T123456789Z-pricing',
+		});
+		await postToChrome(page, canvasUpdated(FRAMES.filter((frame) => frame.id !== 'pricing')));
 		await settle(page);
 		await shoot();
 	},

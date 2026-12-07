@@ -27,6 +27,7 @@ import {
 import { registerGuideTool } from './guideTool';
 import { registerPageTools } from './pageTools';
 import {
+	DELETE_ARTBOARD_TOOL,
 	CREATE_PAGE_TOOL,
 	EXPORT_ARTBOARD_TOOL,
 	GET_COMMENT_TOOL,
@@ -53,6 +54,7 @@ const TOOL_NAMES = [
 	EXPORT_ARTBOARD_TOOL,
 	HANDOFF_STATUS_TOOL,
 	PLACE_FRAME_TOOL,
+	DELETE_ARTBOARD_TOOL,
 	LIST_COMMENTS_TOOL,
 	GET_COMMENT_TOOL,
 	RESOLVE_COMMENT_TOOL,
@@ -230,7 +232,7 @@ const assertNoLeak = (result: unknown, workspaceRoot: string): void => {
 	assert.equal(/\n\s+at /.test(text), false, text);
 };
 
-test('listTools returns the 8 artboard, 3 comment, 3 page and 1 guide names', async () => {
+test('listTools returns the 9 artboard, 3 comment, 3 page and 1 guide names', async () => {
 	const client = await connectContractPair();
 	const { tools } = await client.listTools();
 	assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort());

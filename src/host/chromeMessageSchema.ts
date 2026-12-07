@@ -16,6 +16,7 @@ import {
 	HISTORY_STEPS,
 	MAX_EDIT_TEXT_CHARS,
 	MAX_FRAME_COORDINATE,
+	DELETED_FRAME_NAME_PATTERN,
 	MAX_PAGE_TITLE_CHARS,
 	isArtboardHash,
 	isPageId,
@@ -175,6 +176,33 @@ const pageDeleteSchema = z.strictObject({
 	pageId: pageIdField,
 });
 
+// 13l frame requests, each answered once: frame:saved or ui:error { requestId }. The artboard id
+// charset is the disk lib's parseArtboardId. `label` is the raw draft: a size cap only; the trim and
+// title rule are parsePageTitle's. `hash` is the frame's posted hash, absent only for a frame posted
+// with hash ''.
+const frameRenameSchema = z.strictObject({
+	type: z.literal('frame:rename'),
+	requestId: requestIdField,
+	pageId: pageIdField,
+	id: z.string(),
+	label: z.string().check(z.maxLength(MAX_PAGE_TITLE_CHARS * 4)),
+});
+
+const frameDeleteSchema = z.strictObject({
+	type: z.literal('frame:delete'),
+	requestId: requestIdField,
+	pageId: pageIdField,
+	id: z.string(),
+	hash: z.optional(z.string().check(z.refine(isArtboardHash))),
+});
+
+const frameRestoreSchema = z.strictObject({
+	type: z.literal('frame:restore'),
+	requestId: requestIdField,
+	pageId: pageIdField,
+	deletionId: z.string().check(z.regex(DELETED_FRAME_NAME_PATTERN)),
+});
+
 // Both edit variants share `type`, so they sit beside the discriminated union (zod throws on a
 // union nested inside one). Both are strict, so a message with the text fields and `styles` fails
 // both and is malformed.
@@ -199,6 +227,9 @@ export const chromeMessageSchema = z.union([
 		pageCreateSchema,
 		pageRenameSchema,
 		pageDeleteSchema,
+		frameRenameSchema,
+		frameDeleteSchema,
+		frameRestoreSchema,
 	]),
 	artboardEditTextSchema,
 	artboardEditStylesSchema,

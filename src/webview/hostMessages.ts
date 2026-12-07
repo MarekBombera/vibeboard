@@ -32,6 +32,10 @@ export type CommentSavedMessage = HostMessageOf<'comment:saved'>;
 
 export type PageSavedMessage = HostMessageOf<'page:saved'>;
 
+export type FrameSavedMessage = HostMessageOf<'frame:saved'>;
+
+export type FrameActionMessage = HostMessageOf<'frame:action'>;
+
 export type UiErrorMessage = HostMessageOf<'ui:error'>;
 
 export type CopiedMessage = HostMessageOf<'ui:copied'>;
@@ -87,4 +91,10 @@ export type PagePost<Message> = (message: PageFree<Message>) => void;
 // ui:error { requestId }.
 export type PageRequestMessage = ChromeMessageOf<
 	'page:open' | 'page:create' | 'page:rename' | 'page:delete'
+>;
+
+// 13l: page-bound frame rename / delete / restore. Each attempt with a valid requestId is answered
+// once: frame:saved or ui:error { requestId }.
+export type FrameRequestMessage = ChromeMessageOf<
+	'frame:rename' | 'frame:delete' | 'frame:restore'
 >;

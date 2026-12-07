@@ -2,17 +2,20 @@ import * as vscode from 'vscode';
 
 import {
 	COPY_STARTER_PROMPT_COMMAND,
+	DELETE_FRAME_COMMAND,
 	EXPORT_HANDOFF_COMMAND,
 	GET_STARTED_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
 	RELOAD_FROM_DISK_COMMAND,
+	RENAME_FRAME_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
 	START_ACTION_COMMANDS,
 } from './commands/commandIds';
 import { copyStarterPrompt } from './commands/copyStarterPrompt';
 import { exportHandoff } from './commands/exportHandoff';
+import { runFrameTitleAction } from './commands/frameTitleMenu';
 import { getStarted } from './commands/getStarted';
 import { reloadFromDisk } from './commands/reloadFromDisk';
 import { revealDesignFolder } from './commands/revealDesignFolder';
@@ -28,6 +31,7 @@ import { migrateLegacyDesignFolders } from './host/hostFs';
 import { clearEditHistories } from './host/editHistory';
 import { answerCommentRequest } from './host/panelComments';
 import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
+import { answerFrameRequest } from './host/panelFrames';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
 import { openPageFromSidebar } from './host/sidebarPages';
@@ -37,6 +41,7 @@ import { disposeArtboardWatcher, replaceArtboardWatcher } from './host/watchArtb
 import { registerVibeboardMcp } from './mcp/registerVibeboardMcp';
 import {
 	createPanelPorts,
+	postFrameActionToPanel,
 	postUiStatusToPanel,
 	setArtboardPanelHandlers,
 } from './panel/openArtboardPanel';
@@ -108,6 +113,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		onPageRequest: (value) => {
 			void answerPageRequest({ value, ports });
 		},
+		onFrameRequest: (value) => {
+			void answerFrameRequest({ value, ports });
+		},
 		onReload: () => {
 			void reloadFromDisk({ context, ports });
 		},
@@ -174,6 +182,22 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(GET_STARTED_COMMAND, () => {
 			void getStarted({ context, ports });
+		}),
+		vscode.commands.registerCommand(RENAME_FRAME_COMMAND, (menuContext: unknown) => {
+			runFrameTitleAction({
+				action: 'rename',
+				context: menuContext,
+				post: postFrameActionToPanel,
+				log: ports.log,
+			});
+		}),
+		vscode.commands.registerCommand(DELETE_FRAME_COMMAND, (menuContext: unknown) => {
+			runFrameTitleAction({
+				action: 'delete',
+				context: menuContext,
+				post: postFrameActionToPanel,
+				log: ports.log,
+			});
 		}),
 	);
 };

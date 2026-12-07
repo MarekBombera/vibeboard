@@ -75,6 +75,7 @@ export class PageKeys {
 		hasLiveFrames: liveIframeIds(this.#canvas.frames).size > 0,
 		hasStop: this.#canvas.stopId !== undefined,
 		popoverOpen: this.#picker.draft !== undefined,
+		hasEditPick: this.#mode === 'edit' && this.#picker.picking.pick !== undefined,
 	});
 
 	// `reveal` pans an off-screen stop into view; N / Shift+N skip it (revealFrame placed the view).

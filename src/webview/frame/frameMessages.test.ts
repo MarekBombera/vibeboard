@@ -195,6 +195,8 @@ const HOST_TO_CHROME: Record<HostMessage['type'], true> = {
 	'ui:copied': true,
 	'artboard:edited': true,
 	'page:saved': true,
+	'frame:saved': true,
+	'frame:action': true,
 	'ui:error': true,
 };
 const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
@@ -211,6 +213,9 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'page:create': true,
 	'page:rename': true,
 	'page:delete': true,
+	'frame:rename': true,
+	'frame:delete': true,
+	'frame:restore': true,
 	'panel:reload': true,
 	'start:action': true,
 };

@@ -149,7 +149,8 @@ const makeArtboardsDir = async (page: PageLocation): Promise<void> => {
 	}
 };
 
-const writeManifestActive = async ({
+// Keeps workspaceFolder and lastExport, so handoff staleness survives an active-id change.
+export const writeManifestActive = async ({
 	page,
 	artboardId,
 	existing,
@@ -399,6 +400,13 @@ export const placeFrame = async ({
 	const next = await withWorkspaceLock({
 		workspaceRoot: page.workspaceRoot,
 		operation: async () => {
+			// 13l: a delete may have moved the HTML since the checks above; never pin a gone id.
+			const htmlKind = await layoutEntryKind(
+				workspaceJoin(page.workspaceRoot, artboardHtmlPathSegments(page.pageId, resolvedId)),
+			);
+			if (htmlKind !== 'file') {
+				throw new ArtboardNotFoundError(resolvedId);
+			}
 			const stored = await readCanvasLayoutFile(page);
 			const resolved = resolveCanvasFrames({
 				stored: stored.frames,
@@ -418,7 +426,8 @@ export const placeFrame = async ({
 			// is pinned as an orphan, one added in between stays unplaced, and frames listed after it
 			// are pinned where they stood without it. Unplaced frames resolve ignoring orphans, so a
 			// frame pinned over an orphan's slot overlaps it if that HTML comes back. Ceiling: an
-			// artboard file removed or restored outside the tools; upgrade: list inside the lock and
+			// artboard file removed or restored between the list and the lock (by hand, or a
+			// delete_artboard or panel Undo racing this call); upgrade: list inside the lock and
 			// count orphans when resolving (13f owns placement).
 			const placed = placeCanvasFrame({ layout: stored, resolved, current, placement });
 			await writeUtf8({

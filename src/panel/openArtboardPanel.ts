@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { CanvasSnapshot } from '../host/canvasSnapshot';
 import {
 	commentRequestType,
+	frameRequestType,
 	isArtboardEditAttempt,
 	isArtboardHistoryAttempt,
 	isFramePlaceAttempt,
@@ -19,6 +20,7 @@ import {
 import { type PanelAnswer, createPanelOutbox } from '../host/panelOutbox';
 import type {
 	CommentsUpdatedMessage,
+	FrameActionMessage,
 	PanelAgentStatus,
 	StartAction,
 } from '../webview/hostMessages';
@@ -37,6 +39,7 @@ type ArtboardPanelHandlers = {
 	onHistoryRequest: (value: unknown) => void;
 	onCommentRequest: (value: unknown) => void;
 	onPageRequest: (value: unknown) => void;
+	onFrameRequest: (value: unknown) => void;
 	// panel:reload, Reload from disk in the chrome: not a request, no answer.
 	onReload: () => void;
 	// start:action, an empty-state button (13p): runs one command, no answer.
@@ -70,6 +73,11 @@ export const postUiStatusToPanel = (partial: {
 	agentStatus?: PanelAgentStatus;
 }): void => {
 	outbox.postUiStatus(partial);
+};
+
+// 13l: the frame title menu's Rename / Delete; dropped unless the chrome is ready.
+export const postFrameActionToPanel = (message: FrameActionMessage): void => {
+	outbox.postAnswer(message);
 };
 
 // Every vscode-backed effect a host request or refresh handler uses. Built once in activate; trust
@@ -161,6 +169,10 @@ export const openArtboardPanel = ({
 		}
 		if (pageRequestType(message) !== undefined) {
 			handlers?.onPageRequest(message);
+			return;
+		}
+		if (frameRequestType(message) !== undefined) {
+			handlers?.onFrameRequest(message);
 			return;
 		}
 		const parsed = parseChromeMessage(message);

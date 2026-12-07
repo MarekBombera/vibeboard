@@ -7,6 +7,7 @@ import {
 	type ChromeMessage,
 	type CommentRequestMessage,
 	type FramePlaceMessage,
+	type FrameRequestMessage,
 	type HostMessage,
 	type PagePost,
 	type PageRequestMessage,
@@ -147,7 +148,11 @@ export const pageBoundPost =
 	(
 		pageId: string,
 	): PagePost<
-		FramePlaceMessage | CommentRequestMessage | ArtboardEditMessage | ArtboardHistoryMessage
+		| FramePlaceMessage
+		| CommentRequestMessage
+		| ArtboardEditMessage
+		| ArtboardHistoryMessage
+		| FrameRequestMessage
 	> =>
 	(message) => {
 		vscodeApi.postMessage({ ...$state.snapshot(message), pageId });

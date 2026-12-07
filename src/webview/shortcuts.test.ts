@@ -29,6 +29,7 @@ const input = (overrides: Partial<MatchInput> & Pick<KeyInput, 'key'>): MatchInp
 	hasLiveFrames: true,
 	hasStop: true,
 	popoverOpen: false,
+	hasEditPick: false,
 	...overrides,
 });
 
@@ -65,6 +66,16 @@ test('zones: overlay matches nothing, frame-stop only stop rows, chrome never st
 	assert.equal(match({ key: 'Enter' }), undefined);
 	assert.equal(match({ key: 'ArrowUp' }), undefined);
 	assert.equal(match({ key: 'ArrowRight', altKey: true }), undefined);
+});
+
+test('13l: F2 renames and Backspace / Delete delete on a stop, never with an Edit pick or held', () => {
+	assert.equal(match({ key: 'F2', zone: 'frame-stop' }), 'frame-rename');
+	assert.equal(match({ key: 'Backspace', zone: 'frame-stop' }), 'frame-delete');
+	assert.equal(match({ key: 'Delete', zone: 'frame-stop' }), 'frame-delete');
+	assert.equal(match({ key: 'Delete', zone: 'frame-stop', hasEditPick: true }), undefined);
+	assert.equal(match({ key: 'Delete', zone: 'frame-stop', repeat: true }), undefined);
+	assert.equal(match({ key: 'Delete' }), undefined);
+	assert.equal(match({ key: 'F2' }), undefined);
 });
 
 test('applies-when: frames, live frames, a stop and the open popover', () => {

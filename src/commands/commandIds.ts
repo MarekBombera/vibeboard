@@ -34,6 +34,11 @@ export const COPY_STARTER_PROMPT_COMMAND = 'vibeboard.copyStarterPrompt' as cons
 
 export const GET_STARTED_COMMAND = 'vibeboard.getStarted' as const;
 
+// 13l: the frame title's webview context menu; hidden from the palette.
+export const RENAME_FRAME_COMMAND = 'vibeboard.renameFrame' as const;
+
+export const DELETE_FRAME_COMMAND = 'vibeboard.deleteFrame' as const;
+
 // VS Code's generated focus command for the `vibeboard.home` view.
 const HOME_VIEW_FOCUS_COMMAND = 'vibeboard.home.focus' as const;
 

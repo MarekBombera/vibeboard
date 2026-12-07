@@ -329,6 +329,24 @@ test('page:saved needs a string requestId', () => {
 	assert.equal(parseHostMessage({ type: 'page:saved', requestId: 7 }), undefined);
 });
 
+test('frame:saved takes an optional deletion name; frame:action a page id and a known action', () => {
+	const saved = {
+		type: 'frame:saved',
+		requestId: 'r1',
+		deletionId: 'frame-page-1-20261206T123456789Z-hero',
+	};
+	assert.deepEqual(parseHostMessage(saved), saved);
+	assert.deepEqual(parseHostMessage({ type: 'frame:saved', requestId: 'r1' }), {
+		type: 'frame:saved',
+		requestId: 'r1',
+	});
+	assert.equal(parseHostMessage({ ...saved, deletionId: '../x' }), undefined);
+	const action = { type: 'frame:action', pageId: 'page-2', frameId: 'hero', action: 'rename' };
+	assert.deepEqual(parseHostMessage(action), action);
+	assert.equal(parseHostMessage({ ...action, action: 'duplicate' }), undefined);
+	assert.equal(parseHostMessage({ ...action, pageId: 'x' }), undefined);
+});
+
 test('comment:added needs a string requestId; ui:error a string message and optional requestId', () => {
 	assert.equal(parseHostMessage({ type: 'comment:added' }), undefined);
 	assert.equal(parseHostMessage({ type: 'comment:added', requestId: 7 }), undefined);

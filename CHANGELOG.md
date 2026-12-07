@@ -20,6 +20,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Fixed: an Agent's write no longer brings an open Vibeboard panel's tab to the front, visible or hidden (LT-14). With no panel open, the first write still opens one beside your editor without taking focus.
 - Agent work awareness: a chip with **Show** for Agent frames off screen, a dot on each frame label the Agent added or changed until you see it, a dot on the Pages button and row for changes on another page, and a badge on the Vibeboard Activity Bar icon (with `updated` Pages rows) while the panel is not visible.
 - Placing or dragging a frame never moves another frame: frames nobody placed are pinned where they stand. Agents fill a page's blank starter frame instead of adding beside it, and Codex finds Vibeboard from its first instruction line.
+- Frame rename and delete: F2 or a double-click on a frame's title renames it; Delete or Backspace on its focused title (or the title's right-click menu) deletes it, with an **Undo** toast. Deleted files move to `.vibeboard/deleted/` and are never destroyed. New MCP tool `delete_artboard` (16 tools).
 
 ## [0.5.0]
 

@@ -207,7 +207,7 @@ export const artboardsDirSegments = (pageId: string): readonly [string, string, 
 
 export const artboardHtmlFileName = (artboardId: string): string => `${artboardId}.html`;
 
-const artboardMetaFileName = (artboardId: string): string => `${artboardId}.meta.json`;
+export const artboardMetaFileName = (artboardId: string): string => `${artboardId}.meta.json`;
 
 export const artboardHtmlPathSegments = (
 	pageId: string,
@@ -274,6 +274,30 @@ export const deletedPageDirSegments = (
 	pageId: string,
 	stamp: string,
 ): readonly [string, string, string] => [...deletedDirSegments, `${pageId}-${stamp}`];
+
+// 13l: a deleted frame's bundle, deleted/frame-<pageId>-<stamp>-<artboardId>/. The frame- prefix
+// never matches a deleted page's page-<n>- name, so page ids are never read from it.
+export const DELETED_FRAME_NAME_PATTERN =
+	/^frame-(page-[1-9][0-9]{0,5})-([0-9]{8}T[0-9]{9}Z)-([A-Za-z0-9._-]{1,64})$/;
+
+export const deletedFrameName = ({
+	pageId,
+	stamp,
+	artboardId,
+}: {
+	pageId: string;
+	stamp: string;
+	artboardId: string;
+}): string => `frame-${pageId}-${stamp}-${artboardId}`;
+
+export const deletedFrameDirSegments = (name: string): readonly [string, string, string] => [
+	...deletedDirSegments,
+	name,
+];
+
+export const DELETED_FRAME_RECORD_FILE = 'frame.json' as const;
+
+export const DELETED_FRAME_RECORD_VERSION = 1 as const;
 
 // A regular file where 0.4 kept its artboards folder, so a stale server that still expects that folder fails
 // instead of writing (cursor-design 0.4 itself uses only .cursor-design/).

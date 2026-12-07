@@ -16,7 +16,7 @@ Each artboard is one complete HTML document, shown as a live frame on the canvas
 These hold even if the rest of this guide is cut off:
 
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
-- One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`.
+- One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
 - Create with `set_artboard({ artboardId, html, title })`, then pin it at once with `place_frame({ id, x, y, width })`, left to right with a 24 px gap. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
 - Edit: `read_artboard`, change only what was asked, then `update_artboard({ artboardId, html, baseGeneration })`. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
@@ -45,6 +45,7 @@ Argument names differ between tools. Use these exact shapes: an argument name a 
 - `read_artboard({ artboardId, pageId })`: returns `html`, `generation` and `hash`. It defaults to the active artboard.
 - `update_artboard({ artboardId, html, baseGeneration, title, viewport, pageId })`: replaces the whole document and returns the new `generation`. `baseHash` (`sha256:` plus 64 hex characters) may replace `baseGeneration`. `title` and `viewport` are optional and keep their stored value when omitted. `title` changes the stored title only: a placed frame's visible name is its `label`, so rename it with `place_frame({ id, label })`. It waits for the workspace lock (`WORKSPACE_BUSY`: see Edit).
 - `place_frame({ id, x, y, width, label, group, pageId })`: positions one frame and pins every frame never placed where it stands; it never moves another frame. It takes `id`, not `artboardId`. Omitted fields keep their value. Width is clamped to 120–3840. `group: ""` clears the group. Height is never stored. It returns every frame.
+- `delete_artboard({ artboardId, pageId })`: only when the user asks for a delete. Moves the artboard's HTML and meta to `.vibeboard/deleted/<name>/` and takes its frame off the canvas; returns `deletedTo` and the new `activeArtboardId` (`""` when none is left). Its comments stay, flagged `targetMissing`. There is no restore tool: tell the user the folder name (the user's panel has Undo right after a panel delete).
 - `set_active_artboard({ artboardId, pageId })`: picks the default artboard for `read_artboard` and `handoff_status`.
 - `export_artboard({ pageId })`: exports every frame and returns `exportId` and `handoffPath`. It takes only `pageId`. On `WORKSPACE_BUSY`, retry.
 - `handoff_status({ pageId })`: reports whether the last export is `stale`. It needs an active artboard. Never exported counts as stale.
@@ -144,7 +145,7 @@ A handoff exported before pages is out of date: export again.
 A failed call returns `isError: true` with JSON `{ code, message, ... }`. The message names the next step.
 
 - `conflict`: re-read, re-apply, retry once (see Edit).
-- `ARTBOARD_NOT_FOUND`: call `list_artboards` for real ids, or create the artboard with `set_artboard`.
+- `ARTBOARD_NOT_FOUND`: call `list_artboards` for real ids, or create the artboard with `set_artboard`. After `delete_artboard` it means the artboard is already gone.
 - `ARTBOARD_EXISTS`: the id is taken. Use `update_artboard`, or a new id.
 - `INVALID_ARTBOARD_ID`: the id string has bad characters (a missing required id or a non-string id is `INVALID_ARGS`).
 - `INVALID_ARGS`: fix the arguments as the message says. When the message names one of these caps (100 pages, a full comment thread, 500 comments on a page), no argument fixes it: show the user the message. When the message says this server is older than the extension, never retry without that argument: ask the user to restart the agent or editor.

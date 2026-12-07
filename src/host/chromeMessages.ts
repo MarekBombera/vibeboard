@@ -8,6 +8,7 @@ import type {
 	ChromeMessage,
 	CommentCreateMessage,
 	CommentRequestMessage,
+	FrameRequestMessage,
 	PageRequestMessage,
 	PostedComment,
 } from '../webview/hostMessages';
@@ -64,6 +65,12 @@ const PAGE_REQUEST_TYPES = {
 	'page:delete': true,
 } satisfies Record<PageRequestMessage['type'], true>;
 
+const FRAME_REQUEST_TYPES = {
+	'frame:rename': true,
+	'frame:delete': true,
+	'frame:restore': true,
+} satisfies Record<FrameRequestMessage['type'], true>;
+
 const claimedTypeIn = <Type extends string>(
 	types: Record<Type, true>,
 	type: unknown,
@@ -81,6 +88,13 @@ export const commentRequestType = (value: unknown): CommentRequestMessage['type'
 export const pageRequestType = (value: unknown): PageRequestMessage['type'] | undefined => {
 	const type = isRecord(value) ? value.type : undefined;
 	return claimedTypeIn(PAGE_REQUEST_TYPES, type) ? type : undefined;
+};
+
+// Valid or not, read before any parse, so every attempt gets an answer. Undefined: not a frame
+// request.
+export const frameRequestType = (value: unknown): FrameRequestMessage['type'] | undefined => {
+	const type = isRecord(value) ? value.type : undefined;
+	return claimedTypeIn(FRAME_REQUEST_TYPES, type) ? type : undefined;
 };
 
 // The edit core's union, built key by key: nothing else of the message reaches it.

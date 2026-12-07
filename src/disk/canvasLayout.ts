@@ -42,7 +42,7 @@ const buildFrame = ({ id, label, x, y, width, group }: CanvasFrame): CanvasFrame
 	return frame;
 };
 
-const canvasFrameSchema = z.pipe(frameFieldsSchema, z.transform(buildFrame));
+export const canvasFrameSchema = z.pipe(frameFieldsSchema, z.transform(buildFrame));
 
 // The STORED layout, not the resolved list list_artboards returns.
 const canvasLayoutSchema = z.object({

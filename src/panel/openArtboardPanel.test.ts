@@ -85,6 +85,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onHistoryRequest: handler('onHistoryRequest'),
 		onCommentRequest: handler('onCommentRequest'),
 		onPageRequest: handler('onPageRequest'),
+		onFrameRequest: handler('onFrameRequest'),
 		onReload: () => {
 			calls.push(['onReload', { type: 'panel:reload' }]);
 		},
@@ -104,6 +105,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		['onHistoryRequest', { type: 'artboard:history' }],
 		['onCommentRequest', { type: 'comment:reply' }],
 		['onPageRequest', { type: 'page:open' }],
+		['onFrameRequest', { type: 'frame:restore' }],
 		['onReload', { type: 'panel:reload' }],
 		['onStartAction', { type: 'start:action', action: 'tour' }],
 	];

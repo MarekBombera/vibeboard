@@ -182,3 +182,115 @@
 **Why it matters:** An open panel keeps first-seen frame order (`mergeCanvasFrames`, Stage.svelte), so the disk order F-294 writes changes z-order only on the next panel load; the records claimed more.
 **Suggested fix:** Reword the records, or paint in posted order in the chrome (13f).
 **Resolution:** Fixed 2026-12-07 in the records and comment; live z-order left to 13f.
+
+### F-361 [P2] fixed - Delete/rename in-flight guard has no Vitest case
+
+**File:** src/webview/frameActions.svelte.ts (startRename, submitRename, deleteFrame, undoDelete)
+**Found:** 2026-12-07 by /audit (scope: current; lens: all) (found by: literalist)
+**Why it matters:** The spec puts the in-flight rule in the pure module with a Vitest no-op test and aims the probe there; shipped, the guard is one `request !== undefined` check per entry point in the runes class, proven only by the local browser spec.
+**Suggested fix:** Move it to `frameActions.ts` with a test, or record the deviation and retarget the probe.
+**Resolution:** Deviation recorded in the spec Notes (a one-line check per entry point is no rule module); the probe targets `frameActions.spec.ts` "Delete posts frame:delete with the hash…" (a second Delete posts nothing).
+
+### F-362 [P2] fixed - Step 3 and Step 5 F5 checks not recorded
+
+**File:** blueprint/context/current-feature.md
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** 13l-D3 depends on the native title menu showing in Cursor; nothing recorded it as checked or pending.
+**Suggested fix:** Record the F5 list and its state.
+**Resolution:** F5 list recorded in the spec Notes as pending Bombic's batched F5 (before `/complete`).
+
+### F-363 [P3] fixed - lastExport survival and the sorted next active id untested
+
+**File:** src/disk/frameDelete.test.ts
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** Step 1 "Done when" names both; only two artboards were used and the manifest was blanked.
+**Suggested fix:** Seed `lastExport` and more ids; assert both.
+**Resolution:** New test: `beta` plus a directory `alpha.html`; deleting the active `hero` activates `beta` and keeps `lastExport` byte-equal.
+
+### F-364 [P3] fixed - `isDeletedFrameName` not shipped
+
+**File:** src/disk/layout.ts, src/disk/frameDelete.ts
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** Spec names the helper; restore uses `DELETED_FRAME_NAME_PATTERN.exec` for its groups.
+**Suggested fix:** Record the deviation.
+**Resolution:** Recorded in the spec Notes.
+
+### F-365 [P3] fixed - `framesChanged` takes no `ids`
+
+**File:** src/webview/frameActions.svelte.ts
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** Spec signature drift; the class reads `canvas.frames` itself.
+**Suggested fix:** Record the deviation.
+**Resolution:** Recorded in the spec Notes.
+
+### F-366 [P3] fixed - `nextActiveId` could pick a non-file `.html` entry
+
+**File:** src/disk/frameDelete.ts (nextActiveId)
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** A directory or symlink named `x.html` could become the active id; `scanArtboards` skips them.
+**Suggested fix:** Filter on `layoutEntryKind === 'file'`.
+**Resolution:** Filter added; covered by the F-363 test (a directory `alpha.html` is skipped).
+
+### F-367 [P3] fixed - First-run state flashes between a last-frame restore and its snapshot
+
+**File:** src/webview/DesignPage.svelte (stageEmpty)
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** The toast closes on the restore answer before the snapshot lists the frame.
+**Suggested fix:** Keep the stage up while the restore settles.
+**Resolution:** `FrameActions.restoreSettling` (true until the next snapshot) keeps `stageEmpty` false.
+
+### F-368 [P3] fixed - "Restoring…" button keeps the Undo accessible name
+
+**File:** src/webview/DesignPage.svelte
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** A screen reader announced "Undo delete of X" on a button showing "Restoring…".
+**Suggested fix:** Swap the aria label while restoring.
+**Resolution:** `actionAriaLabel` is "Restoring…" while the restore is in flight.
+
+### F-369 [P3] fixed - project-overview disk tree lacks the frame bundle
+
+**File:** blueprint/context/project-overview.md
+**Found:** 2026-12-07 by /audit (found by: literalist)
+**Why it matters:** Agents reading the overview miss `deleted/frame-<pageId>-<stamp>-<id>/`.
+**Suggested fix:** Add the line.
+**Resolution:** Line added.
+
+### F-372 [P3] fixed - A failed Undo drops focus to body and can freeze the next toast's timer
+
+**File:** src/webview/frameActions.svelte.ts (handleAnswer)
+**Found:** 2026-12-07 by /audit (found by: breaker)
+**Why it matters:** The focused Undo button unmounts with no `focusout`, so `#focused` stayed true and the next Undo toast never timed out.
+**Suggested fix:** Reset the holds on every answer; move focus to Dismiss.
+**Resolution:** Holds reset on every answer; focus that was in the toast goes to Dismiss when the toast stays. Browser assertion added.
+
+### F-373 [P3] fixed - Restore could unlink the restored HTML's own meta
+
+**File:** src/disk/frameDelete.ts (restoreArtboard)
+**Found:** 2026-12-07 by /audit (found by: breaker)
+**Why it matters:** After a failed post-commit meta move, the meta left in `artboards/` belongs to the deleted HTML; restore deleted it and reset title and generation.
+**Suggested fix:** Unlink only when its hash differs from the restored HTML.
+**Resolution:** `metaMatchesHtml` keeps a matching meta; test covers keep and drop.
+
+### F-374 [P3] fixed - A vanished bundle HTML answered "page not found"
+
+**File:** src/disk/frameDelete.ts (restore copyFile)
+**Found:** 2026-12-07 by /audit (found by: breaker)
+**Why it matters:** `ENOENT` from the copy meant the bundle went, not the page (checked just before).
+**Suggested fix:** Map to "can no longer be restored".
+**Resolution:** Mapped to `notRestorable()`; restore first re-makes a missing `artboards/` (`makeLayoutDir`, symlink refusal), so ENOENT can only mean the bundle went (delta re-check).
+
+### F-375 [P3] fixed - Blur resent a refused rename
+
+**File:** src/webview/frameActions.svelte.ts, src/webview/Stage.svelte
+**Found:** 2026-12-07 by /audit (found by: breaker)
+**Why it matters:** Each focus-and-blur sent the same invalid name again; the field never closed on blur.
+**Suggested fix:** On blur, cancel a draft the host just refused.
+**Resolution:** `blurRename`: an unchanged refused draft closes the field. Browser assertion added.
+
+### F-376 [P3] fixed - A delete's pending focus move could fire much later
+
+**File:** src/webview/frameActions.svelte.ts (framesChanged)
+**Found:** 2026-12-07 by /audit (found by: breaker)
+**Why it matters:** If the id came back before a snapshot dropped it, the move waited for any later removal.
+**Suggested fix:** Expire it.
+**Resolution:** A delete waits through at most one snapshot that still lists its frame.

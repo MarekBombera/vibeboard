@@ -218,11 +218,17 @@ const NUDGE_TITLE = 'Escape mid-nudge cancels only the nudge';
 const WIDTH_TITLE = 'Alt+→ on a stop widens the frame by 8 and posts one frame:place';
 const SIBLINGS_TITLE = 'arrows step parent, child and siblings in a three-child hero';
 
+// 13l's rows are proven in frameActions.spec.ts.
+const RENAME_TITLE = 'F2 on a stop opens the rename field; Enter posts frame:rename';
+const DELETE_TITLE = 'Delete posts frame:delete with the hash; Undo restores and focuses the label';
+
 // The stop and in-frame rows: the test that proves each.
 const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId>, string> = {
 	'frame-enter': ENTER_TITLE,
 	'frame-nudge': NUDGE_TITLE,
 	'frame-width': WIDTH_TITLE,
+	'frame-rename': RENAME_TITLE,
+	'frame-delete': DELETE_TITLE,
 	'pick-parent': SIBLINGS_TITLE,
 	'pick-child': SIBLINGS_TITLE,
 	'pick-prev': SIBLINGS_TITLE,
@@ -608,7 +614,10 @@ test('every mapped control has the title and aria-keyshortcuts of the table', as
 	}
 	await expect(labelOf(page, 'a')).toHaveAttribute(
 		'aria-keyshortcuts',
-		ariaKeyshortcuts(['frame-enter', 'frame-nudge', 'frame-width'], platform),
+		ariaKeyshortcuts(
+			['frame-enter', 'frame-nudge', 'frame-width', 'frame-rename', 'frame-delete'],
+			platform,
+		),
 	);
 	await expect(labelOf(page, 'a')).toHaveAccessibleName('Frame Edit, 800 px wide');
 });

@@ -7,6 +7,7 @@
 	import { StageGestures } from './stageGestures.svelte';
 	import Dot from './ui/Dot.svelte';
 	import Icon from './ui/Icon.svelte';
+	import Message from './ui/Message.svelte';
 	import type { IconName } from './ui/icons';
 	import { agentWorkSuffix, type FrameWork } from './agentWork';
 	import type { StageFrame } from './canvasFrames';
@@ -15,6 +16,7 @@
 	import { revealOffset, type StageFrameGesture, type StageWheel } from './frameGesture';
 	import { ariaKeyshortcuts, hintRows, matchShortcut, type Platform } from './shortcuts';
 	import type { GroupHeadingBox } from './stageGeometry';
+	import { MAX_PAGE_TITLE_CHARS } from '../disk/layout';
 
 	type Props = {
 		frames: StageFrame[];
@@ -26,6 +28,18 @@
 		transform: string | undefined;
 		zoom: number;
 		hidden: boolean;
+		// 13l: the page the title menu's context names, and the one label being renamed.
+		pageId: string;
+		rename: { frameId: string; draft: string } | undefined;
+		renameError: string | undefined;
+		renamePending: boolean;
+		onRenameStart: (id: string) => void;
+		onRenameEdit: (draft: string) => void;
+		onRenameSubmit: () => void;
+		// Blur: submit, or close on a draft the host just refused.
+		onRenameBlur: () => void;
+		onRenameCancel: () => void;
+		onFrameDelete: (id: string) => void;
 		mode: FrameMode;
 		// The stage's one tab stop (CanvasState.stopId).
 		stopId: string | undefined;
@@ -61,6 +75,16 @@
 		transform,
 		zoom,
 		hidden,
+		pageId,
+		rename,
+		renameError,
+		renamePending,
+		onRenameStart,
+		onRenameEdit,
+		onRenameSubmit,
+		onRenameBlur,
+		onRenameCancel,
+		onFrameDelete,
 		mode,
 		stopId,
 		hasPick,
@@ -88,7 +112,10 @@
 	const HANDLE_SCREEN_WIDTH = 8;
 
 	const labelShortcuts = $derived(
-		ariaKeyshortcuts(['frame-enter', 'frame-nudge', 'frame-width'], platform),
+		ariaKeyshortcuts(
+			['frame-enter', 'frame-nudge', 'frame-width', 'frame-rename', 'frame-delete'],
+			platform,
+		),
 	);
 	const pickHint = $derived(hintRows({ mode, hasPick }));
 
@@ -203,14 +230,63 @@
 			hasLiveFrames: true,
 			hasStop: true,
 			popoverOpen: false,
+			hasEditPick: mode === 'edit' && hasPick,
 		});
 		if (row === 'frame-nudge' || row === 'frame-width') {
 			gestures.handleFrameKeydown(event, id, row === 'frame-nudge' ? 'move' : 'resize');
 		} else if (row === 'frame-enter') {
 			event.preventDefault();
 			onFrameEnter(id);
+		} else if (row === 'frame-rename') {
+			event.preventDefault();
+			onRenameStart(id);
+		} else if (row === 'frame-delete') {
+			event.preventDefault();
+			onFrameDelete(id);
 		}
 	};
+
+	const RENAME_ERROR_ID = 'cd-frame-rename-error';
+
+	// Enter submits; Escape cancels (rung 2, so the escape row never also runs).
+	const handleRenameKeydown = (event: KeyboardEvent): void => {
+		if (event.isComposing) {
+			return;
+		}
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			onRenameSubmit();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			onRenameCancel();
+		}
+	};
+
+	// 13l-D5: blur commits, but a window blur (another app, a native menu) keeps the field.
+	const handleRenameBlur = (): void => {
+		if (document.hasFocus()) {
+			onRenameBlur();
+		}
+	};
+
+	const focusRenameField: Attachment<HTMLInputElement> = (element) => {
+		element.focus({ preventScroll: true });
+		element.select();
+	};
+
+	// The field's own pointer and wheel never start a stage pan or zoom.
+	const stopAtField = (event: Event): void => {
+		event.stopPropagation();
+	};
+
+	// The frame title's native context menu (13l-D3): VS Code merges this into the command's arg.
+	const menuContext = (frameId: string): string =>
+		JSON.stringify({
+			webviewSection: 'frameTitle',
+			frameId,
+			pageId,
+			preventDefaultContextMenuItems: true,
+		});
 
 	const attachViewport: Attachment<HTMLDivElement> = (element) => {
 		viewportElement = element;
@@ -305,46 +381,79 @@
 		{#each labels as label (label.id)}
 			{const target = $derived({ id: label.id, kind: 'move' as const })}
 			{const work = $derived(agentWork.get(label.id))}
-			<!-- Roving: only the stop's label is in Tab order. -->
-			<button
-				type="button"
-				class={['label', { active: label.id === activeId }]}
-				data-cd-frame-label={label.id}
-				{@attach gestures.releaseOnRemove}
-				tabindex={label.id === stopId ? 0 : -1}
-				aria-label="Frame {label.text}, {label.width} px wide{work === undefined
-					? ''
-					: agentWorkSuffix({ kind: work.kind })}"
-				aria-keyshortcuts={labelShortcuts}
-				style:left="{label.x}px"
-				style:top="{label.y}px"
-				style:width="{label.width}px"
-				style:height="{label.height}px"
-				onpointerdown={(event) => gestures.startFrameGesture(event, target)}
-				onpointermove={(event) => gestures.moveFrameGesture(event, target)}
-				onpointerup={(event) => gestures.endFrameGesture(event, target)}
-				onpointercancel={(event) => gestures.endFrameGesture(event, target)}
-				onlostpointercapture={(event) => gestures.endFrameGesture(event, target)}
-				onkeydown={(event) => handleLabelKeydown(event, label.id)}
-				onkeyup={(event) => gestures.handleFrameKeyup(event, label.id)}
-				onfocus={(event) => {
-					onStopFocus(label.id);
-					revealFocused(event);
-				}}
-				onblur={() => gestures.handleFrameBlur(label.id)}
-			>
-				<span class="label-chip">
-					<span class="label-icon"><Icon name="frame" size={12} /></span>
-					<span class="label-grip"><Icon name="gripper" size={12} /></span>
-					<span class="label-name">{label.text}</span>
-					{#if work !== undefined}
-						<Dot />
+			{#if rename?.frameId === label.id}
+				<div
+					class="label rename"
+					style:left="{label.x}px"
+					style:top="{label.y}px"
+					style:width="{label.width}px"
+					style:height="{label.height}px"
+				>
+					<input
+						data-cd-frame-rename={label.id}
+						aria-label="Rename frame {label.text}"
+						value={rename.draft}
+						maxlength={MAX_PAGE_TITLE_CHARS * 4}
+						readonly={renamePending}
+						aria-invalid={renameError !== undefined}
+						aria-describedby={renameError === undefined ? undefined : RENAME_ERROR_ID}
+						{@attach focusRenameField}
+						oninput={(event) => onRenameEdit(event.currentTarget.value)}
+						onkeydown={handleRenameKeydown}
+						onblur={handleRenameBlur}
+						onpointerdown={stopAtField}
+						onwheel={stopAtField}
+					/>
+					{#if renameError !== undefined}
+						<div class="rename-error">
+							<Message tone="error" role="alert" id={RENAME_ERROR_ID}>{renameError}</Message>
+						</div>
 					{/if}
-					{#if label.size !== ''}
-						<span class="label-size">{label.size}</span>
-					{/if}
-				</span>
-			</button>
+				</div>
+			{:else}
+				<!-- Roving: only the stop's label is in Tab order. -->
+				<button
+					type="button"
+					class={['label', { active: label.id === activeId }]}
+					data-cd-frame-label={label.id}
+					data-vscode-context={menuContext(label.id)}
+					{@attach gestures.releaseOnRemove}
+					tabindex={label.id === stopId ? 0 : -1}
+					aria-label="Frame {label.text}, {label.width} px wide{work === undefined
+						? ''
+						: agentWorkSuffix({ kind: work.kind })}"
+					aria-keyshortcuts={labelShortcuts}
+					style:left="{label.x}px"
+					style:top="{label.y}px"
+					style:width="{label.width}px"
+					style:height="{label.height}px"
+					onpointerdown={(event) => gestures.startFrameGesture(event, target)}
+					onpointermove={(event) => gestures.moveFrameGesture(event, target)}
+					onpointerup={(event) => gestures.endFrameGesture(event, target)}
+					onpointercancel={(event) => gestures.endFrameGesture(event, target)}
+					onlostpointercapture={(event) => gestures.endFrameGesture(event, target)}
+					onkeydown={(event) => handleLabelKeydown(event, label.id)}
+					onkeyup={(event) => gestures.handleFrameKeyup(event, label.id)}
+					ondblclick={() => onRenameStart(label.id)}
+					onfocus={(event) => {
+						onStopFocus(label.id);
+						revealFocused(event);
+					}}
+					onblur={() => gestures.handleFrameBlur(label.id)}
+				>
+					<span class="label-chip">
+						<span class="label-icon"><Icon name="frame" size={12} /></span>
+						<span class="label-grip"><Icon name="gripper" size={12} /></span>
+						<span class="label-name">{label.text}</span>
+						{#if work !== undefined}
+							<Dot />
+						{/if}
+						{#if label.size !== ''}
+							<span class="label-size">{label.size}</span>
+						{/if}
+					</span>
+				</button>
+			{/if}
 		{/each}
 		{#each headings as heading (heading.group)}
 			<div
@@ -432,6 +541,20 @@
 	.label:hover .label-chip {
 		background: var(--cd-bg-hover);
 		color: var(--cd-fg);
+	}
+	.rename {
+		overflow: visible;
+	}
+	.rename input {
+		height: 100%;
+		padding: 0 var(--cd-space-6);
+	}
+	.rename-error {
+		position: absolute;
+		top: 100%;
+		left: 0;
+		width: max-content;
+		max-width: 100%;
 	}
 	.label-icon,
 	.label-grip {
