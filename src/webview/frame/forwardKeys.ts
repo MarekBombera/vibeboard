@@ -17,9 +17,10 @@ export type KeyInput = {
 // `letter`: event.key lowercased (Caps Lock N is N), exact Shift. `code`: event.code, exact Shift,
 // so Shift+1 works on any layout. `char`: event.key, Shift ignored (`+` is shifted on US); the
 // first char is the one shown. `named`: event.key; Shift ignored unless given. `mod` is Ctrl or
-// Meta. A modifier a matcher does not name must be up.
+// Meta. A modifier a matcher does not name must be up. `forwardOnly`: the frame forwards it; the
+// chrome's table drops it (in the chrome the editor's keybinding takes the key).
 export type KeyMatcher =
-	| { kind: 'letter'; letter: string; shift: boolean; mod?: boolean }
+	| { kind: 'letter'; letter: string; shift: boolean; mod?: boolean; forwardOnly?: true }
 	| { kind: 'code'; code: string; shift: boolean }
 	| { kind: 'char'; chars: readonly string[] }
 	| { kind: 'named'; key: string; shift?: boolean; alt?: boolean };
@@ -87,6 +88,17 @@ export const FORWARD_ROWS = [
 		keys: [{ kind: 'named', key: 'Escape' }],
 		repeat: false,
 		forwardedIn: EVERY_MODE,
+	},
+	// 13g2: Go to. A frame's keydown never reaches the editor, so the frame forwards the
+	// vibeboard.goTo chord too.
+	// ponytail: the forwarded chord ignores a user rebind of vibeboard.goTo, and on macOS
+	// Ctrl+Shift+O forwards too (`mod` is Ctrl or Meta). Upgrade path: a platform-specific mod
+	// matcher.
+	{
+		id: 'go-to',
+		keys: [letter('g'), { kind: 'letter', letter: 'o', shift: true, mod: true, forwardOnly: true }],
+		repeat: false,
+		forwardedIn: EDIT_COMMENT,
 	},
 ] as const satisfies readonly ForwardRow[];
 

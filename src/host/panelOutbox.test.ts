@@ -368,3 +368,61 @@ test('agentStatus: held before ready, replayed on ready, null stored over a valu
 		{ type: 'ui:status', mcpAvailable: true, handoffStale: false, agentStatus: status },
 	]);
 });
+
+const reveal = (frameId: string) =>
+	({ type: 'panel:reveal-frame', pageId: 'page-1', frameId }) as const;
+
+const comments = { pageId: 'page-1', comments: [] };
+
+test('a reveal is held before ready, sent last after view, status and comments, latest wins', () => {
+	const { outbox, posted, types } = setup();
+	outbox.postRevealFrame(reveal('a'));
+	outbox.postRevealFrame(reveal('b'));
+	outbox.postUiStatus({ mcpAvailable: true });
+	outbox.postSnapshot(snapshot());
+	outbox.postComments(comments);
+	assert.deepEqual(types(), []);
+	outbox.markReady();
+	assert.deepEqual(types(), [
+		'canvas:updated',
+		'ui:status',
+		'comments:updated',
+		'panel:reveal-frame',
+	]);
+	assert.deepEqual(posted.at(-1), reveal('b'));
+	// Sent once: a second ready (webview reload) never replays it.
+	posted.length = 0;
+	outbox.markReady();
+	assert.deepEqual(types(), ['canvas:updated', 'ui:status', 'comments:updated']);
+});
+
+test('ready, hidden, a reveal, then ready again: the reveal is sent once, after the view', () => {
+	const { outbox, types } = setup();
+	outbox.postSnapshot(snapshot());
+	outbox.markReady();
+	outbox.markHidden();
+	outbox.postSnapshot(snapshot({ pageId: 'page-2' }));
+	outbox.postRevealFrame(reveal('a'));
+	assert.deepEqual(types(), ['canvas:updated']);
+	outbox.markReady();
+	assert.deepEqual(types(), ['canvas:updated', 'canvas:updated', 'panel:reveal-frame']);
+	outbox.markReady();
+	assert.deepEqual(types(), [
+		'canvas:updated',
+		'canvas:updated',
+		'panel:reveal-frame',
+		'canvas:updated',
+	]);
+});
+
+test('a ready chrome gets a reveal at once; reset drops a held one', () => {
+	const { outbox, types } = setup();
+	outbox.markReady();
+	outbox.postRevealFrame(reveal('a'));
+	assert.deepEqual(types(), ['panel:reveal-frame']);
+	outbox.reset();
+	outbox.postRevealFrame(reveal('b'));
+	outbox.reset();
+	outbox.markReady();
+	assert.deepEqual(types(), ['panel:reveal-frame']);
+});

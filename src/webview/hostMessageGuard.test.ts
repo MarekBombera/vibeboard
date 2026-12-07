@@ -347,6 +347,36 @@ test('frame:saved takes an optional deletion name; frame:action a page id and a 
 	assert.equal(parseHostMessage({ ...action, pageId: 'x' }), undefined);
 });
 
+test('panel:reveal-frame takes a page id and a string frame id, nothing else', () => {
+	const reveal = { type: 'panel:reveal-frame', pageId: 'page-2', frameId: 'hero' };
+	assert.deepEqual(parseHostMessage(reveal), reveal);
+	assert.equal(parseHostMessage({ ...reveal, extra: 1 }), undefined);
+	assert.equal(parseHostMessage({ ...reveal, pageId: '../x' }), undefined);
+	assert.equal(parseHostMessage({ ...reveal, frameId: 7 }), undefined);
+});
+
+test('panel:command takes one of the seven palette ids, nothing else', () => {
+	for (const command of [
+		'fit-all',
+		'mode-interact',
+		'mode-edit',
+		'mode-comment',
+		'comments-panel',
+		'copy-open-comments',
+		'shortcuts',
+	]) {
+		assert.deepEqual(parseHostMessage({ type: 'panel:command', command }), {
+			type: 'panel:command',
+			command,
+		});
+	}
+	assert.equal(parseHostMessage({ type: 'panel:command', command: 'zoom-in' }), undefined);
+	assert.equal(
+		parseHostMessage({ type: 'panel:command', command: 'fit-all', extra: 1 }),
+		undefined,
+	);
+});
+
 test('comment:added needs a string requestId; ui:error a string message and optional requestId', () => {
 	assert.equal(parseHostMessage({ type: 'comment:added' }), undefined);
 	assert.equal(parseHostMessage({ type: 'comment:added', requestId: 7 }), undefined);

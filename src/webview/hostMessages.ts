@@ -36,6 +36,12 @@ export type FrameSavedMessage = HostMessageOf<'frame:saved'>;
 
 export type FrameActionMessage = HostMessageOf<'frame:action'>;
 
+export type RevealFrameMessage = HostMessageOf<'panel:reveal-frame'>;
+
+export type PanelCommandMessage = HostMessageOf<'panel:command'>;
+
+export type PanelCommand = PanelCommandMessage['command'];
+
 export type UiErrorMessage = HostMessageOf<'ui:error'>;
 
 export type CopiedMessage = HostMessageOf<'ui:copied'>;

@@ -97,3 +97,16 @@ test('an Interact frame forwards only C and Escape', () => {
 	}
 	assert.equal(forward({ key: 'n' }, 'comment'), 'next-frame');
 });
+
+test('13g2: G and Cmd/Ctrl+Shift+O forward go-to in Edit and Comment, never in Interact', () => {
+	for (const mode of ['edit', 'comment'] as const) {
+		assert.equal(forward({ key: 'g' }, mode), 'go-to');
+		assert.equal(forward({ key: 'O', shiftKey: true, metaKey: true }, mode), 'go-to');
+		assert.equal(forward({ key: 'O', shiftKey: true, ctrlKey: true }, mode), 'go-to');
+	}
+	assert.equal(forward({ key: 'g' }, 'interact'), undefined);
+	assert.equal(forward({ key: 'O', shiftKey: true, metaKey: true }, 'interact'), undefined);
+	// The chord needs both Shift and the mod.
+	assert.equal(forward({ key: 'o', metaKey: true }), undefined);
+	assert.equal(forward({ key: 'O', shiftKey: true }), undefined);
+});

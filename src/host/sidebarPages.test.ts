@@ -254,7 +254,7 @@ test('mcpStatusValue maps the registration to the sidebar MCP status', () => {
 test('a listed other page: opens it on disk, then the panel', async () => {
 	await buildTwoPages(root);
 	const sidebar = sidebarOpen(FIRST_PAGE_ID);
-	await sidebar.run();
+	assert.equal(await sidebar.run(), true);
 	assert.equal((await readProjectFile(root))?.openPageId, FIRST_PAGE_ID);
 	assert.equal(sidebar.openPanel.mock.calls.length, 1);
 	assert.equal(sidebar.showError.mock.calls.length, 0);
@@ -264,7 +264,7 @@ test('an unlisted page: the Pages menu copy, no panel, nothing written', async (
 	await buildTwoPages(root);
 	const before = await projectBytes(root);
 	const sidebar = sidebarOpen('page-9');
-	await sidebar.run();
+	assert.equal(await sidebar.run(), false);
 	assert.deepEqual(sidebar.showError.mock.calls, [[PAGE_GONE_MESSAGE]]);
 	assert.equal(sidebar.openPanel.mock.calls.length, 0);
 	assert.equal(await projectBytes(root), before);
@@ -274,7 +274,7 @@ test.each([undefined, 42, '../x'])('a malformed id (%s): logged only', async (pa
 	await buildTwoPages(root);
 	const before = await projectBytes(root);
 	const sidebar = sidebarOpen(pageId);
-	await sidebar.run();
+	assert.equal(await sidebar.run(), false);
 	assert.equal(await projectBytes(root), before);
 	assert.equal(sidebar.showError.mock.calls.length, 0);
 	assert.equal(sidebar.openPanel.mock.calls.length, 0);
@@ -286,7 +286,7 @@ test('untrusted: nothing written, no panel, logged', async () => {
 	const before = await projectBytes(root);
 	host.isTrusted = false;
 	const sidebar = sidebarOpen(FIRST_PAGE_ID);
-	await sidebar.run();
+	assert.equal(await sidebar.run(), false);
 	assert.equal(await projectBytes(root), before);
 	assert.equal(sidebar.openPanel.mock.calls.length, 0);
 	assert.equal(ports.log.mock.calls[0]?.[0], 'sidebar.openPage');
@@ -298,7 +298,7 @@ test('openPanel rejects: the call still resolves and logs', async () => {
 		FIRST_PAGE_ID,
 		vi.fn(() => Promise.reject(new Error('panel failed'))),
 	);
-	await sidebar.run();
+	assert.equal(await sidebar.run(), false);
 	assert.deepEqual(
 		ports.log.mock.calls.map(([scope]) => scope),
 		['sidebar.openPage'],
@@ -340,17 +340,23 @@ test('the home view is a webview view, and no welcome content names it (12f-D1)'
 	assert.ok(manifest.contributes.viewsWelcome.some(({ view }) => view === SIDEBAR_PAGES_VIEW_ID));
 });
 
-test.each([OPEN_PAGE_COMMAND, COPY_AGENT_RULE_COMMAND])(
-	'%s is contributed and hidden from the Command Palette',
-	(commandId) => {
-		assert.ok(manifest.contributes.commands.some(({ command }) => command === commandId));
-		assert.ok(
-			manifest.contributes.menus.commandPalette.some(
-				({ command, when }) => command === commandId && when === 'false',
-			),
-		);
-	},
-);
+test('Copy Agent Rule is contributed and hidden from the Command Palette', () => {
+	assert.ok(
+		manifest.contributes.commands.some(({ command }) => command === COPY_AGENT_RULE_COMMAND),
+	);
+	assert.ok(
+		manifest.contributes.menus.commandPalette.some(
+			({ command, when }) => command === COPY_AGENT_RULE_COMMAND && when === 'false',
+		),
+	);
+});
+
+test('Open Page is contributed and shown in the Command Palette (13g2)', () => {
+	assert.ok(manifest.contributes.commands.some(({ command }) => command === OPEN_PAGE_COMMAND));
+	assert.ok(
+		manifest.contributes.menus.commandPalette.every(({ command }) => command !== OPEN_PAGE_COMMAND),
+	);
+});
 
 test('Open Artboard in New Window is contributed and shown in the Command Palette', () => {
 	assert.ok(

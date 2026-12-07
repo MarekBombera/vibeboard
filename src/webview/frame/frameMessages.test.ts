@@ -197,6 +197,8 @@ const HOST_TO_CHROME: Record<HostMessage['type'], true> = {
 	'page:saved': true,
 	'frame:saved': true,
 	'frame:action': true,
+	'panel:reveal-frame': true,
+	'panel:command': true,
 	'ui:error': true,
 };
 const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
@@ -217,6 +219,7 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'frame:delete': true,
 	'frame:restore': true,
 	'panel:reload': true,
+	'panel:go-to': true,
 	'start:action': true,
 };
 

@@ -73,6 +73,7 @@ const FORWARD_META: Record<FrameForwardId, Meta & { hint?: string }> = {
 	undo: { scope: 'anywhere', phase: 'capture', label: 'Undo', group: 'General' },
 	redo: { scope: 'anywhere', phase: 'capture', label: 'Redo', group: 'General' },
 	escape: { ...anywhere('Step back (deselect, leave mode)', 'General'), hint: 'Esc deselect' },
+	'go-to': anywhere('Go to page or frame', 'General'),
 };
 
 const arrow = (key: string, alt = false): KeyMatcher => ({ kind: 'named', key, alt });
@@ -86,7 +87,12 @@ const chromeOnly = (
 ): Shortcut => ({ phase: 'bubble', forwardedIn: [], ...row, repeat: row.repeat ?? false });
 
 export const SHORTCUTS: readonly Shortcut[] = [
-	...FORWARD_ROWS.map((row) => ({ ...row, ...FORWARD_META[row.id] })),
+	// forwardOnly matchers stay in the frame: the chrome's matcher, sheet and tooltips never see them.
+	...FORWARD_ROWS.map((row) => ({
+		...row,
+		keys: row.keys.filter((matcher) => !('forwardOnly' in matcher)),
+		...FORWARD_META[row.id],
+	})),
 	chromeOnly({
 		id: 'frame-enter',
 		keys: [{ kind: 'named', key: 'Enter', shift: false }],
@@ -209,7 +215,7 @@ const FRAME_IDS: readonly ShortcutId[] = [
 
 // "A frame exists" is the toolbar buttons' own disabled rule; the mode keys keep the shipped
 // live-frame rule, and do nothing while the add-comment popover is open.
-const applies = (id: ShortcutId, input: MatchContext): boolean => {
+export const shortcutApplies = (id: ShortcutId, input: MatchContext): boolean => {
 	if (MODE_IDS.includes(id)) {
 		return input.hasLiveFrames && !input.popoverOpen;
 	}
@@ -233,7 +239,7 @@ export const matchShortcut = (key: KeyInput, input: MatchContext): ShortcutId | 
 		SHORTCUTS.filter((candidate) => candidate.scope === scope && candidate.phase === input.phase),
 		key,
 	);
-	return row !== undefined && applies(row.id, input) ? row.id : undefined;
+	return row !== undefined && shortcutApplies(row.id, input) ? row.id : undefined;
 };
 
 const HANDLE_STEPS: Record<string, [WidthStep, WidthStep]> = {

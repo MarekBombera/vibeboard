@@ -198,3 +198,18 @@ test('13k: matchHandleKey maps handle keys to width steps; matchShortcut never r
 		],
 	);
 });
+
+test('13g2: G matches go-to in the chrome; the forwarded chord never does', () => {
+	assert.equal(match({ key: 'g' }), 'go-to');
+	assert.equal(match({ key: 'O', shiftKey: true, metaKey: true }), undefined);
+	assert.equal(match({ key: 'O', shiftKey: true, ctrlKey: true }), undefined);
+	const general = sheetGroups('mac').find((group) => group.group === 'General');
+	assert.deepEqual(
+		general?.rows.find((row) => row.id === 'go-to'),
+		{
+			id: 'go-to',
+			keys: ['G'],
+			label: 'Go to page or frame',
+		},
+	);
+});

@@ -166,6 +166,11 @@ test('start:action parses each action; an unknown action, extra key or missing a
 	assert.equal(parsed({ type: 'start:action' }), undefined);
 });
 
+test('panel:go-to parses; any other key is refused (13g2)', () => {
+	assert.deepEqual(parsed({ type: 'panel:go-to' }), { type: 'panel:go-to' });
+	assert.equal(parsed({ type: 'panel:go-to', pageId: 'page-1' }), undefined);
+});
+
 test('panel:reload parses; any other key is refused', () => {
 	assert.deepEqual(parsed({ type: 'panel:reload' }), { type: 'panel:reload' });
 	assert.equal(parsed({ type: 'panel:reload', requestId: 'r-1' }), undefined);

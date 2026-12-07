@@ -182,6 +182,11 @@ export const postPanelReload = (): void => {
 	vscodeApi.postMessage({ type: 'panel:reload' });
 };
 
+// G: the host opens Go to's QuickPick (13g2).
+export const postGoTo = (): void => {
+	vscodeApi.postMessage({ type: 'panel:go-to' });
+};
+
 // An empty-state button (13p): fire-and-forget, the host runs one command.
 export const postStartAction = (action: StartAction): void => {
 	vscodeApi.postMessage({ type: 'start:action', action });

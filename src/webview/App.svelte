@@ -9,6 +9,7 @@
 		CommentsUpdatedMessage,
 		HostMessage,
 		PanelAgentStatus,
+		RevealFrameMessage,
 	} from './hostMessages';
 	import { PagesMenuState } from './pagesMenuState.svelte';
 	import { PanelWidthsState } from './panelWidths.svelte';
@@ -35,6 +36,9 @@
 		replyDrafts: {},
 	});
 	let page: DesignPage | undefined = $state.raw();
+	// 13g2: Go to's latest frame jump on the staged page, until the page applies it or another page
+	// stages.
+	let reveal: RevealFrameMessage | undefined = $state.raw();
 	const pages = new PagesMenuState({ stagedPageId: () => stage.pageId });
 	const widths = new PanelWidthsState();
 
@@ -54,6 +58,9 @@
 		const focusInMenu = pages.focusInMenu();
 		page?.leave();
 		pages.pageChanged();
+		if (reveal?.pageId !== message.pageId) {
+			reveal = undefined;
+		}
 		stage = nextPageStart({
 			canvas: message,
 			comments: latestComments,
@@ -99,6 +106,15 @@
 		if (message.type === 'ui:error' && pages.handleAnswer(message)) {
 			return;
 		}
+		// A palette command needs a page: the '' page has nothing to run it on.
+		if (message.type === 'panel:command' && stage.pageId === '') {
+			return;
+		}
+		// The outbox sends a reveal's page view first: one for another page is stale.
+		if (message.type === 'panel:reveal-frame') {
+			reveal = message.pageId === stage.pageId ? message : undefined;
+			return;
+		}
 		if (message.type === 'comments:updated') {
 			latestComments = message;
 		}
@@ -132,5 +148,17 @@
 </script>
 
 {#key stage.pageId}
-	<DesignPage bind:this={page} start={stage} {mcpUnavailable} {handoffStale} {agentStatus} {pages} {widths} />
+	<DesignPage
+		bind:this={page}
+		start={stage}
+		{mcpUnavailable}
+		{handoffStale}
+		{agentStatus}
+		{pages}
+		{widths}
+		{reveal}
+		onRevealed={() => {
+			reveal = undefined;
+		}}
+	/>
 {/key}

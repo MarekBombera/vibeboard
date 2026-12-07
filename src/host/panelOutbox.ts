@@ -8,8 +8,10 @@ import type {
 	FrameActionMessage,
 	FrameSavedMessage,
 	HostMessage,
+	PanelCommandMessage,
 	PanelAgentStatus,
 	PageSavedMessage,
+	RevealFrameMessage,
 	UiErrorMessage,
 	UiStatusMessage,
 } from '../webview/hostMessages';
@@ -29,7 +31,8 @@ type CanvasHostView = {
 type UiStatusPartial = Partial<Omit<UiStatusMessage, 'type'>>;
 
 // Every answer to one chrome request: posted only while ready, never held or replayed. 13l's
-// frame:action is not an answer but rides this path: a right-click needs a mounted chrome.
+// frame:action is not an answer but rides this path: a right-click needs a mounted chrome. 13g2's
+// panel:command neither: a palette command acts on the chrome that is up now.
 export type PanelAnswer =
 	| CommentAddedMessage
 	| CommentSavedMessage
@@ -38,6 +41,7 @@ export type PanelAnswer =
 	| PageSavedMessage
 	| FrameSavedMessage
 	| FrameActionMessage
+	| PanelCommandMessage
 	| UiErrorMessage;
 
 type PanelOutbox = {
@@ -45,11 +49,13 @@ type PanelOutbox = {
 	postUiStatus: (partial: UiStatusPartial) => void;
 	postComments: (comments: Omit<CommentsUpdatedMessage, 'type'>) => void;
 	postAnswer: (answer: PanelAnswer) => void;
+	postRevealFrame: (message: RevealFrameMessage) => void;
 	markReady: () => void;
+	markHidden: () => void;
 	reset: () => void;
 };
 
-// Nothing before artboard:ready, then the latest view, status and comments. Answers are never
+// Nothing before artboard:ready, then the latest view, status, comments and reveal. Answers are never
 // held: a chrome that reloaded has no request. Every new snapshot goes through
 // keepUnchangedHistories whatever its caller, and each canvas:updated reads the history flags when
 // sent, so a replay after a webview reload is never stale.
@@ -73,6 +79,8 @@ export const createPanelOutbox = ({
 		agentStatus: PanelAgentStatus;
 	} = { handoffStale: false, agentStatus: null };
 	let pendingComments: CommentsUpdatedMessage | undefined;
+	// 13g2: Go to's latest frame jump, sent once after the view it lands on, then cleared.
+	let pendingReveal: RevealFrameMessage | undefined;
 
 	const flushView = (): void => {
 		if (!chromeReady || pendingView === undefined) {
@@ -111,6 +119,13 @@ export const createPanelOutbox = ({
 	const flushComments = (): void => {
 		if (chromeReady && pendingComments !== undefined) {
 			post(pendingComments);
+		}
+	};
+
+	const flushReveal = (): void => {
+		if (chromeReady && pendingReveal !== undefined) {
+			post(pendingReveal);
+			pendingReveal = undefined;
 		}
 	};
 
@@ -155,12 +170,22 @@ export const createPanelOutbox = ({
 				post(answer);
 			}
 		},
+		postRevealFrame: (message) => {
+			pendingReveal = message;
+			flushReveal();
+		},
 		// A second artboard:ready (webview reload) re-sends the cached view, status and comments.
 		markReady: () => {
 			chromeReady = true;
 			flushView();
 			flushUiStatus();
 			flushComments();
+			flushReveal();
+		},
+		// A hidden webview (no retainContextWhenHidden) loses posts and reloads on show, then posts
+		// artboard:ready again: hold everything until then.
+		markHidden: () => {
+			chromeReady = false;
 		},
 		// Panel disposed: drop the view, comments and stale flag; mcpAvailable and agentStatus are
 		// process state and survive (the status store re-publishes only on a refresh).
@@ -168,6 +193,7 @@ export const createPanelOutbox = ({
 			chromeReady = false;
 			pendingView = undefined;
 			pendingComments = undefined;
+			pendingReveal = undefined;
 			pendingUiStatus = {
 				mcpAvailable: pendingUiStatus.mcpAvailable,
 				handoffStale: false,

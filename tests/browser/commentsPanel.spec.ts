@@ -742,8 +742,6 @@ const JUMP_TARGET = comment({
 
 const flashOutline = (page: Page): Locator => page.locator('[data-cd-flash]');
 
-// The panel opens before the frame exists: an out-of-process frame that spanned the panel's area a
-// moment ago can still take a click there until the compositor's hit-test data catches up.
 const openJumpStage = async (
 	page: Page,
 	comments: PostedComment[],
@@ -763,9 +761,15 @@ const openJumpStage = async (
 		.toBeGreaterThan(0);
 };
 
-const jump = async (page: Page, id: string): Promise<void> => {
-	await clickChrome(panelItem(page, id).locator('[data-cd-focus="jump"]'));
+// Enter, not a click (F-400): the 1400 px frame runs on under the panel, clipped by the stage, and
+// for a while after it is created Chromium can route a click there into the out-of-process frame.
+// Returns the flash's box, read first: it lasts JUMP_FLASH_MS, which a loaded machine can spend on
+// the reads after it.
+const jump = async (page: Page, id: string): Promise<Box> => {
+	await panelItem(page, id).locator('[data-cd-focus="jump"]').focus();
+	await page.keyboard.press('Enter');
 	await expect(flashOutline(page)).toBeVisible();
+	return boxOf(flashOutline(page));
 };
 
 // A frame-local rect on screen: the wrapper's drawn scale applied to the frame-local offset.
@@ -785,9 +789,7 @@ test('jumping to a target that fits centers it, keeps the zoom and flashes its b
 }) => {
 	await openJumpStage(page, [JUMP_TARGET], { x: 40, y: 60, zoom: 1 });
 	await expect(zoomReadout(page)).toHaveText('100%');
-	await jump(page, JUMP_TARGET.id);
-	// Read the flash first: it lasts JUMP_FLASH_MS, which a loaded machine can spend on the reads below.
-	const flash = await boxOf(flashOutline(page));
+	const flash = await jump(page, JUMP_TARGET.id);
 
 	await expect(zoomReadout(page)).toHaveText('100%');
 	const target = await frameElementBox({ page, frameId: JUMP_FRAME.id, selector: '#target' });
@@ -812,7 +814,7 @@ test('jumping to a target taller than the stage at 200% zooms out until it fits'
 	});
 	await openJumpStage(page, [tall], { x: 40, y: 60, zoom: 2 });
 	await expect(zoomReadout(page)).toHaveText('200%');
-	await jump(page, tall.id);
+	const flash = await jump(page, tall.id);
 
 	await expect(zoomReadout(page)).not.toHaveText('200%');
 	const target = await frameElementBox({ page, frameId: JUMP_FRAME.id, selector: '#tall' });
@@ -820,7 +822,7 @@ test('jumping to a target taller than the stage at 200% zooms out until it fits'
 	expect(target.height).toBeLessThanOrEqual(stage.height);
 	expect(target.y).toBeGreaterThanOrEqual(stage.y);
 	expect(target.y + target.height).toBeLessThanOrEqual(stage.y + stage.height);
-	expectBoxNear(await boxOf(flashOutline(page)), target);
+	expectBoxNear(flash, target);
 });
 
 test('jumping to a missing target flashes its stored rect', async ({ page }) => {
@@ -835,10 +837,10 @@ test('jumping to a missing target flashes its stored rect', async ({ page }) => 
 	});
 	await openJumpStage(page, [JUMP_TARGET, missing], { x: 40, y: 60, zoom: 1 });
 	await expect(panelItem(page, missing.id)).toContainText('Target missing');
-	await jump(page, missing.id);
+	const flash = await jump(page, missing.id);
 
 	const stored = await screenRectOf(page, missing.rect ?? { x: 0, y: 0, width: 0, height: 0 });
-	expectBoxNear(await boxOf(flashOutline(page)), stored);
+	expectBoxNear(flash, stored);
 	const stageCenter = centerOf(await stageBox(page));
 	expect(Math.abs(centerOf(stored).x - stageCenter.x)).toBeLessThanOrEqual(1);
 	expect(Math.abs(centerOf(stored).y - stageCenter.y)).toBeLessThanOrEqual(1);
@@ -858,10 +860,10 @@ test('jumping to a page comment flashes the whole frame and keeps the zoom', asy
 	});
 	await openJumpStage(page, [JUMP_TARGET, whole], { x: 40, y: 60, zoom: 2 });
 	await expect(zoomReadout(page)).toHaveText('200%');
-	await jump(page, whole.id);
+	const flash = await jump(page, whole.id);
 
 	await expect(zoomReadout(page)).toHaveText('200%');
-	expectBoxNear(await boxOf(flashOutline(page)), await frameBox(page, JUMP_FRAME.id));
+	expectBoxNear(flash, await frameBox(page, JUMP_FRAME.id));
 });
 
 // Copy for Agent and copy-open: the host side (clipboard, markCommentsSent) is unit-tested; here

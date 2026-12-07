@@ -1,4 +1,4 @@
-# Side panels (13k) - Overview for review
+# Go to and palette commands (13g2) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,60 +6,66 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13k-side-panels.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13g2-go-to-and-palette-commands.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Shipped 2026-12-07 (LT-5, LT-6). The comments panel and the inspector are one family that fits the screen. The toolbar toggle reads "Comments" with its count; both panels share one header with a close button whose tooltip names its key; both get a resize handle on their inner edge, usable by mouse and keyboard; the canvas keeps at least 320 px while the panels can stay at their minimums; each panel's width is kept while the Vibeboard tab stays open. Chrome only: no message, disk, MCP or CSP change. `pnpm verify` 1314 passed; full `pnpm test:browser` 347 passed; gallery reviewed; `/audit current` passed (three P3s fixed).
+Shipped 2026-12-07 (LT-7, part 2), rebased onto 13k. **Vibeboard: Go to...** opens a native QuickPick: pages first, then every frame as `Pricing v3 · Marketing`. Picking a frame opens its page if needed, pans to it, flashes it and makes it the stage's stop. `G` in the panel and Cmd/Ctrl+Shift+O while the panel has focus open it. The toolbar's actions (Fit All, the three modes, Toggle Comments, Copy Open Comments, Keyboard Shortcuts) become palette commands, visible only while the panel is active. Open Page shows in the palette and lists pages. Also fixed on the way: anything sent to a panel whose tab is in the background now waits until the tab is shown again, instead of being lost.
 
 ## What you will see
 
-- Toolbar: `[comments icon] Comments 3` instead of a bare icon with a badge.
-- Comments panel header: "COMMENTS", the open / sent / resolved line, an × "Close comments (⇧C)". Closing puts focus on the canvas.
-- Inspector header: "INSPECTOR", Undo / Redo / parent / child, an × "Close inspector (E)", then `Frame › tag`. Closing leaves Edit. At its narrowest the title ellipsizes; the buttons stay.
-- A thin handle just inside each panel's left edge: drag it; or Tab to it and use ← / → (8 px, Shift 64 px), Home / End (narrowest / widest); double-click resets. A plain click changes nothing.
-- Narrow window: the comments panel shrinks first, then the inspector, so the canvas keeps 320 px; neither panel goes below its minimum. Widen the window again and the panels return to the widths you chose.
-- Widths come back after the tab is hidden or reloaded, and on every page; closing the tab forgets them.
+- Cmd/Ctrl+Shift+O in the panel (or `G`): a list of pages, then frames. Type to filter, Enter to jump.
+- The jumped-to frame pans into view and flashes, like the Agent chip's Show.
+- Cmd/Ctrl+Shift+P → "Vibeboard: Fit All", "Vibeboard: Edit Mode", ... while the panel is the active editor; gone when it is not. A command that cannot act (Fit All on an empty page) does nothing, as its key does.
+- "Copy Open Comments for Agent" from the palette opens the comments panel, so you see "Copied".
+- No pages yet: an info message instead of an empty list.
+- In a text editor, Cmd/Ctrl+Shift+O is still Go to Symbol.
 
 ## Scope at a glance
 
-- **In:** labelled toggle (the count badge moves from `IconButton` to `Button`); shared `PanelHeader` and `ResizeHandle` primitives; one pure width rule (`panelWidths.ts`); widths in webview state; two key-table rows (also in the `?` sheet); `PageKeys.toggleCommentsPanel` shared by `Shift+C` and the close button; gallery shots; docs, plus the plan's 13k line and D6 note at `/complete`.
-- **Out:** any MCP, disk, host-message or CSP change; widths across a tab close (host `globalState`); the agent skill; collapsing or docking panels; palette commands (13g2); new Escape rungs.
+- In: Go to QuickPick, `G` and the chord, frame reveal from the host, seven palette commands, Open Page in the palette, the hidden-panel outbox fix, README.
+- Out: Reload from Disk (13h has it), an in-panel palette, Rename/Delete Frame in the palette, MCP, disk writes, skill, CSP.
 
-## Data flow (built, 13k, chrome only)
+## Data flow (built, 13g2)
 
 ```mermaid
 flowchart LR
-  U[User] -->|"pointerdown / move / up"| H[ResizeHandle<br/>owns pointer capture]
-  U -->|"keydown on handle"| H
-  H -->|"onDragStart(x), onDragMove(x)"| S[PanelWidthsState<br/>created once by App]
-  H -->|"onDragEnd()"| S
-  H -->|"onDragCancel(): pointercancel,<br/>lost capture, unmount mid-drag"| S
-  H -->|"ondblclick → reset(panel)"| S
-  H -->|"onkeydown → handleKey: matchHandleKey"| S
-  S -.->|"no match: key not prevented"| K[PageKeys dispatcher<br/>E, Shift+C, ?]
-  W[".workspace attachment<br/>clientWidth + ResizeObserver"] -->|workspace| S
-  S -->|"fitted(): fitPanels with drag width<br/>stage ≥ 320, comments yields first"| P[CommentsPanel / Inspector<br/>style:width]
-  P --> V["Stage ResizeObserver →<br/>canvas.handleViewportSize"]
-  S -->|"savePanelWidths → setState<br/>(key step, reset, drag end that moved)"| WS[(webview state<br/>panelWidths)]
-  WS -->|"readSavedPanelWidths on load"| S
-  C[PanelHeader close] -->|"comments: toggleCommentsPanel"| K
-  C -->|"inspector: handleChooseMode('interact')"| M[CommentPicker]
+  User((User))
+  Frame["Frame in Edit / Comment<br/>(runtime)"]
+  Chrome["Chrome<br/>App + DesignPage"]
+  Host["Extension host<br/>runGoTo, outbox"]
+  Disk[(".vibeboard/<br/>read only")]
+
+  User -->|"G (chrome keydown)"| Chrome
+  User -->|"G or Cmd/Ctrl+Shift+O"| Frame
+  Frame -->|"cd:key go-to (only from the focused frame)"| Chrome
+  Chrome -->|"panel:go-to (new)"| Host
+  User -->|"Cmd/Ctrl+Shift+O keybinding, palette Go to, Open Page"| Host
+  Host -->|"readSidebarPages, readCanvasView per page"| Disk
+  Host -->|"QuickPick, or info / error message"| User
+  Host -->|"openPageFromSidebar: openPage, then refreshPanel + open panel"| Disk
+  Host -->|"canvas:updated (shipped), then panel:reveal-frame (new; held while not ready or hidden; skipped when the open failed)"| Chrome
+  Chrome -->|"page staged and view committed: revealFrame, flashFrame, setStop, focusStop if focused; other page staged: dropped"| Chrome
+  User -->|"palette Fit All, modes, Toggle Comments, Copy Open Comments, Shortcuts (panel active)"| Host
+  Host -->|"panel:command (new; only while ready, else dropped)"| Chrome
+  Chrome -->|"runCommand: key rule holds → action; else nothing; '' page → dropped"| Chrome
 ```
 
-No arrow crosses into the host, the MCP server or disk. A click without movement and a cancelled drag write nothing; a window resize never writes.
+## Locked decisions
 
-## Decisions (approved by Bombic 2026-12-07)
-
-- **D1.** Widths live in webview state only: survive hide, reload and page switches; lost when the tab closes. The plan's D6 (host `globalState`) is not built; the plan is patched at `/complete`.
-- **D2. Limits.** Comments 280 / 320 / 640 px, inspector 240 / 296 / 480 px (min / default / max); steps 8 and 64 px.
-- **D3. Too narrow for both** (under ~840 px): both panels stay at their minimum and the canvas goes below 320; no auto-close. Narrower than the two minimums, the right edge clips.
-- **D4.** Handle keys listed in the `?` sheet.
+- D25: Cmd/Ctrl+Shift+O is the panel's Go to, scoped by `activeWebviewPanelId == 'vibeboard.artboard' && !inputFocus && !terminalFocus`; F5 confirms.
+- D30: Reload from Disk stays 13h's.
+- Inside an Edit or Comment frame the frame forwards the chord (the editor never sees that keydown). In the chrome only `G` posts, so the chord never opens two QuickPicks. The `?` sheet shows only `G`.
+- Go to reads pages the way the sidebar does and reads every page's frames before the list shows (`ponytail:`; upgrade to a title-only scan if it gets slow).
+- A frame jump reveals only when the page actually opened.
+- Bombic decided (F-395): a palette mode command sets its mode; in that mode already, nothing. Its key still toggles.
+- Defaults Bombic may override: palette Copy Open Comments opens the comments panel; no pages → info message; a second Go to replaces an open one; the reveal focuses the frame only while the panel has focus.
 
 ## Your actions
 
-- F5 (batched with the other 0.5.2 checks): drag a handle across a live frame in Cursor; widths survive hiding the panel tab and a webview reload; the close tooltips show the right key on your OS.
+- F5 (batched on main, step 6 of the spec): chord from the chrome and from an Edit frame, not from chat or terminal; Go to Symbol in a text editor; the chord in a chrome text field (record it); focus back after the QuickPick; a jump to a frame on another page; a jump with the panel tab in the background; F-397: hide/show the tab, maximise another group, move the panel to a new window, then check the panel still updates after an agent write.
+- Notion 0.5.2 page: add the 13g2 deviations (no copy-open-comments key row, no resolver use, palette mode commands set).
 
 ## Done means
 
-- `sidePanels.spec.ts` (handles by key and drag, stage floor, yielding, persistence, headers, close focus) and the gallery shots pass; `pnpm verify` green.
+`goTo.test.ts`, the outbox, guard and key-table Vitests and the `keyboard.spec.ts` Go to, reveal and `panel:command` cases pass; `pnpm verify` green (1335 passed); full `pnpm test:browser` green (364 passed).

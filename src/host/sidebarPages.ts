@@ -116,7 +116,7 @@ export const pagesBadge = (args: BadgeArgs): { value: number; tooltip: string } 
 };
 
 // The sidebar's page switch: the Pages menu's disk op and copy, not its request protocol. Never
-// rejects.
+// rejects; true only when the page opened and openPanel resolved (Go to reveals a frame after it).
 export const openPageFromSidebar = async ({
 	pageId: rawPageId,
 	ports,
@@ -127,7 +127,7 @@ export const openPageFromSidebar = async ({
 	ports: SidebarPorts;
 	openPanel: () => Promise<void>;
 	showError: (message: string) => void;
-}): Promise<void> => {
+}): Promise<boolean> => {
 	try {
 		const pageId = requirePageId(rawPageId);
 		const workspaceRoot = ports.workspaceRoot();
@@ -136,17 +136,19 @@ export const openPageFromSidebar = async ({
 				'sidebar.openPage',
 				new NoWorkspaceError({ message: 'Open Page needs a trusted workspace folder.' }),
 			);
-			return;
+			return false;
 		}
 		try {
 			await openPage({ workspaceRoot, pageId });
 		} catch (error: unknown) {
 			ports.log('sidebar.openPage', error);
 			showError(pageRequestErrorMessage({ type: 'page:open', error }));
-			return;
+			return false;
 		}
 		await openPanel();
+		return true;
 	} catch (error: unknown) {
 		ports.log('sidebar.openPage', error);
+		return false;
 	}
 };

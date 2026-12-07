@@ -376,6 +376,8 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
 | **Vibeboard: Open Artboard**                   | Open or reveal the panel                                                |
 | **Vibeboard: Open Artboard in New Window**     | Open or reveal the panel, then move it into its own window              |
+| **Vibeboard: Go to...**                        | Jump to any page or frame (`G` or Cmd/Ctrl+Shift+O in the panel)        |
+| **Vibeboard: Open Page**                       | Pick a page to open                                                     |
 | **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
 | **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
 | **Vibeboard: Reload from Disk**                | Re-read the open page and reload every frame                            |
@@ -389,6 +391,8 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                             |
 | **Vibeboard: Get Started**                     | Open the guided tour (the README Quick start where the editor has none) |
 | **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                     |
+
+While the panel is the active editor, the palette also lists its toolbar actions: **Fit All**, **Interact Mode**, **Edit Mode**, **Comment Mode**, **Toggle Comments Panel**, **Copy Open Comments for Agent** and **Keyboard Shortcuts** (the shortcut sheet, also `?` in the panel). Each runs what its key runs.
 
 Logs: **View → Output → Vibeboard**.
 

@@ -142,6 +142,25 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		frameId: z.string(),
 		action: z.enum(['rename', 'delete']),
 	}),
+	// 13g2: Go to's frame jump. The chrome acts only on an id in its own frame list.
+	z.strictObject({
+		type: z.literal('panel:reveal-frame'),
+		pageId: pageIdField,
+		frameId: z.string(),
+	}),
+	// 13g2: a palette command; the page runs what its key runs, under the key's rules. Not an answer.
+	z.strictObject({
+		type: z.literal('panel:command'),
+		command: z.enum([
+			'fit-all',
+			'mode-interact',
+			'mode-edit',
+			'mode-comment',
+			'comments-panel',
+			'copy-open-comments',
+			'shortcuts',
+		]),
+	}),
 	z.strictObject({
 		type: z.literal('ui:error'),
 		message: z.string(),

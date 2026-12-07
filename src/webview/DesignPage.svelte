@@ -40,6 +40,7 @@
 		CommentsUpdatedMessage,
 		HostMessage,
 		PanelAgentStatus,
+		RevealFrameMessage,
 	} from './hostMessages';
 	import { isPageComments, type PageStart } from './pageStart';
 	import PagesMenu from './PagesMenu.svelte';
@@ -62,6 +63,8 @@
 		agentStatus,
 		pages,
 		widths,
+		reveal,
+		onRevealed,
 	}: {
 		start: PageStart;
 		mcpUnavailable: boolean;
@@ -69,6 +72,9 @@
 		agentStatus: PanelAgentStatus;
 		pages: PagesMenuState;
 		widths: PanelWidthsState;
+		// 13g2: Go to's frame jump; applied once, after this page's first committed view.
+		reveal: RevealFrameMessage | undefined;
+		onRevealed: () => void;
 	} = $props();
 
 	// Read once, untracked: App never changes a mounted page's start (another page remounts), and
@@ -127,7 +133,7 @@
 	// Every host message but ui:status and page:saved (App holds them). Answers to another page's
 	// requests match no requestId here and are dropped.
 	export const handleHostMessage = (
-		message: Exclude<HostMessage, { type: 'ui:status' | 'page:saved' }>,
+		message: Exclude<HostMessage, { type: 'ui:status' | 'page:saved' | 'panel:reveal-frame' }>,
 	): void => {
 		if (message.type === 'canvas:updated') {
 			applyCanvas(message);
@@ -160,6 +166,10 @@
 		}
 		if (message.type === 'frame:action') {
 			frameActions.handleAction(message);
+			return;
+		}
+		if (message.type === 'panel:command') {
+			keys.runCommand(message.command);
 			return;
 		}
 		if (message.type === 'comment:saved' || message.type === 'ui:copied') {
@@ -223,20 +233,45 @@
 		replyDrafts: comments.savedReplyDrafts,
 	});
 
-	// The chip's Show: centre the newest off-screen Agent frame, flash it and make it the stop. The
-	// Show button is gone once nothing is left, so focus goes to that frame's label, never body.
-	const showAgentWork = (): void => {
-		const id = agentWork.show();
-		if (id === undefined) {
-			return;
-		}
+	// Centre a frame, flash it and make it the stage's stop; `focus` moves focus to its label.
+	const showFrame = (id: string, focus: boolean): void => {
 		canvas.revealFrame(id);
 		canvas.flashFrame(id);
 		canvas.setStop(id);
-		if (agentWork.chip === undefined) {
+		if (focus) {
 			pinThread.stage?.focusStop(id, { reveal: false });
 		}
 	};
+
+	// The chip's Show: the newest off-screen Agent frame. The Show button is gone once nothing is
+	// left, so focus goes to that frame's label, never body.
+	const showAgentWork = (): void => {
+		const id = agentWork.show();
+		if (id !== undefined) {
+			showFrame(id, agentWork.chip === undefined);
+		}
+	};
+
+	// Go to's frame jump, once revealFrame can centre (a committed view and a measured viewport). A
+	// frame not on this page drops silently. Focus moves only while the webview has focus (as the
+	// chip's $effect.pre below).
+	$effect(() => {
+		if (
+			reveal?.pageId !== pageId ||
+			canvas.committedView === undefined ||
+			canvas.viewportWidth <= 0 ||
+			canvas.viewportHeight <= 0
+		) {
+			return;
+		}
+		const { frameId } = reveal;
+		untrack(() => {
+			if (canvas.frames.some((frame) => frame.id === frameId)) {
+				showFrame(frameId, document.hasFocus());
+			}
+			onRevealed();
+		});
+	});
 
 	const dismissAgentWork = (): void => {
 		agentWork.dismiss();

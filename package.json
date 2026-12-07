@@ -101,6 +101,46 @@
 				"category": "Vibeboard"
 			},
 			{
+				"command": "vibeboard.goTo",
+				"title": "Go to...",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.fitAll",
+				"title": "Fit All",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.modeInteract",
+				"title": "Interact Mode",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.modeEdit",
+				"title": "Edit Mode",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.modeComment",
+				"title": "Comment Mode",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.toggleComments",
+				"title": "Toggle Comments Panel",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.copyOpenComments",
+				"title": "Copy Open Comments for Agent",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.showShortcuts",
+				"title": "Keyboard Shortcuts",
+				"category": "Vibeboard"
+			},
+			{
 				"command": "vibeboard.connectClaudeCode",
 				"title": "Connect Claude Code",
 				"category": "Vibeboard"
@@ -169,12 +209,36 @@
 		"menus": {
 			"commandPalette": [
 				{
-					"command": "vibeboard.openPage",
+					"command": "vibeboard.copyAgentRule",
 					"when": "false"
 				},
 				{
-					"command": "vibeboard.copyAgentRule",
-					"when": "false"
+					"command": "vibeboard.fitAll",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.modeInteract",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.modeEdit",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.modeComment",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.toggleComments",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.copyOpenComments",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
+				},
+				{
+					"command": "vibeboard.showShortcuts",
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
 				},
 				{
 					"command": "vibeboard.renameFrame",
@@ -198,6 +262,14 @@
 				}
 			]
 		},
+		"keybindings": [
+			{
+				"command": "vibeboard.goTo",
+				"key": "ctrl+shift+o",
+				"mac": "cmd+shift+o",
+				"when": "activeWebviewPanelId == 'vibeboard.artboard' && !inputFocus && !terminalFocus"
+			}
+		],
 		"viewsContainers": {
 			"activitybar": [
 				{

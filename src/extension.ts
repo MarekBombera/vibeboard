@@ -5,9 +5,11 @@ import {
 	DELETE_FRAME_COMMAND,
 	EXPORT_HANDOFF_COMMAND,
 	GET_STARTED_COMMAND,
+	GO_TO_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
+	PANEL_COMMANDS,
 	RELOAD_FROM_DISK_COMMAND,
 	RENAME_FRAME_COMMAND,
 	REVEAL_DESIGN_FOLDER_COMMAND,
@@ -17,6 +19,7 @@ import { copyStarterPrompt } from './commands/copyStarterPrompt';
 import { exportHandoff } from './commands/exportHandoff';
 import { runFrameTitleAction } from './commands/frameTitleMenu';
 import { getStarted } from './commands/getStarted';
+import { type GoToPorts, openPageCommand, readGoToPages, runGoTo } from './commands/goTo';
 import { reloadFromDisk } from './commands/reloadFromDisk';
 import { revealDesignFolder } from './commands/revealDesignFolder';
 import {
@@ -42,6 +45,8 @@ import { registerVibeboardMcp } from './mcp/registerVibeboardMcp';
 import {
 	createPanelPorts,
 	postFrameActionToPanel,
+	postPanelCommandToPanel,
+	postRevealFrameToPanel,
 	postUiStatusToPanel,
 	setArtboardPanelHandlers,
 } from './panel/openArtboardPanel';
@@ -83,6 +88,50 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		refreshAgentConnect();
 	};
 
+	const openPage = (pageId: unknown): Promise<boolean> =>
+		openPageFromSidebar({
+			pageId,
+			ports,
+			openPanel: () => handleOpenArtboard({ context, ports }),
+			showError: (message) => {
+				void vscode.window.showErrorMessage(message);
+			},
+		});
+
+	const goToPorts: GoToPorts = {
+		workspaceRoot: ports.workspaceRoot,
+		isTrusted: ports.isTrusted,
+		read: () => readGoToPages({ ports }),
+		pick: async ({ items, placeHolder }) => {
+			const picked = await vscode.window.showQuickPick(
+				items.map((item) =>
+					item.kind === 'separator'
+						? { label: item.label, kind: vscode.QuickPickItemKind.Separator }
+						: { label: item.label, description: item.description, target: item.target },
+				),
+				{ placeHolder },
+			);
+			return picked !== undefined && 'target' in picked ? picked.target : undefined;
+		},
+		openPage,
+		// openPage ran refreshPanel first, so the page's canvas:updated is sent or held ahead of it.
+		reveal: ({ pageId, frameId }) => {
+			postRevealFrameToPanel({ type: 'panel:reveal-frame', pageId, frameId });
+		},
+		showInfo: (message) => {
+			void vscode.window.showInformationMessage(message);
+		},
+		showError: (message) => {
+			void vscode.window.showErrorMessage(message);
+		},
+	};
+
+	const goTo = (pagesOnly: boolean, scope = 'goTo'): void => {
+		void runGoTo({ pagesOnly, ports: goToPorts }).catch((error: unknown) => {
+			ports.log(scope, error);
+		});
+	};
+
 	setArtboardPanelHandlers({
 		onVisible: () => {
 			void refreshPanel({ ports });
@@ -118,6 +167,10 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		},
 		onReload: () => {
 			void reloadFromDisk({ context, ports });
+		},
+		// No trust gate here: runGoTo owns it.
+		onGoTo: () => {
+			goTo(false, 'panel.goTo');
 		},
 		// No trust gate: none of the three commands touches disk.
 		onStartAction: (action) => {
@@ -158,16 +211,17 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		vscode.commands.registerCommand(OPEN_IN_NEW_WINDOW_COMMAND, () => {
 			void handleOpenArtboard({ context, ports, newWindow: true });
 		}),
-		vscode.commands.registerCommand(OPEN_PAGE_COMMAND, (pageId: unknown) => {
-			void openPageFromSidebar({
-				pageId,
-				ports,
-				openPanel: () => handleOpenArtboard({ context, ports }),
-				showError: (message) => {
-					void vscode.window.showErrorMessage(message);
-				},
-			});
+		vscode.commands.registerCommand(OPEN_PAGE_COMMAND, (arg: unknown) => {
+			openPageCommand({ arg, openPage: (pageId) => void openPage(pageId), goTo });
 		}),
+		vscode.commands.registerCommand(GO_TO_COMMAND, () => {
+			goTo(false);
+		}),
+		...Object.entries(PANEL_COMMANDS).map(([commandId, command]) =>
+			vscode.commands.registerCommand(commandId, () => {
+				postPanelCommandToPanel(command);
+			}),
+		),
 		vscode.commands.registerCommand(REVEAL_DESIGN_FOLDER_COMMAND, () => {
 			void revealDesignFolder(outputChannel);
 		}),

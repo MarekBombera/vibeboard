@@ -211,6 +211,8 @@ export const chromeMessageSchema = z.union([
 		z.strictObject({ type: z.literal('artboard:ready') }),
 		// Reload from disk: not a request (no requestId, no answer); the refresh is the reply.
 		z.strictObject({ type: z.literal('panel:reload') }),
+		// 13g2: G (or the forwarded chord) asks the host for Go to; not page-bound, no answer.
+		z.strictObject({ type: z.literal('panel:go-to') }),
 		// 13p empty-state buttons: fire-and-forget, the host runs one command.
 		z.strictObject({
 			type: z.literal('start:action'),

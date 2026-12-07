@@ -22,6 +22,8 @@ import type {
 	CommentsUpdatedMessage,
 	FrameActionMessage,
 	PanelAgentStatus,
+	PanelCommand,
+	RevealFrameMessage,
 	StartAction,
 } from '../webview/hostMessages';
 import { buildArtboardChromeHtml } from './artboardChromeHtml';
@@ -42,6 +44,8 @@ type ArtboardPanelHandlers = {
 	onFrameRequest: (value: unknown) => void;
 	// panel:reload, Reload from disk in the chrome: not a request, no answer.
 	onReload: () => void;
+	// panel:go-to, G in the chrome (13g2): runs Go to, no answer.
+	onGoTo: () => void;
 	// start:action, an empty-state button (13p): runs one command, no answer.
 	onStartAction: (action: StartAction) => void;
 };
@@ -78,6 +82,16 @@ export const postUiStatusToPanel = (partial: {
 // 13l: the frame title menu's Rename / Delete; dropped unless the chrome is ready.
 export const postFrameActionToPanel = (message: FrameActionMessage): void => {
 	outbox.postAnswer(message);
+};
+
+// 13g2: a palette panel command; dropped unless the chrome is ready (never held or replayed).
+export const postPanelCommandToPanel = (command: PanelCommand): void => {
+	outbox.postAnswer({ type: 'panel:command', command });
+};
+
+// 13g2: Go to's frame jump; held until the chrome is ready, then sent once after the view.
+export const postRevealFrameToPanel = (message: RevealFrameMessage): void => {
+	outbox.postRevealFrame(message);
 };
 
 // Every vscode-backed effect a host request or refresh handler uses. Built once in activate; trust
@@ -181,6 +195,8 @@ export const openArtboardPanel = ({
 		}
 		if (parsed.data.type === 'panel:reload') {
 			handlers?.onReload();
+		} else if (parsed.data.type === 'panel:go-to') {
+			handlers?.onGoTo();
 		} else if (parsed.data.type === 'start:action') {
 			handlers?.onStartAction(parsed.data.action);
 		} else if (parsed.data.type === 'artboard:ready') {
@@ -190,6 +206,9 @@ export const openArtboardPanel = ({
 	let wasVisible = panel.visible;
 	panel.onDidChangeViewState(() => {
 		handlers?.onViewState();
+		if (!panel.visible) {
+			outbox.markHidden();
+		}
 		const becameVisible = panel.visible && !wasVisible;
 		wasVisible = panel.visible;
 		if (!becameVisible) {

@@ -2,7 +2,11 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { hashHtml } from '../../src/disk/hash';
 import type { FrameForwardId } from '../../src/webview/frame/forwardKeys';
-import type { PostedCanvasFrame, PostedComment } from '../../src/webview/hostMessages';
+import type {
+	PanelCommand,
+	PostedCanvasFrame,
+	PostedComment,
+} from '../../src/webview/hostMessages';
 import { parseSavedStageView } from '../../src/webview/savedState';
 import {
 	ariaKeyshortcuts,
@@ -26,7 +30,6 @@ import {
 	frameOf,
 	inspector,
 	isMessageOfType,
-	lastPick,
 	nextAnimationFrame,
 	openHarness,
 	pageButton,
@@ -144,8 +147,9 @@ const pickIn = async (page: Page, frameId: string, selector: string): Promise<vo
 	await expect.poll(async () => (await picksOf(page, frameId)).length).toBeGreaterThan(picks);
 };
 
-const pickedSelector = async (page: Page, frameId: string): Promise<string | null> =>
-	(await lastPick(page, frameId)).selector;
+// undefined before the first pick, so expect.poll retries instead of failing on a late pick.
+const pickedSelector = async (page: Page, frameId: string): Promise<string | null | undefined> =>
+	(await picksOf(page, frameId)).at(-1)?.selector;
 
 // One expectation per `anywhere` row. Each runs in Edit mode from the stop (chrome focus) and from
 // focus inside frame a: every `anywhere` row is also forwarded from an Edit frame.
@@ -168,6 +172,15 @@ const zoomBecomes = (zoom: number) => async (page: Page) => {
 const stopMovesTo = (frameId: string) => async (page: Page) => {
 	await expect(labelOf(page, frameId)).toBeFocused();
 	await expect(stopLabel(page)).toHaveAttribute('data-cd-frame-label', frameId);
+};
+
+// 13g2: the host opens Go to; the chrome only posts.
+const goToPosted = (count: number) => async (page: Page) => {
+	await nextAnimationFrame(page);
+	await expect.poll(async () => (await ofType(page, 'panel:go-to')).length).toBe(count);
+	expect(await ofType(page, 'panel:go-to')).toEqual(
+		Array.from({ length: count }, () => ({ type: 'panel:go-to' })),
+	);
 };
 
 const ANYWHERE: Record<FrameForwardId, AnywhereRow> = {
@@ -211,6 +224,7 @@ const ANYWHERE: Record<FrameForwardId, AnywhereRow> = {
 		check: historyStep('redo'),
 	},
 	escape: { press: 'Escape', check: (page) => expectMode(page, 'Interact') },
+	'go-to': { press: 'g', check: goToPosted(1) },
 };
 
 const ENTER_TITLE = 'Enter on a stop enters the frame: Interact focuses it, Edit and Comment pick';
@@ -734,4 +748,156 @@ test('a held width key on a removed frame does not carry over to the next stop',
 		x: FRAME_B.x + NUDGE_STEP,
 		width: FRAME_B.width,
 	});
+});
+
+// 13g2: Go to's panel:reveal-frame.
+const flashOf = (page: Page): Locator => page.locator('[data-cd-flash]');
+
+const onPage = (pageId: string, frames: PostedCanvasFrame[]) => ({
+	...canvasUpdated(frames),
+	pageId,
+	pages: [
+		{ id: 'page-1', title: 'Page 1', updatedAt: null },
+		{ id: 'page-2', title: 'Page 2', updatedAt: null },
+	],
+});
+
+const expectShown = async (page: Page, frameId: string): Promise<void> => {
+	await expect(flashOf(page)).toHaveCount(1);
+	await expect(stopLabel(page)).toHaveAttribute('data-cd-frame-label', frameId);
+	// Centred by a committed view (revealFrame), not by the browser scrolling focus into view.
+	await expect
+		.poll(async () => {
+			const stage = centerOf(await stageBox(page));
+			const shown = await frameBox(page, frameId);
+			return Math.abs(shown.x + shown.width / 2 - stage.x) <= 2;
+		})
+		.toBe(true);
+	expect(JSON.parse(await viewOf(page))).not.toEqual({ x: 0, y: 0, zoom: 1 });
+};
+
+test('a reveal on the staged page centres, flashes and stops on its frame', async ({ page }) => {
+	await openStage(page);
+	await postToChrome(page, { type: 'panel:reveal-frame', pageId: 'page-1', frameId: 'c' });
+	await expectShown(page, 'c');
+});
+
+// The outbox sends the page's view first; the reveal follows before any view commits.
+test('a reveal right after its page stages waits for the first committed view', async ({
+	page,
+}) => {
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await page.evaluate(
+		(messages) => {
+			for (const message of messages) {
+				window.postMessage(message, '*');
+			}
+		},
+		[onPage('page-2', FRAMES), { type: 'panel:reveal-frame', pageId: 'page-2', frameId: 'c' }],
+	);
+	await expectShown(page, 'c');
+});
+
+test('a reveal for a page that is not staged is dropped, even when that page stages next', async ({
+	page,
+}) => {
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await postToChrome(page, { type: 'panel:reveal-frame', pageId: 'page-2', frameId: 'c' });
+	await postToChrome(page, onPage('page-1', FRAMES));
+	await untilHeightReported(page, 'a');
+	await postToChrome(page, { type: 'panel:reveal-frame', pageId: 'page-2', frameId: 'c' });
+	await postToChrome(page, onPage('page-2', FRAMES));
+	await untilHeightReported(page, 'a');
+	await nextAnimationFrame(page);
+	await expect(flashOf(page)).toHaveCount(0);
+	await expect(stopLabel(page)).not.toHaveAttribute('data-cd-frame-label', 'c');
+});
+
+test('13g2: the Go to chord posts once from an Edit frame, never from the chrome', async ({
+	page,
+}) => {
+	await openStage(page);
+	await enterEditMode(page);
+	await stopLabel(page).focus();
+	await page.keyboard.press('ControlOrMeta+Shift+KeyO');
+	await goToPosted(0)(page);
+	await focusFrame(page, 'a');
+	await page.keyboard.press('ControlOrMeta+Shift+KeyO');
+	await goToPosted(1)(page);
+});
+
+test('13g2: G from an Interact frame reaches the design, not Go to', async ({ page }) => {
+	await openStage(page);
+	const typed = (await frameOf(page, 'c')).locator('#typed');
+	await focusFrame(page, 'c');
+	await page.keyboard.press('g');
+	await expect(typed).toHaveText('g');
+	await goToPosted(0)(page);
+});
+
+// 13g2: each palette panel:command has its key's effect.
+const runCommand = (page: Page, command: PanelCommand): Promise<void> =>
+	postToChrome(page, { type: 'panel:command', command });
+
+const COMMANDS: Record<
+	Exclude<PanelCommand, 'copy-open-comments'>,
+	Pick<AnywhereRow, 'before' | 'check'>
+> = {
+	'fit-all': { check: ANYWHERE['fit-all'].check },
+	'mode-interact': { before: enterEditMode, check: (page) => expectMode(page, 'Interact') },
+	'mode-edit': { check: (page) => expectMode(page, 'Edit') },
+	'mode-comment': { check: (page) => expectMode(page, 'Comment') },
+	'comments-panel': { check: ANYWHERE['comments-panel'].check },
+	shortcuts: { check: ANYWHERE.shortcuts.check },
+};
+
+for (const [command, row] of Object.entries(COMMANDS)) {
+	test(`13g2: panel:command ${command} runs its key's action`, async ({ page }) => {
+		await openStage(page);
+		await row.before?.(page);
+		await runCommand(page, command as PanelCommand);
+		await row.check(page);
+	});
+}
+
+test('13g2: panel:command copy-open-comments opens the panel and copies', async ({ page }) => {
+	await openStage(page);
+	await postToChrome(page, {
+		type: 'comments:updated',
+		pageId: 'page-1',
+		comments: [COMMENT_BASE],
+	});
+	await expect(panel(page)).toBeHidden();
+	await runCommand(page, 'copy-open-comments');
+	await expect(panel(page)).toBeVisible();
+	await expect.poll(async () => (await ofType(page, 'comment:copy-open')).length).toBe(1);
+	const [request] = await ofType(page, 'comment:copy-open');
+	await postToChrome(page, { type: 'ui:copied', requestId: String(request?.requestId), count: 1 });
+	await expect(panel(page)).toContainText('Copied');
+});
+
+test('13g2: a panel:command whose key rule fails does nothing', async ({ page }) => {
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await postToChrome(page, canvasUpdated([]));
+	await runCommand(page, 'fit-all');
+	await nextAnimationFrame(page);
+	expect(await zoomOf(page)).toBe(1);
+
+	await openStage(page);
+	await clickChrome(modeButton(page, 'Comment'));
+	await pickIn(page, 'a', '#title');
+	await expect(popover(page)).toBeVisible();
+	await runCommand(page, 'mode-edit');
+	await nextAnimationFrame(page);
+	await expectMode(page, 'Comment');
+	await expect(popover(page)).toBeVisible();
+});
+
+test('13g2: a palette mode command sets its mode; run twice it stays', async ({ page }) => {
+	await openStage(page);
+	await runCommand(page, 'mode-edit');
+	await expectMode(page, 'Edit');
+	await runCommand(page, 'mode-edit');
+	await nextAnimationFrame(page);
+	await expectMode(page, 'Edit');
 });

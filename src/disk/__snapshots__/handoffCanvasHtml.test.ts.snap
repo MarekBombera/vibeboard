@@ -1101,6 +1101,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -2437,6 +2449,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -3773,6 +3797,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -5109,6 +5145,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);

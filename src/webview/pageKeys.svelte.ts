@@ -3,13 +3,16 @@ import type { CanvasState } from './canvasState.svelte';
 import { type CommentPicker, inspectorHasFocus, isTextEntry } from './commentPicker.svelte';
 import type { CommentsState } from './commentsState.svelte';
 import type { EditState } from './editState.svelte';
+import { postGoTo } from './hostBridge.svelte';
 import type { FrameForwardId } from './frame/forwardKeys';
 import type { FrameMode } from './frame/frameMessages';
+import type { PanelCommand } from './hostMessages';
 import type { PinThread } from './pinThread.svelte';
 import {
 	escapeStep,
 	type MatchContext,
 	matchShortcut,
+	shortcutApplies,
 	type ShortcutId,
 	SHORTCUTS,
 	type Zone,
@@ -169,6 +172,7 @@ export class PageKeys {
 		'prev-frame': () => this.#moveStop('previous'),
 		shortcuts: () => this.openSheet(),
 		escape: (from) => this.#escape(from),
+		'go-to': () => postGoTo(),
 	};
 
 	#isAction = (id: ShortcutId | undefined): id is ActionId =>
@@ -253,6 +257,24 @@ export class PageKeys {
 			this.#edit.handleFrameHistoryKey(frameId, id, true);
 		} else {
 			this.#run(id, frameId);
+		}
+	};
+
+	// 13g2: a palette command runs what its key runs, when the key's rule holds for the page now (the
+	// zone and an open sheet are ignored: the palette took focus). A mode command sets its mode (a key
+	// toggles): in that mode already, nothing. Copy opens the comments panel first; handleCopyOpen
+	// refuses with no open comments, a copy in flight or Copied showing.
+	runCommand = (command: PanelCommand): void => {
+		if (command === `mode-${this.#mode}`) {
+			return;
+		}
+		if (command === 'copy-open-comments') {
+			if (!this.#comments.commentsPanelOpen) {
+				this.toggleCommentsPanel();
+			}
+			this.#comments.handleCopyOpen();
+		} else if (shortcutApplies(command, this.#context('chrome', 'bubble'))) {
+			this.#run(command, undefined);
 		}
 	};
 

@@ -375,3 +375,19 @@
 **Why it matters:** `PanelHeader` renders `context` only when given, and the caller passes `target` only when `view.kind !== 'empty'`, so the `{#if view.kind !== 'empty'}` inside the snippet is dead; two places must agree.
 **Suggested fix:** Drop the `{#if}` inside the snippet (keep the caller's gate).
 **Resolution:** Fixed: dropping the inner check alone failed svelte-check (it narrowed `view` for `view.target`), so a `targetName` derived (undefined for an empty view) now feeds both the caller's gate and the snippet; the snippet has no second condition. svelte-autofixer clean on Inspector.svelte and ResizeHandle.svelte.
+
+### F-397 [P3] unverified - `markHidden` assumes every show reloads the webview
+
+**File:** src/panel/openArtboardPanel.ts:209
+**Found:** 2026-12-07 by /audit (scope: current; lenses: all) (found by: breaker)
+**Why it matters:** If an editor ever reports `visible = false` while the webview stays alive (group maximise, move to a new window), every snapshot and status is held until the next `artboard:ready`, so the panel would go stale. Without `retainContextWhenHidden` a hidden webview is destroyed, so this should hold; only F5 proves it.
+**Suggested fix:** Add to the batched step-6 F5 list: hide/show the tab, maximise another group, move the panel to a new window; the panel still updates after an agent write.
+**Resolution:** Added to step-6 F5 list.
+
+### F-398 [P3] open - Flaky stage test: an early 0x0 height report
+
+**File:** tests/browser/stage.spec.ts:828 ("a width change at the same height still reports, and re-labels the saved height")
+**Found:** 2026-12-07 by /audit fix pass for 13g2 (found by: breaker)
+**Why it matters:** Fails about 1 in 5 alone (`--repeat-each 5`): the frame sends an extra 0x0 `cd:frame-height` before layout. Outside the 13g2 diff (frame-height code untouched); it reddens full `pnpm test:browser` runs at random.
+**Suggested fix:** `/fix` after 13g2: decide whether the runtime should skip a 0x0 report before first layout or the test should wait for the first non-zero report.
+**Resolution:**

@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { beforeEach, test, vi } from 'vite-plus/test';
 import type * as vscode from 'vscode';
 
+import { emptyArtboardSnapshot } from '../host/canvasSnapshot';
 import { fake } from '../testing/fake';
 
 const panelMock = vi.hoisted(() => ({
 	receive: undefined as ((message: unknown) => void) | undefined,
+	viewState: undefined as (() => void) | undefined,
+	posted: [] as unknown[],
 	isTrusted: true,
 	root: '/a' as string | undefined,
 	warnings: [] as unknown[][],
@@ -21,12 +24,18 @@ vi.mock('vscode', () => ({
 			visible: true,
 			webview: {
 				html: '',
-				postMessage: () => Promise.resolve(true),
+				postMessage: (message: unknown) => {
+					panelMock.posted.push(message);
+					return Promise.resolve(true);
+				},
 				onDidReceiveMessage: (listener: (message: unknown) => void) => {
 					panelMock.receive = listener;
 				},
 			},
-			onDidChangeViewState: () => {},
+			reveal: () => {},
+			onDidChangeViewState: (listener: () => void) => {
+				panelMock.viewState = listener;
+			},
 			onDidDispose: () => {},
 		}),
 		showErrorMessage: () => Promise.resolve(undefined),
@@ -89,6 +98,9 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onReload: () => {
 			calls.push(['onReload', { type: 'panel:reload' }]);
 		},
+		onGoTo: () => {
+			calls.push(['onGoTo', { type: 'panel:go-to' }]);
+		},
 		onStartAction: (action) => {
 			calls.push(['onStartAction', { type: 'start:action', action }]);
 		},
@@ -107,6 +119,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		['onPageRequest', { type: 'page:open' }],
 		['onFrameRequest', { type: 'frame:restore' }],
 		['onReload', { type: 'panel:reload' }],
+		['onGoTo', { type: 'panel:go-to' }],
 		['onStartAction', { type: 'start:action', action: 'tour' }],
 	];
 	for (const [, message] of cases) {
@@ -118,6 +131,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 	// A panel:reload with any other key is malformed: no handler.
 	panelMock.receive?.({ type: 'panel:reload', requestId: 'r-1' });
 	panelMock.receive?.({ type: 'start:action', action: 'delete' });
+	panelMock.receive?.({ type: 'panel:go-to', pageId: 'page-1' });
 	assert.deepEqual(calls, cases);
 });
 
@@ -147,4 +161,24 @@ test('createPanelPorts: a rejected clipboard write rejects writeClipboard', asyn
 	await ports.writeClipboard('prompt');
 	panelMock.clipboardError = new Error('denied');
 	await assert.rejects(ports.writeClipboard('prompt'), /denied/);
+});
+
+// 13g2: a hidden webview loses posts and reloads on show; everything waits for its artboard:ready.
+test('a hidden panel holds a snapshot until the chrome posts artboard:ready again', () => {
+	const panel = openArtboardPanel({
+		context: { extensionUri: {} } as unknown as vscode.ExtensionContext,
+	}) as { visible: boolean };
+	const ports = createPanelPorts(fake<vscode.OutputChannel>({}));
+	panelMock.receive?.({ type: 'artboard:ready' });
+	panel.visible = false;
+	panelMock.viewState?.();
+	panelMock.posted = [];
+	ports.postSnapshot(emptyArtboardSnapshot());
+	assert.deepEqual(panelMock.posted, []);
+	panel.visible = true;
+	panelMock.viewState?.();
+	panelMock.receive?.({ type: 'artboard:ready' });
+	assert.ok(
+		panelMock.posted.some((message) => (message as { type: string }).type === 'canvas:updated'),
+	);
 });
