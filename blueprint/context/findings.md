@@ -7,13 +7,13 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-34 [P3] unverified - One picking.spec hover timeout under a 4x parallel repeat
+### F-34 [P3] fixed - One picking.spec hover timeout under a 4x parallel repeat
 
 **File:** tests/browser/picking.spec.ts:167 ("Comment mode: both frames hover…")
 **Found:** 2026-11-29 by /implement parallel repeat run
 **Why it matters:** A single 5 s timeout waiting for a `cd:hover` message, once in about 2,800 branch runs (passes 30/30 alone, 1,896/1,896 in two later 4x repeats); `main` passed 924/924 in one 4x repeat. The test opens via `openPickingStage`, which already waits for both frames to reveal; no causal path from this change is known.
 **Suggested fix:** None yet: watch for a recurrence; if it repeats, trace whether the hover is posted before `cd:mode` reaches the frame under load.
-**Resolution:** Dual re-review (Opus) traced the hover path: no causal link from this diff (concealed class and pointer-events drop in the same style recalc as the report; no width change or reload in that test; cd:mode and hover routing untouched). Stays unverified.
+**Resolution:** Dual re-review (Opus) traced the hover path: no causal link from this diff (concealed class and pointer-events drop in the same style recalc as the report; no width change or reload in that test; cd:mode and hover routing untouched). Stays unverified. Fixed on fix/flaky-browser-tests (2026-12-07): a race in the test. It moved the pointer once; a hover needs the frame to see a move outside Interact, and every `cd:mode` cancels a pending hover, so a move landing before the toggle's `cd:mode` never posts. `hoverUntilPosted` nudges the pointer until a new hover posts.
 
 ### F-64 [P3] unverified - Windows subst drive may realpath to a UNC path Claude does not key
 
@@ -23,13 +23,13 @@
 **Suggested fix:** Probe Claude Code on Windows with a subst drive (spec Facts recipe); follow its keying.
 **Resolution:** Lead only; needs a Windows machine.
 
-### F-66 [P3] unverified - Oracle property test timed out once in a full `pnpm verify`
+### F-66 [P3] fixed - Oracle property test timed out once in a full `pnpm verify`
 
 **File:** src/webview/frame/selectorMatch.oracle.test.ts:142
 **Found:** 2026-12-02 by /audit independent review (scope: current; lenses: all; outside the 12d delta)
 **Why it matters:** The first `pnpm verify` of this review failed on `selectMatches agrees with happy-dom on random simple trees` with Vitest's default 5 s timeout (84 worker files in parallel); it passed alone in about 1 s and on the immediate full rerun (1072/1072). The 12d delta does not touch this file or `selectorMatch.ts`. A recurrence would make the Verify gate flaky at `/complete` and in CI.
 **Suggested fix:** None yet: watch for a recurrence; if it repeats, give this property test an explicit timeout or a fixed `numRuns`.
-**Resolution:** Lead only.
+**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07). V8 keeps every `WeakRef` target made in a job alive until the job ends, and happy-dom makes WeakRefs per parsed document, so the 500 synchronous runs retained all 500 documents (about 95 MB). The property is now async and yields one macrotask per run: peak heap 38 MB, 123 ms; same `numRuns`, no timeout change. No counterexample in 30,000 cases.
 
 ### F-76 [P3] unverified - Cursor can drop a new panel, and the move would take the active code file
 
@@ -47,13 +47,13 @@
 **Suggested fix:** Advance 999 ms and assert no log, then 1 ms; name both entry points; reword V7; wrap D2.
 **Resolution:** Fixed as suggested; handler tests 7/7. Not re-reviewed (Bombic: done after this round); does not block `/complete` (P3).
 
-### F-225 [P3] open - Architecture diagram cannot cite reloadFromDisk.ts until it is on main
+### F-225 [P3] fixed - Architecture diagram cannot cite reloadFromDisk.ts until it is on main
 
 **File:** docs/architecture/diagram.json (Commands component sources)
 **Found:** 2026-12-06 by /audit (scope: current; lenses: all) (found by: literalist)
 **Why it matters:** The spec asked the Commands card to cite `src/commands/reloadFromDisk.ts`; `render-architecture.mjs` validates cited paths at the merge base with `origin/main`, so a new file fails the render until it lands. The sublabel names Reload; the source citation is a post-merge follow-up that would otherwise be lost when the spec is archived.
 **Suggested fix:** After 13h is on `origin/main`: swap one Commands source for `src/commands/reloadFromDisk.ts` ("Reload from Disk"), `pnpm architecture:render`, review, `pnpm architecture:reviewed`.
-**Resolution:** Still open after 13h landed on local main (2026-12-06): the render checks cited files against `origin/main`, which lacks the file until main is pushed. The Commands sublabel now reads "Open, Export, Reveal, Reload" (12f's "New window" stays on the `open, or open in a new window` edge; the longer sublabel failed the readability check).
+**Resolution:** Still open after 13h landed on local main (2026-12-06): the render checks cited files against `origin/main`, which lacks the file until main is pushed. The Commands sublabel now reads "Open, Export, Reveal, Reload" (12f's "New window" stays on the `open, or open in a new window` edge; the longer sublabel failed the readability check). Fixed on fix/flaky-browser-tests (2026-12-07): the file is on `origin/main` (91dd221); the Commands card cites `src/commands/reloadFromDisk.ts` ("Reload from Disk") in place of `command ids`, rendered, gate green.
 
 ### F-229 [P3] fixed - Chart labels and the spec test plan still read as before the repairs
 
@@ -149,7 +149,7 @@
 **Found:** 2026-12-06 by /implement full browser run (13g1)
 **Why it matters:** One 5 s timeout waiting for the drag's `frame:place` in one of three full `pnpm test:browser` runs; it passed 5/5 alone and in the next full run (302/302). Label pointerdown now also focuses the stop (`onStopFocus`); `revealFocused` skips non-`:focus-visible` focus, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, trace whether a stop-focus pan lands between pointerdown and the first move.
-**Resolution:**
+**Resolution:** Investigated on fix/flaky-browser-tests (2026-12-07), not reproduced: 0 failures in 80 (8 workers, 6 CPU burners) and 120 (10 workers, 10 burners) repeats, and the whole stage and picking specs x4 under load 204/204. The page-2 remount's fit view was already applied when the test reads the label (probe, 30/30 under load). It recurred once in the addendum's 1-worker x30 repeat (6th test of the run, no load; `frame:place` never posted), but 400 further instrumented runs (label box, hit element, layer transform, concealed count before and after the drag) never failed, so the miss could not be attributed. No race found in the waits; stays unverified.
 
 ### F-306 [P3] unverified - Get Started falls back only when the walkthrough command throws
 
@@ -159,13 +159,13 @@
 **Suggested fix:** The spec's Step 4 F5 check in Cursor decides; if it does not render, add the `vscode.cursor?.mcp` step 0 to go straight to the README.
 **Resolution:** Pending Bombic's batched F5.
 
-### F-341 [P3] unverified - One editMode.spec border-style select timeout in a full browser run
+### F-341 [P3] fixed - One editMode.spec border-style select timeout in a full browser run
 
 **File:** tests/browser/editMode.spec.ts:1420 ("an out-of-list value shows as an extra option and choosing it posts nothing")
 **Found:** 2026-12-07 by /complete full browser run (13b, load average about 17)
 **Why it matters:** `selectOption('none')` waited 30 s with "did not find some options" in one of three full `pnpm test:browser` runs; it passed 8/8 alone and in the next full run. 13b does not touch the inspector or edit mode, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, check whether the field rendered for an earlier pick when the select was read.
-**Resolution:**
+**Resolution:** Root cause (fix/flaky-browser-tests): a race in the test. Choosing `none` previews it, the frame re-posts the pick, `none` is now the computed value and the extra option drops (product behaviour). The second `selectOption(extra)` (not the `'none'` call) passed only when it ran before that re-post. A probe that waits for the re-post fails every time with the logged error. The test now chooses the extra option first (posts nothing), then `none` (one post).
 
 ### F-295 [P3] fixed - Moving every placed frame to the end reordered export and handoff group folders
 
@@ -294,3 +294,59 @@
 **Why it matters:** If the id came back before a snapshot dropped it, the move waited for any later removal.
 **Suggested fix:** Expire it.
 **Resolution:** A delete waits through at most one snapshot that still lists its frame.
+
+### F-381 [P3] fixed - pages.spec clickTitle can click a remounted frame before it applies the mode
+
+**File:** tests/browser/pages.spec.ts (`clickTitle`; "a new draft on B replaces A's slot, and B's request names B")
+**Found:** 2026-12-07 by /fix stress repro (8 workers, 6 CPU burners)
+**Why it matters:** A new frame document starts in Interact and picks only after the `cd:mode` chrome sends back on its `cd:ready`. `stagePage` waits for the reveal (height report), which does not prove the mode landed; under load the click is an Interact click, no `cd:pick` comes, and the pick poll times out.
+**Suggested fix:** Before clicking, move the pointer over the title until the current document has posted a `cd:hover` (only posted outside Interact), as picking.spec's reload test does.
+**Resolution:** Fixed as suggested (`hoveredSinceReady` in `clickTitle`). Superseded by the F-383 product fix: a new document starts in the carried mode, so `clickTitle` clicks after `stagePage`'s reveal again (the hover nudge is gone).
+
+### F-382 [P3] fixed - pages.spec clicks pins and the thread before the frame's anchor answer moves them
+
+**File:** tests/browser/pages.spec.ts (`openPageA`; "only the first page after a reload gets the saved thread back")
+**Found:** 2026-12-07 by /fix stress repro (8 workers, 6 CPU burners)
+**Why it matters:** Until the frame's `cd:anchor-rects` answer lands, a pin and a thread open on it sit at the stored rect, then jump. `openPageA` and the post-reload comment post did not wait for it, so `openThread`'s pin click or the thread's Close click could miss ("thread still visible", "thread not found"). The pins and comments-panel specs already wait for that answer.
+**Suggested fix:** Wait for the staged page's anchor answer after posting its list.
+**Resolution:** Fixed: `untilAnchorsAnswered` polls until the current document's latest answer (messages since its `cd:ready`) names exactly the posted ids. `openPageA` and the post-reload post wait through `postStagedComments`; the sibling "a reload that stages B restores B's thread" test (list posted before the stage) waits after `stagePage(B)`, as the /audit reviewer found.
+
+### F-383 [P3] fixed - A frame can be revealed before it applies the carried mode
+
+**File:** src/webview/frame/runtime.ts:164; src/webview/commentPick.ts (`applyPickMessage`, `cd:ready`)
+**Found:** 2026-12-07 by /fix root-causing F-381
+**Why it matters:** A remounted or reloaded frame posts `cd:ready` at script run, chrome answers with `cd:mode`, and the frame is revealed on its first height report (load + 100 ms). Only under heavy starvation can the reveal beat the mode; a user click in that window goes to the design as an Interact click. Not seen outside the stress repro.
+**Suggested fix:** None proposed: the window needs starvation. If it ever matters, conceal until the frame echoes the mode, or carry the mode in the stamped document.
+**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07) by carrying the mode: `stampArtboardHtml` puts the chrome's mode on the runtime script (`data-cd-mode`, read before any design script), so a new document starts in it; `Frame.svelte` stamps it untracked (a mode change never reloads). Covers reloads of a revealed frame too, which a reveal gate would not. Ceiling (`ponytail:`): a pick made before the `cd:ready` answer is forgotten by that answer while chrome keeps it. Test: picking.spec "a new frame starts in the current mode before any cd:mode reaches it".
+
+### F-384 [P3] unverified - stage.spec height-at-measured-width test failed once in a full run
+
+**File:** tests/browser/stage.spec.ts ("a height is saved at the width the frame measured it at, not the stored width")
+**Found:** 2026-12-07 by 13l full browser run (passed 3/3 alone); logged by fix/flaky-browser-tests
+**Why it matters:** A flaky gate test makes `pnpm test:browser` untrustworthy at `/complete`.
+**Suggested fix:** None yet: if it recurs, keep the failure log (which wait timed out) and trace from there.
+**Resolution:** Investigated, not reproduced: 0 failures in 80 and 120 stress repeats (6-10 burners, 8-10 workers). The frame stored at 400.6 px reports width 401 at every stage zoom (probe at 10 scales), so no second report re-labels the saved width; every webview state writer reads the record fresh (no lost update). The test's only waits are the first report and the state save, both 5 s polls; likely load starvation. No 13l log survived to say which wait timed out.
+
+### F-385 [P2] fixed - A new document starting in Comment or Edit blocked the design's own load-time scripted clicks
+
+**File:** src/webview/frame/commentPicking.ts (`blockWhilePicking`)
+**Found:** 2026-12-07 by /audit (scope: current, addendum; lenses: all) (found by: breaker)
+**Why it matters:** With F-383 a document starts in the stamped mode, so a design's init `tab.click()` was swallowed in Comment and Edit (and in Edit every save reloads the frame), leaving it uninitialised until a reload in Interact.
+**Suggested fix:** Return early for untrusted events.
+**Resolution:** Fixed: `if (mode === 'interact' || !event.isTrusted) return;`; picking.spec "a design script still runs its own load-time click in Comment mode" (fails with the guard reverted). Fresh Opus re-review: no P0-P2; an untrusted event can no longer pick or step either.
+
+### F-386 [P2] fixed - Formatting gate and stale part-1 spec text after the addendum
+
+**File:** src/webview/stampArtboardHtml.ts:1; src/webview/frame/commentTarget.roundtrip.test.ts:23; blueprint/context/current-feature.md (part 1); blueprint/context/current-feature-overview.md
+**Found:** 2026-12-07 by /audit (scope: current, addendum) (found by: literalist)
+**Why it matters:** `vp check` failed on two lines; the part-1 spec still said "test-only" and described the removed hover nudge.
+**Suggested fix:** `vp check --fix`; mark the part-1 notes superseded by A1.
+**Resolution:** Fixed as suggested.
+
+### F-387 [P3] fixed - Addendum nits: orphan comment, test name, figures, wording, catalog
+
+**File:** tests/browser/pages.spec.ts (above `clickTitle`); src/webview/stampArtboardHtml.test.ts; selectorMatch.oracle.test.ts; blueprint/context/system-map.md (8d1); src/webview/frame/commentPicking.ts; .claude/rules/08-svelte-chrome.md; tests/browser/picking.spec.ts (init-script comment)
+**Found:** 2026-12-07 by /audit and its re-review (found by: both)
+**Why it matters:** Stale or overstated comments ("never acts", "never blocked", "140 MB" vs measured 95 MB), an F-383 assertion inside an unrelated test, the owner catalog missing the start mode.
+**Suggested fix:** Reword and move as noted.
+**Resolution:** Fixed: orphan line removed, own stamp test, 95 MB, wording narrowed (a toggle between stamp and load still waits for the answer; scripted clicks and pointer events pass, keys forwarded by the runtime still do not), ponytail names the hover too, rule 08 catalog lists `FRAME_MODE_ATTRIBUTE`, init-script comment notes it runs in frames too.

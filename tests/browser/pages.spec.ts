@@ -1,6 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { hashHtml } from '../../src/disk/hash';
+import {
+	FRAME_ANCHOR_RECTS_MESSAGE,
+	FRAME_READY_MESSAGE,
+} from '../../src/webview/frame/frameMessages';
 import type { PostedComment } from '../../src/webview/hostMessages';
 import {
 	canvasUpdated,
@@ -82,12 +86,51 @@ const stagePage = async (page: Page, pageId: string): Promise<void> => {
 	await untilHeightReported(page, FRAME.id);
 };
 
+// What the frame's current document posted: its messages from its cd:ready on ([] before one).
+const sinceReady = (page: Page): Promise<Record<string, unknown>[]> =>
+	page.evaluate(
+		({ frameId, ready }) => {
+			const posts = window.__cdHarness.frameMessages
+				.filter((entry) => entry.frameId === frameId)
+				.map((entry) => entry.data as Record<string, unknown>);
+			const start = posts.map((data) => data.type).lastIndexOf(ready);
+			return start === -1 ? [] : posts.slice(start);
+		},
+		{ frameId: FRAME.id, ready: FRAME_READY_MESSAGE },
+	);
+
+// Until the current document answers its anchors, a pin (and a thread open on it) sits at the
+// stored rect, then jumps, so a click aimed before the jump misses. `comments` are element
+// comments on FRAME, in list order (the answer's order).
+const untilAnchorsAnswered = async (page: Page, comments: PostedComment[]): Promise<void> => {
+	const ids = comments.map((comment) => comment.id);
+	await expect
+		.poll(async () =>
+			(
+				(await sinceReady(page)).filter((data) => data.type === FRAME_ANCHOR_RECTS_MESSAGE).at(-1)
+					?.anchors as { id: string }[] | undefined
+			)?.map((anchor) => anchor.id),
+		)
+		.toEqual(ids);
+};
+
+const postStagedComments = async (
+	page: Page,
+	pageId: string,
+	comments: PostedComment[],
+): Promise<void> => {
+	await postToChrome(page, commentsOf(pageId, comments));
+	await untilAnchorsAnswered(page, comments);
+};
+
 const openPageA = async (page: Page, comments: PostedComment[] = []): Promise<void> => {
 	await openHarness(page, { savedView: { x: 40, y: 60, zoom: 1 } });
 	await stagePage(page, PAGE_A);
-	await postToChrome(page, commentsOf(PAGE_A, comments));
+	await postStagedComments(page, PAGE_A, comments);
 };
 
+// The remounted document starts in the carried mode (stamped, F-383), so the click after its
+// reveal (stagePage) picks.
 const clickTitle = async (page: Page): Promise<void> => {
 	const picks = (await picksOf(page, FRAME.id)).length;
 	const box = await frameElementBox({ page, frameId: FRAME.id, selector: '#title' });
@@ -318,6 +361,7 @@ test('a reload that stages B restores B’s thread even with a draft saved for A
 	await openDraft(page, 'On A');
 	await postToChrome(page, commentsOf(PAGE_B, [COMMENT_B]));
 	await stagePage(page, PAGE_B);
+	await untilAnchorsAnswered(page, [COMMENT_B]);
 	await clickChrome(commentButton(page));
 	await openThread(page, COMMENT_B.id);
 
@@ -346,7 +390,7 @@ test('only the first page after a reload gets the saved thread back', async ({ p
 
 	await reload(page);
 	await stagePage(page, PAGE_A);
-	await postToChrome(page, commentsOf(PAGE_A, [COMMENT_A]));
+	await postStagedComments(page, PAGE_A, [COMMENT_A]);
 	await expect(thread(page)).toBeVisible();
 
 	// The saved thread was for that first stage; a later trip to A must not reopen it.

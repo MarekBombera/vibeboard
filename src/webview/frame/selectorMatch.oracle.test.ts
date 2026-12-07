@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import * as fc from 'fast-check';
 import { type DefaultTreeAdapterMap, defaultTreeAdapter, parse } from 'parse5';
 import { test } from 'vite-plus/test';
@@ -139,12 +140,16 @@ const treePath = (element: DefaultTreeAdapterMap['element']): string => {
 	return steps.join('/');
 };
 
-test('selectMatches agrees with happy-dom on random simple trees', () => {
-	fc.assert(
-		fc.property(
+// Each run yields a macrotask first: V8 keeps every WeakRef target made in a job alive until the job
+// ends, and happy-dom makes WeakRefs for every parsed document, so 500 runs in one synchronous job
+// held all 500 documents (about 95 MB) and a loaded full run could pass Vitest's 5 s (F-66).
+test('selectMatches agrees with happy-dom on random simple trees', async () => {
+	await fc.assert(
+		fc.asyncProperty(
 			fc.array(nodeArbitrary, { minLength: 1, maxLength: 3 }),
 			fc.array(fc.nat(), { minLength: 16, maxLength: 16 }),
-			(nodes, choices) => {
+			async (nodes, choices) => {
+				await setImmediate();
 				const html = `<!doctype html><html><head></head><body>${nodes.map(toHtml).join('')}</body></html>`;
 				const dom = new DOMParser().parseFromString(html, 'text/html');
 				const selector = selectorFrom(dom.body, choices);

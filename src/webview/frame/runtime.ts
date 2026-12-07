@@ -3,8 +3,10 @@ import { installCommentPicking } from './commentPicking';
 import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_KEY_MESSAGE,
+	FRAME_MODE_ATTRIBUTE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
+	isFrameMode,
 	postToChrome,
 } from './frameMessages';
 import { frameForwardId } from './forwardKeys';
@@ -127,7 +129,10 @@ window.addEventListener(
 	{ passive: false, capture: true },
 );
 
-const frameMode = installCommentPicking(host);
+// A new document starts in the mode the panel stamped, not Interact until chrome's cd:mode answers
+// cd:ready (F-383); a design script cannot change it, it runs after this one.
+const stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+const frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : 'interact');
 
 // A key table row pressed with focus in the frame reaches the chrome as cd:key (its row id), only
 // the rows the frame's current mode forwards; the chrome decides. In Interact nothing is prevented

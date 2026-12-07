@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 
 	import type { StageFrame } from './canvasFrames';
+	import type { FrameMode } from './frame/frameMessages';
 	import { stampArtboardHtml } from './stampArtboardHtml';
 	import Icon from './ui/Icon.svelte';
 
@@ -21,6 +23,8 @@
 		documentVersion: number;
 		nonce: string;
 		runtimeSource: string;
+		// The mode a new document starts in; a change never reloads (cd:mode carries it).
+		mode: FrameMode;
 		lifted: boolean;
 		// False until this frame's first cd:frame-height: concealed, so no white placeholder box shows.
 		revealed: boolean;
@@ -44,6 +48,7 @@
 		documentVersion,
 		nonce,
 		runtimeSource,
+		mode,
 		lifted,
 		revealed,
 		focused,
@@ -61,7 +66,8 @@
 	const emptyTile = $derived(tileKind === 'empty');
 
 	// Registers before src is set, so the first cd:frame-height is never dropped. The nested effect
-	// reads only the document html, its version and nonce, so nothing else reloads the document.
+	// reads only the document html, its version and nonce (the mode untracked), so nothing else
+	// reloads the document.
 	const attachIframe: Attachment<HTMLIFrameElement> = (iframe) => {
 		onIframe(frameId, iframe);
 		$effect(() => {
@@ -69,7 +75,12 @@
 			// Read so a forced reload (same html, new version) re-runs this effect.
 			void frameVersion;
 			try {
-				const document = stampArtboardHtml({ html: frameHtml, nonce, runtimeSource });
+				const document = stampArtboardHtml({
+					html: frameHtml,
+					nonce,
+					runtimeSource,
+					mode: untrack(() => mode),
+				});
 				blobUrl = URL.createObjectURL(new Blob([document], { type: 'text/html' }));
 			} catch {
 				// ponytail: a stamp or blob failure shows only the tile and is never logged. Upgrade:

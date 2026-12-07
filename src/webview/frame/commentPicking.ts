@@ -82,11 +82,16 @@ const isRenderedElement = (element: Element): boolean => {
 const firstRenderedChild = (element: Element): Element | null =>
 	Array.from(element.children).find(isRenderedElement) ?? null;
 
-// Outside Interact mode the runtime blocks the design's own input and reports what a click picks.
+// Outside Interact mode the runtime blocks the user's input to the design and reports what a click
+// picks.
 // It writes the design DOM only through cd:edit-apply, in Edit mode. Returns the frame's current
-// mode (the last cd:mode) for the runtime's key forwarding.
-export const installCommentPicking = (host: Window): (() => FrameMode) => {
-	let mode: FrameMode = 'interact';
+// mode (the stamped one, then the last cd:mode) for the runtime's key forwarding.
+// ponytail: a pick made before the cd:mode answering cd:ready lands is forgotten by that cd:mode
+// while chrome keeps it (steps and scroll re-posts then do nothing until the next pick), and a hover
+// outline stays until the next pointer move; the window is one round trip after a document's script
+// runs. Upgrade: skip the reset for that first answer.
+export const installCommentPicking = (host: Window, initialMode: FrameMode): (() => FrameMode) => {
+	let mode = initialMode;
 	// Empty means no pick.
 	let path: readonly Element[] = [];
 	// The click inside path[0]'s unclipped box, so the pick point follows the element.
@@ -345,8 +350,10 @@ export const installCommentPicking = (host: Window): (() => FrameMode) => {
 
 	// One capture listener for every blocked event, so picking can never race a second listener.
 	// It blocks before picking, so a throw while describing still leaves the event blocked.
+	// A design's own scripted events (an init `tab.click()`) pass: blocking them protects nothing, and
+	// a document now starts in Comment or Edit mode (F-383), where its load-time setup would break.
 	const blockWhilePicking = (event: Event): void => {
-		if (mode === 'interact') {
+		if (mode === 'interact' || !event.isTrusted) {
 			return;
 		}
 		if (event instanceof KeyboardEvent && !BLOCKED_KEYS.has(event.key)) {

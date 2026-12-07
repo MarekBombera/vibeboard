@@ -352,6 +352,7 @@
 				revealed={frame.kind !== 'iframe' || frame.heightReported}
 				{nonce}
 				{runtimeSource}
+				{mode}
 				lifted={gestures.captured?.id === frame.id}
 				focused={focusedFrameId === frame.id}
 				{onIframe}

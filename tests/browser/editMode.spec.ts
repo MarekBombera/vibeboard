@@ -1426,11 +1426,12 @@ test('an out-of-list value shows as an extra option and choosing it posts nothin
 	const style = field(page, 'border-style');
 	const extra = await style.inputValue();
 	expect(['none', 'solid', 'dashed', 'dotted', 'double']).not.toContain(extra);
-	await style.selectOption('none');
-	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
+	// The extra first: a listed choice's preview re-posts the pick, and that drops the extra option.
 	await style.selectOption(extra);
 	await nextAnimationFrame(page);
-	expect(await editsPosted(page)).toHaveLength(1);
+	expect(await editsPosted(page)).toHaveLength(0);
+	await style.selectOption('none');
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
 });
 
 test('U then S combine; S again leaves underline; a pressed inherited Align saves', async ({

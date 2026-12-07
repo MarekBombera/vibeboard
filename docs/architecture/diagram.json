@@ -101,8 +101,8 @@
 			"size": [170, 64],
 			"sources": [
 				{
-					"path": "src/commands/commandIds.ts",
-					"label": "command ids"
+					"path": "src/commands/reloadFromDisk.ts",
+					"label": "Reload from Disk"
 				},
 				{
 					"path": "src/host/handleOpenArtboard.ts",

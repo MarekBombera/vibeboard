@@ -62,6 +62,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	];
 	var COMMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 	// src/webview/frame/frameMessages.ts
+	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
@@ -642,8 +643,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host) =&gt; {
-		let mode = &quot;interact&quot;;
+	var installCommentPicking = (host, initialMode) =&gt; {
+		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
 			x: 0,
@@ -843,7 +844,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;ArrowRight&quot;
 		]);
 		const blockWhilePicking = (event) =&gt; {
-			if (mode === &quot;interact&quot;) return;
+			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -1333,7 +1334,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
-	var frameMode = installCommentPicking(host);
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -1396,6 +1398,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	];
 	var COMMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 	// src/webview/frame/frameMessages.ts
+	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
@@ -1976,8 +1979,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host) =&gt; {
-		let mode = &quot;interact&quot;;
+	var installCommentPicking = (host, initialMode) =&gt; {
+		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
 			x: 0,
@@ -2177,7 +2180,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;ArrowRight&quot;
 		]);
 		const blockWhilePicking = (event) =&gt; {
-			if (mode === &quot;interact&quot;) return;
+			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -2667,7 +2670,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
-	var frameMode = installCommentPicking(host);
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -2730,6 +2734,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	];
 	var COMMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 	// src/webview/frame/frameMessages.ts
+	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
@@ -3310,8 +3315,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host) =&gt; {
-		let mode = &quot;interact&quot;;
+	var installCommentPicking = (host, initialMode) =&gt; {
+		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
 			x: 0,
@@ -3511,7 +3516,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;ArrowRight&quot;
 		]);
 		const blockWhilePicking = (event) =&gt; {
-			if (mode === &quot;interact&quot;) return;
+			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -4001,7 +4006,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
-	var frameMode = installCommentPicking(host);
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -4064,6 +4070,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	];
 	var COMMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 	// src/webview/frame/frameMessages.ts
+	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
@@ -4644,8 +4651,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host) =&gt; {
-		let mode = &quot;interact&quot;;
+	var installCommentPicking = (host, initialMode) =&gt; {
+		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
 			x: 0,
@@ -4845,7 +4852,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;ArrowRight&quot;
 		]);
 		const blockWhilePicking = (event) =&gt; {
-			if (mode === &quot;interact&quot;) return;
+			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -5335,7 +5342,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
-	var frameMode = installCommentPicking(host);
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
-import { CANVAS_RUNTIME_ATTRIBUTE } from './frame/frameMessages';
+import { CANVAS_RUNTIME_ATTRIBUTE, FRAME_MODE_ATTRIBUTE } from './frame/frameMessages';
 import runtimeSource from './frame/runtime.ts?iife';
 import { stampArtboardHtml } from './stampArtboardHtml';
 
@@ -14,7 +14,9 @@ const runtimeSelector = `script[${CANVAS_RUNTIME_ATTRIBUTE}]`;
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 
 const stamp = (html: string): Document =>
-	parse(stampArtboardHtml({ html, nonce: 'N', runtimeSource: 'window.runtime = 1;' }));
+	parse(
+		stampArtboardHtml({ html, nonce: 'N', runtimeSource: 'window.runtime = 1;', mode: 'comment' }),
+	);
 
 test('the artboard meta http-equiv is replaced by FRAME_CSP and every script and style carries the nonce', () => {
 	const stamped = stamp(
@@ -84,11 +86,17 @@ test('a pre-existing runtime script is replaced, not duplicated', () => {
 	assert.equal(runtimes[0]?.getAttribute('nonce'), 'N');
 });
 
+test('the runtime script carries the mode the new document starts in (F-383)', () => {
+	const runtime = stamp('<p>x</p>').querySelector(runtimeSelector);
+	assert.equal(runtime?.getAttribute(FRAME_MODE_ATTRIBUTE), 'comment');
+});
+
 test('output starts with a doctype and re-parses with the real runtime exactly once', () => {
 	const output = stampArtboardHtml({
 		html: '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>a</p></body></html>',
 		nonce: 'N',
 		runtimeSource,
+		mode: 'interact',
 	});
 	assert.ok(output.startsWith('<!DOCTYPE html><html'));
 	const runtimes = parse(output).querySelectorAll(runtimeSelector);

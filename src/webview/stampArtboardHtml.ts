@@ -1,4 +1,8 @@
-import { CANVAS_RUNTIME_ATTRIBUTE } from './frame/frameMessages';
+import {
+	CANVAS_RUNTIME_ATTRIBUTE,
+	FRAME_MODE_ATTRIBUTE,
+	type FrameMode,
+} from './frame/frameMessages';
 
 // Second policy on top of the inherited chrome CSP (a request must pass both). Artboard JS can read
 // the chrome nonce and stamp it on a new <script src>, so this inline-only policy is what stops
@@ -9,15 +13,17 @@ const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'un
 
 // Nonces every artboard script and style (the blob frame inherits the chrome's nonce CSP), strips
 // every meta http-equiv so the artboard cannot loosen or stack policies, and adds FRAME_CSP and the
-// canvas runtime. Blob copy only: disk and export HTML never see any of it.
+// canvas runtime (started in `mode`). Blob copy only: disk and export HTML never see any of it.
 export const stampArtboardHtml = ({
 	html,
 	nonce,
 	runtimeSource,
+	mode,
 }: {
 	html: string;
 	nonce: string;
 	runtimeSource: string;
+	mode: FrameMode;
 }): string => {
 	// A <style> connected to any document, even a DOMParser one, is checked against the chrome CSP
 	// before it has the nonce, and logs a violation. So the artboard parses into a detached <html>.
@@ -47,6 +53,8 @@ export const stampArtboardHtml = ({
 	const runtimeScript = parsed.createElement('script');
 	runtimeScript.setAttribute('nonce', nonce);
 	runtimeScript.setAttribute(CANVAS_RUNTIME_ATTRIBUTE, '');
+	// The chrome's mode at stamp time: a click before the cd:mode answering cd:ready lands acts in it.
+	runtimeScript.setAttribute(FRAME_MODE_ATTRIBUTE, mode);
 	runtimeScript.textContent = runtimeSource;
 	// Head order: the artboard's meta charset (moved up, so the encoding stays in the first bytes),
 	// then FRAME_CSP, then the runtime, then everything else. The policy must come before every

@@ -34,7 +34,7 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	const order = [
 		'window.parent',
 		'window.addEventListener("wheel"',
-		'installCommentPicking(host);',
+		'installCommentPicking(host, ',
 		'installPinAnchors(host);',
 		'postToChrome(host, { type: FRAME_READY_MESSAGE }',
 	].map((marker) => runtimeSource.indexOf(marker));

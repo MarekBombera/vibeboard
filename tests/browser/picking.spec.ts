@@ -94,6 +94,24 @@ const toggleComment = async (page: Page, pressed: boolean): Promise<void> => {
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', String(pressed));
 };
 
+const hoversOf = async (page: Page, frameId: string): Promise<number> =>
+	(await messagesOfType({ page, frameId, type: FRAME_HOVER_MESSAGE })).length;
+
+// A hover needs the frame to see a pointer move outside Interact, and a cd:mode drops a pending
+// one, so a single move can land too early (F-34). The pointer nudges until a new hover posts.
+const hoverUntilPosted = async (page: Page, frameId: string, box: Box): Promise<void> => {
+	const hovers = await hoversOf(page, frameId);
+	const point = centerOf(box);
+	let nudge = 0;
+	await expect
+		.poll(async () => {
+			nudge = 1 - nudge;
+			await page.mouse.move(point.x + nudge, point.y);
+			return hoversOf(page, frameId);
+		})
+		.toBeGreaterThan(hovers);
+};
+
 const statusText = async (page: Page): Promise<string | null> =>
 	(await frameOf(page, 'a')).locator('#status').textContent();
 
@@ -170,24 +188,14 @@ test('Comment mode: both frames hover, and the hover outline matches the element
 	const stage = await openPickingStage(page);
 	await toggleComment(page, true);
 	const button = await revealChangeButton(page, stage);
-	await page.mouse.move(button.x + button.width / 2, button.y + button.height / 2);
-	await expect
-		.poll(
-			async () => (await messagesOfType({ page, frameId: 'a', type: FRAME_HOVER_MESSAGE })).length,
-		)
-		.toBeGreaterThan(0);
+	await hoverUntilPosted(page, 'a', button);
 	const outline = page.locator('.overlay .outline.hover');
 	await expect(outline).toBeVisible();
 	await expect.poll(async () => Math.abs((await boxOf(outline)).y - button.y)).toBeLessThan(1);
 	expectBoxNear(await boxOf(outline), button);
 
 	const target = await reveal({ page, stage, frameId: 'b', selector: '#b-target' });
-	await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2);
-	await expect
-		.poll(
-			async () => (await messagesOfType({ page, frameId: 'b', type: FRAME_HOVER_MESSAGE })).length,
-		)
-		.toBeGreaterThan(0);
+	await hoverUntilPosted(page, 'b', target);
 });
 
 test('Comment mode: clicks pick instead of acting', async ({ page }) => {
@@ -411,19 +419,70 @@ test('Comment mode: an Agent edit reloads the picked frame once, drops the pick,
 	await expect(page.locator('.overlay .outline.pick')).toHaveCount(0);
 	expect(await loadsOf(page, 'b')).toBe(1);
 
-	// A hover is only posted in Comment mode: proof the reload got cd:mode before the click.
-	const hovers = (await messagesOfType({ page, frameId: 'a', type: FRAME_HOVER_MESSAGE })).length;
+	// A hover is only posted outside Interact: the reload is in Comment mode before the click.
 	const again = await revealChangeButton(page, stage);
-	await page.mouse.move(again.x + 2, again.y + 2);
-	await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
-	await expect
-		.poll(
-			async () => (await messagesOfType({ page, frameId: 'a', type: FRAME_HOVER_MESSAGE })).length,
-		)
-		.toBeGreaterThan(hovers);
+	await hoverUntilPosted(page, 'a', again);
 	const pick = await pickInFrame({ page, frameId: 'a', point: centerOf(again) });
 	expect(pick.tagName).toBe('button');
 	expect(await statusText(page)).toBe('Nothing fired yet.');
+});
+
+// A new document starts in the chrome's mode, not Interact until the cd:mode answering its cd:ready
+// lands, so a click in that window never acts on the design (F-383). Hiding that cd:ready from the
+// chrome (as if the answer were still in flight) leaves the stamped mode as the only source.
+test('a new frame starts in the current mode before any cd:mode reaches it', async ({ page }) => {
+	await page.addInitScript(() => {
+		// Registered before the chrome's listener, so it runs first and can stop it. It runs in every
+		// artboard iframe too, where the flag is never set.
+		window.addEventListener('message', (event) => {
+			const data: unknown = event.data;
+			if (
+				Reflect.get(window, 'cdHideReady') === true &&
+				typeof data === 'object' &&
+				data !== null &&
+				'type' in data &&
+				data.type === 'cd:ready'
+			) {
+				event.stopImmediatePropagation();
+			}
+		});
+	});
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await postToChrome(page, canvasUpdated([FRAME_B]));
+	await untilHeightReported(page, 'b');
+	await toggleComment(page, true);
+	await page.evaluate(() => Reflect.set(window, 'cdHideReady', true));
+	await postToChrome(page, canvasUpdated([FRAME_B, { ...FRAME_B, id: 'a', x: 0, y: 400 }]));
+	await untilHeightReported(page, 'a');
+	expect(await loadsOf(page, 'a')).toBe(0);
+
+	// A hover is posted only outside Interact.
+	await hoverUntilPosted(
+		page,
+		'a',
+		await frameElementBox({ page, frameId: 'a', selector: '#b-target' }),
+	);
+});
+
+test('a design script still runs its own load-time click in Comment mode', async ({ page }) => {
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await postToChrome(page, canvasUpdated([FRAME_B]));
+	await untilHeightReported(page, 'b');
+	await toggleComment(page, true);
+	const initClick: PostedCanvasFrame = {
+		...FRAME_B,
+		id: 'a',
+		y: 400,
+		html: `<!doctype html><html><body><button id="tab">Tab</button><p id="state">closed</p><script>
+document.getElementById('tab').addEventListener('click', () => {
+	document.getElementById('state').textContent = 'open';
+});
+document.getElementById('tab').click();
+</script></body></html>`,
+	};
+	await postToChrome(page, canvasUpdated([FRAME_B, initClick]));
+	await untilHeightReported(page, 'a');
+	expect(await (await frameOf(page, 'a')).locator('#state').textContent()).toBe('open');
 });
 
 // A design's own script can post any cd:* message from its real window.

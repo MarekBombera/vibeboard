@@ -20,7 +20,12 @@ const taggedHtml = sourceTaggedHtml({
 
 const stampedDocument = (): Document =>
 	new DOMParser().parseFromString(
-		stampArtboardHtml({ html: taggedHtml, nonce: 'test-nonce', runtimeSource: 'void 0;' }),
+		stampArtboardHtml({
+			html: taggedHtml,
+			nonce: 'test-nonce',
+			runtimeSource: 'void 0;',
+			mode: 'interact',
+		}),
 		'text/html',
 	);
 

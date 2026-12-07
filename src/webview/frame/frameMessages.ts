@@ -14,6 +14,10 @@ import type { frameMessageSchema, pickFieldsSchema } from './frameMessageSchema'
 
 export const CANVAS_RUNTIME_ATTRIBUTE = 'data-cd-canvas-runtime';
 
+// On the panel's runtime script (stampArtboardHtml): the mode a new document starts in. Without it
+// (the exported canvas.html) the runtime starts in Interact.
+export const FRAME_MODE_ATTRIBUTE = 'data-cd-mode';
+
 export const FRAME_WHEEL_MESSAGE = 'cd:frame-wheel';
 
 export const FRAME_HEIGHT_MESSAGE = 'cd:frame-height';
