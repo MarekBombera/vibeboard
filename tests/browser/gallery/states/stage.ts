@@ -195,3 +195,72 @@ stageState(
 		await shoot();
 	},
 );
+
+// 13b: Agent work. Blurred first (headless Chromium keeps real focus), so on-screen dots stay.
+const blurPanel = (page: Session['page']): Promise<void> =>
+	page.evaluate(() => {
+		document.hasFocus = () => false;
+		window.dispatchEvent(new Event('blur'));
+	});
+
+const agentFrame = (index: number): PostedCanvasFrame => ({
+	id: `agent-${index}`,
+	label: index === 1 ? 'Pricing v4' : `Variant ${index}`,
+	x: 4000 * index,
+	y: 0,
+	width: 320,
+	generation: 1,
+	hash: hashHtml(`agent-${index}`),
+	canUndo: false,
+	canRedo: false,
+	html: MOBILE_HTML,
+});
+
+stageState(
+	'agent-chip-one',
+	'The Agent added one frame off screen while the panel was blurred: the chip names it.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await blurPanel(page);
+		await postToChrome(page, canvasUpdated([...FRAMES, agentFrame(1)]));
+		await settle(page);
+		await shoot();
+	},
+);
+stageState(
+	'agent-chip-six',
+	'The Agent added six frames off screen: the chip counts them.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await blurPanel(page);
+		for (let count = 1; count <= 6; count += 1) {
+			await postToChrome(
+				page,
+				canvasUpdated([
+					...FRAMES,
+					...Array.from({ length: count }, (_, index) => agentFrame(index + 1)),
+				]),
+			);
+		}
+		await settle(page);
+		await shoot();
+	},
+);
+stageState(
+	'agent-title-dots',
+	'The Agent changed Home and Pricing while the panel was blurred: their labels show a dot.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		await blurPanel(page);
+		await postToChrome(
+			page,
+			canvasUpdated(
+				FRAMES.map((frame, index) =>
+					index < 2 ? { ...frame, hash: hashHtml(`changed-${frame.id}`) } : frame,
+				),
+			),
+		);
+		await settle(page);
+		await shoot();
+	},
+);

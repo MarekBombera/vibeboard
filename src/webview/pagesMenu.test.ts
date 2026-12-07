@@ -14,13 +14,14 @@ test('pageRows keeps order, marks the open page and times each row', () => {
 		],
 		openPageId: 'page-1',
 		now: NOW,
+		unseenIds: new Set(['page-10']),
 	});
 	assert.deepEqual(
-		rows.map((row) => [row.id, row.current, row.time, row.canDelete]),
+		rows.map((row) => [row.id, row.current, row.time, row.canDelete, row.unseen]),
 		[
-			['page-2', false, 'just now', true],
-			['page-1', true, undefined, true],
-			['page-10', false, undefined, true],
+			['page-2', false, 'just now', true, false],
+			['page-1', true, undefined, true, false],
+			['page-10', false, undefined, true, true],
 		],
 	);
 });
@@ -30,10 +31,11 @@ test('pageRows: the last page cannot be deleted, and an unlisted open id marks n
 		pages: [{ id: 'page-1', title: 'Home', updatedAt: null }],
 		openPageId: 'page-9',
 		now: NOW,
+		unseenIds: new Set(),
 	});
 	assert.equal(row?.canDelete, false);
 	assert.equal(row?.current, false);
-	assert.deepEqual(pageRows({ pages: [], openPageId: '', now: NOW }), []);
+	assert.deepEqual(pageRows({ pages: [], openPageId: '', now: NOW, unseenIds: new Set() }), []);
 });
 
 test('nextRowIndex wraps the arrows and jumps with Home / End', () => {

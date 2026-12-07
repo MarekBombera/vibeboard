@@ -402,9 +402,15 @@ test('with the comment UI closed again, the saved record holds only the view and
 	await openThread(page, TITLE.id);
 	await openComposer(page);
 	await page.keyboard.type('x');
-	// frameHeights is the stage's own key (saved on the frame's height report), not comment UI.
+	// frameHeights is the stage's own key (saved on the frame's height report), and agentWork and
+	// seenPages are 13b's, not comment UI.
 	const commentUiRecord = async (): Promise<Record<string, unknown>> => {
-		const { frameHeights: _frameHeights, ...record } = await savedRecord(page);
+		const {
+			frameHeights: _frameHeights,
+			agentWork: _agentWork,
+			seenPages: _seenPages,
+			...record
+		} = await savedRecord(page);
 		return record;
 	};
 	await expect
@@ -779,13 +785,15 @@ test('jumping to a target that fits centers it, keeps the zoom and flashes its b
 	await openJumpStage(page, [JUMP_TARGET], { x: 40, y: 60, zoom: 1 });
 	await expect(zoomReadout(page)).toHaveText('100%');
 	await jump(page, JUMP_TARGET.id);
+	// Read the flash first: it lasts JUMP_FLASH_MS, which a loaded machine can spend on the reads below.
+	const flash = await boxOf(flashOutline(page));
 
 	await expect(zoomReadout(page)).toHaveText('100%');
 	const target = await frameElementBox({ page, frameId: JUMP_FRAME.id, selector: '#target' });
 	const stageCenter = centerOf(await stageBox(page));
 	expect(Math.abs(centerOf(target).x - stageCenter.x)).toBeLessThanOrEqual(1);
 	expect(Math.abs(centerOf(target).y - stageCenter.y)).toBeLessThanOrEqual(1);
-	expectBoxNear(await boxOf(flashOutline(page)), target);
+	expectBoxNear(flash, target);
 	await expect(flashOutline(page)).toHaveCount(0, { timeout: 3000 });
 });
 

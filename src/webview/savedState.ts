@@ -7,6 +7,12 @@ import {
 	MAX_FRAME_WIDTH,
 	MIN_FRAME_WIDTH,
 } from '../disk/layout';
+import {
+	type FrameWork,
+	MAX_SAVED_AGENT_ENTRIES,
+	type PageWork,
+	type SeenPages,
+} from './agentWork';
 import type { CommentDraft, CommentDraftSlot } from './commentPopover';
 import {
 	type FrameMode,
@@ -147,4 +153,70 @@ export const parseSavedCommentUi = (state: unknown): SavedCommentUi => {
 		...(openThreadId === undefined ? {} : { openThreadId }),
 		replyDrafts: parseReplyDrafts(record.replyDrafts),
 	};
+};
+
+const isSavedCount = (value: unknown): value is number =>
+	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+// Own entries of a plain saved object, at most MAX_SAVED_AGENT_ENTRIES; anything else reads as none.
+const savedEntries = (value: unknown): [string, unknown][] =>
+	isRecord(value) && !Array.isArray(value)
+		? Object.entries(value).slice(0, MAX_SAVED_AGENT_ENTRIES)
+		: [];
+
+const parseFrameWork = (value: unknown, sequence: number): FrameWork | undefined =>
+	isRecord(value) &&
+	(value.kind === 'added' || value.kind === 'updated') &&
+	isSavedCount(value.sequence) &&
+	value.sequence <= sequence
+		? { kind: value.kind, sequence: value.sequence }
+		: undefined;
+
+// Only `pageId`'s entry of the `agentWork` key
+// ({ [pageId]: { known: { [frameId]: hash }, unseen: { [frameId]: { kind, sequence } }, sequence,
+// dismissed } }). A bad frame entry drops alone; an entry without a valid `known` or counts reads
+// as no saved work (a baseline). Maps, never plain-object lookups: a frame id may be `__proto__`.
+export const parseSavedAgentWork = (state: unknown, pageId: string): PageWork | undefined => {
+	const all = isRecord(state) ? state.agentWork : undefined;
+	const page = isPageId(pageId) && isRecord(all) ? all[pageId] : undefined;
+	if (
+		!isRecord(page) ||
+		!isRecord(page.known) ||
+		Array.isArray(page.known) ||
+		!isSavedCount(page.sequence) ||
+		!isSavedCount(page.dismissed) ||
+		page.dismissed > page.sequence
+	) {
+		return undefined;
+	}
+	const { sequence, dismissed } = page;
+	const known = new Map(
+		savedEntries(page.known).filter(
+			(entry): entry is [string, string] =>
+				entry[0] !== '' && typeof entry[1] === 'string' && isArtboardHash(entry[1]),
+		),
+	);
+	const unseen = new Map(
+		savedEntries(page.unseen).flatMap(([frameId, value]): [string, FrameWork][] => {
+			const work = parseFrameWork(value, sequence);
+			return frameId === '' || work === undefined ? [] : [[frameId, work]];
+		}),
+	);
+	return { known, unseen, sequence, dismissed };
+};
+
+// The `seenPages` key ({ [pageId]: updatedAt }); undefined when nothing valid was saved (the
+// next page list then sets a baseline).
+export const parseSavedSeenPages = (state: unknown): SeenPages | undefined => {
+	const saved = isRecord(state) ? state.seenPages : undefined;
+	if (!isRecord(saved) || Array.isArray(saved)) {
+		return undefined;
+	}
+	const seen = new Map(
+		savedEntries(saved).filter(
+			(entry): entry is [string, string] =>
+				isPageId(entry[0]) && typeof entry[1] === 'string' && !Number.isNaN(Date.parse(entry[1])),
+		),
+	);
+	return seen.size === 0 ? undefined : seen;
 };

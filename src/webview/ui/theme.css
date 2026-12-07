@@ -151,6 +151,8 @@ body {
 	--cd-swatch: 14px;
 	--cd-set-dot: 5px;
 	--cd-seg-h: 20px;
+	/* The unseen-agent-work dot (frame labels, the page button and rows). */
+	--cd-dot-size: 6px;
 	--cd-widget-w: 340px;
 	--cd-widget-max-h: 440px;
 

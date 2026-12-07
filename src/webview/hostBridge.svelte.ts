@@ -1,3 +1,4 @@
+import type { PageWork, SeenPages } from './agentWork';
 import { type ChromeFrameMessage, type FrameMessage, isRecord } from './frame/frameMessages';
 import { parseFrameMessage } from './frame/frameMessageSchema';
 import {
@@ -13,8 +14,10 @@ import {
 } from './hostMessages';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 import {
+	parseSavedAgentWork,
 	parseSavedCommentUi,
 	parseSavedFrameHeights,
+	parseSavedSeenPages,
 	parseSavedStageView,
 	type SavedCommentUi,
 	type SavedFrameHeights,
@@ -60,6 +63,51 @@ export const saveFrameHeights = (pageId: string, heights: SavedFrameHeights): vo
 			[pageId, Object.fromEntries(heights)],
 		]),
 	});
+};
+
+export const readSavedAgentWork = (pageId: string): PageWork | undefined =>
+	parseSavedAgentWork(vscodeApi.getState(), pageId);
+
+// Writes this page's entry; with a non-empty `pageIds` it also drops entries of pages not in it,
+// never this page's. Plain objects (structured clone, no $state proxy).
+export const saveAgentWork = ({
+	pageId,
+	work,
+	pageIds,
+}: {
+	pageId: string;
+	work: PageWork;
+	pageIds: readonly string[];
+}): void => {
+	const record = savedRecord();
+	const pages = isRecord(record.agentWork) ? record.agentWork : {};
+	const listed = new Set(pageIds);
+	vscodeApi.setState({
+		...record,
+		agentWork: Object.fromEntries([
+			...Object.entries(pages).filter(
+				([key]) => key !== pageId && (listed.size === 0 || listed.has(key)),
+			),
+			[
+				pageId,
+				{
+					known: Object.fromEntries(work.known),
+					unseen: Object.fromEntries(
+						[...work.unseen].map(([id, { kind, sequence }]) => [id, { kind, sequence }]),
+					),
+					sequence: work.sequence,
+					dismissed: work.dismissed,
+				},
+			],
+		]),
+	});
+};
+
+export const readSavedSeenPages = (): SeenPages | undefined =>
+	parseSavedSeenPages(vscodeApi.getState());
+
+export const saveSeenPages = (seen: SeenPages): void => {
+	vscodeApi.setState({ ...savedRecord(), seenPages: Object.fromEntries(seen) });
 };
 
 export const readSavedCommentsPanelOpen = (): boolean => savedRecord().commentsPanelOpen === true;

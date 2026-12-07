@@ -99,10 +99,21 @@ export const replaceArtboardWatcher = ({
 		} catch (error: unknown) {
 			ports.log('watchArtboardDisk.markerStat', error);
 		}
-		if (applyWatchEvent({ type: 'markerChecked', exists: markerStillThere }) !== 'openPanel') {
+		// D15: an Agent write never brings an existing panel's tab forward, visible or hidden; with
+		// no panel it opens one beside the active editor without focus.
+		// ponytail: the panel can close between this check and the refresh, and that write then opens
+		// nothing; upgrade path: re-check after the refresh and open when gone.
+		const markerEffect = applyWatchEvent({
+			type: 'markerChecked',
+			exists: markerStillThere,
+			panelExists: hasCurrentArtboardPanel(),
+		});
+		if (markerEffect !== 'openPanel' && markerEffect !== 'clearMarker') {
 			return;
 		}
-		openArtboardPanel({ context, preserveFocus: true });
+		if (markerEffect === 'openPanel') {
+			openArtboardPanel({ context, preserveFocus: true });
+		}
 		await refreshWatchedArtboard({ ports });
 		await deleteEnsurePanelMarker(markerUri, ports);
 		applyWatchEvent({ type: 'opened' });

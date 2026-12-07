@@ -5,6 +5,7 @@
 	import { nextRowIndex, PAGE_REQUEST_PENDING_TEXT, pageRows } from './pagesMenu';
 	import type { PagesMenuState } from './pagesMenuState.svelte';
 	import Button from './ui/Button.svelte';
+	import Dot from './ui/Dot.svelte';
 	import Icon from './ui/Icon.svelte';
 	import IconButton from './ui/IconButton.svelte';
 	import Message from './ui/Message.svelte';
@@ -21,6 +22,8 @@
 		request: PagesMenuState['request'];
 		error: PagesMenuState['error'];
 		now: PagesMenuState['now'];
+		// Pages with changes the panel has not shown (13b page dot).
+		unseenIds: PagesMenuState['unseenIds'];
 		onToggle: PagesMenuState['toggle'];
 		onClose: PagesMenuState['close'];
 		onOpenPage: PagesMenuState['openPage'];
@@ -40,6 +43,7 @@
 		request,
 		error,
 		now,
+		unseenIds,
 		onToggle,
 		onClose,
 		onOpenPage,
@@ -68,7 +72,8 @@
 
 	const busy = $derived(request !== undefined);
 	const busyAttribute = $derived(busy ? 'true' : undefined);
-	const rows = $derived(pageRows({ pages, openPageId: pageId, now }));
+	const rows = $derived(pageRows({ pages, openPageId: pageId, now, unseenIds }));
+	const anyUnseen = $derived(rows.some((row) => row.unseen));
 	// The raw id when the staged page is not listed.
 	const title = $derived(pages.find((page) => page.id === pageId)?.title ?? pageId);
 	const pendingText = $derived(request === undefined ? '' : PAGE_REQUEST_PENDING_TEXT[request.type]);
@@ -181,7 +186,9 @@
 		data-cd-page-button
 		onclick={busy ? undefined : onToggle}
 		onkeydown={handleButtonKeydown}
-		><span class="visually-hidden">Page: </span><span class="page-title">{title}</span><Icon
+		><span class="visually-hidden">Page: </span><span class="page-title">{title}</span
+		>{#if anyUnseen}<Dot /><span class="visually-hidden">, changes on other pages</span
+			>{/if}<Icon
 			name="chevron-down"
 			size={14}
 		/></Button
@@ -225,7 +232,11 @@
 								data-cd-page-row={row.id}
 								onclick={busy ? undefined : () => onOpenPage(row.id)}
 								><span class={['row-label', { current: row.current }]}
-									><span class="row-title">{row.title}</span>{#if row.time !== undefined}<span
+									><span class="row-name"
+										><span class="row-title">{row.title}</span>{#if row.unseen}<Dot /><span
+												class="visually-hidden">, changed</span
+											>{/if}</span
+									>{#if row.time !== undefined}<span
 											class="visually-hidden">edited</span
 										><span class="time">{row.time}</span>{/if}</span
 								></Button
@@ -309,6 +320,12 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--cd-space-8);
+		min-width: 0;
+	}
+	.row-name {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--cd-space-6);
 		min-width: 0;
 	}
 	.row-title {

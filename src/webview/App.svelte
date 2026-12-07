@@ -79,7 +79,7 @@
 		}
 		// The list first, so a page this message stages renders it.
 		if (message.type === 'canvas:updated') {
-			pages.setPages(message.pages);
+			pages.setPages(message.pages, message.pageId);
 		}
 		if (
 			message.type === 'canvas:updated' &&

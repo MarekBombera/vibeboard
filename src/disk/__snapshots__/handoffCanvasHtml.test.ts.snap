@@ -5379,6 +5379,22 @@ var stageGeometry = (function(exports) {
 		x: stageX * view.zoom + view.x,
 		y: stageY * view.zoom + view.y
 	});
+	var framesOnScreen = ({ frames, view, viewportWidth, viewportHeight }) => {
+		if (view === void 0 || viewportWidth <= 0 || viewportHeight <= 0) return /* @__PURE__ */ new Set();
+		return new Set(frames.filter((frame) => {
+			const start = stageToScreen({
+				view,
+				stageX: frame.x,
+				stageY: frame.y
+			});
+			const end = stageToScreen({
+				view,
+				stageX: frame.x + frame.width,
+				stageY: frame.y + frame.height
+			});
+			return start.x < viewportWidth && end.x > 0 && start.y < viewportHeight && end.y > 0;
+		}).map((frame) => frame.id));
+	};
 	var frameRectToScreen = ({ view, frame, rect }) => {
 		const origin = stageToScreen({
 			view,
@@ -5624,6 +5640,7 @@ var stageGeometry = (function(exports) {
 	exports.fitStageView = fitStageView;
 	exports.fitZoom = fitZoom;
 	exports.frameRectToScreen = frameRectToScreen;
+	exports.framesOnScreen = framesOnScreen;
 	exports.jumpStageView = jumpStageView;
 	exports.layoutCanvasChrome = layoutCanvasChrome;
 	exports.nextFrameHeight = nextFrameHeight;

@@ -82,6 +82,7 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		onVisible: () => {
 			void refreshPanel({ ports });
 		},
+		onViewState: refreshSidebarPages,
 		onFramePlace: (value) => {
 			void placeFrameFromChrome({ value, ports })
 				.then((errorMessage) => refreshPanel({ ports, errorMessage }))

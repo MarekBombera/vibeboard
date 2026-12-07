@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { PostedPage } from '../../../../src/webview/hostMessages';
 import {
 	boxOf,
+	canvasUpdated,
 	clickChrome,
 	lastRequest,
 	pageButton,
@@ -9,7 +10,7 @@ import {
 	postToChrome,
 } from '../../harness';
 import { unionOf } from '../interact';
-import { ago, type Session, settle, type StateDefinition } from '../scene';
+import { ago, FRAMES, type Session, settle, type StateDefinition } from '../scene';
 
 export const pagesMenuStates: StateDefinition[] = [];
 
@@ -127,4 +128,33 @@ pagesMenuState(
 		await shootMenu(session);
 	},
 	['The live region says "Creating page…" (visually hidden).'],
+);
+
+// 13b: Pricing changed after the panel first listed it.
+const openWithPageDot = async (session: Session): Promise<void> => {
+	await session.open({ pages: FEW });
+	await postToChrome(session.page, {
+		...canvasUpdated(FRAMES),
+		pages: FEW.map((entry) => (entry.id === 'page-2' ? { ...entry, updatedAt: ago(0) } : entry)),
+	});
+	await expect(pageButton(session.page).locator('.dot')).toHaveCount(1);
+};
+
+pagesMenuState(
+	'page-dot-button',
+	'The Agent changed Pricing (another page): the page button shows a dot.',
+	async (session) => {
+		await openWithPageDot(session);
+		await settle(session.page);
+		await session.shoot({ closeup: await boxOf(pageButton(session.page)) });
+	},
+);
+pagesMenuState(
+	'page-dot-row',
+	'The Agent changed Pricing; opened the Pages menu: its row shows a dot.',
+	async (session) => {
+		await openWithPageDot(session);
+		await openMenu(session.page);
+		await shootMenu(session);
+	},
 );

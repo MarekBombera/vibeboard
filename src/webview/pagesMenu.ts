@@ -7,6 +7,8 @@ export type PageRow = {
 	time: string | undefined;
 	current: boolean;
 	canDelete: boolean;
+	// Changed since the panel last showed it (13b page dot).
+	unseen: boolean;
 };
 
 // The one page-row rule: the posted list in project.json order. The last page cannot be deleted
@@ -15,10 +17,12 @@ export const pageRows = ({
 	pages,
 	openPageId,
 	now,
+	unseenIds,
 }: {
 	pages: readonly PostedPage[];
 	openPageId: string;
 	now: number;
+	unseenIds: ReadonlySet<string>;
 }): PageRow[] =>
 	pages.map((page) => ({
 		id: page.id,
@@ -26,6 +30,7 @@ export const pageRows = ({
 		time: page.updatedAt === null ? undefined : relativeTime({ iso: page.updatedAt, now }),
 		current: page.id === openPageId,
 		canDelete: pages.length > 1,
+		unseen: unseenIds.has(page.id),
 	}));
 
 // The one menu focus step. `count` is the rows plus New blank page, the last stop; arrows wrap.

@@ -83,7 +83,7 @@ Size and layout:
 ### First design
 
 1. `list_artboards()`. Empty is fine.
-2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true`, Vibeboard asked the panel to open; it opens in a trusted editor window that has this folder open. If no panel appears, ask the user to run **Vibeboard: Open Artboard** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu.
+2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open Artboard** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu.
 3. Pin the frame right away with `place_frame({ id, x: 0, y: 0, width })`.
 
 ### A new design on its own page

@@ -158,3 +158,11 @@
 **Why it matters:** If Cursor's `workbench.action.openWalkthrough` resolves without showing anything, the user sees nothing and the README fallback never runs.
 **Suggested fix:** The spec's Step 4 F5 check in Cursor decides; if it does not render, add the `vscode.cursor?.mcp` step 0 to go straight to the README.
 **Resolution:** Pending Bombic's batched F5.
+
+### F-341 [P3] unverified - One editMode.spec border-style select timeout in a full browser run
+
+**File:** tests/browser/editMode.spec.ts:1420 ("an out-of-list value shows as an extra option and choosing it posts nothing")
+**Found:** 2026-12-07 by /complete full browser run (13b, load average about 17)
+**Why it matters:** `selectOption('none')` waited 30 s with "did not find some options" in one of three full `pnpm test:browser` runs; it passed 8/8 alone and in the next full run. 13b does not touch the inspector or edit mode, so no causal path is known.
+**Suggested fix:** None yet; if it recurs, check whether the field rendered for an earlier pick when the select was read.
+**Resolution:**

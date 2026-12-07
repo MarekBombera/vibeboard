@@ -30,6 +30,8 @@ let currentPanel: vscode.WebviewPanel | undefined;
 // Each request handler gets every attempt raw, valid or not, and owns its one answer.
 type ArtboardPanelHandlers = {
 	onVisible: () => void;
+	// On create, every view-state change and dispose (13b: the sidebar badge follows visibility).
+	onViewState: () => void;
 	onFramePlace: (value: unknown) => void;
 	onEditRequest: (value: unknown) => void;
 	onHistoryRequest: (value: unknown) => void;
@@ -54,6 +56,9 @@ const outbox = createPanelOutbox({
 });
 
 export const hasCurrentArtboardPanel = (): boolean => currentPanel !== undefined;
+
+// Shown in its group, in any window.
+export const isArtboardPanelVisible = (): boolean => currentPanel?.visible === true;
 
 export const setArtboardPanelHandlers = (next: ArtboardPanelHandlers): void => {
 	handlers = next;
@@ -172,6 +177,7 @@ export const openArtboardPanel = ({
 	});
 	let wasVisible = panel.visible;
 	panel.onDidChangeViewState(() => {
+		handlers?.onViewState();
 		const becameVisible = panel.visible && !wasVisible;
 		wasVisible = panel.visible;
 		if (!becameVisible) {
@@ -181,10 +187,12 @@ export const openArtboardPanel = ({
 	});
 	panel.onDidDispose(() => {
 		currentPanel = undefined;
+		handlers?.onViewState();
 		outbox.reset();
 		// Undo history lives for the panel session only.
 		clearEditHistories();
 	});
 	currentPanel = panel;
+	handlers?.onViewState();
 	return panel;
 };

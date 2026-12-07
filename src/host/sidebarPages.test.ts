@@ -9,9 +9,13 @@ import { PAGE_GONE_MESSAGE } from './panelRequestCopy';
 import {
 	SIDEBAR_HOME_VIEW_ID,
 	SIDEBAR_PAGES_VIEW_ID,
+	type SidebarPageRow,
 	mcpStatusValue,
+	nextPagesSeen,
 	openPageFromSidebar,
+	pagesBadge,
 	readSidebarPages,
+	unseenSidebarPages,
 } from './sidebarPages';
 import {
 	COPY_AGENT_RULE_COMMAND,
@@ -120,10 +124,108 @@ test('page folders but no project.json: lists nothing and never rebuilds the ind
 test('two pages: rows in project.json order, only the open one marked', async () => {
 	await buildTwoPages(root);
 	const project = await readProjectFile(root);
-	assert.deepEqual(await readSidebarPages({ ports }), [
-		{ kind: 'page', pageId: FIRST_PAGE_ID, title: project?.pages[0]?.title, open: false },
-		{ kind: 'page', pageId: PAGE_2, title: project?.pages[1]?.title, open: true },
+	const rows = await readSidebarPages({ ports });
+	assert.deepEqual(
+		rows.map((row) => (row.kind === 'page' ? { ...row, updatedAt: typeof row.updatedAt } : row)),
+		[
+			{
+				kind: 'page',
+				pageId: FIRST_PAGE_ID,
+				title: project?.pages[0]?.title,
+				open: false,
+				updatedAt: 'string',
+			},
+			{
+				kind: 'page',
+				pageId: PAGE_2,
+				title: project?.pages[1]?.title,
+				open: true,
+				updatedAt: 'string',
+			},
+		],
+	);
+});
+
+const T1 = '2026-12-06T10:00:00.000Z';
+const T2 = '2026-12-06T10:05:00.000Z';
+const row = (pageId: string, updatedAt: string | null, open = false): SidebarPageRow => ({
+	kind: 'page',
+	pageId,
+	title: `Title ${pageId}`,
+	open,
+	updatedAt,
+});
+
+test('badge: the first page list sets a baseline and shows nothing', () => {
+	const rows = [row('page-1', T1, true), row('page-2', T1)];
+	const seen = nextPagesSeen({ seen: undefined, rows, panelVisible: false });
+	assert.deepEqual(
+		[...(seen ?? [])],
+		[
+			['page-1', T1],
+			['page-2', T1],
+		],
+	);
+	assert.equal(pagesBadge({ seen, rows, panelVisible: false }), undefined);
+});
+
+test('badge: an empty or failed read never sets a baseline or changes seen', () => {
+	const errorRows: SidebarPageRow[] = [{ kind: 'error', message: 'x' }];
+	for (const panelVisible of [true, false]) {
+		assert.equal(nextPagesSeen({ seen: undefined, rows: [], panelVisible }), undefined);
+		assert.equal(nextPagesSeen({ seen: undefined, rows: errorRows, panelVisible }), undefined);
+		const seen = new Map([['page-1', T1]]);
+		assert.equal(nextPagesSeen({ seen, rows: errorRows, panelVisible }), seen);
+		assert.equal(pagesBadge({ seen, rows: errorRows, panelVisible }), undefined);
+	}
+	// Trust granted later: the first real list is a baseline, so existing pages show no badge.
+	const rows = [row('page-1', T2, true)];
+	const seen = nextPagesSeen({ seen: undefined, rows, panelVisible: false });
+	assert.equal(pagesBadge({ seen, rows, panelVisible: false }), undefined);
+});
+
+test('badge: hidden after a change on the open page counts it; visible clears it', () => {
+	const seen = new Map([
+		['page-1', T1],
+		['page-2', T1],
 	]);
+	const rows = [row('page-1', T2, true), row('page-2', T1)];
+	const hiddenSeen = nextPagesSeen({ seen, rows, panelVisible: false });
+	assert.equal(hiddenSeen, seen);
+	assert.deepEqual(pagesBadge({ seen: hiddenSeen, rows, panelVisible: false }), {
+		value: 1,
+		tooltip: 'New changes on Title page-1',
+	});
+	assert.deepEqual(
+		[...unseenSidebarPages({ seen: hiddenSeen, rows, panelVisible: false })],
+		['page-1'],
+	);
+	const visibleSeen = nextPagesSeen({ seen, rows, panelVisible: true });
+	assert.equal(pagesBadge({ seen: visibleSeen, rows, panelVisible: true }), undefined);
+	assert.equal(unseenSidebarPages({ seen: visibleSeen, rows, panelVisible: false }).size, 0);
+});
+
+test('badge: other pages stay updated while visible until their page is open and shown', () => {
+	let seen: ReadonlyMap<string, string> | undefined = new Map([
+		['page-1', T1],
+		['page-2', T1],
+	]);
+	let rows = [row('page-1', T1, true), row('page-2', T2)];
+	seen = nextPagesSeen({ seen, rows, panelVisible: true });
+	assert.deepEqual([...unseenSidebarPages({ seen, rows, panelVisible: true })], ['page-2']);
+	assert.equal(pagesBadge({ seen, rows, panelVisible: true }), undefined);
+	rows = [row('page-1', T1), row('page-2', T2, true)];
+	seen = nextPagesSeen({ seen, rows, panelVisible: true });
+	assert.equal(unseenSidebarPages({ seen, rows, panelVisible: false }).size, 0);
+});
+
+test('badge: three unseen pages read as a count', () => {
+	const seen = new Map([['page-9', T1]]);
+	const rows = [row('page-1', T1), row('page-2', T1), row('page-3', T1), row('page-9', T1)];
+	assert.deepEqual(pagesBadge({ seen, rows, panelVisible: false }), {
+		value: 3,
+		tooltip: 'New changes on 3 pages',
+	});
 });
 
 test('corrupt project.json: one error row, logged', async () => {

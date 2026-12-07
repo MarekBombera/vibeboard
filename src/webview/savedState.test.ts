@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
 import { MAX_COMMENTS, MAX_FRAME_HEIGHT } from '../disk/layout';
-import { parseSavedCommentUi, parseSavedFrameHeights, parseSavedStageView } from './savedState';
+import { MAX_SAVED_AGENT_ENTRIES } from './agentWork';
+import {
+	parseSavedAgentWork,
+	parseSavedCommentUi,
+	parseSavedFrameHeights,
+	parseSavedSeenPages,
+	parseSavedStageView,
+} from './savedState';
 
 test('saved stage view needs finite x, y, a zoom in the stage range and a page id', () => {
 	for (const zoom of [0.05, 10]) {
@@ -240,4 +247,103 @@ test('saved frame heights: only the page asked for, bad pairs dropped alone, pro
 	] as const) {
 		assert.equal(parseSavedFrameHeights(value, pageId).size, 0, JSON.stringify([value, pageId]));
 	}
+});
+
+const HASH_A = `sha256:${'a'.repeat(64)}`;
+const HASH_B = `sha256:${'b'.repeat(64)}`;
+
+test('saved agent work round-trips through JSON; only the page asked for', () => {
+	const state = JSON.parse(
+		JSON.stringify({
+			agentWork: {
+				'page-1': {
+					known: { hero: HASH_A, __proto__x: HASH_B },
+					unseen: { hero: { kind: 'added', sequence: 2 } },
+					sequence: 2,
+					dismissed: 1,
+				},
+			},
+		}),
+	);
+	const work = parseSavedAgentWork(state, 'page-1');
+	assert.deepEqual(
+		work && {
+			known: [...work.known],
+			unseen: [...work.unseen],
+			sequence: work.sequence,
+			dismissed: work.dismissed,
+		},
+		{
+			known: [
+				['hero', HASH_A],
+				['__proto__x', HASH_B],
+			],
+			unseen: [['hero', { kind: 'added', sequence: 2 }]],
+			sequence: 2,
+			dismissed: 1,
+		},
+	);
+	assert.equal(parseSavedAgentWork(state, 'page-2'), undefined);
+	assert.equal(parseSavedAgentWork(state, '__proto__'), undefined);
+});
+
+test('saved agent work: bad frame entries drop alone; prototype ids stay plain keys', () => {
+	const known = Object.fromEntries([
+		['__proto__', HASH_A],
+		['constructor', HASH_B],
+		['', HASH_A],
+		['bad-hash', 'sha256:nope'],
+		['number', 5],
+	]);
+	const unseen = Object.fromEntries([
+		['__proto__', { kind: 'updated', sequence: 1 }],
+		['bad-kind', { kind: 'moved', sequence: 1 }],
+		['too-new', { kind: 'added', sequence: 9 }],
+		['negative', { kind: 'added', sequence: -1 }],
+		['fraction', { kind: 'added', sequence: 1.5 }],
+	]);
+	const work = parseSavedAgentWork(
+		{ agentWork: { 'page-1': { known, unseen, sequence: 3, dismissed: 0 } } },
+		'page-1',
+	);
+	assert.deepEqual([...(work?.known.keys() ?? [])], ['__proto__', 'constructor']);
+	assert.deepEqual([...(work?.unseen.keys() ?? [])], ['__proto__']);
+});
+
+test('saved agent work: no valid known or counts reads as no work (a baseline)', () => {
+	const page = (entry: Record<string, unknown>) =>
+		parseSavedAgentWork({ agentWork: { 'page-1': entry } }, 'page-1');
+	const good = { known: {}, unseen: {}, sequence: 0, dismissed: 0 };
+	assert.notEqual(page(good), undefined);
+	assert.equal(page({ ...good, known: [] }), undefined);
+	assert.equal(page({ ...good, known: 'x' }), undefined);
+	assert.equal(page({ ...good, sequence: -1 }), undefined);
+	assert.equal(page({ ...good, dismissed: 'x' }), undefined);
+	assert.equal(page({ ...good, dismissed: 1 }), undefined);
+	assert.equal(page({ ...good, unseen: 'x' })?.unseen.size, 0);
+	assert.equal(parseSavedAgentWork(undefined, 'page-1'), undefined);
+});
+
+test(`saved agent work keeps at most ${MAX_SAVED_AGENT_ENTRIES} entries per map`, () => {
+	const known = Object.fromEntries(
+		Array.from({ length: MAX_SAVED_AGENT_ENTRIES + 5 }, (_, index) => [`f${index}`, HASH_A]),
+	);
+	const work = parseSavedAgentWork(
+		{ agentWork: { 'page-1': { known, unseen: {}, sequence: 0, dismissed: 0 } } },
+		'page-1',
+	);
+	assert.equal(work?.known.size, MAX_SAVED_AGENT_ENTRIES);
+});
+
+test('saved seen pages: page ids and parseable times only; nothing valid reads as undefined', () => {
+	// JSON.parse makes `__proto__` an own key, as a structured clone of saved state would.
+	const seen = parseSavedSeenPages(
+		JSON.parse(
+			'{"seenPages":{"page-1":"2026-12-06T10:00:00.000Z","page-2":"not a date","__proto__":"2026-12-06T10:00:00.000Z","other":"2026-12-06T10:00:00.000Z","page-3":5}}',
+		),
+	);
+	assert.deepEqual([...(seen ?? [])], [['page-1', '2026-12-06T10:00:00.000Z']]);
+	assert.equal(parseSavedSeenPages({ seenPages: { 'page-2': 'x' } }), undefined);
+	assert.equal(parseSavedSeenPages({ seenPages: [] }), undefined);
+	assert.equal(parseSavedSeenPages(null), undefined);
 });

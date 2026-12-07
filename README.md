@@ -70,7 +70,7 @@ The frames appear in the panel as the agent writes them. An empty panel shows wh
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
 - **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
-- **Pages**: the pages of your design, the open one marked `open`. Click a page, or select it and press Enter, to open it in the panel.
+- **Pages**: the pages of your design, the open one marked `open`, a page with changes the panel has not shown marked `updated`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
 
@@ -83,6 +83,11 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
 - **Disk is the source of truth.** Everything lives in `.vibeboard/` in your workspace, with a short `README.md` that tells agents to use the Vibeboard tools (written once; delete it and it comes back). Add the folder to `.gitignore` unless you want designs in git.
 - **The agent is the brain.** The panel has no chat, and the extension never calls a model.
 - **Artboards are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from outside.
+- **Agent work never steals focus.** Vibeboard never moves your view and never brings an open panel forward on its own; with no panel open, an Agent's first frame opens one beside your editor without taking focus. You find the new work in one step:
+  - **Chip.** While Agent frames on this page are off screen, a chip at the bottom of the stage says what changed ("Agent added Pricing v4"). **Show** centres the newest one and flashes it; the close button hides the chip until the next change.
+  - **Title dots.** A frame the Agent added or changed has a dot on its label until you have seen it (on screen while the panel has focus).
+  - **Page dots.** Changes on another page put a dot on the Pages button and on that page's row.
+  - **Sidebar badge.** While the panel is hidden or closed, the Vibeboard icon in the Activity Bar counts pages with changes the panel has not shown, and their Pages rows say `updated`. A page counts as changed for any change to its files, comments and layout included.
 
 ## Comments for the agent
 

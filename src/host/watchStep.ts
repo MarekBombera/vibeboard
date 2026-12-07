@@ -8,11 +8,12 @@ export type WatchEvent =
 	// The 200 ms debounce fired and the serial run chain reached this run.
 	| { type: 'settled'; sameFolder: boolean; trusted: boolean }
 	// The shell's marker stat finished; a stat error counts as `exists: false` (the shell logs it first).
-	| { type: 'markerChecked'; exists: boolean }
-	// The shell opened the panel, refreshed and deleted the marker.
+	// `panelExists`: a panel, visible or hidden, exists now.
+	| { type: 'markerChecked'; exists: boolean; panelExists: boolean }
+	// The shell opened the panel (or found one), refreshed and deleted the marker.
 	| { type: 'opened' };
 
-type WatchEffect = 'ignore' | 'debounce' | 'refresh' | 'checkMarker' | 'openPanel';
+type WatchEffect = 'ignore' | 'debounce' | 'refresh' | 'checkMarker' | 'openPanel' | 'clearMarker';
 
 export const IDLE_WATCH_STATE: WatchState = { markerPending: false };
 
@@ -45,9 +46,11 @@ export const stepWatch = (
 			: { state: { markerPending: false }, effect: 'refresh' };
 	}
 	if (event.type === 'markerChecked') {
-		return event.exists
-			? { state, effect: 'openPanel' }
-			: { state: { markerPending: false }, effect: 'ignore' };
+		if (!event.exists) {
+			return { state: { markerPending: false }, effect: 'ignore' };
+		}
+		// D15: an Agent write never brings an existing panel's tab forward; it only refreshes it.
+		return { state, effect: event.panelExists ? 'clearMarker' : 'openPanel' };
 	}
 	// The last event left; a new WatchEvent fails the build here.
 	event.type satisfies 'opened';

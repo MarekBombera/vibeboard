@@ -1,6 +1,7 @@
 import { tick } from 'svelte';
 
-import { postPageRequest } from './hostBridge.svelte';
+import { notePages, type SeenPages, unseenPageIds } from './agentWork';
+import { postPageRequest, readSavedSeenPages, saveSeenPages } from './hostBridge.svelte';
 import type {
 	PageRequestMessage,
 	PageSavedMessage,
@@ -51,6 +52,13 @@ export class PagesMenuState {
 	error: PageRequestError | undefined = $state.raw();
 	// Read when the menu opens, for the rows' relative times.
 	now = $state(Date.now());
+	// Page id → the updatedAt this panel last showed (13b page dot); undefined before a baseline.
+	#seen: SeenPages | undefined = $state.raw(readSavedSeenPages());
+	#listStagedPageId = $state('');
+	// Pages other than the staged one with changes the panel has not shown.
+	readonly unseenIds = $derived(
+		unseenPageIds({ seen: this.#seen, pages: this.pages, stagedPageId: this.#listStagedPageId }),
+	);
 
 	readonly #stagedPageId: () => string;
 
@@ -58,9 +66,19 @@ export class PagesMenuState {
 		this.#stagedPageId = stagedPageId;
 	}
 
-	// Every parsed canvas:updated, page change or not.
-	setPages = (pages: PostedPage[]): void => {
+	// Every parsed canvas:updated, page change or not; `stagedPageId` is the page that message
+	// stages or keeps ('' stages nothing).
+	setPages = (pages: PostedPage[], stagedPageId: string): void => {
 		this.pages = pages;
+		this.#listStagedPageId = stagedPageId;
+		this.#seen = notePages({
+			seen: this.#seen,
+			pages,
+			stagedPageId: stagedPageId === '' ? undefined : stagedPageId,
+		});
+		if (this.#seen !== undefined) {
+			saveSeenPages(this.#seen);
+		}
 	};
 
 	toggle = (): void => {

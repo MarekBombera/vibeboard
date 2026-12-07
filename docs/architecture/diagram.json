@@ -118,7 +118,7 @@
 			"id": "sidebar",
 			"type": "backend",
 			"label": "Sidebar",
-			"sublabel": "agent card, pages list",
+			"sublabel": "agent card, pages list, badge",
 			"pos": [1040, 230],
 			"size": [170, 64],
 			"sources": [
@@ -312,7 +312,7 @@
 			"id": "webview-state",
 			"type": "database",
 			"label": "Webview state",
-			"sublabel": "view, drafts, heights",
+			"sublabel": "view, drafts, heights, agent work",
 			"pos": [720, 590],
 			"size": [170, 64],
 			"sources": [
@@ -409,7 +409,7 @@
 			"id": "watcher-refreshes-panel",
 			"from": "watcher",
 			"to": "panel",
-			"label": "refresh, open on .ensure-panel"
+			"label": "refresh; .ensure-panel opens one only when none exists"
 		},
 		{
 			"id": "commands-open-panel",
@@ -427,7 +427,7 @@
 			"id": "watcher-refreshes-sidebar",
 			"from": "watcher",
 			"to": "sidebar",
-			"label": "refresh"
+			"label": "refresh rows, badge"
 		},
 		{
 			"id": "sidebar-opens-panel",
@@ -559,6 +559,12 @@
 			"label": "cd:* reports"
 		},
 		{
+			"id": "panel-refreshes-sidebar",
+			"from": "panel",
+			"to": "sidebar",
+			"label": "onViewState: badge"
+		},
+		{
 			"id": "watcher-deletes-marker",
 			"from": "watcher",
 			"to": "disk",
@@ -597,7 +603,7 @@
 			"items": [
 				"project.json names the open page; each page folder holds its manifest, canvas, comments and artboards",
 				"One cross-process lock (.vibeboard/.lock) guards canvas.json, comments.json, project.json, update_artboard and the export tail; set_artboard and set_active_artboard write without it",
-				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only, and the watcher opens the panel on it"
+				"The MCP process reaches the user only through disk and the watcher: set_artboard and create_page leave .ensure-panel for the open page only; the watcher opens a panel on it only when none exists, never bringing one forward"
 			]
 		},
 		{

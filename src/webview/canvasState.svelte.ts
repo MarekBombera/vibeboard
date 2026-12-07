@@ -3,6 +3,7 @@ import {
 	applyFrameHeight,
 	demoteToTile,
 	frameHeightsToSave,
+	frameOutline,
 	type FrameRecord,
 	heightSaveNeeded,
 	frameSizeText,
@@ -46,6 +47,7 @@ import type {
 	PagePost,
 	PostedComment,
 } from './hostMessages';
+import { JUMP_FLASH_MS } from './pins';
 import type { SavedFrameHeights } from './savedState';
 import {
 	clampNumber,
@@ -98,6 +100,8 @@ export class CanvasState {
 	#sinkRestX = 0;
 	#sinkRestY = 0;
 	#lastSinkGestureAt = Number.NEGATIVE_INFINITY;
+	// The one frame flash (13b Show; 13g2 reuses it): a sequence restarts the timer.
+	#frameFlash: { frameId: string; sequence: number } | undefined = $state.raw();
 
 	readonly displayFrames = $derived(
 		withGestureOverride({ frames: this.frames, gesture: this.gesture }),
@@ -122,6 +126,22 @@ export class CanvasState {
 		}
 		return ids.has(this.artboardId) ? this.artboardId : readingOrder(this.frames)[0]?.id;
 	});
+	// The flashed frame's whole rect in viewport px, for JUMP_FLASH_MS.
+	readonly frameFlashOutline = $derived.by(() => {
+		const frame = this.displayFrames.find(
+			(candidate) => candidate.id === this.#frameFlash?.frameId,
+		);
+		return frame === undefined
+			? undefined
+			: frameOutline({
+					view: this.committedView,
+					frames: this.displayFrames,
+					target: {
+						frameId: frame.id,
+						rect: { x: 0, y: 0, width: frame.width, height: frame.height },
+					},
+				});
+	});
 	readonly transform = $derived(
 		this.committedView === undefined
 			? undefined
@@ -136,7 +156,24 @@ export class CanvasState {
 			saved?.pageId === pageId ? { x: saved.x, y: saved.y, zoom: saved.zoom } : undefined;
 		this.#stageView = this.#savedView ?? { x: 0, y: 0, zoom: 1 };
 		this.#seedHeights = pageId === '' ? new Map() : readSavedFrameHeights(pageId);
+
+		// Each flash restarts the timer.
+		$effect(() => {
+			if (this.#frameFlash === undefined) {
+				return;
+			}
+			const timer = setTimeout(() => {
+				this.#frameFlash = undefined;
+			}, JUMP_FLASH_MS);
+			return () => {
+				clearTimeout(timer);
+			};
+		});
 	}
+
+	flashFrame = (id: string): void => {
+		this.#frameFlash = { frameId: id, sequence: (this.#frameFlash?.sequence ?? 0) + 1 };
+	};
 
 	jumpFrame = (comment: PostedComment): FrameRecord | undefined =>
 		liveIframeIds(this.frames).has(comment.frameId)

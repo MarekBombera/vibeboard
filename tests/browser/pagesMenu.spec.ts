@@ -21,9 +21,16 @@ import {
 
 // The host stub is the harness: requests are the captured posts, answers are posted by the test.
 
-const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+// Fixed per test: every list a test posts carries the same times, as the host's lstat would (a
+// newer updatedAt on another page is a 13b page dot). Per test, not per module: a module-level
+// time would read "6 minutes ago" after a minute of queueing.
+let testStart = Date.now();
+test.beforeEach(() => {
+	testStart = Date.now();
+});
 
-// Built per call: a module-level `ago(5)` would read "6 minutes ago" after a minute of queueing.
+const ago = (minutes: number): string => new Date(testStart - minutes * 60_000).toISOString();
+
 const pagesNow = (): PostedPage[] => [
 	{ id: 'page-1', title: 'Home', updatedAt: ago(5) },
 	{ id: 'page-2', title: 'Pricing', updatedAt: null },

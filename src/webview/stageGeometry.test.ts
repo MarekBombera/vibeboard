@@ -703,3 +703,57 @@ test('frameRectToScreen maps a frame-local rect through a panned view at any zoo
 		});
 	}
 });
+
+test('framesOnScreen: inside, partly inside, touching an edge is off, outside each side', () => {
+	const view = { x: 0, y: 0, zoom: 1 };
+	const box = (id: string, x: number, y: number) => ({ id, x, y, width: 100, height: 100 });
+	const onScreen = geometry.framesOnScreen({
+		frames: [
+			box('inside', 10, 10),
+			box('partly', 750, 550),
+			box('touch-left', -100, 10),
+			box('touch-top', 10, -100),
+			box('touch-right', 800, 10),
+			box('touch-bottom', 10, 600),
+			box('far', 5000, 5000),
+		],
+		view,
+		viewportWidth: 800,
+		viewportHeight: 600,
+	});
+	assert.deepEqual([...onScreen], ['inside', 'partly']);
+});
+
+test('framesOnScreen: zoom and pan move the screen rect; no view or viewport is empty', () => {
+	const frames = [{ id: 'a', x: 1000, y: 0, width: 100, height: 100 }];
+	// At zoom 0.5 the frame starts at screen x 500: on screen in 800 px, off in 500 px.
+	const view = { x: 0, y: 0, zoom: 0.5 };
+	assert.deepEqual(
+		[...geometry.framesOnScreen({ frames, view, viewportWidth: 800, viewportHeight: 600 })],
+		['a'],
+	);
+	assert.equal(
+		geometry.framesOnScreen({ frames, view, viewportWidth: 500, viewportHeight: 600 }).size,
+		0,
+	);
+	assert.deepEqual(
+		[
+			...geometry.framesOnScreen({
+				frames,
+				view: { x: -1000, y: 0, zoom: 1 },
+				viewportWidth: 50,
+				viewportHeight: 50,
+			}),
+		],
+		['a'],
+	);
+	assert.equal(
+		geometry.framesOnScreen({ frames, view: undefined, viewportWidth: 800, viewportHeight: 600 })
+			.size,
+		0,
+	);
+	assert.equal(
+		geometry.framesOnScreen({ frames, view, viewportWidth: 0, viewportHeight: 600 }).size,
+		0,
+	);
+});

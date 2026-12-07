@@ -16,6 +16,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
+	import { AgentWork } from './agentWork.svelte';
 	import Banners from './Banners.svelte';
 	import { liveIframeIds } from './canvasFrames';
 	import { CanvasState } from './canvasState.svelte';
@@ -47,6 +48,7 @@
 	import Stage from './Stage.svelte';
 	import Toolbar from './Toolbar.svelte';
 	import Inspector from './Inspector.svelte';
+	import Toast from './ui/Toast.svelte';
 
 	// One page's chrome. App remounts it ({#key}) for another page, so nothing here outlives its
 	// page: frames, iframes, picks, pins, threads, composers, drafts and requests all start again.
@@ -80,6 +82,11 @@
 	// the canvas and the comments.
 	const post = pageBoundPost(pageId);
 	const canvas = new CanvasState({ pageId, post });
+	const agentWork = new AgentWork({
+		pageId,
+		canvas,
+		pageIds: () => pages.pages.map((page) => page.id),
+	});
 	const comments = new CommentsState({ post, replyDrafts });
 	const pinThread = new PinThread({ canvas, comments, heldThreadId });
 	const picker = new CommentPicker({ canvas, pinThread, post, mode, heldDraft });
@@ -95,7 +102,9 @@
 	};
 
 	const applyCanvas = (message: CanvasUpdatedMessage): void => {
+		const before = canvas.frames;
 		canvas.applyCanvasUpdated(message);
+		agentWork.noteCanvas(before);
 		keepLiveCommentState();
 		picker.restoreHeldDraft();
 		edit.handleFramesChanged();
@@ -199,6 +208,43 @@
 		replyDrafts: comments.savedReplyDrafts,
 	});
 
+	// The chip's Show: centre the newest off-screen Agent frame, flash it and make it the stop. The
+	// Show button is gone once nothing is left, so focus goes to that frame's label, never body.
+	const showAgentWork = (): void => {
+		const id = agentWork.show();
+		if (id === undefined) {
+			return;
+		}
+		canvas.revealFrame(id);
+		canvas.flashFrame(id);
+		canvas.setStop(id);
+		if (agentWork.chip === undefined) {
+			pinThread.stage?.focusStop(id, { reveal: false });
+		}
+	};
+
+	const dismissAgentWork = (): void => {
+		agentWork.dismiss();
+		pinThread.stage?.focusViewport();
+	};
+
+	// The chip can go while one of its buttons holds focus (its frame scrolled into view, an Agent
+	// write): pre, so focus moves to the stage before the button leaves, never to body. Show and
+	// Dismiss have already moved it. Only while the panel has focus: a blurred webview keeps a
+	// stale activeElement, and focusing it then would pull focus out of the user's chat or file.
+	// ponytail: a chip gone while blurred leaves focus on body when the user comes back (as an
+	// Agent-driven page switch does); upgrade path: on window focus, focusViewport when body holds
+	// it.
+	$effect.pre(() => {
+		if (
+			agentWork.chip === undefined &&
+			document.hasFocus() &&
+			(document.activeElement?.closest('[data-cd-toast]') ?? null) !== null
+		) {
+			pinThread.stage?.focusViewport();
+		}
+	});
+
 	const handleRenderError = (id: string): void => {
 		canvas.handleRenderError(id);
 		keepLiveCommentState();
@@ -233,6 +279,7 @@
 		request={pages.request}
 		error={pages.error}
 		now={pages.now}
+		unseenIds={pages.unseenIds}
 		onToggle={pages.toggle}
 		onClose={pages.close}
 		onOpenPage={pages.openPage}
@@ -328,7 +375,8 @@
 		{platform}
 		hoverOutline={picker.hoverOutline}
 		pickOutline={picker.pickOutline}
-		flashOutline={pinThread.flashOutline}
+		flashOutline={pinThread.flashOutline ?? canvas.frameFlashOutline}
+		agentWork={agentWork.unseen}
 		onWheel={canvas.handleStageWheel}
 		onDragPan={canvas.handleDragPan}
 		onViewportSize={canvas.handleViewportSize}
@@ -391,6 +439,17 @@
 				onReload={postPanelReload}
 			/>
 		{/if}
+		<!-- Last, so Tab goes stop, pins, then Show and Dismiss. -->
+		<div class="agent-toast">
+			<Toast
+				message={agentWork.chip?.text}
+				actionLabel="Show"
+				actionAriaLabel={agentWork.chip?.showLabel}
+				onAction={showAgentWork}
+				dismissLabel="Dismiss"
+				onDismiss={dismissAgentWork}
+			/>
+		</div>
 	</Stage>
 	<!-- In the stage's place, centred in the space the panel leaves. -->
 	<FirstRun {agentStatus} hidden={canvas.frames.length > 0} onAction={postStartAction} />
@@ -407,5 +466,13 @@
 		flex: 1 1 auto;
 		min-height: 0;
 		background: var(--cd-bg-stage);
+	}
+	.agent-toast {
+		position: absolute;
+		bottom: var(--cd-space-16);
+		left: 50%;
+		width: max-content;
+		max-width: calc(100% - 2 * var(--cd-space-16));
+		transform: translateX(-50%);
 	}
 </style>

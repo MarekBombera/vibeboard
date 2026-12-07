@@ -70,6 +70,7 @@ beforeEach(() => {
 
 test('each claimed chrome request type reaches exactly its own handler', () => {
 	const calls: [string, unknown][] = [];
+	let viewStates = 0;
 	const handler =
 		(name: string) =>
 		(value: unknown): void => {
@@ -90,8 +91,13 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onStartAction: (action) => {
 			calls.push(['onStartAction', { type: 'start:action', action }]);
 		},
+		onViewState: () => {
+			viewStates += 1;
+		},
 	});
 	openArtboardPanel({ context: { extensionUri: {} } as unknown as vscode.ExtensionContext });
+	// 13b: the sidebar badge hears about a new panel.
+	assert.equal(viewStates, 1);
 	const cases: [string, unknown][] = [
 		['onFramePlace', { type: 'frame:place' }],
 		['onEditRequest', { type: 'artboard:edit' }],

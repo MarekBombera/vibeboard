@@ -5,8 +5,10 @@
 	import Frame from './Frame.svelte';
 	import Overlay from './Overlay.svelte';
 	import { StageGestures } from './stageGestures.svelte';
+	import Dot from './ui/Dot.svelte';
 	import Icon from './ui/Icon.svelte';
 	import type { IconName } from './ui/icons';
+	import { agentWorkSuffix, type FrameWork } from './agentWork';
 	import type { StageFrame } from './canvasFrames';
 	import type { CanvasState } from './canvasState.svelte';
 	import type { FrameMode, FrameRect } from './frame/frameMessages';
@@ -33,6 +35,8 @@
 		hoverOutline: FrameRect | undefined;
 		pickOutline: FrameRect | undefined;
 		flashOutline: FrameRect | undefined;
+		// Frames the Agent added or changed that the user has not seen (13b title dot).
+		agentWork: ReadonlyMap<string, FrameWork>;
 		onWheel: (wheel: StageWheel) => void;
 		onDragPan: (deltaX: number, deltaY: number) => void;
 		onViewportSize: (width: number, height: number) => void;
@@ -64,6 +68,7 @@
 		hoverOutline,
 		pickOutline,
 		flashOutline,
+		agentWork,
 		onWheel,
 		onDragPan,
 		onViewportSize,
@@ -299,6 +304,7 @@
 		{/each}
 		{#each labels as label (label.id)}
 			{const target = $derived({ id: label.id, kind: 'move' as const })}
+			{const work = $derived(agentWork.get(label.id))}
 			<!-- Roving: only the stop's label is in Tab order. -->
 			<button
 				type="button"
@@ -306,7 +312,9 @@
 				data-cd-frame-label={label.id}
 				{@attach gestures.releaseOnRemove}
 				tabindex={label.id === stopId ? 0 : -1}
-				aria-label="Frame {label.text}, {label.width} px wide"
+				aria-label="Frame {label.text}, {label.width} px wide{work === undefined
+					? ''
+					: agentWorkSuffix({ kind: work.kind })}"
 				aria-keyshortcuts={labelShortcuts}
 				style:left="{label.x}px"
 				style:top="{label.y}px"
@@ -329,6 +337,9 @@
 					<span class="label-icon"><Icon name="frame" size={12} /></span>
 					<span class="label-grip"><Icon name="gripper" size={12} /></span>
 					<span class="label-name">{label.text}</span>
+					{#if work !== undefined}
+						<Dot />
+					{/if}
 					{#if label.size !== ''}
 						<span class="label-size">{label.size}</span>
 					{/if}

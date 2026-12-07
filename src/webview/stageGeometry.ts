@@ -60,6 +60,37 @@ export const stageToScreen = ({
 	y: stageY * view.zoom + view.y,
 });
 
+// The one on-screen rule: frames whose screen rect overlaps the viewport by more than 0 px in both
+// axes (touching an edge is off screen). Empty without a view or a measured viewport.
+export const framesOnScreen = ({
+	frames,
+	view,
+	viewportWidth,
+	viewportHeight,
+}: {
+	frames: readonly (FrameRect & { id: string })[];
+	view: StageView | undefined;
+	viewportWidth: number;
+	viewportHeight: number;
+}): ReadonlySet<string> => {
+	if (view === undefined || viewportWidth <= 0 || viewportHeight <= 0) {
+		return new Set();
+	}
+	return new Set(
+		frames
+			.filter((frame) => {
+				const start = stageToScreen({ view, stageX: frame.x, stageY: frame.y });
+				const end = stageToScreen({
+					view,
+					stageX: frame.x + frame.width,
+					stageY: frame.y + frame.height,
+				});
+				return start.x < viewportWidth && end.x > 0 && start.y < viewportHeight && end.y > 0;
+			})
+			.map((frame) => frame.id),
+	);
+};
+
 // A frame-local rect (CSS px inside the frame at stage `frame`) to viewport-local screen px.
 export const frameRectToScreen = ({
 	view,
