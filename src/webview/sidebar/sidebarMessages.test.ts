@@ -105,5 +105,12 @@ test('actions are strict', () => {
 	assert.equal(parseSidebarAction({ type: 'sidebar:copy-rule', text: 'x' }).success, false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:get-started' }).success, true);
 	assert.equal(parseSidebarAction({ type: 'sidebar:get-started', extra: 1 }).success, false);
+	const install = (skill: string, extra = {}) =>
+		parseSidebarAction({ type: 'sidebar:install-skill', skill, ...extra }).success;
+	assert.equal(install('impeccable'), true);
+	assert.equal(install('a'.repeat(32)), true);
+	assert.equal(install(''), false);
+	assert.equal(install('a'.repeat(33)), false);
+	assert.equal(install('impeccable', { command: 'rm -rf /' }), false);
 	assert.equal(parseSidebarAction({ type: 'sidebar:nope' }).success, false);
 });

@@ -196,6 +196,16 @@
 				"category": "Vibeboard"
 			},
 			{
+				"command": "vibeboard.designSkills",
+				"title": "Design Skills",
+				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.installDesignSkill",
+				"title": "Install Design Skill",
+				"category": "Vibeboard"
+			},
+			{
 				"command": "vibeboard.renameFrame",
 				"title": "Rename Frame",
 				"category": "Vibeboard"
@@ -255,6 +265,10 @@
 				},
 				{
 					"command": "vibeboard.copyFrameReference",
+					"when": "false"
+				},
+				{
+					"command": "vibeboard.installDesignSkill",
 					"when": "false"
 				}
 			],

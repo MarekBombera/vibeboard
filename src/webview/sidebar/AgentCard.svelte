@@ -2,6 +2,7 @@
 	import Badge from '../ui/Badge.svelte';
 	import type { BadgeProps } from '../ui/badge';
 	import Button from '../ui/Button.svelte';
+	import Card from '../ui/Card.svelte';
 	import Link from '../ui/Link.svelte';
 	import type { SidebarAgentRow, SidebarStateMessage } from './sidebarMessages';
 
@@ -41,8 +42,7 @@
 	} as const satisfies Record<SidebarAgentRow['status'], BadgeProps>;
 </script>
 
-<section class="card" aria-labelledby={headingId}>
-	<h2 class="heading" id={headingId}>Connect your agent</h2>
+<Card heading="Connect your agent" {headingId}>
 	<ul class="rows">
 		{#if mcp !== null}
 			<li class="row">
@@ -146,21 +146,9 @@
 			</li>
 		{/if}
 	</ul>
-</section>
+</Card>
 
 <style>
-	.card {
-		padding: var(--cd-space-10) var(--cd-space-12) var(--cd-space-2);
-		border: 1px solid var(--cd-edge);
-		border-radius: var(--cd-radius-md);
-		background: var(--cd-bg-card);
-	}
-	.heading {
-		margin: 0 0 var(--cd-space-2);
-		font-size: var(--cd-fs-md);
-		line-height: var(--cd-lh-md);
-		font-weight: var(--cd-weight-strong);
-	}
 	.rows {
 		margin: 0;
 		padding: 0;

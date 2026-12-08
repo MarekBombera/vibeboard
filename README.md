@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them. An empty panel shows wh
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. A **Design skills** card lists open-source skills that handle design quality inside a frame: [Impeccable](https://github.com/pbakaus/impeccable) (created and maintained by Paul Bakaus, Apache-2.0), [Frontend Design](https://github.com/anthropics/skills/tree/main/skills/frontend-design) (Anthropic, Apache-2.0) and [Web Design Guidelines](https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines) (Vercel, MIT). **Install** types the skill's own install command into a terminal in your project; review it and press Enter to run it. Vibeboard never downloads, bundles or updates a skill. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`, a page with changes the panel has not shown marked `updated`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -376,25 +376,26 @@ The server also offers two prompts, which clients that support MCP prompts show 
 
 ## Commands
 
-| Command                                        | What it does                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------- |
-| **Vibeboard: Open**                            | Open or reveal the panel                                                |
-| **Vibeboard: Open in New Window**              | Open or reveal the panel, then move it into its own window              |
-| **Vibeboard: Go to...**                        | Jump to any page or frame (`G` or Cmd/Ctrl+Shift+O in the panel)        |
-| **Vibeboard: Open Page**                       | Pick a page to open                                                     |
-| **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
-| **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/` |
-| **Vibeboard: Reload from Disk**                | Re-read the open page and reload every frame                            |
-| **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in              |
-| **Vibeboard: Connect Codex**                   | Open a terminal with the `codex mcp add` command typed in               |
-| **Vibeboard: Connect Gemini CLI**              | Open a terminal with the `gemini mcp add` command typed in              |
-| **Vibeboard: Connect Copilot CLI**             | Open a terminal with the `copilot mcp add` command typed in             |
-| **Vibeboard: Connect Qwen Code**               | Open a terminal with the `qwen mcp add` command typed in                |
-| **Vibeboard: Connect OpenCode**                | Open a terminal with the `opencode mcp add` command typed in            |
-| **Vibeboard: Connect Grok Build CLI**          | Open a terminal with the `grok mcp add` command typed in                |
-| **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                             |
-| **Vibeboard: Get Started**                     | Open the guided tour (the README Quick start where the editor has none) |
-| **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                     |
+| Command                                        | What it does                                                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| **Vibeboard: Open**                            | Open or reveal the panel                                                                                            |
+| **Vibeboard: Open in New Window**              | Open or reveal the panel, then move it into its own window                                                          |
+| **Vibeboard: Go to...**                        | Jump to any page or frame (`G` or Cmd/Ctrl+Shift+O in the panel)                                                    |
+| **Vibeboard: Open Page**                       | Pick a page to open                                                                                                 |
+| **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                                                              |
+| **Vibeboard: Export Handoff**                  | Export every frame on the open page to `.vibeboard/handoff/<exportId>/`                                             |
+| **Vibeboard: Reload from Disk**                | Re-read the open page and reload every frame                                                                        |
+| **Vibeboard: Connect Claude Code**             | Open a terminal with the `claude mcp add` command typed in                                                          |
+| **Vibeboard: Connect Codex**                   | Open a terminal with the `codex mcp add` command typed in                                                           |
+| **Vibeboard: Connect Gemini CLI**              | Open a terminal with the `gemini mcp add` command typed in                                                          |
+| **Vibeboard: Connect Copilot CLI**             | Open a terminal with the `copilot mcp add` command typed in                                                         |
+| **Vibeboard: Connect Qwen Code**               | Open a terminal with the `qwen mcp add` command typed in                                                            |
+| **Vibeboard: Connect OpenCode**                | Open a terminal with the `opencode mcp add` command typed in                                                        |
+| **Vibeboard: Connect Grok Build CLI**          | Open a terminal with the `grok mcp add` command typed in                                                            |
+| **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                                                                         |
+| **Vibeboard: Get Started**                     | Open the guided tour (the README Quick start where the editor has none)                                             |
+| **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                                                                 |
+| **Vibeboard: Design Skills**                   | Pick a design skill (Impeccable, Frontend Design, Web Design Guidelines) and type its install command in a terminal |
 
 While the panel is the active editor, the palette also lists its toolbar actions: **Fit All**, **Interact Mode**, **Edit Mode**, **Comment Mode**, **Toggle Comments Panel**, **Copy Open Comments for Agent** and **Keyboard Shortcuts** (the shortcut sheet, also `?` in the panel). Each runs what its key runs.
 

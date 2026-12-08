@@ -4,19 +4,20 @@ import type * as vscode from 'vscode';
 
 import { fake } from '../testing/fake';
 import { parseSidebarAction, parseSidebarState } from '../webview/sidebar/sidebarMessages';
+import { INSTALL_DESIGN_SKILL_COMMAND } from '../commands/commandIds';
 import { AGENT_SPECS, CONNECT_AGENTS } from './agentConnect';
 
 const homeMock = vi.hoisted(() => ({
 	provider: undefined as vscode.WebviewViewProvider | undefined,
-	commands: [] as string[],
+	commands: [] as unknown[][],
 	commandError: undefined as Error | undefined,
 }));
 
 vi.mock('vscode', () => ({
 	env: { appName: 'Cursor' },
 	commands: {
-		executeCommand: (command: string) => {
-			homeMock.commands.push(command);
+		executeCommand: (...args: unknown[]) => {
+			homeMock.commands.push(args);
 			return homeMock.commandError ? Promise.reject(homeMock.commandError) : Promise.resolve();
 		},
 	},
@@ -184,9 +185,22 @@ test("a valid connect runs that agent's command; a rejected command logs sidebar
 	const failure = new Error('boom');
 	homeMock.commandError = failure;
 	openView().receive({ type: 'sidebar:connect', agent });
-	assert.deepEqual(homeMock.commands, [AGENT_SPECS[agent].commandId]);
+	assert.deepEqual(homeMock.commands, [[AGENT_SPECS[agent].commandId]]);
 	await flush();
 	assert.deepEqual(logs, [['sidebar.action', failure]]);
+});
+
+test('a valid install-skill runs the install command with its id; an unknown skill only logs', () => {
+	const view = openView();
+	view.receive({ type: 'sidebar:install-skill', skill: 'impeccable' });
+	assert.deepEqual(homeMock.commands, [[INSTALL_DESIGN_SKILL_COMMAND, 'impeccable']]);
+	assert.equal(logs.length, 0);
+	view.receive({ type: 'sidebar:install-skill', skill: 'nope' });
+	assert.deepEqual(homeMock.commands, [[INSTALL_DESIGN_SKILL_COMMAND, 'impeccable']]);
+	assert.deepEqual(
+		logs.map(([scope]) => scope),
+		['sidebar.message'],
+	);
 });
 
 test("a disposed view gets no posts, and an older view's dispose keeps the newer one", () => {

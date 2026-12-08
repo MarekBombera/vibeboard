@@ -4,9 +4,11 @@ import {
 	COPY_FRAME_REFERENCE_COMMAND,
 	COPY_STARTER_PROMPT_COMMAND,
 	DELETE_FRAME_COMMAND,
+	DESIGN_SKILLS_COMMAND,
 	EXPORT_HANDOFF_COMMAND,
 	GET_STARTED_COMMAND,
 	GO_TO_COMMAND,
+	INSTALL_DESIGN_SKILL_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	OPEN_PAGE_COMMAND,
@@ -17,6 +19,7 @@ import {
 	START_ACTION_COMMANDS,
 } from './commands/commandIds';
 import { copyStarterPrompt } from './commands/copyStarterPrompt';
+import { installDesignSkill, showDesignSkills } from './commands/designSkills';
 import { exportHandoff } from './commands/exportHandoff';
 import { copyFrameReference, runFrameTitleAction } from './commands/frameTitleMenu';
 import { getStarted } from './commands/getStarted';
@@ -248,6 +251,10 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand(COPY_STARTER_PROMPT_COMMAND, () => {
 			void copyStarterPrompt(ports);
+		}),
+		vscode.commands.registerCommand(DESIGN_SKILLS_COMMAND, () => showDesignSkills({ ports })),
+		vscode.commands.registerCommand(INSTALL_DESIGN_SKILL_COMMAND, (arg: unknown) => {
+			installDesignSkill({ arg, ports });
 		}),
 		vscode.commands.registerCommand(GET_STARTED_COMMAND, () => {
 			void getStarted({ context, ports });

@@ -1,4 +1,4 @@
-# Move earlier / later (13n1) - Overview for review
+# Design skills (13q) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,91 +6,75 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13n1-move-earlier-later.md`. This file is the steering summary, not the build spec. Shipped 2026-12-08 on top of 13m (`cd44d1a`).
+Source of truth: `blueprint/history/features/13q-design-skills.md`. This file is the steering summary, not the build spec. Shipped 2026-12-08 on top of 13n1 (`6ed6dfb`).
 
 ## TL;DR
 
-In Edit mode the selected element moves one place earlier or later among its siblings: `Alt+↑` / `Alt+↓` (Option on macOS) in the stage zone, or the inspector's Move earlier / Move later buttons. The element's source range and its adjacent sibling's range swap in the frame's HTML through the same checked write as every other Edit change, so nothing else in the file changes and Undo puts it back. The moved element stays selected and focus stays put, so the key can be pressed again.
-
-This widens the 0.4 own-edit rule again: Edit may now **move one whole element past its adjacent element sibling**. It still never adds tags and never moves an element into another parent (0.8). The drag with a drop indicator is 13n2, on this move core. The Notion 0.4 page carries the new rule (patched at `/complete`).
-
-## System map
-
-```mermaid
-flowchart LR
-  K[Alt+Up / Alt+Down in a frame] -->|cd:key over the key port| C
-  S[Alt+Up / Alt+Down on a frame stop] --> C
-  B[Inspector Move buttons] --> C
-  C[Chrome: pageKeys, editState, elementMove] -->|artboard:edit field move| H[Host: panelEdit]
-  H -->|editArtboard, moveElement, compare-and-write| D[(.vibeboard artboard HTML)]
-  H -->|artboard:edited + movedTo| C
-  C -->|reload, cd:pick-source movedTo| F[Frame runtime]
-```
-
-## Key loop
-
-```mermaid
-sequenceDiagram
-  actor U as User
-  participant F as Frame runtime
-  participant C as Chrome (EditState)
-  participant H as Host (panelEdit)
-  U->>F: Alt+Down (trusted key, Edit mode)
-  F->>C: cd:key element-move-later (key port only; a window message is dropped)
-  C->>H: artboard:edit {field: move, sourceNumber, tagName, direction, hash}
-  alt written
-    H-->>C: artboard:edited {hash, movedTo}
-    C->>F: reload the frame, then cd:pick-source {movedTo}; announce "Moved p#intro later."
-  else twin siblings (same bytes, no write)
-    H-->>C: artboard:edited {same hash, movedTo}
-    C->>F: cd:pick-source {movedTo}, no reload
-  else refused
-    H-->>C: ui:error (copy shown in the inspector, pick kept)
-  end
-  U->>C: Cmd/Ctrl+Z: one undo step, the pick returns to the old number
-```
+Vibeboard now points users at three open-source design skills and credits each in full. Those skills handle design quality inside a frame. The Vibeboard skill keeps the canvas, tools and layout. Install types the skill's own command into a terminal, and you press Enter. Vibeboard never downloads, bundles or updates a skill.
 
 ## What you will see
 
-- Pick an element in Edit, press `Alt+↓`, or click Move later in the inspector: the frame reloads in the new order, the same element is selected again (the stage pans to it when it went off-screen) and the screen reader line says "Moved p#intro later."
-- The inspector's header actions (Undo, Redo, select parent / child, then Move earlier, Move later, Delete, in dividered groups) now sit on their own row under the title (F-451: the two new buttons cut the title to "IN…" on one row).
-- At the first or last sibling: "There is no element to move past in that direction." The selection stays. A press while the last move is still on its way is ignored; holding the key moves once.
-- Two identical siblings (`<li>a</li><li>a</li>`): the file is unchanged, but the selection follows to the second, so the next press moves on (F-450).
-- After a move, delete or undo, a pick of another element in the same frame is cleared, so no stale number is sent against the new document (F-449, F-458).
-- Cmd/Ctrl+Z puts the element back and selects it where it was; redo flashes the frame.
+- **Sidebar:** a **Design skills** card under the Connect card. Each row shows the name, license, summary, who created and maintains it, a **GitHub** link and **Install**.
+- **Palette:** **Vibeboard: Design Skills** lists the same three skills with their credit, license and GitHub path. Picking one installs it.
+- **Install:** a new terminal named `Vibeboard: Install <skill>` opens in your project with the command typed in. A message asks you to review it and press Enter, repeats the credit, license and link, and offers **Open on GitHub**.
 
-## Architecture decisions
+| Skill | By | License | Typed command |
+|---|---|---|---|
+| Impeccable | Paul Bakaus | Apache-2.0 | `npx impeccable install` |
+| Frontend Design | Anthropic | Apache-2.0 | `npx skills add anthropics/skills --skill frontend-design` |
+| Web Design Guidelines | Vercel | MIT | `npx skills add vercel-labs/agent-skills --skill web-design-guidelines` |
 
-- One move = swap the element's own source range with its adjacent element sibling's; whitespace and comments between them stay. Delete and move share one range rule (`targetRange`).
-- `artboard:edit` gets a fourth strict variant `field: 'move'`; `artboard:edited` gains optional `movedTo`; `cd:key` gains `element-move-earlier` / `element-move-later`, port-only like `element-delete` (13m's key port).
-- Refused (`not-movable`, `no-sibling`): visible text between them, a script, style or SVG text neighbour, an element without its own end tag, `html` / `head` / `body`, overlapping ranges, any swap the parser would re-nest.
+## Data flow
+
+```mermaid
+flowchart LR
+  User(["User"])
+  Sidebar["Sidebar webview<br/>DesignSkillsCard"]
+  Host["Extension host<br/>handleSidebarMessage, actionCommand"]
+  Cmd["vibeboard.installDesignSkill<br/>(hidden)"]
+  Pick["Vibeboard: Design Skills<br/>showQuickPick"]
+  Term["Terminal in the workspace folder"]
+  Gh["GitHub page"]
+
+  User -->|"clicks Install"| Sidebar
+  Sidebar -->|"sidebar:install-skill {skill}"| Host
+  Host -->|"malformed: dropped, logged sidebar.message"| Host
+  Host -->|"unknown skill: logged sidebar.message, nothing runs"| Host
+  Host -->|"executeCommand with the skill id"| Cmd
+  User -->|"runs the palette command, picks a skill"| Pick
+  Pick -->|"installDesignSkill with the picked skillId. Dismissed: nothing"| Cmd
+  Cmd -->|"no trusted folder: error message, no terminal"| User
+  Cmd -->|"createTerminal, sendText(shipped command, false): typed, not run. A throw: error message"| Term
+  Cmd -->|"info message: review, credit, license, link, Open on GitHub. A failure: logged only"| User
+  User -->|"clicks a GitHub link, or Open on GitHub"| Gh
+  User -->|"presses Enter"| Term
+```
+
+The list is a constant that both the sidebar and the host import, so `sidebar:state` does not change. The typed text always comes from that constant, never from a message.
 
 ## Decisions locked
 
-- Keys and buttons first; no toast (the selection staying put is the feedback); the live region names the element by tag plus id.
-- No CSS visual-order check: the keyboard move is defined on source order. 13n2's drag owns that refusal.
-- A move writes no comment; a positional-selector comment may now point at the neighbour (the shipped `stale` flag, or a recorded limit for byte-identical twins, as in 13m).
-- Known ceilings: a CSS-hidden sibling still counts (a move past it looks like nothing happened); scripts inside the moved ranges run in the new order after the reload; F-448 (open): a forged `cd:pick` plus a real move key or button moves the forged target, same frame and same tag check, as for delete.
+- **D13 (Bombic, 2026-12-08):** Impeccable, Anthropic frontend-design and Vercel web-design-guidelines. UI UX Pro Max and Taste Skill were rejected.
+- **13q-D1:** only shipped command text ever reaches a terminal.
+- **13q-D2:** the list is imported by the sidebar, not posted.
+- **13q-D3:** there is no installed-state detection, and credit shows regardless.
+- **13q-D4 (Bombic):** Anthropic and Vercel install through Vercel's `skills` CLI with `--skill`.
+- **13q-D5:** the palette is a plain quick pick.
+- **13q-D6:** a shared `Card` primitive holds the card look, and the Connect card uses it too.
 
 ## Out of scope
 
-The drag and drop indicator (13n2), moving into another parent or a layers panel (0.8), multi-select, Comment or Interact mode, any MCP tool, Agent-visible error code, runtime limit, sandbox or CSP change (`skills/vibeboard/SKILL.md` unchanged).
+Detecting installed skills; running, bundling, updating or removing a skill; pinning installer versions; reusing install terminals; choosing agents for you; any MCP, Vibeboard skill, CSP, disk or panel change.
 
-## Glossary
+## Your actions
 
-| Term | Why it exists |
-| --- | --- |
-| Sibling | The adjacent element with the same parent; the only thing an element can swap with |
-| Key port | The private channel the chrome hands the frame, so a design's script cannot fake a move key |
-| `movedTo` | The moved element's new source number, so the chrome re-selects it after the reload |
-| Twin siblings | Two byte-identical siblings; swapping them changes nothing on disk |
-
-## Your actions (F5, batched)
-
-1. In Cursor, Edit mode: `Option+↑` / `Option+↓` from inside a frame reaches the frame (not taken by Cursor) and a second press works after the reload; also from a frame stop and the inspector buttons.
-2. Cmd+Z restores the order; the file on disk differs only by the swapped ranges.
-3. Diff the artboard file after a move; the swap is the only change.
+- F5 in Cursor:
+  - Check the card in light and dark, and that the Connect card looks unchanged.
+  - Install from the sidebar and from the palette: the command is typed and nothing runs, and the message is readable (F-467).
+  - Optionally check `npx` under Windows PowerShell (F-466).
+- Run one full `pnpm test:browser` to confirm the F-468 `@serial` fix.
+- Run `pnpm verify` on `main`: no check ran after the rebase onto 13n1.
 
 ## Done means
 
-`pnpm verify` green (109 files, 1434 passed, 36 skipped), full `pnpm test:browser` green (409 passed), gallery reviewed, dual audit and re-review closed F-449 to F-460 with no open P0 or P1 finding (F-448, P2, and F-461, P3, stay open, recorded), and the F5 checks above.
+The three skills show with full credit in the sidebar and the palette. Install only types. The credit guard test fails on a missing field.

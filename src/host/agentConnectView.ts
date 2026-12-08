@@ -36,7 +36,7 @@ import {
 	terminalPathArg,
 } from './agentConnect';
 import { type EntryRead, findProjectRoot, readEntry } from './agentEntries';
-import { firstWorkspaceFolder, logDiskError } from './hostFs';
+import { logDiskError, trustedFolder } from './hostFs';
 import { agentUpdatesFromReads } from './sidebarHome';
 import { setSidebarAgentRule, setSidebarAgents } from './sidebarHomeView';
 import { syncStableServer } from './stableServer';
@@ -77,9 +77,6 @@ export const installStableServer = async ({
 		logDiskError({ scope: 'stableServer.sync', error, outputChannel });
 	}
 };
-
-const trustedFolder = (): vscode.WorkspaceFolder | undefined =>
-	vscode.workspace.isTrusted ? firstWorkspaceFolder() : undefined;
 
 // Plain readFile, not readUtf8IfExists: a config a dotfile manager symlinked must still read.
 const readConfigText = async (filePath: string): Promise<string | undefined> => {

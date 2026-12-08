@@ -2,10 +2,12 @@ import {
 	COPY_AGENT_RULE_COMMAND,
 	COPY_AGENT_SETUP_COMMAND,
 	GET_STARTED_COMMAND,
+	INSTALL_DESIGN_SKILL_COMMAND,
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 } from '../commands/commandIds';
 import type { PanelAgentStatus } from '../webview/hostMessages';
+import { designSkillById } from '../webview/sidebar/designSkills';
 import type {
 	SidebarAction,
 	SidebarAgentRow,
@@ -176,25 +178,34 @@ export const panelAgentStatus = ({
 	return { editor, connected };
 };
 
-/** The command a sidebar action runs; `undefined` for an agent that is not an own key of `AGENT_SPECS`. */
+/**
+ * The command a sidebar action runs, and its args; `undefined` for an agent that is not an own key
+ * of `AGENT_SPECS` or a skill not in `DESIGN_SKILLS`.
+ */
 export const actionCommand = (
 	action: Exclude<SidebarAction, { type: 'sidebar:ready' }>,
-): string | undefined => {
+): { command: string; args: readonly unknown[] } | undefined => {
 	switch (action.type) {
 		case 'sidebar:open':
-			return OPEN_ARTBOARD_COMMAND;
+			return { command: OPEN_ARTBOARD_COMMAND, args: [] };
 		case 'sidebar:open-window':
-			return OPEN_IN_NEW_WINDOW_COMMAND;
+			return { command: OPEN_IN_NEW_WINDOW_COMMAND, args: [] };
 		case 'sidebar:copy-setup':
-			return COPY_AGENT_SETUP_COMMAND;
+			return { command: COPY_AGENT_SETUP_COMMAND, args: [] };
 		case 'sidebar:copy-rule':
-			return COPY_AGENT_RULE_COMMAND;
+			return { command: COPY_AGENT_RULE_COMMAND, args: [] };
 		case 'sidebar:get-started':
-			return GET_STARTED_COMMAND;
+			return { command: GET_STARTED_COMMAND, args: [] };
 		case 'sidebar:connect': {
 			// Own keys only: `__proto__` or `toString` names no agent.
 			const agent = CONNECT_AGENTS.find((known) => known === action.agent);
-			return agent === undefined ? undefined : AGENT_SPECS[agent].commandId;
+			return agent === undefined ? undefined : { command: AGENT_SPECS[agent].commandId, args: [] };
+		}
+		case 'sidebar:install-skill': {
+			const skill = designSkillById(action.skill);
+			return skill === undefined
+				? undefined
+				: { command: INSTALL_DESIGN_SKILL_COMMAND, args: [skill.id] };
 		}
 	}
 };

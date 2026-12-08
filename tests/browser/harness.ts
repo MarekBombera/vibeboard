@@ -578,6 +578,9 @@ export const sidebarCspViolations = (page: Page): Promise<string[]> =>
 export const sidebarCard = (page: Page): Locator =>
 	page.getByRole('region', { name: 'Connect your agent', exact: true });
 
+export const sidebarSkillsCard = (page: Page): Locator =>
+	page.getByRole('region', { name: 'Design skills', exact: true });
+
 export const sidebarButton = (page: Page, name: string): Locator =>
 	page.getByRole('button', { name, exact: true });
 

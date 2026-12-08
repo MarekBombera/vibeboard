@@ -85,15 +85,17 @@ const handleSidebarMessage = (raw: unknown, current: SidebarPorts): void => {
 		postSidebarState();
 		return;
 	}
-	const command = actionCommand(action);
-	if (command === undefined) {
-		current.log('sidebar.message', new Error('Unknown agent in sidebar:connect.'));
+	const result = actionCommand(action);
+	if (result === undefined) {
+		current.log('sidebar.message', new Error('Unknown agent or skill in sidebar action.'));
 		return;
 	}
 	// Fire-and-forget: each command shows its own refusals and errors.
-	void vscode.commands.executeCommand(command).then(undefined, (error: unknown) => {
-		current.log('sidebar.action', error);
-	});
+	void vscode.commands
+		.executeCommand(result.command, ...result.args)
+		.then(undefined, (error: unknown) => {
+			current.log('sidebar.action', error);
+		});
 };
 
 /** Records the MCP registration result and posts the new state. */

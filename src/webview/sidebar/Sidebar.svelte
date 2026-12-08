@@ -3,6 +3,8 @@
 	import Button from '../ui/Button.svelte';
 	import Link from '../ui/Link.svelte';
 	import AgentCard from './AgentCard.svelte';
+	import DesignSkillsCard from './DesignSkillsCard.svelte';
+	import { DESIGN_SKILLS } from './designSkills';
 	import { SidebarBridge } from './sidebarBridge.svelte';
 
 	// The sidebar's container: owns the bridge and renders what the host last posted.
@@ -73,6 +75,10 @@
 			onCopyRule={() => bridge.post({ type: 'sidebar:copy-rule' })}
 		/>
 	{/if}
+	<DesignSkillsCard
+		skills={DESIGN_SKILLS}
+		onInstall={(skill) => bridge.post({ type: 'sidebar:install-skill', skill })}
+	/>
 	<footer class="footer">
 		<Link href={ISSUES_URL} icon="bug">Report an issue</Link>
 		<Link href={CHANGELOG_URL} icon="notes">Changelog</Link>

@@ -8,6 +8,7 @@ import {
 	OPEN_ARTBOARD_COMMAND,
 	OPEN_IN_NEW_WINDOW_COMMAND,
 	GET_STARTED_COMMAND,
+	INSTALL_DESIGN_SKILL_COMMAND,
 } from '../commands/commandIds';
 import { parseSidebarState } from '../webview/sidebar/sidebarMessages';
 import {
@@ -158,20 +159,38 @@ test('an entry-only update keeps the stored CLI; other agents stay as they were'
 });
 
 test('actionCommand maps each action to its command id', () => {
-	assert.equal(actionCommand({ type: 'sidebar:open' }), OPEN_ARTBOARD_COMMAND);
-	assert.equal(actionCommand({ type: 'sidebar:open-window' }), OPEN_IN_NEW_WINDOW_COMMAND);
-	assert.equal(actionCommand({ type: 'sidebar:copy-setup' }), COPY_AGENT_SETUP_COMMAND);
-	assert.equal(actionCommand({ type: 'sidebar:copy-rule' }), COPY_AGENT_RULE_COMMAND);
-	assert.equal(actionCommand({ type: 'sidebar:get-started' }), GET_STARTED_COMMAND);
-	assert.equal(
+	const run = (command: string) => ({ command, args: [] });
+	assert.deepEqual(actionCommand({ type: 'sidebar:open' }), run(OPEN_ARTBOARD_COMMAND));
+	assert.deepEqual(actionCommand({ type: 'sidebar:open-window' }), run(OPEN_IN_NEW_WINDOW_COMMAND));
+	assert.deepEqual(actionCommand({ type: 'sidebar:copy-setup' }), run(COPY_AGENT_SETUP_COMMAND));
+	assert.deepEqual(actionCommand({ type: 'sidebar:copy-rule' }), run(COPY_AGENT_RULE_COMMAND));
+	assert.deepEqual(actionCommand({ type: 'sidebar:get-started' }), run(GET_STARTED_COMMAND));
+	assert.deepEqual(
 		actionCommand({ type: 'sidebar:connect', agent: 'claude' }),
-		CONNECT_CLAUDE_CODE_COMMAND,
+		run(CONNECT_CLAUDE_CODE_COMMAND),
 	);
 });
 
 test.each(['__proto__', 'toString', 'nope'])('sidebar:connect for %s runs nothing', (agent) => {
 	assert.equal(actionCommand({ type: 'sidebar:connect', agent }), undefined);
 });
+
+test.each(['impeccable', 'frontend-design', 'web-design-guidelines'])(
+	'sidebar:install-skill for %s runs the install command with its id',
+	(skill) => {
+		assert.deepEqual(actionCommand({ type: 'sidebar:install-skill', skill }), {
+			command: INSTALL_DESIGN_SKILL_COMMAND,
+			args: [skill],
+		});
+	},
+);
+
+test.each(['__proto__', 'Impeccable', 'nope'])(
+	'sidebar:install-skill for %s runs nothing',
+	(skill) => {
+		assert.equal(actionCommand({ type: 'sidebar:install-skill', skill }), undefined);
+	},
+);
 
 test('a refresh: a failed read keeps the stored entry but still sets the CLI', () => {
 	const stored: SidebarStatus = { agents: { claude: { entry: 'current', cli: 'found' } } };

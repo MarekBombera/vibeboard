@@ -9,6 +9,9 @@ import { toOneLine } from '../webview/frame/frameMessages';
 export const firstWorkspaceFolder = (): vscode.WorkspaceFolder | undefined =>
 	vscode.workspace.workspaceFolders?.[0];
 
+export const trustedFolder = (): vscode.WorkspaceFolder | undefined =>
+	vscode.workspace.isTrusted ? firstWorkspaceFolder() : undefined;
+
 export const NO_FOLDER_MESSAGE =
 	'Open a workspace folder first. Vibeboard does not store designs without a folder.';
 

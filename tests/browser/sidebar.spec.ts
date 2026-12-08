@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
+import { creditLine, DESIGN_SKILLS } from '../../src/webview/sidebar/designSkills';
 import {
 	FULL_SIDEBAR_STATE,
 	isMessageOfType,
@@ -10,6 +11,7 @@ import {
 	sidebarCard,
 	sidebarCspViolations,
 	sidebarLink,
+	sidebarSkillsCard,
 } from './harness';
 
 // The sidebar webview view (12f) under its strict CSP and Cursor's dark theme.
@@ -235,13 +237,13 @@ test('a short view scrolls to the last row, and Tab brings its action into view'
 	await expect(last).toBeInViewport();
 });
 
-test('Tab order is Open, Get started, the card top to bottom, then the footer', async ({
+test('Tab order is Open, Get started, the cards top to bottom, then the footer', async ({
 	page,
 }) => {
 	await openSidebarHarness({ page });
 	await postSidebarState(page, FULL_SIDEBAR_STATE);
 	const names: string[] = [];
-	for (let presses = 0; presses < 12; presses += 1) {
+	for (let presses = 0; presses < 18; presses += 1) {
 		await page.keyboard.press('Tab');
 		names.push(
 			await page.evaluate(
@@ -263,7 +265,37 @@ test('Tab order is Open, Get started, the card top to bottom, then the footer', 
 		'Connect Copilot CLI',
 		'Copy rule for agents',
 		'Copy MCP setup',
+		'Impeccable on GitHub',
+		'Install Impeccable',
+		'Frontend Design on GitHub',
+		'Install Frontend Design',
+		'Web Design Guidelines on GitHub',
+		'Install Web Design Guidelines',
 		'Report an issue',
 		'Changelog',
 	]);
+});
+
+test('the Design skills card shows each skill with full credit before any state, and Install posts its id (13q)', async ({
+	page,
+}) => {
+	await openSidebarHarness({ page });
+	const card = sidebarSkillsCard(page);
+	await expect(card).toBeVisible();
+	const rows = card.getByRole('listitem');
+	await expect(rows).toHaveCount(3);
+	for (const [index, skill] of DESIGN_SKILLS.entries()) {
+		const row = rows.nth(index);
+		await expect(row.getByText(skill.name, { exact: true })).toBeVisible();
+		await expect(row.getByText(skill.license, { exact: true })).toBeVisible();
+		await expect(row.getByText(creditLine(skill), { exact: true })).toBeVisible();
+		await expect(
+			row.getByRole('link', { name: `${skill.name} on GitHub`, exact: true }),
+		).toHaveAttribute('href', skill.githubUrl);
+	}
+	await card.getByRole('button', { name: 'Install Impeccable', exact: true }).click();
+	const actions = (await sidebarActions(page)).filter(
+		(message) => !isMessageOfType(message, 'sidebar:ready'),
+	);
+	expect(actions).toEqual([{ type: 'sidebar:install-skill', skill: 'impeccable' }]);
 });

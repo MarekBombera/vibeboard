@@ -408,18 +408,21 @@ for (const [route, replace] of [
 	['a late document.open', replaceByDocOpen],
 	['a blob: self-navigation', replaceByBlobNavigation],
 ] as const) {
-	test(`a design that replaces its document by ${route} gets no key port; a reload does`, async ({
-		page,
-	}) => {
-		await openStage(page);
-		await pickElement(page, '#title');
-		const script = forgedScript(await lastPick(page, 'a'));
-		await (await frameOf(page, 'a')).evaluate(replace, { script });
-		await clickFrameTop(page);
-		await expect.poll(async () => (await frameOf(page, 'a')).title()).toBe('forged');
-		expect(await deletes(page)).toHaveLength(0);
-		await realDeleteAfterReload(page);
-	});
+	// F-468: load-sensitive (an iframe reload and a title poll); flaked in the full parallel run.
+	test(
+		`a design that replaces its document by ${route} gets no key port; a reload does`,
+		{ tag: '@serial' },
+		async ({ page }) => {
+			await openStage(page);
+			await pickElement(page, '#title');
+			const script = forgedScript(await lastPick(page, 'a'));
+			await (await frameOf(page, 'a')).evaluate(replace, { script });
+			await clickFrameTop(page);
+			await expect.poll(async () => (await frameOf(page, 'a')).title()).toBe('forged');
+			expect(await deletes(page)).toHaveLength(0);
+			await realDeleteAfterReload(page);
+		},
+	);
 }
 
 test('a design that calls document.open in its first parse gets no key port', async ({ page }) => {
@@ -456,19 +459,23 @@ const spamReady = (pick: FramePickMessage): void => {
 	}, 1);
 };
 
-test('the previous document cannot take the reload key port by spamming cd:ready', async ({
-	page,
-}) => {
-	await openStage(page);
-	await pickElement(page, '#title');
-	await (await frameOf(page, 'a')).evaluate(spamReady, await lastPick(page, 'a'));
-	await agentWrite(page, HTML.replace('Intro text', 'Agent text'), 2);
-	await page.waitForTimeout(300);
-	expect(await deletes(page)).toHaveLength(0);
-	await pickElement(page, '#title');
-	await page.keyboard.press('Backspace');
-	await expect.poll(async () => (await deletes(page)).length).toBe(1);
-});
+// F-468: load-sensitive (an agent write's reload under a cd:ready flood); flaked in the full
+// parallel run.
+test(
+	'the previous document cannot take the reload key port by spamming cd:ready',
+	{ tag: '@serial' },
+	async ({ page }) => {
+		await openStage(page);
+		await pickElement(page, '#title');
+		await (await frameOf(page, 'a')).evaluate(spamReady, await lastPick(page, 'a'));
+		await agentWrite(page, HTML.replace('Intro text', 'Agent text'), 2);
+		await page.waitForTimeout(300);
+		expect(await deletes(page)).toHaveLength(0);
+		await pickElement(page, '#title');
+		await page.keyboard.press('Backspace');
+		await expect.poll(async () => (await deletes(page)).length).toBe(1);
+	},
+);
 
 test('the toast names the element and lost comments; Undo posts one undo step', async ({
 	page,

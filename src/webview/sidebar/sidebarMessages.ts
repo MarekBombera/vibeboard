@@ -57,6 +57,11 @@ const sidebarActionSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('sidebar:copy-setup') }),
 	z.strictObject({ type: z.literal('sidebar:copy-rule') }),
 	z.strictObject({ type: z.literal('sidebar:get-started') }),
+	// 13q: a `DESIGN_SKILLS` id; the host looks it up and never types text from a message.
+	z.strictObject({
+		type: z.literal('sidebar:install-skill'),
+		skill: z.string().check(z.minLength(1), z.maxLength(32)),
+	}),
 ]);
 
 export type SidebarStateMessage = z.output<typeof sidebarStateSchema>;

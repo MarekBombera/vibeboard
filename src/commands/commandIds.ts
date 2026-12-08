@@ -36,6 +36,11 @@ export const COPY_STARTER_PROMPT_COMMAND = 'vibeboard.copyStarterPrompt' as cons
 
 export const GET_STARTED_COMMAND = 'vibeboard.getStarted' as const;
 
+export const DESIGN_SKILLS_COMMAND = 'vibeboard.designSkills' as const;
+
+// 13q: run from the sidebar's Install and the Design Skills list; hidden from the palette.
+export const INSTALL_DESIGN_SKILL_COMMAND = 'vibeboard.installDesignSkill' as const;
+
 // 13l, 13f2: the frame title's webview context menu; hidden from the palette.
 export const RENAME_FRAME_COMMAND = 'vibeboard.renameFrame' as const;
 

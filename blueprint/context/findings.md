@@ -423,3 +423,27 @@
 **Why it matters:** One `pnpm verify` run failed it at 5.8 s right after a browser run; it passes alone (3 s file) and the next full `pnpm verify` was green. Same load-sensitive pattern as F-66's recurrence. Pre-existing, not caused by 13n1.
 **Suggested fix:** Measure its time alone; if parsing 100-deep / wide documents is near the limit, shrink the fixture or give this one test an explicit timeout with a `ponytail:` note. A separate `/fix`.
 **Resolution:**
+
+### F-466 [P3] unverified - Typed `npx` install commands may meet the PowerShell execution policy on Windows
+
+**File:** src/webview/sidebar/designSkills.ts (`installCommand`)
+**Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** in a default Windows PowerShell terminal, `npx` resolves to `npx.ps1`, which a restricted execution policy blocks. The user runs the command themselves, and Connect's typed commands have the same exposure.
+**Suggested fix:** confirm on Windows at F5. If it is blocked, say so in the README, or type `npx.cmd` on Windows.
+**Resolution:**
+
+### F-467 [P3] unverified - The long install info message may be cut short in the notification
+
+**File:** src/commands/designSkills.ts:45-48
+**Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** the message holds the instruction, credit, license and GitHub path. If VS Code truncates it, the credit or link could be hidden. The button still opens the repo, and the sidebar row shows the full credit.
+**Suggested fix:** check at the batched F5 that the whole text is readable (expanded), or shorten it.
+**Resolution:**
+
+### F-468 [P2] fixed - Pre-existing: 13m's deleteElement.spec.ts flakes under the full parallel browser run
+
+**File:** tests/browser/deleteElement.spec.ts:366, :414
+**Found:** 2026-12-08 by /implement for 13q (full `pnpm test:browser`, two runs)
+**Why it matters:** each full run failed one different test in this spec: "the previous document cannot take the reload key port by spamming cd:ready" (a 5 s poll timeout, a 15.9 s test), then "a design that replaces its document by a blob: self-navigation gets no key port" (title `replaced`, not `forged`). A parallel failure skips the serial project (282 tests did not run). Alone, the spec passes 19 of 19, and the first test passes 3 of 3 with `--repeat-each 3`. 13q touches no panel, frame or edit code, so this is load timing in 13m's tests, not a 13q defect.
+**Suggested fix:** investigate in a separate `/fix`: tag the load-sensitive tests `@serial` (rule 09), or make their waits event-based.
+**Resolution:** Fixed 2026-12-08 in the 13q branch at Bombic's request: both load-sensitive tests (the `replaces its document` pair and `spamming cd:ready`) now take `{ tag: '@serial' }`, so the `serial` project runs them alone, after the rest (rule 09). On Bombic's instruction no check was run after the change, so it is not re-reviewed: the next full `pnpm test:browser` confirms it.
