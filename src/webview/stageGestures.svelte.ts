@@ -13,7 +13,9 @@ type GestureTarget = { id: string; kind: FrameGestureKind };
 // Stage's gesture glue: frame move / resize by pointer and keyboard, empty-stage drag pan, wheel.
 export class StageGestures {
 	readonly #viewport: () => HTMLDivElement | undefined;
-	readonly #onFrameGesture: (gesture: StageFrameGesture) => void;
+	// True when the gesture posted a frame:place.
+	readonly #onFrameGesture: (gesture: StageFrameGesture) => boolean;
+	readonly #onActivate: (id: string) => void;
 	readonly #onDragPan: (deltaX: number, deltaY: number) => void;
 	readonly #onWheel: (wheel: StageWheel) => void;
 
@@ -23,7 +25,10 @@ export class StageGestures {
 	// Cleared before 'end' / 'cancel' is reported, so the lostpointercapture after pointerup
 	// reports nothing. Only Escape reverts: a release outside the panel (capture lost) or a
 	// pointercancel commits the last preview.
-	#captured: (GestureTarget & { pointerId: number; element: Element }) | undefined = $state.raw();
+	// ctrlKey: a macOS Ctrl+click is a context-menu press with button 0; it never activates (13f2).
+	#captured:
+		| (GestureTarget & { pointerId: number; element: Element; ctrlKey: boolean })
+		| undefined = $state.raw();
 	// Plain fields on purpose: only the key handlers read them, so they need no reactivity.
 	readonly #heldArrows = new Set<string>();
 	#heldKind: FrameGestureKind | undefined;
@@ -31,16 +36,20 @@ export class StageGestures {
 	constructor({
 		viewport,
 		onFrameGesture,
+		onActivate,
 		onDragPan,
 		onWheel,
 	}: {
 		viewport: () => HTMLDivElement | undefined;
-		onFrameGesture: (gesture: StageFrameGesture) => void;
+		onFrameGesture: (gesture: StageFrameGesture) => boolean;
+		// 13f2: a title click (a primary press that moved nothing).
+		onActivate: (id: string) => void;
 		onDragPan: (deltaX: number, deltaY: number) => void;
 		onWheel: (wheel: StageWheel) => void;
 	}) {
 		this.#viewport = viewport;
 		this.#onFrameGesture = onFrameGesture;
+		this.#onActivate = onActivate;
 		this.#onDragPan = onDragPan;
 		this.#onWheel = onWheel;
 	}
@@ -75,7 +84,12 @@ export class StageGestures {
 			return;
 		}
 		event.currentTarget.setPointerCapture(event.pointerId);
-		this.#captured = { ...target, pointerId: event.pointerId, element: event.currentTarget };
+		this.#captured = {
+			...target,
+			pointerId: event.pointerId,
+			element: event.currentTarget,
+			ctrlKey: event.ctrlKey,
+		};
 		this.#onFrameGesture({
 			...target,
 			source: 'pointer',
@@ -100,13 +114,19 @@ export class StageGestures {
 		if (!this.#isCaptured(event, target)) {
 			return;
 		}
+		const ctrlPress = this.#captured?.ctrlKey === true;
 		this.#captured = undefined;
-		this.#onFrameGesture({
+		const placed = this.#onFrameGesture({
 			...target,
 			source: 'pointer',
 			phase: 'end',
 			...this.#viewportPoint(event),
 		});
+		// 13f2: a title press (only button 0 starts one) released without a move is a click. A
+		// resize handle, a pointercancel, a lost capture or a Ctrl press never activates.
+		if (!placed && !ctrlPress && target.kind === 'move' && event.type === 'pointerup') {
+			this.#onActivate(target.id);
+		}
 	};
 
 	// A label or handle removed mid-gesture (its frame was deleted) never gets lostpointercapture,

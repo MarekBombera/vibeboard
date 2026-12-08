@@ -22,10 +22,10 @@ Facts, not a roadmap. The ones most people meet are in the [README](../README.md
 ## Writes and locking
 
 - **Queue:** one process-wide MCP queue for every tool but `get_guide` (which touches no disk), reads included (`mcpQueue.ts`).
-- **Lock:** `update_artboard`, `edit_artboard`, panel edits and Undo / Redo (HTML + meta), and every `canvas.json` and `comments.json` read-modify-write run under a cross-process lock (`.vibeboard/.lock`, `workspaceLock.ts`) shared by every MCP process and the panel.
+- **Lock:** `update_artboard`, `edit_artboard`, panel edits and Undo / Redo (HTML + meta), `set_active_artboard` and the panel's title click or pick (`manifest.json`), and every `canvas.json` and `comments.json` read-modify-write run under a cross-process lock (`.vibeboard/.lock`, `workspaceLock.ts`) shared by every MCP process and the panel.
 - **Older server:** after an update, until Cursor is quit, the older MCP server keeps running (see **Updating in Cursor** above). A cursor-design server writes only to `.cursor-design/`. A stale server that still expects a root `artboards/` folder in `.vibeboard/` (a development build) fails on the `artboards` file there (`DISK_ERROR`) instead of writing artboards.
-- **Unlocked writes:** a write that skips the lock (an editor save or a hand edit) can still land between `update_artboard`'s compare and its write and be overwritten (`artboardFs.ts` ponytail). `manifest.json` writes from `set_artboard` and `set_active_artboard` take no lock: across windows the last writer wins (`artboardFs.ts`).
-- **Export:** export's meta refresh and manifest write run under the lock and re-read first, so the meta refresh no longer overwrites a newer locked meta write, and an unlocked `set_active_artboard` change is reverted only if it lands during the locked tail (`exportFs.ts`).
+- **Unlocked writes:** a write that skips the lock (an editor save or a hand edit) can still land between `update_artboard`'s compare and its write and be overwritten (`artboardFs.ts` ponytail). `set_artboard`'s `manifest.json` write takes no lock: across windows the last writer wins (`artboardFs.ts`).
+- **Export:** export's meta refresh and manifest write run under the lock and re-read first, so the meta refresh no longer overwrites a newer locked meta write; an unlocked `set_artboard` manifest write is reverted only if it lands during the locked tail (`exportFs.ts`).
 - **Failures:** failed multi-file writes leave partial files (no journal/rollback); orphan handoff dirs are never deleted. A hand-saved file that is not valid UTF-8 reads with U+FFFD in place of the bad bytes, and any successful write (`update_artboard`, `edit_artboard`, a panel edit) saves those replacements back.
 
 ## Artboards, handoff and comments

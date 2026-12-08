@@ -28,7 +28,9 @@ import {
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
+	SET_ACTIVE_ARTBOARD_TOOL,
 	SET_ARTBOARD_TOOL,
+	UPDATE_ARTBOARD_TOOL,
 } from './toolNames';
 
 type CapturedHandler = (args: Record<string, unknown>) => Promise<CallToolResult>;
@@ -595,6 +597,39 @@ test('set_artboard drops a stale height hint left by a deleted frame with the sa
 				await readFile(join(workspaceRoot, ...frameHeightsPathSegments(FIRST_PAGE_ID)), 'utf8'),
 			),
 			{ version: 1, heights: { side: 500 } },
+		);
+	});
+});
+
+test('MCP results carry activeSetBy and the renamed label; set_active_artboard stays { activeArtboardId }', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await createWith({ artboardId: 'pricing', title: 'Pricing' });
+		await createWith({ artboardId: 'other', title: 'Other' });
+		const setActive = await handlerFor(SET_ACTIVE_ARTBOARD_TOOL)({ artboardId: 'pricing' });
+		assert.equal(setActive.isError, false, textOf(setActive));
+		const { page: _page, ...setActiveBody } = bodyOf(setActive);
+		assert.deepEqual(setActiveBody, { activeArtboardId: 'pricing' });
+		assert.equal(bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).activeSetBy, 'agent');
+		const read = bodyOf(await handlerFor(READ_ARTBOARD_TOOL)({}));
+		assert.equal(read.activeSetBy, 'agent');
+		assert.equal(
+			bodyOf(await handlerFor(READ_ARTBOARD_TOOL)({ artboardId: 'other' })).activeSetBy,
+			null,
+		);
+
+		const updated = bodyOf(
+			await handlerFor(UPDATE_ARTBOARD_TOOL)({
+				artboardId: 'pricing',
+				html: '<p>v2</p>',
+				baseHash: read.hash,
+				title: 'Pricing v2',
+			}),
+		);
+		assert.equal(updated.label, 'Pricing v2');
+		assert.equal(
+			(await storedFrames(workspaceRoot)).find(({ id }) => id === 'pricing')?.label,
+			'Pricing v2',
 		);
 	});
 });

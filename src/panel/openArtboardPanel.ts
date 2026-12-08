@@ -6,6 +6,7 @@ import {
 	frameRequestType,
 	isArtboardEditAttempt,
 	isArtboardHistoryAttempt,
+	isFrameActivateAttempt,
 	isFrameHeightsAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
@@ -39,6 +40,7 @@ type ArtboardPanelHandlers = {
 	onViewState: () => void;
 	onFramePlace: (value: unknown) => void;
 	onFrameHeights: (value: unknown) => void;
+	onFrameActivate: (value: unknown) => void;
 	onEditRequest: (value: unknown) => void;
 	onHistoryRequest: (value: unknown) => void;
 	onCommentRequest: (value: unknown) => void;
@@ -173,6 +175,10 @@ export const openArtboardPanel = ({
 		}
 		if (isFrameHeightsAttempt(message)) {
 			handlers?.onFrameHeights(message);
+			return;
+		}
+		if (isFrameActivateAttempt(message)) {
+			handlers?.onFrameActivate(message);
 			return;
 		}
 		if (isArtboardHistoryAttempt(message)) {

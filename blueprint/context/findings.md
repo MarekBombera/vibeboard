@@ -390,3 +390,11 @@
 **Why it matters:** Fails about 1 in 5 alone (`--repeat-each 5`): the frame sends an extra 0x0 `cd:frame-height` before layout. Outside the 13g2 diff (frame-height code untouched); it reddens full `pnpm test:browser` runs at random.
 **Suggested fix:** `/fix` after 13g2: decide whether the runtime should skip a 0x0 report before first layout or the test should wait for the first non-zero report.
 **Resolution:**
+
+### F-415 [P3] unverified - A design script can forge cd:pick to mark its frame user-set
+
+**File:** src/webview/commentPicker.svelte.ts:294-306
+**Found:** 2026-12-08 by /audit re-review (scope: current; lenses: all) (found by: both)
+**Why it matters:** In Edit or Comment mode a design's own script can post a non-repost `cd:pick`, writing `activeSetBy: "user"` for its frame (and two such frames could alternate, each turn a locked manifest write). Same posture as every other forged `cd:*`; `pickCounts` blocks Interact mode and an unchanged id writes nothing.
+**Suggested fix:** None now; revisit if agents act on a forged "user" signal in practice (frame-side provenance is the upgrade path).
+**Resolution:**

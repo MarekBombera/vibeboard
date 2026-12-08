@@ -57,8 +57,15 @@ import {
 	canvasPathSegments,
 	manifestPathSegments,
 } from './layout';
+import * as layoutFs from './layoutFs';
 import { readStoredMeta } from './layoutFs';
 import { resolveOpenPage } from './openPage';
+
+// A seam for the set-active race: the last lock-free check can delete the file after it passes.
+vi.mock('./layoutFs', async (importOriginal) => {
+	const real = await importOriginal<typeof import('./layoutFs')>();
+	return { ...real, requireExactHtmlFileName: vi.fn(real.requireExactHtmlFileName) };
+});
 
 const tempRoots: string[] = [];
 
@@ -280,7 +287,7 @@ test('a corrupt manifest read by create or set-active logs one line each', async
 		});
 		assert.equal(readFailedLines(stderr, 'manifest.json'), 1);
 		await writeFile(manifestPath, '{not json', 'utf8');
-		await setActiveArtboard({ page, artboardId: 'hero' });
+		await setActiveArtboard({ page, artboardId: 'hero', setBy: 'agent' });
 		assert.equal(readFailedLines(stderr, 'manifest.json'), 2);
 	} finally {
 		stderr.mockRestore();
@@ -384,7 +391,11 @@ test('corrupt manifest still fails list and default read', async () => {
 	// set_active_artboard is the documented recovery: it overwrites the corrupt manifest.
 	const stderr = spyStderr();
 	try {
-		await setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'hero' });
+		await setActiveArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			artboardId: 'hero',
+			setBy: 'agent',
+		});
 	} finally {
 		stderr.mockRestore();
 	}
@@ -752,7 +763,11 @@ test('setActiveArtboard with a missing id is ARTBOARD_NOT_FOUND', async () => {
 		writeEnsurePanelMarker: false,
 	});
 	await assert.rejects(
-		setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'missing' }),
+		setActiveArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			artboardId: 'missing',
+			setBy: 'agent',
+		}),
 		(error: unknown) => {
 			assert.ok(error instanceof ArtboardNotFoundError);
 			assert.equal(error.code, 'ARTBOARD_NOT_FOUND');
@@ -784,7 +799,11 @@ test('setActiveArtboard requires an exact html file name', async () => {
 		assert.equal(foldedHtml, '<p>hero</p>');
 	}
 	await assert.rejects(
-		setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'Hero' }),
+		setActiveArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			artboardId: 'Hero',
+			setBy: 'agent',
+		}),
 		(error: unknown) => {
 			assert.ok(error instanceof ArtboardNotFoundError);
 			assert.equal(error.code, 'ARTBOARD_NOT_FOUND');
@@ -1148,4 +1167,193 @@ test('placeFrame and listArtboards never rewrite a corrupt or unsupported canvas
 		await assert.rejects(listArtboards({ page }), errorClass);
 		assert.equal(await readFile(canvasFileOf(workspaceRoot), 'utf8'), text);
 	}
+});
+
+const manifestOf = async (
+	workspaceRoot: string,
+): Promise<{
+	activeArtboardId: string;
+	activeSetBy?: string;
+	updatedAt: string;
+	lastExport?: unknown;
+}> =>
+	JSON.parse(
+		await readFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), 'utf8'),
+	) as { activeArtboardId: string; activeSetBy?: string; updatedAt: string; lastExport?: unknown };
+
+const writeManifestJson = async (workspaceRoot: string, fields: Record<string, unknown>) => {
+	await writeFile(
+		join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)),
+		JSON.stringify({
+			version: SCHEMA_VERSION,
+			workspaceFolder: workspaceRoot,
+			updatedAt: '2026-01-01T00:00:00.000Z',
+			...fields,
+		}),
+	);
+};
+
+test('setActiveArtboard records who set it and skips an unchanged write; create resets to agent', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createPlainArtboard(workspaceRoot, 'a');
+	await createPlainArtboard(workspaceRoot, 'b');
+	await exportArtboard({ page });
+	const { lastExport } = await manifestOf(workspaceRoot);
+	assert.ok(lastExport !== undefined);
+
+	assert.deepEqual(await setActiveArtboard({ page, artboardId: 'a', setBy: 'user' }), {
+		activeArtboardId: 'a',
+		changed: true,
+	});
+	const userSet = await manifestOf(workspaceRoot);
+	assert.equal(userSet.activeSetBy, 'user');
+	assert.deepEqual(userSet.lastExport, lastExport);
+	assert.deepEqual(await setActiveArtboard({ page, artboardId: 'a', setBy: 'user' }), {
+		activeArtboardId: 'a',
+		changed: false,
+	});
+	assert.equal((await manifestOf(workspaceRoot)).updatedAt, userSet.updatedAt);
+	assert.equal((await readArtboard({ page })).activeSetBy, 'user');
+	assert.equal((await readArtboard({ page, artboardId: 'b' })).activeSetBy, null);
+
+	await createPlainArtboard(workspaceRoot, 'c');
+	const created = await manifestOf(workspaceRoot);
+	assert.equal(created.activeArtboardId, 'c');
+	assert.equal(created.activeSetBy, 'agent');
+	assert.deepEqual(created.lastExport, lastExport);
+});
+
+test('setActiveArtboard as agent on a legacy manifest with the same id writes nothing', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createPlainArtboard(workspaceRoot, 'a');
+	await writeManifestJson(workspaceRoot, { activeArtboardId: 'a' });
+	const before = await readFile(
+		join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)),
+		'utf8',
+	);
+	assert.equal((await setActiveArtboard({ page, artboardId: 'a', setBy: 'agent' })).changed, false);
+	assert.equal(
+		await readFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), 'utf8'),
+		before,
+	);
+	assert.equal((await readArtboard({ page })).activeSetBy, 'agent');
+});
+
+test('setActiveArtboard re-checks the HTML under the lock: a delete after the fast check writes nothing', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createPlainArtboard(workspaceRoot, 'a');
+	await createPlainArtboard(workspaceRoot, 'b');
+	const before = await readFile(
+		join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)),
+		'utf8',
+	);
+	const realCheck = (await vi.importActual<typeof import('./layoutFs')>('./layoutFs'))
+		.requireExactHtmlFileName;
+	vi.mocked(layoutFs.requireExactHtmlFileName).mockImplementationOnce(
+		async (checkedPage, artboardId) => {
+			await realCheck(checkedPage, artboardId);
+			await rm(join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, artboardId)));
+		},
+	);
+	await assert.rejects(
+		setActiveArtboard({ page, artboardId: 'a', setBy: 'user' }),
+		(error: unknown) =>
+			error instanceof ArtboardNotFoundError && error.code === 'ARTBOARD_NOT_FOUND',
+	);
+	assert.equal(
+		await readFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), 'utf8'),
+		before,
+	);
+});
+
+test("export keeps a kept active id's setter and writes agent when it fills an empty one", async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createPlainArtboard(workspaceRoot, 'a');
+	await setActiveArtboard({ page, artboardId: 'a', setBy: 'user' });
+	await exportArtboard({ page });
+	assert.equal((await manifestOf(workspaceRoot)).activeSetBy, 'user');
+
+	await writeManifestJson(workspaceRoot, { activeArtboardId: '', activeSetBy: 'user' });
+	await exportArtboard({ page });
+	const filled = await manifestOf(workspaceRoot);
+	assert.notEqual(filled.activeArtboardId, '');
+	assert.equal(filled.activeSetBy, 'agent');
+});
+
+const updateTitle = async (
+	workspaceRoot: string,
+	artboardId: string,
+	title: string | undefined,
+): Promise<{ label?: string }> => {
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	const current = await readArtboard({ page, artboardId });
+	return updateArtboard({ page, artboardId, html: current.html, baseHash: current.hash, title });
+};
+
+const storedLabels = async (workspaceRoot: string): Promise<unknown[]> =>
+	(JSON.parse(await readFile(canvasFileOf(workspaceRoot), 'utf8')) as { frames: unknown[] }).frames;
+
+test('update_artboard title renames a label that still equals the old title, and nothing else', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	for (const id of ['a', 'b', 'c']) {
+		await createPlainArtboard(workspaceRoot, id);
+	}
+	await updateTitle(workspaceRoot, 'a', 'Pricing');
+	await placeFrame({ page, id: 'a', label: 'Pricing', x: 0, y: 0, group: 'Web' });
+	await placeFrame({ page, id: 'b', label: 'Hand named', x: 900, y: 0 });
+	await placeFrame({ page, id: 'c', label: 'c', x: 1800, y: 0 });
+	const before = await storedLabels(workspaceRoot);
+
+	assert.equal((await updateTitle(workspaceRoot, 'a', 'Pricing v2')).label, 'Pricing v2');
+	assert.equal((await updateTitle(workspaceRoot, 'b', 'Other')).label, 'Hand named');
+	const isA = (frame: unknown): boolean => (frame as { id: string }).id === 'a';
+	const after = await storedLabels(workspaceRoot);
+	assert.deepEqual(after.find(isA), { ...(before.find(isA) as object), label: 'Pricing v2' });
+	assert.deepEqual(
+		after.filter((frame) => !isA(frame)),
+		before.filter((frame) => !isA(frame)),
+	);
+
+	// An empty title means the id; an id-labelled frame takes a new title.
+	assert.equal((await updateTitle(workspaceRoot, 'a', '')).label, 'a');
+	assert.equal((await updateTitle(workspaceRoot, 'c', '')).label, 'c');
+	assert.equal((await updateTitle(workspaceRoot, 'c', 'Checkout')).label, 'Checkout');
+	assert.equal((await updateTitle(workspaceRoot, 'a', undefined)).label, undefined);
+	assert.deepEqual(
+		(await storedLabels(workspaceRoot))
+			.map((frame) => frame as { id: string; label: string })
+			.filter(({ id }) => id !== DEFAULT_ARTBOARD_ID)
+			.map(({ label }) => label),
+		['Hand named', 'Checkout', 'a'],
+	);
+});
+
+test('update_artboard title on an unplaced frame writes no canvas.json; a corrupt one still updates', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await createPlainArtboard(workspaceRoot, 'a');
+	await rm(canvasFileOf(workspaceRoot), { force: true });
+	assert.equal((await updateTitle(workspaceRoot, 'a', 'Fresh')).label, 'Fresh');
+	await assert.rejects(access(canvasFileOf(workspaceRoot)));
+
+	await writeFile(canvasFileOf(workspaceRoot), '{ not json');
+	const stderr = spyStderr();
+	try {
+		const result = await updateTitle(workspaceRoot, 'a', 'Broken');
+		assert.ok(!('label' in result));
+		assert.equal(
+			stderr.mock.calls.filter(([line]) => String(line).includes('canvas.json label rename'))
+				.length,
+			1,
+		);
+	} finally {
+		stderr.mockRestore();
+	}
+	assert.equal((await readArtboard({ page, artboardId: 'a' })).title, 'Broken');
+	assert.equal(await readFile(canvasFileOf(workspaceRoot), 'utf8'), '{ not json');
 });

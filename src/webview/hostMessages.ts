@@ -62,6 +62,7 @@ export type FramePlaceMessage = ChromeMessageOf<'frame:place'>;
 export type FramePlacement = FramePlaceMessage['base'];
 
 export type FrameHeightsMessage = ChromeMessageOf<'frame:heights'>;
+export type FrameActivateMessage = ChromeMessageOf<'frame:activate'>;
 
 export type CommentCreateMessage = ChromeMessageOf<'comment:create'>;
 

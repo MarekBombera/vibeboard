@@ -56,9 +56,12 @@
 		onViewportSize: (width: number, height: number) => void;
 		onIframe: ComponentProps<typeof Frame>['onIframe'];
 		onRenderError: ComponentProps<typeof Frame>['onRenderError'];
-		onFrameGesture: (gesture: StageFrameGesture) => void;
+		// True when the gesture posted a frame:place.
+		onFrameGesture: (gesture: StageFrameGesture) => boolean;
 		// Enter on a frame stop.
 		onFrameEnter: (id: string) => void;
+		// 13f2: a title click or Enter on a title makes that frame the active artboard.
+		onFrameActivate: (id: string) => void;
 		// A frame's label took focus: it becomes the stop.
 		onStopFocus: (id: string) => void;
 		// Viewport-local chrome above the frames and outlines: pins, the thread, the add popover.
@@ -100,6 +103,7 @@
 		onRenderError,
 		onFrameGesture,
 		onFrameEnter,
+		onFrameActivate,
 		onStopFocus,
 		children,
 	}: Props = $props();
@@ -150,6 +154,7 @@
 	const gestures = new StageGestures({
 		viewport: () => viewportElement,
 		onFrameGesture: (gesture) => onFrameGesture(gesture),
+		onActivate: (id) => onFrameActivate(id),
 		onDragPan: (deltaX, deltaY) => onDragPan(deltaX, deltaY),
 		onWheel: (wheel) => onWheel(wheel),
 	});
@@ -236,6 +241,7 @@
 			gestures.handleFrameKeydown(event, id, row === 'frame-nudge' ? 'move' : 'resize');
 		} else if (row === 'frame-enter') {
 			event.preventDefault();
+			onFrameActivate(id);
 			onFrameEnter(id);
 		} else if (row === 'frame-rename') {
 			event.preventDefault();

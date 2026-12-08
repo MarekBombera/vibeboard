@@ -257,7 +257,12 @@ export const deleteArtboard = async ({
 			}
 			if (wasActive) {
 				await afterCommit(`frame ${resolvedId} manifest`, () =>
-					writeManifestActive({ page, artboardId: activeAfterDelete, existing: manifest }),
+					writeManifestActive({
+						page,
+						artboardId: activeAfterDelete,
+						existing: manifest,
+						setBy: 'agent',
+					}),
 				);
 			}
 			return {
@@ -414,7 +419,8 @@ export const restoreArtboard = async ({
 					activeId === '' ||
 					(record.wasActive && activeId === record.activeAfterDelete)
 				) {
-					await writeManifestActive({ page, artboardId, existing: manifest });
+					// Never user-set, even after an Undo: the user's own click sets that (13f2).
+					await writeManifestActive({ page, artboardId, existing: manifest, setBy: 'agent' });
 				}
 			});
 			await afterCommit(`frame ${artboardId} bundle removal`, async () => {

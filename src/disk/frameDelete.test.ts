@@ -192,9 +192,24 @@ test('a non-active delete keeps the active id; restore leaves an active id set m
 	assert.equal(await activeId(page), 'hero');
 	await deleteArtboard({ page, artboardId: 'hero', now: NOW });
 	await createArtboard({ page, artboardId: 'other', html: '<p/>', writeEnsurePanelMarker: false });
-	await setActiveArtboard({ page, artboardId: 'other' });
+	await setActiveArtboard({ page, artboardId: 'other', setBy: 'agent' });
 	await restoreArtboard({ page, deletionId: HERO_BUNDLE });
 	assert.equal(await activeId(page), 'other');
+});
+
+test('deleting the user-set active frame and restoring it both store agent', async () => {
+	const page = await makePage();
+	const setBy = async (): Promise<unknown> =>
+		(JSON.parse(await pageFile(page, manifestPathSegments(page.pageId))) as Record<string, unknown>)
+			.activeSetBy;
+	await setActiveArtboard({ page, artboardId: 'hero', setBy: 'user' });
+	await deleteArtboard({ page, artboardId: 'hero', now: NOW });
+	assert.equal(await activeId(page), 'pricing');
+	assert.equal(await setBy(), 'agent');
+	await setActiveArtboard({ page, artboardId: 'pricing', setBy: 'user' });
+	await restoreArtboard({ page, deletionId: HERO_BUNDLE });
+	assert.equal(await activeId(page), 'hero');
+	assert.equal(await setBy(), 'agent');
 });
 
 test('a stale baseHash or a corrupt canvas.json refuses the delete with nothing written', async () => {

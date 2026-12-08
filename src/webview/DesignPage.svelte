@@ -381,6 +381,7 @@
 <Toolbar
 	{pagesMenu}
 	artboardId={canvas.artboardId}
+	artboardLabel={frameLabel(canvas.frames, canvas.artboardId)}
 	generation={canvas.generation}
 	{handoffStale}
 	zoom={canvas.committedView?.zoom ?? 1}
@@ -485,6 +486,7 @@
 		onRenderError={handleRenderError}
 		onFrameGesture={canvas.handleFrameGesture}
 		onFrameEnter={keys.enterFrame}
+		onFrameActivate={canvas.activateFrame}
 		onStopFocus={canvas.setStop}
 	>
 		<Pins

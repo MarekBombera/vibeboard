@@ -1,13 +1,20 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import {
+	boxOf,
 	canvasUpdated,
+	centerOf,
+	clickAt,
+	clickChrome,
+	commentButton,
 	editFrame,
+	frameElementBox,
 	enterEditMode,
 	inspector,
 	lastRequest,
 	nextAnimationFrame,
 	openHarness,
+	picksOf,
 	postToChrome,
 	requestsOf,
 	untilHeightReported,
@@ -248,4 +255,79 @@ test('deleting the last frame keeps the empty stage and its Undo toast up', asyn
 	await expect(toast(page)).toBeVisible();
 	await toast(page).getByRole('button', { name: 'Dismiss' }).click();
 	await expect(page.locator('.viewport')).toBeHidden();
+});
+
+// 13f2: which user actions post frame:activate. The host dedups, so the chrome posts every one.
+const activations = (page: Page): Promise<Record<string, unknown>[]> =>
+	requestsOf(page, 'frame:activate');
+
+test('a title click and Enter on a title post frame:activate; a drag, a handle press, a right-click and a Ctrl+click post none', async ({
+	page,
+}) => {
+	await openStage(page);
+	const title = centerOf(await boxOf(labelOf(page, 'b')));
+	await clickAt(page, title);
+	await expect
+		.poll(() => activations(page))
+		.toEqual([{ type: 'frame:activate', pageId: 'page-1', id: 'b' }]);
+
+	// A drag moves the frame instead.
+	await page.mouse.move(title.x, title.y);
+	await page.mouse.down();
+	await page.mouse.move(title.x + 40, title.y + 20, { steps: 8 });
+	await page.mouse.up();
+	await lastRequest(page, 'frame:place');
+	// A resize handle pressed and released in place.
+	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
+	await page.mouse.move(handle.x, handle.y);
+	await page.mouse.down();
+	await page.mouse.up();
+	// A right-click opens the context menu.
+	const menuAt = centerOf(await boxOf(labelOf(page, 'a')));
+	await page.mouse.click(menuAt.x, menuAt.y, { button: 'right' });
+	// A macOS Ctrl+click is a context-menu press with button 0.
+	await page.keyboard.down('Control');
+	await page.mouse.click(menuAt.x, menuAt.y);
+	await page.keyboard.up('Control');
+	await nextAnimationFrame(page);
+	expect(await activations(page)).toHaveLength(1);
+
+	await labelOf(page, 'a').focus();
+	await page.keyboard.press('Enter');
+	await expect.poll(() => activations(page)).toHaveLength(2);
+	expect((await activations(page))[1]).toEqual({
+		type: 'frame:activate',
+		pageId: 'page-1',
+		id: 'a',
+	});
+});
+
+test('an Edit-mode pick in the second frame posts frame:activate for that frame', async ({
+	page,
+}) => {
+	await openStage(page);
+	await enterEditMode(page);
+	await clickAt(page, centerOf(await frameElementBox({ page, frameId: 'b', selector: '#title' })));
+	await expect
+		.poll(() => activations(page))
+		.toEqual([{ type: 'frame:activate', pageId: 'page-1', id: 'b' }]);
+});
+
+test('a Parent step posts no frame:activate; a later Comment-mode pick posts one', async ({
+	page,
+}) => {
+	await openStage(page);
+	await enterEditMode(page);
+	await clickAt(page, centerOf(await frameElementBox({ page, frameId: 'b', selector: '#title' })));
+	await expect.poll(() => activations(page)).toHaveLength(1);
+
+	const before = (await picksOf(page, 'b')).length;
+	await clickChrome(inspector(page).getByRole('button', { name: 'Select parent element' }));
+	await expect.poll(async () => (await picksOf(page, 'b')).length).toBeGreaterThan(before);
+	await nextAnimationFrame(page);
+	expect(await activations(page)).toHaveLength(1);
+
+	await clickChrome(commentButton(page));
+	await clickAt(page, centerOf(await frameElementBox({ page, frameId: 'b', selector: '#title' })));
+	await expect.poll(() => activations(page)).toHaveLength(2);
 });

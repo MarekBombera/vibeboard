@@ -225,14 +225,13 @@ for (const theme of THEMES) {
 
 		await text('body text (card body)', `${item('h-title')} .body`);
 		await text('body text (card author)', `${item('h-title')} .author`);
-		await text('body text (toolbar artboard id)', '.bar .artboard-id');
+		await text('body text (toolbar frame label)', '.bar .artboard-label');
 		await text('body text (target chip element)', `${item('h-title')} .element`);
 		await text('fg-2 text (relative time)', `${item('h-title')} time`);
 		await text('fg-2 text (target chip frame)', `${item('h-title')} .frame`);
 		await text('fg-2 text (resolved comment body)', `${item('h-f2')} .body`);
 		await text('fg-2 text (panel summary)', 'aside .summary');
 		await text('fg-2 text (panel group heading)', 'aside .section-title');
-		await text('fg-2 text (toolbar generation)', '.bar .generation');
 		await text('fg-2 text (frame size)', '.label-size');
 		await text('fg-2 text (stage group heading)', '.heading');
 		await text('badge label (open status)', `${item('h-title')} .head .badge`);

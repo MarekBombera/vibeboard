@@ -42,6 +42,7 @@ import {
 import type {
 	ArtboardEditedMessage,
 	CanvasUpdatedMessage,
+	FrameActivateMessage,
 	FrameHeightsMessage,
 	FramePlacement,
 	FramePlaceMessage,
@@ -93,7 +94,7 @@ export class CanvasState {
 	readonly iframes = new Map<string, HTMLIFrameElement>();
 	// The page this state belongs to ('' is "no page"); only the saved stage view is matched to it.
 	readonly #pageId: string;
-	readonly #post: PagePost<FramePlaceMessage | FrameHeightsMessage>;
+	readonly #post: PagePost<FramePlaceMessage | FrameHeightsMessage | FrameActivateMessage>;
 	// The saved view, only when it is this page's: another page's fits all instead.
 	readonly #savedView: StageView | undefined;
 	#stageView: StageView;
@@ -161,7 +162,7 @@ export class CanvasState {
 		post,
 	}: {
 		pageId: string;
-		post: PagePost<FramePlaceMessage | FrameHeightsMessage>;
+		post: PagePost<FramePlaceMessage | FrameHeightsMessage | FrameActivateMessage>;
 	}) {
 		this.#pageId = pageId;
 		this.#post = post;
@@ -270,6 +271,12 @@ export class CanvasState {
 		// The host posts this after the answering canvas:updated of a failed frame:place,
 		// which is how a failure that leaves disk equal to base drops the preview.
 		this.gesture = failFrameGesture(this.gesture);
+	};
+
+	// 13f2: the one frame:activate sender (title click, Enter on a title, a new pick). No chrome-side
+	// dedup; the host writes only when the active frame or setter changes.
+	activateFrame = (id: string): void => {
+		this.#post({ type: 'frame:activate', id });
 	};
 
 	sendToFrame = (frameId: string, message: ChromeFrameMessage): void => {
@@ -399,7 +406,8 @@ export class CanvasState {
 		return frame === undefined ? undefined : { x: frame.x, y: frame.y, width: frame.width };
 	};
 
-	handleFrameGesture = (event: StageFrameGesture): void => {
+	// True when the step posted a frame:place (StageGestures tells a title click from a drag by it).
+	handleFrameGesture = (event: StageFrameGesture): boolean => {
 		const step = stepFrameGesture({
 			gesture: this.gesture,
 			event,
@@ -407,9 +415,11 @@ export class CanvasState {
 			view: this.#stageView,
 		});
 		this.gesture = step.gesture;
-		if (step.commit !== undefined) {
-			this.#post(step.commit);
+		if (step.commit === undefined) {
+			return false;
 		}
+		this.#post(step.commit);
+		return true;
 	};
 
 	handleViewportSize = (width: number, height: number): void => {

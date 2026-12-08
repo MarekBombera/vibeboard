@@ -17,6 +17,8 @@
 		// no frames or a load error must still switch.
 		pagesMenu: Snippet;
 		artboardId: string;
+		// The active frame's label, else its id.
+		artboardLabel: string;
 		generation: string;
 		handoffStale: boolean;
 		zoom: number;
@@ -35,6 +37,7 @@
 	let {
 		pagesMenu,
 		artboardId,
+		artboardLabel,
 		generation,
 		handoffStale,
 		zoom,
@@ -74,15 +77,19 @@
 <header class="bar">
 	{@render pagesMenu()}
 	<span class="divider"></span>
-	<span class="artboard">
+	<!-- 13f2: the label is what the user named; the id and gen stay in the tooltip and for readers. -->
+	<span
+		class="artboard"
+		title={artboardId === '' ? undefined : `id ${artboardId}${generation === '' ? '' : ` · gen ${generation}`}`}
+	>
 		<Icon name="artboard" />
 		{#if artboardId === ''}
 			No artboard
 		{:else}
-			<span class="artboard-id">{artboardId}</span>
-		{/if}
-		{#if generation !== ''}
-			<span class="generation">gen {generation}</span>
+			<span class="artboard-label">{artboardLabel}</span>
+			<span class="visually-hidden"
+				>, id {artboardId}{generation === '' ? '' : `, generation ${generation}`}</span
+			>
 		{/if}
 	</span>
 	<!-- A live region must exist before its content, so it stays mounted and toggles hidden. -->
@@ -173,15 +180,10 @@
 		min-width: 0;
 		color: var(--cd-fg-2);
 	}
-	.artboard-id {
+	.artboard-label {
 		overflow: hidden;
 		color: var(--cd-fg);
 		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.generation {
-		font-size: var(--cd-fs-sm);
-		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 	.divider {

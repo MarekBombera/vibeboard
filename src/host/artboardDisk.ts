@@ -44,7 +44,7 @@ const initializeDefaultArtboard = async (page: PageLocation): Promise<void> => {
 		if (!(error instanceof ArtboardExistsError)) {
 			throw error;
 		}
-		await setActiveArtboard({ page, artboardId: DEFAULT_ARTBOARD_ID });
+		await setActiveArtboard({ page, artboardId: DEFAULT_ARTBOARD_ID, setBy: 'agent' });
 	}
 };
 
@@ -293,5 +293,47 @@ export const saveFrameHeightsFromChrome = async ({
 		await writeFrameHeightsFile(page, merged);
 	} catch (error: unknown) {
 		ports.log('artboardDisk.saveFrameHeights', error);
+	}
+};
+
+// The panel's frame:activate (13f2): the user's title click, Enter or new pick makes that frame the
+// page's active artboard, set by 'user'. Never answers; resolves true only when the manifest
+// changed, so the caller refreshes then (an unchanged double click or re-pick refreshes nothing).
+// Never rejects.
+// ponytail: a failure (WORKSPACE_BUSY, a gone frame or page, a disk error) is only logged, so a
+// lost click shows as an unchanged toolbar. Upgrade path: answer it with a ui:error.
+export const activateFrameFromChrome = async ({
+	value,
+	ports,
+}: {
+	value: unknown;
+	ports: PanelPorts;
+}): Promise<boolean> => {
+	try {
+		const checked = checkedPanelMessage({
+			value,
+			type: 'frame:activate',
+			malformedMessage: '',
+			refuse: (_message, error) => {
+				ports.log('artboardDisk.activateFrame', error);
+			},
+			ports,
+		});
+		if (checked === undefined) {
+			return false;
+		}
+		const page = await resolveRequestedPage({
+			workspaceRoot: checked.workspaceRoot,
+			pageId: checked.message.pageId,
+		});
+		const { changed } = await setActiveArtboard({
+			page,
+			artboardId: checked.message.id,
+			setBy: 'user',
+		});
+		return changed;
+	} catch (error: unknown) {
+		ports.log('artboardDisk.activateFrame', error);
+		return false;
 	}
 };

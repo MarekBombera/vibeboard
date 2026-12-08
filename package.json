@@ -204,6 +204,11 @@
 				"command": "vibeboard.deleteFrame",
 				"title": "Delete Frame",
 				"category": "Vibeboard"
+			},
+			{
+				"command": "vibeboard.copyFrameReference",
+				"title": "Copy Frame Reference",
+				"category": "Vibeboard"
 			}
 		],
 		"menus": {
@@ -247,6 +252,10 @@
 				{
 					"command": "vibeboard.deleteFrame",
 					"when": "false"
+				},
+				{
+					"command": "vibeboard.copyFrameReference",
+					"when": "false"
 				}
 			],
 			"webview/context": [
@@ -259,6 +268,11 @@
 					"command": "vibeboard.deleteFrame",
 					"when": "webviewId == 'vibeboard.artboard' && webviewSection == 'frameTitle'",
 					"group": "frame@2"
+				},
+				{
+					"command": "vibeboard.copyFrameReference",
+					"when": "webviewId == 'vibeboard.artboard' && webviewSection == 'frameTitle'",
+					"group": "frame@3"
 				}
 			]
 		},

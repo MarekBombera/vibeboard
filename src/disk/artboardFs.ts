@@ -7,6 +7,7 @@ import {
 	computePlacement,
 	frameBoxHeight,
 	overlapsOf,
+	defaultLabel,
 	placeCanvasFrame,
 	resolveCanvasFrames,
 	serializeCanvasLayout,
@@ -61,8 +62,10 @@ import {
 	writeUtf8,
 } from './layoutFs';
 import {
+	type ActiveSetBy,
 	type ArtboardManifest,
 	type ArtboardMeta,
+	effectiveActiveSetBy,
 	parseArtboardId,
 	serializeManifest,
 	serializeMeta,
@@ -105,6 +108,8 @@ export type UpdateArtboardResult = {
 	hash: string;
 	title: string;
 	viewport: string;
+	// Only with `title`: the frame's label after the call (13f2); absent when canvas.json failed.
+	label?: string;
 };
 
 export type ReadArtboardArgs = {
@@ -121,6 +126,8 @@ export type ReadArtboardResult = {
 	html: string;
 	updatedAt: string;
 	active: boolean;
+	// The page's effectiveActiveSetBy when this is the active artboard, else null (13f2).
+	activeSetBy: ActiveSetBy | null;
 };
 
 export type PlaceFrameArgs = {
@@ -157,6 +164,7 @@ export type PlacedFrame = Omit<CanvasFrame, 'id'>;
 export type SetActiveArtboardArgs = {
 	page: PageLocation;
 	artboardId: string;
+	setBy: ActiveSetBy;
 };
 
 // No page-folder mkdir anywhere else, so no page-scoped write recreates a missing page.
@@ -179,14 +187,17 @@ export const writeManifestActive = async ({
 	page,
 	artboardId,
 	existing,
+	setBy,
 }: {
 	page: PageLocation;
 	artboardId: string;
 	existing: ArtboardManifest | undefined;
+	setBy: ActiveSetBy;
 }): Promise<void> => {
 	const manifest: ArtboardManifest = {
 		version: SCHEMA_VERSION,
 		activeArtboardId: artboardId,
+		activeSetBy: setBy,
 		workspaceFolder: existing?.workspaceFolder ?? page.workspaceRoot,
 		updatedAt: new Date().toISOString(),
 	};
@@ -260,7 +271,12 @@ export const createArtboard = async ({
 	// (effectiveArtboardMeta); a failed manifest or marker write leaves it inactive and unopened.
 	// Upgrade path: unlink the HTML when a later write fails.
 	await writeUtf8({ ...metaLayout, contents: serializeMeta(meta) });
-	await writeManifestActive({ page, artboardId: resolvedId, existing: existingManifest });
+	await writeManifestActive({
+		page,
+		artboardId: resolvedId,
+		existing: existingManifest,
+		setBy: 'agent',
+	});
 
 	let panelEnsured = false;
 	if (writeEnsurePanelMarker) {
@@ -351,15 +367,69 @@ export const updateArtboard = async ({
 				),
 				contents: serializeMeta(nextMeta),
 			});
-			return {
+			const result: UpdateArtboardResult = {
 				artboardId: resolvedId,
 				generation: nextMeta.generation,
 				hash: nextMeta.hash,
 				title: nextMeta.title,
 				viewport: nextMeta.viewport,
 			};
+			if (title !== undefined) {
+				const label = await renameDefaultLabel({
+					page,
+					artboardId: resolvedId,
+					oldTitle: currentMeta.title,
+					title,
+				});
+				if (label !== undefined) {
+					result.label = label;
+				}
+			}
+			return result;
 		},
 	});
+};
+
+// update_artboard's title rename (13f2): the stored label follows the title only while it still
+// equals the label the old title gave. Maps the parsed entries, so no other frame is touched or
+// pinned. Runs under updateArtboard's lock. Returns the label after the call.
+const renameDefaultLabel = async ({
+	page,
+	artboardId,
+	oldTitle,
+	title,
+}: {
+	page: PageLocation;
+	artboardId: string;
+	oldTitle: string;
+	title: string;
+}): Promise<string | undefined> => {
+	const nextLabel = defaultLabel(title, artboardId);
+	try {
+		const layout = await readCanvasLayoutFile(page);
+		const stored = layout.frames.find(({ id }) => id === artboardId);
+		if (stored === undefined) {
+			return nextLabel;
+		}
+		if (stored.label !== defaultLabel(oldTitle, artboardId) || stored.label === nextLabel) {
+			return stored.label;
+		}
+		await writeUtf8({
+			...workspaceLayoutFile(page.workspaceRoot, canvasPathSegments(page.pageId)),
+			contents: serializeCanvasLayout({
+				...layout,
+				frames: layout.frames.map((frame) =>
+					frame.id === artboardId ? { ...frame, label: nextLabel } : frame,
+				),
+			}),
+		});
+		return nextLabel;
+	} catch (error: unknown) {
+		// ponytail: the HTML and meta are written, so a bad canvas.json never fails the update; the
+		// label stays stale until a place_frame({ label }). Upgrade path: report it as a warning.
+		logStderr(`${canvasPathSegments(page.pageId).join('/')} label rename`, error);
+		return undefined;
+	}
 };
 
 export const readArtboardWithStoredMeta = async ({
@@ -380,6 +450,7 @@ export const readArtboardWithStoredMeta = async ({
 	const html = await requireArtboardHtml(page, resolvedId);
 	const storedMeta = await readStoredMeta(page, resolvedId);
 	const meta = effectiveArtboardMeta({ html, meta: storedMeta, artboardId: resolvedId });
+	const active = manifest?.activeArtboardId === resolvedId;
 	return {
 		read: {
 			artboardId: resolvedId,
@@ -389,7 +460,8 @@ export const readArtboardWithStoredMeta = async ({
 			viewport: meta.viewport,
 			html,
 			updatedAt: meta.updatedAt,
-			active: manifest?.activeArtboardId === resolvedId,
+			active,
+			activeSetBy: active ? effectiveActiveSetBy(manifest) : null,
 		},
 		storedMeta,
 	};
@@ -569,15 +641,28 @@ export const placeNewFrame = async ({
 		},
 	});
 
+// Takes the lock: never call it inside withWorkspaceLock. The checks before the lock refuse fast
+// and keep a missing id from creating .vibeboard/ through the lock's mkdir.
 export const setActiveArtboard = async ({
 	page,
 	artboardId,
-}: SetActiveArtboardArgs): Promise<{ activeArtboardId: string }> => {
+	setBy,
+}: SetActiveArtboardArgs): Promise<{ activeArtboardId: string; changed: boolean }> => {
 	const resolvedId = parseArtboardId(artboardId);
 	await assertLayoutDirsOwned(page);
 	await requireHtmlFile(page, resolvedId);
 	await requireExactHtmlFileName(page, resolvedId);
-	const existing = await readManifestFileLenient(page);
-	await writeManifestActive({ page, artboardId: resolvedId, existing });
-	return { activeArtboardId: resolvedId };
+	return withWorkspaceLock({
+		workspaceRoot: page.workspaceRoot,
+		operation: async () => {
+			// A delete may have landed since the checks above.
+			await requireHtmlFile(page, resolvedId);
+			const existing = await readManifestFileLenient(page);
+			if (existing?.activeArtboardId === resolvedId && effectiveActiveSetBy(existing) === setBy) {
+				return { activeArtboardId: resolvedId, changed: false };
+			}
+			await writeManifestActive({ page, artboardId: resolvedId, existing, setBy });
+			return { activeArtboardId: resolvedId, changed: true };
+		},
+	});
 };

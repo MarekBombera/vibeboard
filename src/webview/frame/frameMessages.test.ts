@@ -205,6 +205,7 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'artboard:ready': true,
 	'frame:place': true,
 	'frame:heights': true,
+	'frame:activate': true,
 	'comment:create': true,
 	'comment:reply': true,
 	'comment:set-status': true,

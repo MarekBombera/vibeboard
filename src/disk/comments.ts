@@ -1,4 +1,5 @@
 import { readArtboardWithStoredMeta } from './artboardFs';
+import { defaultLabel } from './canvasLayout';
 import { type CommentView, withCommentViews } from './commentViews';
 import { matchCommentTarget, parseArtboardDocument, targetAgrees } from './commentTarget';
 import {
@@ -102,10 +103,10 @@ const throwNotFound = (): never => {
 	throw new CommentNotFoundError();
 };
 
-const artboardLabel = (title: string, frameId: string): string => {
-	const source = title === '' ? frameId : title;
-	return source.replace(/[\p{Cc}\u2028\u2029]/gu, ' ').slice(0, MAX_PICK_TEXT_CHARS);
-};
+const artboardLabel = (title: string, frameId: string): string =>
+	defaultLabel(title, frameId)
+		.replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
+		.slice(0, MAX_PICK_TEXT_CHARS);
 
 export const addComment = async ({
 	page,

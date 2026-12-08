@@ -30,7 +30,9 @@ import {
 	DEFAULT_ARTBOARD_ID,
 	VIBEBOARD_README_TEXT,
 	FIRST_PAGE_ID,
+	LOCK_FILE,
 	PROJECT_SCHEMA_VERSION,
+	VIBEBOARD_DIR,
 	artboardHtmlPathSegments,
 	artboardsDirSegments,
 	artboardsTombstoneSegments,
@@ -48,6 +50,7 @@ import { UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapshot';
 import { PAGE_GONE_MESSAGE } from './panelRequestCopy';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
+	activateFrameFromChrome,
 	initAndLoadArtboard,
 	placeFrameFromChrome,
 	readActiveArtboardFromDisk,
@@ -502,3 +505,59 @@ test('frame:heights keeps a __proto__ frame height', async () => {
 		'{\n  "version": 1,\n  "heights": {\n    "__proto__": 500,\n    "hero": 640\n  }\n}\n',
 	);
 });
+
+// 13f2: the user's title click or pick. The host's compare under the lock is the only dedup.
+test('frame:activate stores activeSetBy "user" on the requested page; an unchanged repeat reports no change', async () => {
+	await buildTwoPages();
+	const activate = { type: 'frame:activate', pageId: FIRST_PAGE_ID, id: 'hero' };
+	// The agent's new frame is active, set by 'agent'.
+	await createArtboard({
+		page: pageAt(FIRST_PAGE_ID),
+		artboardId: 'side',
+		html: HERO_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	assert.equal(await activateFrameFromChrome({ value: activate, ports }), true);
+	const manifest = await readFile(manifestPath(FIRST_PAGE_ID), 'utf8');
+	const { activeArtboardId, activeSetBy } = JSON.parse(manifest) as Record<string, unknown>;
+	assert.deepEqual(
+		{ activeArtboardId, activeSetBy },
+		{ activeArtboardId: 'hero', activeSetBy: 'user' },
+	);
+	// A double click or the pick after Enter: nothing written, so the caller refreshes nothing.
+	assert.equal(await activateFrameFromChrome({ value: activate, ports }), false);
+	assert.equal(await readFile(manifestPath(FIRST_PAGE_ID), 'utf8'), manifest);
+	assert.equal(ports.postAnswer.mock.calls.length, 0);
+	assert.equal(ports.postSnapshot.mock.calls.length, 0);
+	assert.equal(ports.log.mock.calls.length, 0);
+});
+
+test('frame:activate for a missing frame, a malformed message or a busy lock logs and writes nothing', async () => {
+	await buildTwoPages();
+	const before = await readTree();
+	for (const value of [
+		{ type: 'frame:activate', pageId: FIRST_PAGE_ID, id: 'gone' },
+		{ type: 'frame:activate', pageId: FIRST_PAGE_ID, id: 'hero', requestId: 'r-1' },
+	]) {
+		assert.equal(await activateFrameFromChrome({ value, ports }), false);
+	}
+	assert.deepEqual(logScopes(), ['artboardDisk.activateFrame', 'artboardDisk.activateFrame']);
+	assert.deepEqual(await readTree(), before);
+
+	// Another writer holds the lock: WORKSPACE_BUSY after the wait, logged only.
+	await writeFile(join(root, VIBEBOARD_DIR, LOCK_FILE), 'held', 'utf8');
+	assert.equal(
+		await activateFrameFromChrome({
+			value: { type: 'frame:activate', pageId: FIRST_PAGE_ID, id: 'hero' },
+			ports,
+		}),
+		false,
+	);
+	assert.equal(logScopes().length, 3);
+	assert.equal(
+		(ports.log.mock.calls[2]?.[1] as { code?: string } | undefined)?.code,
+		'WORKSPACE_BUSY',
+	);
+	assert.equal(ports.postAnswer.mock.calls.length, 0);
+	assert.equal(ports.postSnapshot.mock.calls.length, 0);
+}, 10_000);

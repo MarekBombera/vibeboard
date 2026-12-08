@@ -313,7 +313,7 @@ test('unreadable meta maps generation to 0 and keeps the active flag', async () 
 		const activeFlags = async (): Promise<boolean[]> =>
 			(await listArtboards({ page })).artboards.map((entry) => entry.active);
 		assert.deepEqual(await activeFlags(), [false, true]);
-		await setActiveArtboard({ page, artboardId: 'hero' });
+		await setActiveArtboard({ page, artboardId: 'hero', setBy: 'agent' });
 		assert.deepEqual(await activeFlags(), [true, false]);
 	} finally {
 		stderr.mockRestore();
@@ -505,4 +505,24 @@ test('handoffStale stays off once every exported frame is deleted', async () => 
 	const view = await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	assert.deepEqual(view.frames, []);
 	assert.equal(view.handoffStale, false);
+});
+
+test('listArtboards activeSetBy: null with no active id, agent when the field is absent, user', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	const manifestPath = join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID));
+	await createArtboard({ page, artboardId: 'hero', html: '<p/>', writeEnsurePanelMarker: false });
+	const writeManifest = (fields: Record<string, unknown>) =>
+		writeFile(
+			manifestPath,
+			JSON.stringify({ version: 1, workspaceFolder: workspaceRoot, updatedAt: 'x', ...fields }),
+		);
+	await writeManifest({ activeArtboardId: '', activeSetBy: 'user' });
+	assert.equal((await listArtboards({ page })).activeSetBy, null);
+	await writeManifest({ activeArtboardId: 'hero' });
+	assert.equal((await listArtboards({ page })).activeSetBy, 'agent');
+	await setActiveArtboard({ page, artboardId: 'hero', setBy: 'user' });
+	assert.equal((await listArtboards({ page })).activeSetBy, 'user');
+	await rm(join(workspaceRoot, ...artboardsDirSegments(FIRST_PAGE_ID)), { recursive: true });
+	assert.equal((await listArtboards({ page })).activeSetBy, null);
 });

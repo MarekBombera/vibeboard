@@ -299,6 +299,9 @@ export const deletedPageDirSegments = (
 	stamp: string,
 ): readonly [string, string, string] => [...deletedDirSegments, `${pageId}-${stamp}`];
 
+// The artboard id charset (parse.ts and the chrome message schema check it).
+export const ARTBOARD_ID_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
+
 // 13l: a deleted frame's bundle, deleted/frame-<pageId>-<stamp>-<artboardId>/. The frame- prefix
 // never matches a deleted page's page-<n>- name, so page ids are never read from it.
 export const DELETED_FRAME_NAME_PATTERN =

@@ -20,6 +20,7 @@ import {
 	MAX_POSTED_FRAME_HEIGHTS,
 	DELETED_FRAME_NAME_PATTERN,
 	MAX_PAGE_TITLE_CHARS,
+	ARTBOARD_ID_PATTERN,
 	isArtboardHash,
 	isPageId,
 } from '../disk/layout';
@@ -68,6 +69,15 @@ const frameHeightsSchema = z.strictObject({
 				(height) => typeof height === 'number' && height >= 1 && height <= MAX_FRAME_HEIGHT,
 			),
 	),
+});
+
+// 13f2: the user's title click, Enter on a title or new pick makes that frame the page's active
+// artboard. No requestId and never answered (like frame:heights); the host refreshes only when the
+// manifest changed.
+const frameActivateSchema = z.strictObject({
+	type: z.literal('frame:activate'),
+	pageId: pageIdField,
+	id: z.string().check(z.regex(ARTBOARD_ID_PATTERN)),
 });
 
 // A user pick plus the typed body. `box` is the target's unclipped border-box size, so the host
@@ -241,6 +251,7 @@ export const chromeMessageSchema = z.union([
 		}),
 		framePlaceSchema,
 		frameHeightsSchema,
+		frameActivateSchema,
 		commentCreateSchema,
 		commentReplySchema,
 		commentSetStatusSchema,

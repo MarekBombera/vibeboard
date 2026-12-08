@@ -16,6 +16,7 @@ import {
 	isArtboardEditAttempt,
 	commentRequestType,
 	frameRequestType,
+	isFrameActivateAttempt,
 	isFrameHeightsAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
@@ -637,4 +638,18 @@ test('frame:heights parses up to 500 finite heights in 1..MAX_FRAME_HEIGHT, stri
 	assert.equal(parsed({ ...valid, pageId: '../x' }), undefined);
 	assert.equal(isFrameHeightsAttempt({ type: 'frame:heights', heights: 'x' }), true);
 	assert.equal(isFrameHeightsAttempt({ type: 'frame:place' }), false);
+});
+
+test('frame:activate is page-bound and strict, never a frame request (13f2)', () => {
+	const valid = { type: 'frame:activate', pageId: 'page-1', id: 'hero-v3' };
+	assert.deepEqual(parsed(valid), valid);
+	assert.equal(parsed({ ...valid, extra: true }), undefined);
+	assert.equal(parsed({ ...valid, id: '../x' }), undefined);
+	assert.equal(parsed({ ...valid, id: '' }), undefined);
+	const { pageId: _pageId, ...noPage } = valid;
+	assert.equal(parsed(noPage), undefined);
+	assert.equal(parsed({ ...valid, requestId: 'r-1' }), undefined);
+	assert.equal(isFrameActivateAttempt({ type: 'frame:activate', id: 7 }), true);
+	assert.equal(isFrameActivateAttempt({ type: 'frame:heights' }), false);
+	assert.equal(frameRequestType(valid), undefined);
 });

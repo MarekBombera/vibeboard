@@ -6,6 +6,7 @@ import {
 	type ArtboardHistoryMessage,
 	type ChromeMessage,
 	type CommentRequestMessage,
+	type FrameActivateMessage,
 	type FrameHeightsMessage,
 	type FramePlaceMessage,
 	type FrameRequestMessage,
@@ -163,6 +164,7 @@ export const pageBoundPost =
 	): PagePost<
 		| FramePlaceMessage
 		| FrameHeightsMessage
+		| FrameActivateMessage
 		| CommentRequestMessage
 		| ArtboardEditMessage
 		| ArtboardHistoryMessage

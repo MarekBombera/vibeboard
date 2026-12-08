@@ -47,6 +47,10 @@ export class CommentPicker {
 	readonly #canvas: CanvasState;
 	readonly #pinThread: PinThread;
 	readonly #post: PagePost<CommentCreateMessage>;
+	// 13f2: the frame a chrome Parent / Child step went to; its answering pick is not a new user pick.
+	// ponytail: a step the frame never answers (its path already gone) leaves this set, so that
+	// frame's next real pick does not activate it. Upgrade path: a step flag on cd:pick.
+	#steppedFrameId: string | undefined;
 	picking: CommentPickState;
 	draft: CommentDraft | undefined = $state.raw();
 	popover: { focusBody: (caretAtEnd?: boolean) => void } | undefined = $state();
@@ -284,6 +288,23 @@ export class CommentPicker {
 			this.#applyPickToDraft(frame, message);
 		}
 		this.#applyPickStep(applyPickMessage({ state: this.picking, frameId: frame.id, message }));
+		if (message.type === 'cd:ready' && this.#steppedFrameId === frame.id) {
+			this.#steppedFrameId = undefined;
+		}
+		// 13f2: a new user pick (Edit or Comment) makes its frame the active artboard. Re-posts
+		// (scroll, cd:pick-refresh) and the answer to a chrome step are not new picks. An in-frame
+		// arrow step is the user moving their pick, so it activates (the host dedups a repeat).
+		// The step's answer clears the marker even when a mode change since makes it not count.
+		if (message.type !== 'cd:pick' || message.repost) {
+			return;
+		}
+		if (this.#steppedFrameId === frame.id) {
+			this.#steppedFrameId = undefined;
+			return;
+		}
+		if (pickCounts({ mode: this.picking.mode, message })) {
+			this.#canvas.activateFrame(frame.id);
+		}
 	};
 
 	// Escape with an Edit pick: the pick goes, the mode stays.
@@ -293,6 +314,7 @@ export class CommentPicker {
 
 	stepPick = (type: PickStepType): void => {
 		if (this.picking.pick !== undefined) {
+			this.#steppedFrameId = this.picking.pick.frameId;
 			this.#canvas.sendToFrame(this.picking.pick.frameId, { type });
 		}
 	};

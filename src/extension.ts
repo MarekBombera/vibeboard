@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import {
+	COPY_FRAME_REFERENCE_COMMAND,
 	COPY_STARTER_PROMPT_COMMAND,
 	DELETE_FRAME_COMMAND,
 	EXPORT_HANDOFF_COMMAND,
@@ -17,7 +18,7 @@ import {
 } from './commands/commandIds';
 import { copyStarterPrompt } from './commands/copyStarterPrompt';
 import { exportHandoff } from './commands/exportHandoff';
-import { runFrameTitleAction } from './commands/frameTitleMenu';
+import { copyFrameReference, runFrameTitleAction } from './commands/frameTitleMenu';
 import { getStarted } from './commands/getStarted';
 import { type GoToPorts, openPageCommand, readGoToPages, runGoTo } from './commands/goTo';
 import { reloadFromDisk } from './commands/reloadFromDisk';
@@ -28,7 +29,11 @@ import {
 	registerAgentConnect,
 } from './host/agentConnectView';
 import { syncAgentSkill } from './host/agentSkill';
-import { placeFrameFromChrome, saveFrameHeightsFromChrome } from './host/artboardDisk';
+import {
+	activateFrameFromChrome,
+	placeFrameFromChrome,
+	saveFrameHeightsFromChrome,
+} from './host/artboardDisk';
 import { handleOpenArtboard } from './host/handleOpenArtboard';
 import { migrateLegacyDesignFolders } from './host/hostFs';
 import { clearEditHistories } from './host/editHistory';
@@ -147,6 +152,13 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		onFrameHeights: (value) => {
 			void saveFrameHeightsFromChrome({ value, ports });
 		},
+		onFrameActivate: (value) => {
+			void activateFrameFromChrome({ value, ports }).then(async (changed) => {
+				if (changed) {
+					await refreshPanel({ ports });
+				}
+			});
+		},
 		onEditRequest: (value) => {
 			void answerEditRequest({ value, ports });
 		},
@@ -254,6 +266,20 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 				context: menuContext,
 				post: postFrameActionToPanel,
 				log: ports.log,
+			});
+		}),
+		vscode.commands.registerCommand(COPY_FRAME_REFERENCE_COMMAND, (menuContext: unknown) => {
+			void copyFrameReference({
+				context: menuContext,
+				ports,
+				notify: {
+					info: (text) => {
+						void vscode.window.showInformationMessage(text);
+					},
+					error: (text) => {
+						void vscode.window.showErrorMessage(text);
+					},
+				},
 			});
 		}),
 	);

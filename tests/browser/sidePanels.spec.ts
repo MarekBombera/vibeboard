@@ -244,6 +244,8 @@ test('a 100 px drag left widens by 100, also across a frame, and survives a relo
 	page,
 }) => {
 	await openPanels(page, { edit: true });
+	// A concealed frame is not hit-testable: wait for its first height report.
+	await untilHeightReported(page, 'a');
 	const aside = await boxOf(comments(page));
 	const frame = await frameBox(page, 'a');
 	const atY = frame.y + Math.min(frame.height, 200) / 2;

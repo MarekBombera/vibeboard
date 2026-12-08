@@ -78,6 +78,9 @@ export const parseCanvasLayout = (value: unknown, pageId: string): CanvasLayout 
 export const serializeCanvasLayout = (layout: CanvasLayout): string =>
 	`${JSON.stringify({ version: layout.version, frames: layout.frames.map(buildFrame) }, null, 2)}\n`;
 
+/** The one default-label rule: the title, else the id. */
+export const defaultLabel = (title: string, id: string): string => (title === '' ? id : title);
+
 // Stored frames whose artboard still exists, then auto-placed ones. Pure.
 export const resolveCanvasFrames = ({
 	stored,
@@ -107,7 +110,7 @@ export const resolveCanvasFrames = ({
 		}
 		resolved.push({
 			id: artboardId,
-			label: title === '' ? artboardId : title,
+			label: defaultLabel(title, artboardId),
 			x,
 			y,
 			width: DEFAULT_FRAME_WIDTH,

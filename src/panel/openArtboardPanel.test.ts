@@ -91,6 +91,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		},
 		onFramePlace: handler('onFramePlace'),
 		onFrameHeights: handler('onFrameHeights'),
+		onFrameActivate: handler('onFrameActivate'),
 		onEditRequest: handler('onEditRequest'),
 		onHistoryRequest: handler('onHistoryRequest'),
 		onCommentRequest: handler('onCommentRequest'),
@@ -115,6 +116,8 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 	const cases: [string, unknown][] = [
 		['onFramePlace', { type: 'frame:place' }],
 		['onFrameHeights', { type: 'frame:heights' }],
+		// 13f2: claimed before frameRequestType, malformed or not.
+		['onFrameActivate', { type: 'frame:activate' }],
 		['onEditRequest', { type: 'artboard:edit' }],
 		['onHistoryRequest', { type: 'artboard:history' }],
 		['onCommentRequest', { type: 'comment:reply' }],

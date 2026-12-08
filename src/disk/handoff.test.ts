@@ -900,7 +900,11 @@ test('setActiveArtboard and updateArtboard preserve lastExport.frames byte-for-b
 	const lastExportText = async (): Promise<string> =>
 		JSON.stringify((await readManifestJson(workspaceRoot)).lastExport);
 	const before = await lastExportText();
-	await setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'b' });
+	await setActiveArtboard({
+		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+		artboardId: 'b',
+		setBy: 'agent',
+	});
 	assert.equal(await lastExportText(), before);
 	await updateArtboard({
 		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
@@ -1008,7 +1012,11 @@ test('status stays fresh after place_frame and set_active_artboard', async () =>
 		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
 		false,
 	);
-	await setActiveArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, artboardId: 'a' });
+	await setActiveArtboard({
+		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+		artboardId: 'a',
+		setBy: 'agent',
+	});
 	assert.equal(
 		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
 		false,

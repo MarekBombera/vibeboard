@@ -52,6 +52,21 @@ test('manifest without lastExport round-trips byte-equal', () => {
 	assert.ok(!('lastExport' in parseManifest(JSON.parse(text) as unknown, FIRST_PAGE_ID)));
 });
 
+test('manifest activeSetBy: absent stays absent, user is kept, junk reads as absent', () => {
+	const absent = parseManifest({ ...BASE_MANIFEST }, FIRST_PAGE_ID);
+	assert.equal(absent.activeSetBy, undefined);
+	assert.equal(serializeManifest(absent), serializeManifest(BASE_MANIFEST));
+	assert.equal(
+		parseManifest({ ...BASE_MANIFEST, activeSetBy: 'user' }, FIRST_PAGE_ID).activeSetBy,
+		'user',
+	);
+	for (const junk of ['USER', 7, null, {}]) {
+		const parsed = parseManifest({ ...BASE_MANIFEST, activeSetBy: junk }, FIRST_PAGE_ID);
+		assert.equal(parsed.activeSetBy, undefined);
+		assert.ok(!serializeManifest(parsed).includes('activeSetBy'));
+	}
+});
+
 test('manifest with lastExport round-trips byte-equal', () => {
 	const text = serializeManifest({
 		...BASE_MANIFEST,

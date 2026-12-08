@@ -34,6 +34,10 @@ export const isFramePlaceAttempt = (value: unknown): boolean => claimsType(value
 export const isFrameHeightsAttempt = (value: unknown): boolean =>
 	claimsType(value, 'frame:heights');
 
+// Never answered (13f2); claimed by type so a malformed one is still logged.
+export const isFrameActivateAttempt = (value: unknown): boolean =>
+	claimsType(value, 'frame:activate');
+
 export const isArtboardEditAttempt = (value: unknown): boolean =>
 	claimsType(value, 'artboard:edit');
 

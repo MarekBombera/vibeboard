@@ -31,7 +31,13 @@ import {
 	workspaceJoin,
 	workspaceLayoutFile,
 } from './layoutFs';
-import { type ArtboardManifest, type ArtboardMeta, isArtboardId } from './parse';
+import {
+	type ActiveSetBy,
+	type ArtboardManifest,
+	type ArtboardMeta,
+	effectiveActiveSetBy,
+	isArtboardId,
+} from './parse';
 
 export type ListArtboardsArgs = {
 	page: PageLocation;
@@ -49,6 +55,8 @@ type ListedArtboard = {
 
 export type ListArtboardsResult = {
 	activeArtboardId: string;
+	// Who set activeArtboardId last (effectiveActiveSetBy); null when none is active (13f2).
+	activeSetBy: ActiveSetBy | null;
 	artboards: ListedArtboard[];
 	// height: the panel's measured hint (13f1); absent when unmeasured.
 	frames: (CanvasFrame & { height?: number })[];
@@ -348,7 +356,7 @@ export const listArtboards = async ({ page }: ListArtboardsArgs): Promise<ListAr
 	const scanned = await scanArtboardFiles({ page, tolerateHtmlDiskError: false });
 	const artboards = scanned.artboards.map(listedFromScan);
 	if (scanned.artboardsDirMissing) {
-		return { activeArtboardId: '', artboards: [], frames: [] };
+		return { activeArtboardId: '', activeSetBy: null, artboards: [], frames: [] };
 	}
 	const layout = await readCanvasLayoutFile(page);
 	const heights = await readFrameHeightsFile(page);
@@ -359,7 +367,12 @@ export const listArtboards = async ({ page }: ListArtboardsArgs): Promise<ListAr
 		const height = heights.get(frame.id);
 		return height === undefined ? frame : { ...frame, height };
 	});
-	return { activeArtboardId: scanned.activeArtboardId, artboards, frames };
+	return {
+		activeArtboardId: scanned.activeArtboardId,
+		activeSetBy: effectiveActiveSetBy(scanned.manifest),
+		artboards,
+		frames,
+	};
 };
 
 export const readCanvasView = async ({ page }: ReadCanvasViewArgs): Promise<CanvasView> => {

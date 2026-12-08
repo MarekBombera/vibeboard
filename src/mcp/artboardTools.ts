@@ -11,6 +11,7 @@ import {
 	setActiveArtboard,
 	updateArtboard,
 } from '../disk/artboardFs';
+import { defaultLabel } from '../disk/canvasLayout';
 import { listArtboards, scanArtboardTitles } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
@@ -363,7 +364,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 							after,
 							group,
 							width,
-							label: created.title === '' ? created.artboardId : created.title,
+							label: defaultLabel(created.title, created.artboardId),
 						});
 						return { ...created, frame };
 					} catch (error: unknown) {
@@ -378,7 +379,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Update artboard',
 			description:
-				"Vibeboard design canvas: replace a design frame's HTML; the user sees the change live. Replace HTML for an existing artboard. Requires baseGeneration and/or baseHash from read_artboard. Mismatch returns conflict without clobbering HTML. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s.",
+				"Vibeboard design canvas: replace a design frame's HTML; the user sees the change live. Replace HTML for an existing artboard. Requires baseGeneration and/or baseHash from read_artboard. Mismatch returns conflict without clobbering HTML. title also renames the frame's label while the label still equals the old title (an empty title means the id); the result then carries label. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s.",
 			inputSchema: zodToolInput(updateArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
@@ -418,7 +419,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		READ_ARTBOARD_TOOL,
 		{
 			title: 'Read artboard',
-			description: `Vibeboard design canvas: read a design frame's HTML and meta. artboardId optional (defaults to active). size is the HTML length in UTF-16 units. With limit (at most ${MAX_READ_TEXT}), returns the slice from offset (default 0) and nextOffset (null at the end); a slice never splits a surrogate pair. offset needs limit. Without limit, a frame over ${MAX_READ_TEXT} units returns no html, only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice and compare hash between slices to catch a change. Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.`,
+			description: `Vibeboard design canvas: read a design frame's HTML and meta. artboardId optional (defaults to active). size is the HTML length in UTF-16 units. With limit (at most ${MAX_READ_TEXT}), returns the slice from offset (default 0) and nextOffset (null at the end); a slice never splits a surrogate pair. offset needs limit. Without limit, a frame over ${MAX_READ_TEXT} units returns no html, only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice and compare hash between slices to catch a change. activeSetBy is who set the active artboard last ("user": their click or pick in the panel; "agent") when this frame is the active one, else null. Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.`,
 			inputSchema: zodToolInput(readArtboardInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -439,7 +440,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				"Vibeboard design canvas: list the design frames on the open page of the user's Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right; a frame carries height when the panel has measured it. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.",
+				'Vibeboard design canvas: list the design frames on the open page of the user\'s Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right; a frame carries height when the panel has measured it. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them. activeSetBy is who set activeArtboardId last: "user" (their click or pick in the panel), "agent", or null when none is active. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.',
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -508,7 +509,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Set active artboard',
 			description:
-				'Set manifest activeArtboardId to an id whose HTML exists. Does not open the panel. Host watcher reloads if the panel is already open on the first folder.',
+				"Set manifest activeArtboardId to an id whose HTML exists. The user's click on a frame title or pick in the panel also sets it. Does not open the panel. Host watcher reloads if the panel is already open on the first folder. WORKSPACE_BUSY: retry.",
 			inputSchema: zodToolInput(setActiveArtboardInputSchema),
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
@@ -519,7 +520,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: setActiveArtboardInputSchema,
 				args,
 				createIfFresh: false,
-				operation: ({ artboardId }, page) => setActiveArtboard({ page, artboardId }),
+				operation: async ({ artboardId }, page) => {
+					const { activeArtboardId } = await setActiveArtboard({
+						page,
+						artboardId,
+						setBy: 'agent',
+					});
+					return { activeArtboardId };
+				},
 			}),
 	);
 

@@ -17,6 +17,7 @@ const readOf = (html: string, hash = HASH): ReadArtboardResult => ({
 	html,
 	updatedAt: '',
 	active: true,
+	activeSetBy: 'agent',
 });
 
 type Slice = { html: string; offset: number; nextOffset: number | null };

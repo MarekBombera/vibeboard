@@ -17,10 +17,9 @@ import {
 	isArtboardHash,
 	isPageId,
 	SCHEMA_VERSION,
+	ARTBOARD_ID_PATTERN,
 } from './layout';
 import { hasControlChars } from '../webview/frame/frameMessages';
-
-const ARTBOARD_ID_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 
 export const isJsonRecord = (value: unknown): value is Record<string, unknown> =>
 	value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -63,6 +62,8 @@ const manifestSchema = z.object({
 		z.string(),
 		z.transform((value) => (ARTBOARD_ID_PATTERN.test(value) ? value : '')),
 	),
+	// Who set the active id last (13f2); any other value reads as absent, never corrupt.
+	activeSetBy: z.catch(z.optional(z.enum(['user', 'agent'])), undefined),
 	workspaceFolder: nonEmptyString,
 	updatedAt: nonEmptyString,
 	lastExport: z.optional(lastExportSchema),
@@ -105,6 +106,19 @@ export type ExportedFrame = z.infer<typeof exportedFrameSchema>;
 export type LastExport = z.infer<typeof lastExportSchema>;
 
 export type ArtboardManifest = z.infer<typeof manifestSchema>;
+
+export type ActiveSetBy = 'user' | 'agent';
+
+// The one rule for who set the active artboard: a legacy manifest without the field counts as the
+// agent's; no active id means nobody.
+export const effectiveActiveSetBy = (
+	manifest: ArtboardManifest | undefined,
+): ActiveSetBy | null => {
+	if (manifest === undefined || manifest.activeArtboardId === '') {
+		return null;
+	}
+	return manifest.activeSetBy ?? 'agent';
+};
 
 export type ArtboardMeta = z.infer<typeof metaSchema>;
 

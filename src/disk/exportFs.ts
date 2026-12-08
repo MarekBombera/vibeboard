@@ -126,9 +126,12 @@ const writeManifestLastExport = async ({
 	artboardId: string;
 	lastExport: LastExport;
 }): Promise<void> => {
+	const keepsActive = existing !== undefined && existing.activeArtboardId !== '';
 	const manifest: ArtboardManifest = {
 		version: SCHEMA_VERSION,
-		activeArtboardId: existing?.activeArtboardId || artboardId,
+		activeArtboardId: keepsActive ? existing.activeArtboardId : artboardId,
+		// Kept with the kept id; filling an empty id is the agent's choice (13f2).
+		activeSetBy: keepsActive ? existing.activeSetBy : 'agent',
 		workspaceFolder: existing?.workspaceFolder ?? page.workspaceRoot,
 		updatedAt: lastExport.exportedAt,
 		lastExport,
@@ -289,10 +292,10 @@ export const exportArtboard = async ({
 					contents,
 				});
 			}
-			// ponytail: set_artboard / set_active_artboard (artboardFs.ts:writeManifestActive) take no
-			// lock, so they can land between this re-read and this write, and can write back an older
-			// lastExport; two racing exports stay last-writer-wins on lastExport. This narrows the
-			// manifest window to the locked tail. Upgrade path: take the lock in writeManifestActive.
+			// ponytail: only set_artboard's createArtboard (artboardFs.ts:writeManifestActive) writes the
+			// manifest lock-free (createPage relies on it), so it can land between this re-read and this
+			// write, and can write back an older lastExport; two racing exports stay last-writer-wins on
+			// lastExport. Upgrade path: take the lock around createArtboard's manifest write.
 			await writeManifestLastExport({
 				page,
 				existing: currentManifest,
