@@ -19,7 +19,7 @@
 	const view = $derived(firstRunView(agentStatus));
 </script>
 
-<EmptyState icon="artboard" title="No artboard yet" example={`“${STARTER_PROMPT}”`} {hidden}>
+<EmptyState icon="artboard" title="No frames yet" example={`“${STARTER_PROMPT}”`} {hidden}>
 	<div class="stack">
 		<!-- Always mounted, so a status change is announced; empty until the host reports. -->
 		<p role="status">{view.statusText}</p>

@@ -27,7 +27,7 @@ import { serializeMeta } from './parse';
 
 // Pinned values: the module keeps these private.
 const FRAME_READ_ERROR_MESSAGE =
-	'Could not read this artboard file. Check the Output panel: Vibeboard.';
+	"Could not read this frame's file. Check the Output panel: Vibeboard.";
 
 const tempRoots: string[] = [];
 
@@ -176,10 +176,10 @@ test('corrupt canvas.json auto-places frames and leaves the file unchanged', asy
 		'Canvas layout is invalid. Fix or restore .vibeboard/pages/page-1/canvas.json (version 1), or delete it to auto-place every frame.',
 	);
 	assert.deepEqual(view.frames.map(frameGeometry), [
-		{ id: 'hero', label: 'Artboard', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH },
+		{ id: 'hero', label: 'Frame', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH },
 		{
 			id: 'mobile',
-			label: 'Artboard',
+			label: 'Frame',
 			x: DEFAULT_FRAME_WIDTH + FRAME_GAP,
 			y: 0,
 			width: DEFAULT_FRAME_WIDTH,
@@ -382,6 +382,8 @@ test('unreadable html tiles FRAME_READ_ERROR_MESSAGE and keeps siblings', async 
 		);
 		assert.equal(broken?.html, '');
 		assert.equal(broken?.errorMessage, FRAME_READ_ERROR_MESSAGE);
+		// Panel copy (the frame tile): 13j one vocabulary.
+		assert.doesNotMatch(broken?.errorMessage ?? '', /\bartboards?\b/i);
 		assert.equal(broken?.hash, '');
 		assert.equal(view.frames.find((frame) => frame.id === 'hero')?.hash, hashHtml('<p>hero</p>'));
 		assert.ok(readError?.error instanceof DiskError);

@@ -3,8 +3,10 @@ import stageGeometrySource from '../webview/stageGeometry.ts?iife';
 import {
 	CANVAS_RUNTIME_ATTRIBUTE,
 	FRAME_HEIGHT_MESSAGE,
+	FRAME_PAN_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
 	type FrameRect,
+	PAN_RELEASE_MESSAGE,
 } from '../webview/frame/frameMessages';
 import {
 	FIT_PADDING,
@@ -69,7 +71,9 @@ const boxStyle = ({ x, y, width, height }: FrameRect): string =>
 	`left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
 
 // Plain JS, free of the less-than-slash sequence (the ?iife strings are escaped). Accepts only
-// allowlisted messages from its own frames' windows and never posts to frames.
+// allowlisted messages from its own frames' windows and posts to a frame only its middle drag's
+// release, when the browser delivered it here (F-430, as the chrome does for F-429): to the frame
+// that last posted cd:pan, whatever is under the pointer.
 const previewControllerSource = (
 	entries: readonly { id: string; top: number; right: number }[],
 ): string => `(() => {
@@ -77,8 +81,12 @@ ${stageGeometrySource}
 const PAGE_PADDING = ${FIT_PADDING};
 const heightType = ${JSON.stringify(FRAME_HEIGHT_MESSAGE)};
 const wheelType = ${JSON.stringify(FRAME_WHEEL_MESSAGE)};
+const panType = ${JSON.stringify(FRAME_PAN_MESSAGE)};
+const panReleaseType = ${JSON.stringify(PAN_RELEASE_MESSAGE)};
 const entries = ${JSON.stringify(entries).replaceAll('<', '\\u003c')};
 const records = [];
+// The frame that last posted cd:pan: a middle release delivered here goes back to it (F-430).
+let panRecord;
 for (const iframe of document.querySelectorAll('iframe[data-cd-frame]')) {
 	const id = iframe.getAttribute('data-cd-frame');
 	for (const entry of entries) {
@@ -130,7 +138,19 @@ window.addEventListener('message', (event) => {
 			return;
 		}
 		window.scrollBy(data.deltaX, data.deltaY);
+		return;
 	}
+	if (data.type === panType && Number.isFinite(data.deltaX) && Number.isFinite(data.deltaY)) {
+		panRecord = record;
+		window.scrollBy(data.deltaX, data.deltaY);
+	}
+});
+window.addEventListener('pointerup', (event) => {
+	if (!event.isTrusted || event.button !== 1 || panRecord === undefined) {
+		return;
+	}
+	panRecord.iframe.contentWindow?.postMessage({ type: panReleaseType, screenX: event.screenX, screenY: event.screenY }, '*');
+	panRecord = undefined;
 });
 resizePage();
 })();`;

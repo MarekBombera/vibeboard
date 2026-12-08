@@ -10,16 +10,22 @@ import {
 
 type GestureTarget = { id: string; kind: FrameGestureKind };
 
-// Stage's gesture glue: frame move / resize by pointer and keyboard, empty-stage drag pan, wheel.
+// Stage's gesture glue: frame move / resize by pointer and keyboard, drag pan (button 0 on the
+// empty stage, the middle button anywhere on the stage), wheel.
 export class StageGestures {
 	readonly #viewport: () => HTMLDivElement | undefined;
 	// True when the gesture posted a frame:place.
 	readonly #onFrameGesture: (gesture: StageFrameGesture) => boolean;
 	readonly #onActivate: (id: string) => void;
 	readonly #onDragPan: (deltaX: number, deltaY: number) => void;
+	readonly #onFramePanRelease: (screenX: number, screenY: number) => void;
 	readonly #onWheel: (wheel: StageWheel) => void;
 
 	#dragging = $state(false);
+	#dragButton: 0 | 1 = 0;
+	// The drag's own pointer: another pointer's move or release (a touch) never pans or ends it.
+	#dragPointerId = 0;
+	#middleDefaultBlocked = false;
 	#lastPointerX = 0;
 	#lastPointerY = 0;
 	// Cleared before 'end' / 'cancel' is reported, so the lostpointercapture after pointerup
@@ -38,6 +44,7 @@ export class StageGestures {
 		onFrameGesture,
 		onActivate,
 		onDragPan,
+		onFramePanRelease,
 		onWheel,
 	}: {
 		viewport: () => HTMLDivElement | undefined;
@@ -45,12 +52,15 @@ export class StageGestures {
 		// 13f2: a title click (a primary press that moved nothing).
 		onActivate: (id: string) => void;
 		onDragPan: (deltaX: number, deltaY: number) => void;
+		// A middle release the chrome is not dragging: maybe a frame's drag misrouted here (F-429).
+		onFramePanRelease: (screenX: number, screenY: number) => void;
 		onWheel: (wheel: StageWheel) => void;
 	}) {
 		this.#viewport = viewport;
 		this.#onFrameGesture = onFrameGesture;
 		this.#onActivate = onActivate;
 		this.#onDragPan = onDragPan;
+		this.#onFramePanRelease = onFramePanRelease;
 		this.#onWheel = onWheel;
 	}
 
@@ -237,25 +247,52 @@ export class StageGestures {
 		return on(element, 'wheel', handleWheel, { passive: false });
 	};
 
+	// button 0 pans from the empty stage, the middle button from anything whose pointerdown reaches
+	// the viewport (13j-D1). No preventDefault here: that would suppress the compat mousedown /
+	// mouseup, whose defaults blockMiddleDefault handles.
 	startDrag = (event: PointerEvent & { currentTarget: HTMLDivElement }): void => {
-		if (event.button !== 0) {
+		// A second press during a drag keeps that drag's middle defaults blocked.
+		if (this.#dragging) {
+			return;
+		}
+		if (event.button !== 0 && event.button !== 1) {
 			return;
 		}
 		// Empty stage: the viewport or any direct child of it (Pins wraps its buttons for this).
 		const onEmptyStage =
 			event.target === event.currentTarget ||
 			(event.target instanceof Element && event.target.parentElement === event.currentTarget);
-		if (!onEmptyStage) {
+		if (event.button === 0 && !onEmptyStage) {
 			return;
 		}
 		this.#dragging = true;
+		this.#dragButton = event.button;
+		this.#dragPointerId = event.pointerId;
+		this.#middleDefaultBlocked = event.button === 1;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		this.#lastPointerX = event.clientX;
 		this.#lastPointerY = event.clientY;
 	};
 
-	moveDrag = (event: PointerEvent): void => {
+	// Capture phase, so it runs for a press that never reaches startDrag (rename field, composer)
+	// too: a drag that ended without its auxclick (pointercancel, lost capture) never leaves that
+	// press's defaults blocked.
+	resetMiddleDefault = (): void => {
 		if (!this.#dragging) {
+			this.#middleDefaultBlocked = false;
+		}
+	};
+
+	#otherPointer = (event: PointerEvent): boolean =>
+		this.#dragging && event.pointerId !== this.#dragPointerId;
+
+	moveDrag = (event: PointerEvent): void => {
+		if (!this.#dragging || this.#otherPointer(event)) {
+			return;
+		}
+		// A lost release (the button bit gone) ends the drag instead of panning.
+		if ((event.buttons & (this.#dragButton === 1 ? 4 : 1)) === 0) {
+			this.#dragging = false;
 			return;
 		}
 		this.#onDragPan(this.#lastPointerX - event.clientX, this.#lastPointerY - event.clientY);
@@ -263,7 +300,35 @@ export class StageGestures {
 		this.#lastPointerY = event.clientY;
 	};
 
-	endDrag = (): void => {
-		this.#dragging = false;
+	endDrag = (event: PointerEvent): void => {
+		if (this.#otherPointer(event)) {
+			return;
+		}
+		if (event.type !== 'pointerup') {
+			this.#dragging = false;
+			return;
+		}
+		if (this.#dragging && event.button === this.#dragButton) {
+			// The release point: a coalesced last move arrives only here.
+			this.#onDragPan(this.#lastPointerX - event.clientX, this.#lastPointerY - event.clientY);
+			this.#dragging = false;
+		} else if (event.button === 1) {
+			// A frame pans its own middle drag, but under load the browser can deliver its release to
+			// the chrome (over that iframe or wherever the pointer is); the frame then never sees the
+			// last move. A frame with no drag running ignores the relay.
+			this.#onFramePanRelease(event.screenX, event.screenY);
+		}
+	};
+
+	// Autoscroll (mousedown) and Linux paste (mouseup, auxclick) of a middle press that started a
+	// stage drag. A press that never reached startDrag (rename field, composer) keeps its default.
+	blockMiddleDefault = (event: MouseEvent): void => {
+		if (event.button !== 1 || !this.#middleDefaultBlocked) {
+			return;
+		}
+		event.preventDefault();
+		if (event.type === 'auxclick') {
+			this.#middleDefaultBlocked = false;
+		}
 	};
 }

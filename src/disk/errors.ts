@@ -25,7 +25,7 @@ export abstract class VibeboardError extends Error {
 // Our authored copy for a domain error; the fallback for anything else (it may carry a path).
 export const toSafeArtboardErrorMessage = (
 	error: unknown,
-	fallback = 'Could not load artboard. Check the Output panel: Vibeboard.',
+	fallback = 'Could not load the canvas. Check the Output panel: Vibeboard.',
 ): string => (error instanceof VibeboardError ? error.message : fallback);
 
 export const isErrno = (error: unknown, code: string): boolean =>
@@ -407,7 +407,7 @@ const EDIT_REFUSED_MESSAGES: Record<EditRefusedReason, string> = {
 	'text-changed': 'A script on the page changed this text. Ask the Agent to change it.',
 	'invalid-value': 'That value cannot be saved. Check it and try again.',
 	'unsupported-style': "This element's style cannot be edited here. Ask the Agent to change it.",
-	'too-large': 'This artboard is too large to edit here. Ask the Agent to change it.',
+	'too-large': 'This frame is too large to edit here. Ask the Agent to change it.',
 };
 
 export class EditRefusedError extends VibeboardError {

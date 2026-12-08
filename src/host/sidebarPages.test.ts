@@ -358,7 +358,7 @@ test('Open Page is contributed and shown in the Command Palette (13g2)', () => {
 	);
 });
 
-test('Open Artboard in New Window is contributed and shown in the Command Palette', () => {
+test('Open in New Window is contributed and shown in the Command Palette', () => {
 	assert.ok(
 		manifest.contributes.commands.some(({ command }) => command === OPEN_IN_NEW_WINDOW_COMMAND),
 	);

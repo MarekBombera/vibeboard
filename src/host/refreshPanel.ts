@@ -29,7 +29,7 @@ export const refreshPanel = async ({
 	reload = false,
 }: {
 	ports: PanelPorts;
-	initialize?: boolean; // Open Artboard only: initAndLoadArtboard (createIfFresh)
+	initialize?: boolean; // Vibeboard: Open only: initAndLoadArtboard (createIfFresh)
 	errorMessage?: string; // shown when the snapshot carries none (frame place copy)
 	reload?: boolean; // the chrome reloads every frame, even an unchanged one
 }): Promise<void> => {

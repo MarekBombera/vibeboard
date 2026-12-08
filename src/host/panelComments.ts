@@ -5,6 +5,7 @@ import {
 	commentRequestErrorMessage,
 	isCopyType,
 	malformedRequestMessage,
+	toPanelErrorMessage,
 } from './panelRequestCopy';
 import { openCommentsPrompt, singleCommentPrompt } from './commentPrompt';
 import { checkedPanelMessage, panelRequest } from './panelRequest';
@@ -17,7 +18,7 @@ import {
 	replyToComment,
 	setCommentStatus,
 } from '../disk/comments';
-import { InvalidArgsError, PickOutdatedError, toSafeArtboardErrorMessage } from '../disk/errors';
+import { InvalidArgsError, PickOutdatedError } from '../disk/errors';
 import { resolveOpenPage, resolveRequestedPage } from '../disk/openPage';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
@@ -52,7 +53,7 @@ export const postPanelComments = async ({ ports }: { ports: PanelPorts }): Promi
 			ports.postComments({
 				pageId,
 				comments: [],
-				error: toSafeArtboardErrorMessage(error, READ_FALLBACK_MESSAGE),
+				error: toPanelErrorMessage(error, READ_FALLBACK_MESSAGE),
 			});
 		}
 	}

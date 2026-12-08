@@ -238,7 +238,7 @@ test('script-made and script-copied elements read not editable; a page click sel
 	expect((await lastPick(page, 'a'))?.edit?.sourceNumber).toBeNull();
 	await expect(
 		inspector(page).getByText(
-			"Not editable here: this element can't be matched to the artboard file.",
+			"Not editable here: this element can't be matched to the frame's file.",
 		),
 	).toBeVisible();
 	await expect(
@@ -667,12 +667,12 @@ test('a refused save reloads once with the earlier adopted edit and shows the co
 	await postToChrome(page, {
 		type: 'ui:error',
 		requestId: String(second?.requestId),
-		message: 'This artboard changed on disk. Make the edit again.',
+		message: 'This frame changed on disk. Make the edit again.',
 	});
 	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
 	await expect(await inFrame(page, '#title')).toHaveText('New');
 	await expect(await inFrame(page, '#title')).not.toHaveAttribute('style', /margin/);
-	await expect(inspector(page).getByText('This artboard changed on disk.')).toBeVisible();
+	await expect(inspector(page).getByText('This frame changed on disk.')).toBeVisible();
 });
 
 test('two quick commits: one in flight, the second after the answer with its hash', async ({

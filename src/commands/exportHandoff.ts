@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 
 import { exportArtboard } from '../disk/exportFs';
-import { VibeboardError } from '../disk/errors';
 import { resolveOpenPage } from '../disk/openPage';
 import { UNTRUSTED_WORKSPACE_MESSAGE } from '../host/canvasSnapshot';
 import { firstWorkspaceFolder, logDiskError } from '../host/hostFs';
+import { toPanelErrorMessage } from '../host/panelRequestCopy';
 
 const NO_FOLDER_TO_EXPORT_MESSAGE = 'Open a workspace folder to export a handoff.';
 const GENERIC_FAILURE_MESSAGE = 'Could not export handoff. Check the Output panel: Vibeboard.';
@@ -30,8 +30,6 @@ export const exportHandoff = async (outputChannel: vscode.OutputChannel): Promis
 		await vscode.window.showInformationMessage(`Handoff exported to ${handoffPath}/.`);
 	} catch (error: unknown) {
 		logDiskError({ scope: 'exportHandoff', error, outputChannel });
-		await vscode.window.showErrorMessage(
-			error instanceof VibeboardError ? error.message : GENERIC_FAILURE_MESSAGE,
-		);
+		await vscode.window.showErrorMessage(toPanelErrorMessage(error, GENERIC_FAILURE_MESSAGE));
 	}
 };

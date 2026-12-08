@@ -187,3 +187,23 @@ test('a hidden panel holds a snapshot until the chrome posts artboard:ready agai
 		panelMock.posted.some((message) => (message as { type: string }).type === 'canvas:updated'),
 	);
 });
+
+// 13j-D8: the tab names the open page, else just Vibeboard.
+test('a posted snapshot retitles the panel tab', () => {
+	const panel = openArtboardPanel({
+		context: { extensionUri: {} } as unknown as vscode.ExtensionContext,
+	}) as { title: string };
+	const ports = createPanelPorts(fake<vscode.OutputChannel>({}));
+	const pages = [
+		{ id: 'page-1', title: ' Checkout ', updatedAt: null },
+		{ id: 'page-2', title: '  ', updatedAt: null },
+	];
+	const titleFor = (pageId: string): string => {
+		ports.postSnapshot({ ...emptyArtboardSnapshot(), pageId, pages });
+		return panel.title;
+	};
+	assert.equal(titleFor('page-1'), 'Vibeboard · Checkout');
+	assert.equal(titleFor(''), 'Vibeboard');
+	assert.equal(titleFor('page-9'), 'Vibeboard');
+	assert.equal(titleFor('page-2'), 'Vibeboard');
+});

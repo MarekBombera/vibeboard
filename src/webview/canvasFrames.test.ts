@@ -17,6 +17,7 @@ import {
 	withGestureOverride,
 	nextFrameId,
 	readingOrder,
+	titleParts,
 } from './canvasFrames';
 import type { FrameGesture } from './frameGesture';
 import type { PostedCanvasFrame } from './hostMessages';
@@ -24,7 +25,7 @@ import type { PostedCanvasFrame } from './hostMessages';
 // Pinned values: the module keeps these private.
 const PROVISIONAL_FRAME_HEIGHT = 800;
 const TILE_HEIGHT = 160;
-const EMPTY_ARTBOARD_COPY = 'Empty artboard file.';
+const EMPTY_ARTBOARD_COPY = "This frame's file is empty.";
 const RENDER_ERROR_COPY = 'Could not render this frame.';
 
 const posted = (id: string, overrides: Partial<PostedCanvasFrame> = {}): PostedCanvasFrame => ({
@@ -575,4 +576,19 @@ test('nextFrameId wraps at both ends and starts at an end for an unknown id', ()
 	assert.equal(nextFrameId({ frames, fromId: 'gone', direction: 'next' }), 'one');
 	assert.equal(nextFrameId({ frames, fromId: undefined, direction: 'previous' }), 'three');
 	assert.equal(nextFrameId({ frames: [], fromId: 'one', direction: 'next' }), undefined);
+});
+
+test('titleParts keeps the last 8 graphemes as the tail, whole', () => {
+	assert.deepEqual(titleParts(''), { head: '', tail: '' });
+	assert.deepEqual(titleParts('Pricing'), { head: '', tail: 'Pricing' });
+	const v3 = titleParts('Pricing page with a long name v3');
+	// The space at the split point is kept (the tail starts with it).
+	assert.deepEqual(v3, { head: 'Pricing page with a long', tail: ' name v3' });
+	assert.notEqual(titleParts('Pricing page with a long name v4').tail, v3.tail);
+	const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+	assert.deepEqual(titleParts(`Team page ${family}1234567`), {
+		head: 'Team page ',
+		tail: `${family}1234567`,
+	});
+	assert.deepEqual(titleParts('Two\nlines\t\ttab'), { head: 'Two l', tail: 'ines tab' });
 });

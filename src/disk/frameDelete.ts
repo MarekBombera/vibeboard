@@ -55,9 +55,10 @@ import { makeLayoutDir } from './openPage';
 import { artboardIdString, parseArtboardId, parseMeta } from './parse';
 import { withWorkspaceLock } from './workspaceLock';
 
-const DELETE_RETRY_MESSAGE = 'Could not delete the frame. Retry in a moment.';
+// Person copy as well as Agent copy: the panel shows both as they are (panelRequestCopy).
+export const DELETE_RETRY_MESSAGE = 'Could not delete the frame. Retry in a moment.';
 
-const NOT_RESTORABLE_MESSAGE = 'That frame can no longer be restored.';
+export const NOT_RESTORABLE_MESSAGE = 'That frame can no longer be restored.';
 
 // frame.json: what a restore needs to put the frame back exactly.
 const deletedFrameRecordSchema = z.strictObject({

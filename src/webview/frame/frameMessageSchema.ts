@@ -23,6 +23,7 @@ import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
+	FRAME_PAN_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
@@ -110,6 +111,8 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 		x: z.number(),
 		y: z.number(),
 	}),
+	// Screen px with the drag-pan sign (pointer 80 px left: deltaX +80), straight to handleDragPan.
+	z.strictObject({ type: z.literal(FRAME_PAN_MESSAGE), deltaX: z.number(), deltaY: z.number() }),
 	z.strictObject({ type: z.literal(FRAME_READY_MESSAGE) }),
 	z.strictObject({ type: z.literal(FRAME_HOVER_MESSAGE), rect: z.nullable(frameRect) }),
 	z

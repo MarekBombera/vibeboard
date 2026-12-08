@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Agent design canvas for Cursor and VS Code.</strong><br>
-  Your AI agent designs live HTML artboards. You review, comment and tweak them on a canvas, right next to your code.
+  Your AI agent designs live HTML frames. You review, comment and tweak them on a canvas, right next to your code.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="media/screenshot-canvas.png" alt="The Vibeboard panel with three artboards on a canvas: a money app's landing page and two phone screens" width="900">
+  <img src="media/screenshot-canvas.png" alt="The Vibeboard panel with three frames on a canvas: a money app's landing page and two phone screens" width="900">
 </p>
 
 ## Contents
@@ -40,7 +40,7 @@
 Coding agents write good UI, but you only see it after it lands in your app. Vibeboard gives the agent a canvas first: it designs, you point at what to change, and when you like the result you hand it off to build.
 
 - **Any agent, one click.** Cursor Agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
-- **Live canvas.** Every artboard is a real HTML page in a sandboxed frame. Pan, zoom, drag and resize. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
+- **Live canvas.** Every frame is a real HTML page, sandboxed. Pan (drag the empty canvas, or hold the middle mouse button anywhere, frames included), zoom, drag and resize. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
 - **Pages.** Keep several designs per project and switch from the Pages menu.
 - **Comments.** Click an element, leave a comment, copy it to your agent. The agent fixes it and replies.
 - **Edit mode.** Change text, colours, spacing and borders yourself, with Undo / Redo.
@@ -50,7 +50,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 ## Quick start
 
 1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.0.vsix`.
-2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open Artboard** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
+2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
    - Cursor: allowlist `vibeboard` in Settings → MCP.
    - VS Code: start the **Vibeboard** server when asked.
@@ -69,7 +69,7 @@ The frames appear in the panel as the agent writes them. An empty panel shows wh
 
 The Vibeboard icon in the Activity Bar opens a sidebar with two sections:
 
-- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open Artboard**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open Artboard in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
+- **Vibeboard**: a header with the version, an **Open Vibeboard** button (also in the Command Palette: **Vibeboard: Open**), an **Open in new window** button that opens the panel and moves it into its own window (**Vibeboard: Open in New Window**), a **Get started** button that opens the guided tour (**Vibeboard: Get Started**), and a **Connect your agent** card. The card shows whether the Vibeboard MCP server is registered in this editor, then one row per agent with its status and action: **Connect**, or **Reconnect** for an out-of-date entry. Claude Code and Codex get a row even when their CLI is not found (**Install**); Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get one when their CLI is installed or already connected, otherwise they are named in one line, "Also supported when installed" (see [Use with any agent](#use-with-any-agent)). An **Agent rule** row says whether `AGENTS.md` or `CLAUDE.md` at the root of the open folder holds the Vibeboard agent rule; when not, **Copy rule** copies it (see [Use with any agent](#use-with-any-agent)). **Copy MCP setup** covers other agents. Links at the bottom report an issue and open the changelog.
 - **Pages**: the pages of your design, the open one marked `open`, a page with changes the panel has not shown marked `updated`. Click a page, or select it and press Enter, to open it in the panel.
 
 The sidebar is a launcher only: the canvas, the frames and the Pages menu stay in the panel.
@@ -82,7 +82,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
 
 - **Disk is the source of truth.** Everything lives in `.vibeboard/` in your workspace, with a short `README.md` that tells agents to use the Vibeboard tools (written once; delete it and it comes back). Add the folder to `.gitignore` unless you want designs in git.
 - **The agent is the brain.** The panel has no chat, and the extension never calls a model.
-- **Artboards are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from outside.
+- **Frames are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from outside.
 - **Agent work never steals focus.** Vibeboard never moves your view and never brings an open panel forward on its own; with no panel open, an Agent's first frame opens one beside your editor without taking focus. You find the new work in one step:
   - **Chip.** While Agent frames on this page are off screen, a chip at the bottom of the stage says what changed ("Agent added Pricing v4"). **Show** centres the newest one and flashes it; the close button hides the chip until the next change.
   - **Title dots.** A frame the Agent added or changed has a dot on its label until you have seen it (on screen while the panel has focus).
@@ -118,7 +118,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
   <img src="media/screenshot-edit.png" alt="Edit mode with a headline selected and the Inspector showing its text, appearance, spacing and border fields" width="900">
 </p>
 
-Choose **Edit** in the toolbar and click an element. The Inspector shows the sections that fit it, and each save writes only what you changed to the artboard file.
+Choose **Edit** in the toolbar and click an element. The Inspector shows the sections that fit it, and each save writes only what you changed to the frame's file.
 
 | Section        | What you can change                                                         |
 | -------------- | --------------------------------------------------------------------------- |
@@ -136,7 +136,7 @@ Every field, value rule and edge case: [Edit mode reference](./docs/edit-mode.md
 The page button at the left of the toolbar shows the open page. Click it for the Pages menu: every page, with when it was last edited.
 
 - **Open.** Click a page. The panel and the agent's tools both move to it.
-- **New blank page.** Adds a page with one blank artboard, titled `Page <n>` (the next never-used page number), and opens it. A project holds up to 100 pages.
+- **New blank page.** Adds a page with one blank frame, titled `Page <n>` (the next never-used page number), and opens it. A project holds up to 100 pages.
 - **Rename.** The pencil turns the title into a field: Enter saves; Esc or clicking elsewhere cancels. A title is 1 to 80 characters after trimming, with no control characters.
 - **Delete.** The trash button asks first, then moves the page's files to `.vibeboard/deleted/` (Vibeboard never empties it). Deleting the open page opens the page above it (below, for the first page). The last page cannot be deleted.
 - **Agent.** `open_page` and `create_page` move your panel to that page too (for the first workspace folder, the one the panel shows), except `create_page` with `open: false`. An Agent can also work on another page by passing `pageId`: your panel stays where it is.
@@ -158,7 +158,7 @@ Change a design after exporting and the panel shows **Handoff out of date**. Exp
 
 ## Use with any agent
 
-Any MCP-capable agent can drive the artboard. The panel itself runs in Cursor or VS Code.
+Any MCP-capable agent can drive the canvas. The panel itself runs in Cursor or VS Code.
 
 | Agent                                                                                | Setup                                                                              |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -374,8 +374,8 @@ The server also offers two prompts, which clients that support MCP prompts show 
 
 | Command                                        | What it does                                                            |
 | ---------------------------------------------- | ----------------------------------------------------------------------- |
-| **Vibeboard: Open Artboard**                   | Open or reveal the panel                                                |
-| **Vibeboard: Open Artboard in New Window**     | Open or reveal the panel, then move it into its own window              |
+| **Vibeboard: Open**                            | Open or reveal the panel                                                |
+| **Vibeboard: Open in New Window**              | Open or reveal the panel, then move it into its own window              |
 | **Vibeboard: Go to...**                        | Jump to any page or frame (`G` or Cmd/Ctrl+Shift+O in the panel)        |
 | **Vibeboard: Open Page**                       | Pick a page to open                                                     |
 | **Vibeboard: Reveal Design Folder**            | Reveal `.vibeboard/` if it exists (does not create it)                  |
@@ -401,9 +401,9 @@ Logs: **View → Output → Vibeboard**.
 Facts, not a roadmap. The ones you are most likely to meet:
 
 - **Install from `.vsix`.** Vibeboard is not on the Marketplace yet.
-- **Trusted folders only.** Artboard HTML is executable workspace content, so untrusted workspaces are unsupported.
+- **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
-- **Self-contained artboards.** No external scripts, images, fonts or stylesheets, and no inline event handlers.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers.
 - **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 

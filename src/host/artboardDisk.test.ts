@@ -47,7 +47,7 @@ import { readCanvasLayoutFile } from '../disk/layoutFs';
 import { resolveOpenPage } from '../disk/openPage';
 import { createPage, listPages, renamePage } from '../disk/pageOps';
 import { UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapshot';
-import { PAGE_GONE_MESSAGE } from './panelRequestCopy';
+import { PAGE_GONE_MESSAGE, toPanelErrorMessage } from './panelRequestCopy';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
 	activateFrameFromChrome,
@@ -290,7 +290,7 @@ test('a read failure after the resolve keeps the resolved page id', async () => 
 	assert.equal(snapshot.pageId, 'page-2');
 	assert.equal(
 		snapshot.errorMessage,
-		toSafeArtboardErrorMessage(new CorruptManifestError({ pageId: 'page-2' })),
+		toPanelErrorMessage(new CorruptManifestError({ pageId: 'page-2' })),
 	);
 	assert.equal(ports.log.mock.calls.length, 1);
 });
@@ -401,7 +401,7 @@ test('a list failure is logged and lists nothing; the snapshot keeps its own err
 	assert.equal(snapshot.pageId, 'page-2');
 	assert.equal(
 		snapshot.errorMessage,
-		toSafeArtboardErrorMessage(new CorruptManifestError({ pageId: 'page-2' })),
+		toPanelErrorMessage(new CorruptManifestError({ pageId: 'page-2' })),
 	);
 	assert.deepEqual(logScopes(), ['artboardDisk.readActive', 'artboardDisk.listPages']);
 });

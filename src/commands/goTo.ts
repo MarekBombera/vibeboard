@@ -19,7 +19,7 @@ type GoToItem =
 	| { kind: 'separator'; label: string }
 	| { kind: 'row'; label: string; description?: string; target: GoToTarget };
 
-const NO_PAGES_MESSAGE = 'No pages yet. Run Vibeboard: Open Artboard to start one.';
+const NO_PAGES_MESSAGE = 'No pages yet. Run Vibeboard: Open to start one.';
 
 // ponytail: reads every page's HTML before the QuickPick shows (a panel refresh reads one page's).
 // Upgrade path: a title-only scan, or createQuickPick with `busy` while the frames load.

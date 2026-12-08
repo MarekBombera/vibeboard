@@ -20,6 +20,7 @@ import {
 	PICK_CHILD_MESSAGE,
 	PICK_FIRST_MESSAGE,
 	PICK_PARENT_MESSAGE,
+	PAN_RELEASE_MESSAGE,
 	PICK_REFRESH_MESSAGE,
 	hasControlChars,
 	isSafeStyleValue,
@@ -77,9 +78,15 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 	assert.deepEqual(parseChromeFrameMessage({ type: PICK_FIRST_MESSAGE, extra: 1 }), {
 		type: PICK_FIRST_MESSAGE,
 	});
+	assert.deepEqual(
+		parseChromeFrameMessage({ type: PAN_RELEASE_MESSAGE, screenX: 4, screenY: -2.5, extra: 1 }),
+		{ type: PAN_RELEASE_MESSAGE, screenX: 4, screenY: -2.5 },
+	);
 	for (const value of [
 		null,
 		'cd:mode',
+		{ type: PAN_RELEASE_MESSAGE, screenX: Number.NaN, screenY: 0 },
+		{ type: PAN_RELEASE_MESSAGE, screenX: 0 },
 		{ type: FRAME_MODE_MESSAGE, mode: 'Edit' },
 		{ type: FRAME_MODE_MESSAGE },
 		{ type: FRAME_PICK_MESSAGE },
@@ -245,6 +252,7 @@ test('system map message contract names exactly the host and chrome messages', (
 const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
 	'cd:frame-height': true,
 	'cd:frame-wheel': true,
+	'cd:pan': true,
 	'cd:ready': true,
 	'cd:hover': true,
 	'cd:pick': true,
@@ -259,6 +267,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:anchors': true,
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,
+	'cd:pan-release': true,
 };
 
 const runtimeMapSection = (): string => {

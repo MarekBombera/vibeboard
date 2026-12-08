@@ -39,7 +39,7 @@ import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Pinned values: the module keeps these private.
 const EDIT_FALLBACK_MESSAGE = 'Could not save the edit. Check the Output panel: Vibeboard.';
-const EDIT_CONFLICT_MESSAGE = 'This artboard changed on disk. Make the edit again.';
+const EDIT_CONFLICT_MESSAGE = 'This frame changed on disk. Make the edit again.';
 
 const ORIGINAL = '<main>\n  <p style="padding: 1px">x</p>\n</main>\n';
 const PAGE_2 = 'page-2';

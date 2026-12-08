@@ -10,7 +10,7 @@ export const firstWorkspaceFolder = (): vscode.WorkspaceFolder | undefined =>
 	vscode.workspace.workspaceFolders?.[0];
 
 export const NO_FOLDER_MESSAGE =
-	'Open a workspace folder first. Vibeboard does not store artboards without a folder.';
+	'Open a workspace folder first. Vibeboard does not store designs without a folder.';
 
 export const isFileNotFound = (error: unknown): boolean =>
 	error instanceof vscode.FileSystemError &&

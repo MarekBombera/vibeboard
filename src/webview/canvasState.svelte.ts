@@ -7,6 +7,7 @@ import {
 	type FrameRecord,
 	heightSaveNeeded,
 	frameSizeText,
+	titleParts,
 	liveIframeIds,
 	mergeCanvasFrames,
 	readingOrder,
@@ -14,11 +15,12 @@ import {
 	toChromeFrames,
 	withGestureOverride,
 } from './canvasFrames';
-import type {
-	ChromeFrameMessage,
-	FrameHeightMessage,
-	FrameRect,
-	FrameWheelMessage,
+import {
+	type ChromeFrameMessage,
+	type FrameHeightMessage,
+	type FrameRect,
+	type FrameWheelMessage,
+	PAN_RELEASE_MESSAGE,
 } from './frame/frameMessages';
 import {
 	failFrameGesture,
@@ -119,9 +121,11 @@ export class CanvasState {
 	readonly labels = $derived(
 		this.layout.labels.map((box) => {
 			const frame = this.displayFrames.find((candidate) => candidate.id === box.id);
+			const text = frame?.label ?? '';
 			return {
 				...box,
-				text: frame?.label ?? '',
+				text,
+				...titleParts(text),
 				size: frame === undefined ? '' : frameSizeText(frame),
 			};
 		}),
@@ -283,6 +287,22 @@ export class CanvasState {
 		const iframe = this.iframes.get(frameId);
 		if (iframe !== undefined) {
 			postToFrame(iframe, message);
+		}
+	};
+
+	// The frame that last posted cd:pan, so a release misrouted to the chrome reaches the frame
+	// whose drag it ends, whatever is under the pointer (F-436).
+	#panFrameId: string | undefined;
+
+	handleFramePan = (frameId: string, deltaX: number, deltaY: number): void => {
+		this.#panFrameId = frameId;
+		this.handleDragPan(deltaX, deltaY);
+	};
+
+	releaseFramePan = (screenX: number, screenY: number): void => {
+		if (this.#panFrameId !== undefined) {
+			this.sendToFrame(this.#panFrameId, { type: PAN_RELEASE_MESSAGE, screenX, screenY });
+			this.#panFrameId = undefined;
 		}
 	};
 

@@ -4,7 +4,7 @@ import { beforeEach, test, vi } from 'vite-plus/test';
 import { type CanvasViewFrame } from '../disk/canvasView';
 import { parseArtboardDocument } from '../disk/commentTarget';
 import { cachedArtboardDocument } from '../disk/commentViews';
-import { ArtboardNotFoundError, DiskError } from '../disk/errors';
+import { DiskError } from '../disk/errors';
 import { hashHtml } from '../disk/hash';
 import { MAX_POSTED_ARTBOARD_HTML_CHARS } from '../disk/layout';
 import { sourceTaggedHtml } from '../disk/sourceTags';
@@ -18,8 +18,8 @@ import {
 
 // Pinned values: the module keeps these private.
 const FRAME_READ_ERROR_MESSAGE =
-	'Could not read this artboard file. Check the Output panel: Vibeboard.';
-const ARTBOARD_HTML_TOO_LARGE_MESSAGE = 'Artboard HTML is too large to preview in the panel.';
+	"Could not read this frame's file. Check the Output panel: Vibeboard.";
+const ARTBOARD_HTML_TOO_LARGE_MESSAGE = "This frame's HTML is too large to preview in the panel.";
 
 // The real implementations behind counters; a case overrides one call with mockImplementationOnce.
 vi.mock('../disk/sourceTags', async (importOriginal) => {
@@ -210,7 +210,7 @@ test('canvasSnapshotErrorMessage prefers a missing active artboard over layoutEr
 			frames,
 			layoutErrorMessage: 'Canvas layout is invalid.',
 		}),
-		new ArtboardNotFoundError('missing').message,
+		'This frame no longer exists.',
 	);
 	assert.equal(
 		canvasSnapshotErrorMessage({

@@ -4,11 +4,12 @@ import { ArtboardNotFoundError, DiskError } from '../disk/errors';
 import { MAX_POSTED_ARTBOARD_HTML_CHARS } from '../disk/layout';
 import { sourceTaggedHtml } from '../disk/sourceTags';
 import type { PostedPage } from '../webview/hostMessages';
+import { toPanelErrorMessage } from './panelRequestCopy';
 
 export const UNTRUSTED_WORKSPACE_MESSAGE =
-	'This workspace is not trusted. Vibeboard will not write files or preview artboard HTML.';
+	'This workspace is not trusted. Vibeboard will not write files or preview design HTML.';
 
-const ARTBOARD_HTML_TOO_LARGE_MESSAGE = 'Artboard HTML is too large to preview in the panel.';
+const ARTBOARD_HTML_TOO_LARGE_MESSAGE = "This frame's HTML is too large to preview in the panel.";
 
 export type CanvasSnapshot = {
 	// The page the snapshot was read from; '' when no page was resolved (never with frames).
@@ -150,7 +151,7 @@ export const canvasSnapshotErrorMessage = ({
 	layoutErrorMessage,
 }: CanvasSnapshotErrorMessageArgs): string | undefined => {
 	if (activeArtboardId !== '' && frames.every((frame) => frame.id !== activeArtboardId)) {
-		return new ArtboardNotFoundError(activeArtboardId).message;
+		return toPanelErrorMessage(new ArtboardNotFoundError(activeArtboardId));
 	}
 	return layoutErrorMessage;
 };

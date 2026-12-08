@@ -22,7 +22,7 @@ export const revealDesignFolder = async (outputChannel: vscode.OutputChannel): P
 	} catch (error: unknown) {
 		if (isFileNotFound(error)) {
 			await vscode.window.showInformationMessage(
-				'The design folder is not created yet. It appears after the first artboard is saved.',
+				'The design folder is not created yet. It appears after the first frame is saved.',
 			);
 			return;
 		}

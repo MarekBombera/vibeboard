@@ -27,7 +27,7 @@ test('the toolbar shows the active label, with id and gen in the tooltip and hid
 }) => {
 	await openHarness(page);
 	const artboard = page.locator('.bar .artboard');
-	await expect(artboard).toContainText('No artboard');
+	await expect(artboard).toContainText('No frame');
 	await expect(artboard).not.toHaveAttribute('title');
 
 	await postToChrome(page, canvasUpdated(FRAMES));

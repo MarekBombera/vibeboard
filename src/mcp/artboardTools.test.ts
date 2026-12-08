@@ -563,7 +563,7 @@ test('placement and list_artboards use the measured height hint', async () => {
 		assert.equal('height' in (listed[1] ?? {}), false);
 		const next = await createWith({ artboardId: 'next' });
 		assert.deepEqual(next.frame, {
-			label: 'Artboard',
+			label: 'Frame',
 			x: 0,
 			y: 3000 + ROW_GAP,
 			width: DEFAULT_FRAME_WIDTH,

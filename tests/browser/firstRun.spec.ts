@@ -6,7 +6,7 @@ import { canvasUpdated, editFrame, openHarness, postToChrome, requestsOf } from 
 // The panel's empty state as the tutorial's first screen (13p).
 
 const emptyState = (page: Page): Locator =>
-	page.locator('.empty-state').filter({ hasText: 'No artboard yet' });
+	page.locator('.empty-state').filter({ hasText: 'No frames yet' });
 
 const status = (page: Page): Locator => emptyState(page).getByRole('status');
 

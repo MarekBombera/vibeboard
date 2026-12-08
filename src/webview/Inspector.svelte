@@ -87,7 +87,7 @@
 
 	const NOT_EDITABLE_COPY = {
 		'no-number':
-			"Not editable here: this element can't be matched to the artboard file. Ask the Agent to change it.",
+			"Not editable here: this element can't be matched to the frame's file. Ask the Agent to change it.",
 		'shared-number':
 			"Not editable: a script copied this element, so the file can't tell the copies apart. Ask the Agent to change it.",
 	} as const;

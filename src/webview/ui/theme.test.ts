@@ -18,7 +18,7 @@ type Exemptions = Readonly<Record<string, readonly string[]>>;
 // frame stop (its label), and the script-only focus fallbacks. Resize handles are pointer only.
 const CONTROL_STATE_EXCEPTIONS: Record<string, Exemptions> = {
 	'Stage.svelte': {
-		'.label': ['outline', 'outline-offset'],
+		'.label': ['outline', 'outline-offset', 'display'],
 		'.viewport': ['outline'],
 	},
 	'CommentsPanel.svelte': { aside: ['outline'] },
@@ -28,6 +28,7 @@ const CONTROL_STATE_EXCEPTIONS: Record<string, Exemptions> = {
 // a move or resize gesture, and those iframes belong to Frame.svelte.
 const GLOBAL_EXCEPTIONS: Record<string, Exemptions> = {
 	'Stage.svelte': {
+		'.dragging': ['pointer-events'],
 		'.frame-gesture-move': ['pointer-events'],
 		'.frame-gesture-resize': ['pointer-events'],
 	},
@@ -36,7 +37,7 @@ const GLOBAL_EXCEPTIONS: Record<string, Exemptions> = {
 // Meaning-coloured icons outside ui/, by file: each selector's element holds only an Icon, so the
 // meaning colours the glyph, never text.
 const ICON_COLOUR_EXCEPTIONS: Record<string, Exemptions> = {
-	'Stage.svelte': { '.active .label-icon': ['color'], '.hint-icon': ['display', 'color'] },
+	'Stage.svelte': { '.hint-icon': ['display', 'color'] },
 	'Frame.svelte': { '.error .tile-icon': ['color'] },
 	'Pins.svelte': { '.badge.stale': ['color'] },
 	'CommentsPanel.svelte': { '.summary-icon': ['display', 'color'] },

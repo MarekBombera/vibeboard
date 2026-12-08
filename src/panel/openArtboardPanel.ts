@@ -112,6 +112,12 @@ export type PanelPorts = {
 	confirmModal: (prompt: { message: string; detail: string; action: string }) => Promise<boolean>;
 };
 
+// 13j-D8: the tab names the open page; plain text (VS Code renders no markup in a tab title).
+const panelTitle = ({ pageId, pages }: Pick<CanvasSnapshot, 'pageId' | 'pages'>): string => {
+	const title = pages.find((page) => page.id === pageId)?.title.trim() ?? '';
+	return title === '' ? 'Vibeboard' : `Vibeboard · ${title}`;
+};
+
 export const createPanelPorts = (outputChannel: vscode.OutputChannel): PanelPorts => ({
 	isTrusted: () => vscode.workspace.isTrusted,
 	workspaceRoot: () => firstWorkspaceFolder()?.uri.fsPath,
@@ -122,6 +128,9 @@ export const createPanelPorts = (outputChannel: vscode.OutputChannel): PanelPort
 		outbox.postAnswer(answer);
 	},
 	postSnapshot: (snapshot, options) => {
+		if (currentPanel !== undefined) {
+			currentPanel.title = panelTitle(snapshot);
+		}
 		outbox.postSnapshot(snapshot, options);
 	},
 	postComments: (comments) => {
@@ -152,7 +161,7 @@ export const openArtboardPanel = ({
 	const showOptions = preserveFocus
 		? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
 		: vscode.ViewColumn.One;
-	const panel = vscode.window.createWebviewPanel(ARTBOARD_VIEW_TYPE, 'Artboard', showOptions, {
+	const panel = vscode.window.createWebviewPanel(ARTBOARD_VIEW_TYPE, 'Vibeboard', showOptions, {
 		enableScripts: true,
 		localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')],
 	});

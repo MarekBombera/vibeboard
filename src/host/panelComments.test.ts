@@ -19,6 +19,7 @@ import {
 	COPIED_NOT_MARKED_MESSAGE,
 	NOTHING_OPEN_MESSAGE,
 	PAGE_GONE_MESSAGE,
+	toPanelErrorMessage,
 } from './panelRequestCopy';
 import { UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapshot';
 import { createArtboard, readArtboard } from '../disk/artboardFs';
@@ -291,7 +292,7 @@ test('a resolver error posts one ui:error with its message and writes nothing', 
 	await answerCommentRequest({ value: replyMessage(id), ports, onPickOutdated });
 	const conflict = new MigrationConflictError({ pageId: FIRST_PAGE_ID, names: ['artboards'] });
 	assert.deepEqual(answers(), [
-		{ type: 'ui:error', requestId: 'req-2', message: conflict.message },
+		{ type: 'ui:error', requestId: 'req-2', message: toPanelErrorMessage(conflict) },
 	]);
 	assert.equal(ports.log.mock.calls.length, 1);
 	assert.equal(ports.log.mock.calls[0]?.[1] instanceof MigrationConflictError, true);

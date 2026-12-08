@@ -183,6 +183,15 @@ test('parent document has exactly one script and it is free of closing-tag seque
 	assert.ok(scriptBody !== undefined);
 	assert.ok(!scriptBody.includes('</'));
 	assert.ok(scriptBody.includes('nextFrameHeight'));
+	// F-430: a middle release delivered to the viewer goes back to its frame as cd:pan-release.
+	assert.ok(scriptBody.includes(`const panReleaseType = "cd:pan-release";`));
+	assert.ok(scriptBody.includes(`addEventListener('pointerup'`));
+	assert.ok(scriptBody.includes('panRecord = record;'));
+	assert.ok(
+		scriptBody.includes(
+			'panRecord.iframe.contentWindow?.postMessage({ type: panReleaseType, screenX: event.screenX, screenY: event.screenY }',
+		),
+	);
 });
 
 test('the embedded geometry IIFE defines stageGeometry.nextFrameHeight like the direct import', () => {

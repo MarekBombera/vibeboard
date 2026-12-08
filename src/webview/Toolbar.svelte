@@ -84,7 +84,7 @@
 	>
 		<Icon name="artboard" />
 		{#if artboardId === ''}
-			No artboard
+			No frame
 		{:else}
 			<span class="artboard-label">{artboardLabel}</span>
 			<span class="visually-hidden"

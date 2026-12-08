@@ -61,7 +61,7 @@ test('renders every row kind and posts each action', async ({ page }) => {
 		.poll(() => logo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth))
 		.toBeGreaterThan(0);
 	await expect(page.getByText('Also in the Command Palette:')).toHaveText(
-		'Also in the Command Palette: Vibeboard: Open Artboard',
+		'Also in the Command Palette: Vibeboard: Open',
 	);
 	const rows = sidebarCard(page).getByRole('listitem');
 	await expect(rows).toHaveCount(8);

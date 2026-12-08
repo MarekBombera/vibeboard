@@ -53,6 +53,7 @@
 		agentWork: ReadonlyMap<string, FrameWork>;
 		onWheel: (wheel: StageWheel) => void;
 		onDragPan: (deltaX: number, deltaY: number) => void;
+		onFramePanRelease: (screenX: number, screenY: number) => void;
 		onViewportSize: (width: number, height: number) => void;
 		onIframe: ComponentProps<typeof Frame>['onIframe'];
 		onRenderError: ComponentProps<typeof Frame>['onRenderError'];
@@ -98,6 +99,7 @@
 		agentWork,
 		onWheel,
 		onDragPan,
+		onFramePanRelease,
 		onViewportSize,
 		onIframe,
 		onRenderError,
@@ -156,6 +158,7 @@
 		onFrameGesture: (gesture) => onFrameGesture(gesture),
 		onActivate: (id) => onFrameActivate(id),
 		onDragPan: (deltaX, deltaY) => onDragPan(deltaX, deltaY),
+		onFramePanRelease: (screenX, screenY) => onFramePanRelease(screenX, screenY),
 		onWheel: (wheel) => onWheel(wheel),
 	});
 
@@ -334,11 +337,15 @@
 	{@attach attachViewport}
 	{@attach gestures.attachWheel}
 	{@attach attachResize}
+	onpointerdowncapture={gestures.resetMiddleDefault}
 	onpointerdown={gestures.startDrag}
 	onpointermove={gestures.moveDrag}
 	onpointerup={gestures.endDrag}
 	onpointercancel={gestures.endDrag}
 	onlostpointercapture={gestures.endDrag}
+	onmousedown={gestures.blockMiddleDefault}
+	onmouseup={gestures.blockMiddleDefault}
+	onauxclick={gestures.blockMiddleDefault}
 >
 	<div class="layer" style:transform style:--cd-stage-zoom={zoom}>
 		<!-- Frames keep first-seen order and are never moved: moving an iframe reloads it. -->
@@ -449,9 +456,14 @@
 					onblur={() => gestures.handleFrameBlur(label.id)}
 				>
 					<span class="label-chip">
-						<span class="label-icon"><Icon name="frame" size={12} /></span>
 						<span class="label-grip"><Icon name="gripper" size={12} /></span>
-						<span class="label-name">{label.text}</span>
+						<!-- Middle truncation: the head ellipsizes, the tail always shows. -->
+						<!-- No whitespace between the spans: the title's text reads as one string. -->
+						<span class="label-name"
+							>{#if label.head !== ''}<span class="label-head">{label.head}</span>{/if}<span
+								class="label-tail">{label.tail}</span
+							></span
+						>
 						{#if work !== undefined}
 							<Dot />
 						{/if}
@@ -528,8 +540,8 @@
 	.label {
 		display: flex;
 		align-items: center;
-		color: var(--cd-fg-2);
-		font-size: var(--cd-fs-sm);
+		color: var(--cd-fg);
+		font-size: var(--cd-fs-md);
 		text-align: left;
 		pointer-events: auto;
 		cursor: grab;
@@ -547,13 +559,13 @@
 	}
 	.label:hover .label-chip {
 		background: var(--cd-bg-hover);
-		color: var(--cd-fg);
 	}
 	.rename {
 		overflow: visible;
 	}
 	.rename input {
 		height: 100%;
+		font-size: var(--cd-fs-md);
 		padding: 0 var(--cd-space-6);
 	}
 	.rename-error {
@@ -563,35 +575,49 @@
 		width: max-content;
 		max-width: 100%;
 	}
-	.label-icon,
+	/* No frame icon at rest: the grip shows on hover and keyboard focus. */
 	.label-grip {
-		display: flex;
+		display: none;
 		flex: none;
 		color: var(--cd-fg-3);
 	}
-	.label-grip,
-	.label:hover .label-icon {
-		display: none;
-	}
-	.label:hover .label-grip {
+	.label:hover .label-grip,
+	.label:focus-visible .label-grip {
 		display: flex;
 	}
+	/* Contents: head, tail and size shrink as siblings in the chip, so the head yields first
+	   (shrink weight), then the size text; the tail never shrinks. */
 	.label-name {
+		display: contents;
+	}
+	/* white-space: pre keeps a space at the split; a flex item would trim it. */
+	.label-head {
+		flex: 0 1000 auto;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: pre;
+	}
+	.label-tail {
+		flex: none;
+		white-space: pre;
+	}
+	/* Head and tail are one string: cancel the chip's gap between them. */
+	.label-head + .label-tail {
+		margin-left: calc(-1 * var(--cd-space-6));
 	}
 	.label-size {
-		flex: none;
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: clip;
 		color: var(--cd-fg-2);
+		font-size: var(--cd-fs-xs);
 		font-variant-numeric: tabular-nums;
 	}
 	/* The active artboard reads through its label, not an outline on the frame. */
 	.active {
-		color: var(--cd-fg);
 		font-weight: var(--cd-weight-strong);
-	}
-	.active .label-icon {
-		color: var(--cd-accent);
 	}
 	.heading {
 		display: flex;
@@ -657,6 +683,7 @@
 		color: var(--cd-fg-2);
 	}
 	/* Backs up pointer capture: sandboxed iframes must not swallow a drag that crosses them. */
+	.dragging :global(iframe),
 	.frame-gesture-move :global(iframe),
 	.frame-gesture-resize :global(iframe) {
 		pointer-events: none;

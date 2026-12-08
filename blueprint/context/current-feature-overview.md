@@ -1,66 +1,89 @@
-# Frame targeting (13f2) - Overview for review
+# Stage: middle-mouse pan, frame titles, one vocabulary (13j) - Overview for review
 
-Source of truth: `blueprint/history/features/13f2-frame-targeting.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/13j-stage-middle-mouse-pan-frame-titles-one-vocabulary.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-The agent edits the frame you meant. Your own click, Enter or pick makes a frame the active one, and the agent sees that you set it (`activeSetBy: "user"`). You can copy a frame reference into chat. Labels follow titles until someone renames them by hand. The toolbar names the active frame by its label.
+Hold the middle mouse button and drag: the canvas pans in every mode, over anything, frames included. Frame titles are larger and full contrast, show the grip only on hover or keyboard focus, and long titles keep their endings. Everything a person reads says Vibeboard, canvas and frame, error banners included; "artboard" stays in the agent's tool names and messages.
 
 ## What you will see
 
-- Click a frame title, press Enter on it, or pick an element in Edit or Comment: the toolbar switches to that frame's label. A drag, a resize handle, a right-click or a macOS Ctrl+click does not.
-- Hover the toolbar label: `id <id> · gen <N>`. Screen readers hear the same facts.
-- Right-click a frame title: **Copy Frame Reference** copies `frame "Pricing v3" (id pricing-v3, page "Marketing")`.
-- Say "change this one" to the agent: it edits the frame you set last. With no user-set frame it matches by label, and asks when two labels are close.
+- Middle-drag over a frame, a title, a resize handle, a pin or the empty stage: the canvas follows the pointer in Interact, Edit and Comment. No pick, no frame move, no title click, no autoscroll, no Linux paste. A design that grabs the pointer cannot steal the drag, and never sees the middle button at all. Middle-click in the rename field or the comment composer still pastes on Linux.
+- Titles at the editor font size (`--cd-fs-md`), full contrast, bold when active, no icon at rest. "Pricing page with a long name v3" and "... v4" truncate in the middle, so both endings stay. The size text stays, smaller and muted. On a narrow frame the start of the title gives way first, then the size text.
+- The tab reads `Vibeboard · Marketing` and follows page switches and renames. The palette says **Vibeboard: Open** and **Vibeboard: Open in New Window** (same command ids, keybindings keep working). The empty state says "No frames yet"; a new untitled frame is "Frame" and the blank starter says "Empty frame.". Disk errors in the panel get plain copy without tool names; the agent's messages are unchanged.
 
 ## Key loop
+
+The middle drag, as shipped (system map, Stage pan section and Message contract):
 
 ```mermaid
 sequenceDiagram
   actor U as User
-  participant C as Chrome (webview)
-  participant H as Extension host
-  participant D as .vibeboard/ disk
-  participant A as Agent (MCP)
-  U->>C: click title / Enter / new pick
-  C->>H: frame:activate {pageId, id} (no answer)
-  H->>D: setActiveArtboard setBy user (under lock; skip if unchanged)
-  H->>C: canvas:updated (only when the manifest changed)
-  C->>U: toolbar shows the frame label
-  A->>D: list_artboards / read_artboard
-  D-->>A: activeSetBy user, agent or null
-  A->>D: update_artboard {title}
-  D-->>A: label (renamed while it still matched the old title)
+  participant F as Frame (middlePan.ts)
+  participant D as Design script
+  participant C as Chrome (Stage)
+  alt press inside a frame (any mode)
+    U->>F: middle pointerdown (window capture, before picking)
+    F->>F: stop every trusted middle event, capture the pointer
+    Note over D: never sees a trusted middle-button event
+    loop each move while the middle button is held
+      F->>C: cd:pan {deltaX, deltaY} (screen px)
+      C->>C: handleDragPan, the canvas moves
+    end
+    opt Chromium hands the release to the chrome
+      C->>F: cd:pan-release {screenX, screenY} (to the frame that last posted cd:pan)
+      F->>C: cd:pan to the release point, drag ends
+    end
+  else press on a title, handle, pin or empty stage
+    U->>C: middle pointerdown reaches the viewport
+    C->>C: startDrag (one pointer), block this press's paste and autoscroll
+    loop each move
+      C->>C: handleDragPan
+    end
+  end
+```
+
+## System map
+
+```mermaid
+flowchart LR
+  Frames["Frames (sandboxed iframes)"] -->|cd:pan| Chrome["Chrome (webview)"]
+  Chrome -->|cd:pan-release| Frames
+  Frames -->|cd:pan| Viewer["Exported canvas.html"]
+  Viewer -->|cd:pan-release| Frames
+  Host["Extension host"] -->|"canvas:updated (unchanged); tab title Vibeboard · page"| Chrome
+  Disk[".vibeboard/ errors"] -->|"toPanelErrorMessage: panel copy by code"| Host
+  Disk -->|"VibeboardError.message (unchanged)"| Agent["Agent over MCP"]
 ```
 
 ## Decisions locked
 
-- `activeSetBy` is an optional manifest key; old manifests read as `"agent"` when an active frame exists. Only the user's targeting writes `"user"`; create, delete, restore and export write `"agent"` (export keeps the stored value when it keeps the id).
-- `set_active_artboard` now takes the workspace lock (it can answer `WORKSPACE_BUSY`), re-checks the frame exists, and writes nothing when nothing changed.
-- The chrome posts on every activation; the host's compare under the lock is the only dedup. A failure is only logged: the toolbar just doesn't change.
-- An arrow-key step inside a frame is the user moving their pick, so it activates. The panel's Parent / Child buttons do not.
-- The copied reference JSON-quotes both the label and the page title.
+- The frame owns the middle button: designs never see it, in Interact too. `cd:pan` carries deltas only; the chrome keeps no pan state beyond which frame posted last, so nothing can get stuck. Like `cd:frame-wheel`, a design could forge it, and it can only move the view.
+- A release Chromium delivers to the chrome (or the export viewer) goes back to the panning frame as `cd:pan-release`, so the last move is never lost.
+- Titles: `--cd-fs-md`, `--cd-fg`, band stays 24 px; middle truncation with a fixed 8-grapheme tail. Approved by Bombic in the gallery, both themes.
+- Vocabulary covers what a person reads; what an agent reads keeps "artboard". Command ids, view type and `when` clauses stay. Existing frames keep a stored "Artboard" title and existing starters keep "Empty artboard." (the skill recognises both).
+- Pan deltas are screen px; at a non-default Cursor zoom the pan could run at that ratio (`ponytail:` in `middlePan.ts`, checked at F5).
 
 ## Out of scope
 
-Go to, `N` / `Shift+N` and Tab focus don't set the active frame. No palette command or key for Copy Frame Reference. No "who set it" UI. Title styling (13j).
+Tool names, arguments and results, the skill's tool prose and the agent rule, Copy for Agent prompts, disk layout, the agent's error messages, already-written `.vibeboard/README.md` files, constant-size titles at any zoom, a grab cursor during a frame-started pan, Space+drag pan, key table or CSP changes.
 
 ## Glossary
 
 | Term | Why it exists |
 |---|---|
-| Active artboard | The one frame the agent treats as "this one" |
-| `activeSetBy` | Tells the agent whether the user or an agent picked the active frame |
-| Label | The frame's visible name on the canvas; follows the title until renamed by hand |
-| `frame:activate` | The panel's one-way message telling the host the user targeted a frame |
+| `cd:pan` | The frame telling the canvas how far a middle drag moved |
+| `cd:pan-release` | The canvas handing a misdelivered release back to the panning frame |
+| Panel copy | Error text for a person, chosen by error code; the agent keeps its own text |
+| Middle truncation | Cuts the middle of a long title so "v3" and "v4" stay readable |
 
 ## Your actions (F5, batched)
 
-1. Click a frame title: the toolbar changes, and `list_artboards` from the agent shows `activeSetBy: "user"`.
-2. Copy Frame Reference, then paste it: the text matches.
-3. macOS Ctrl+click a title: the menu opens and the toolbar does not change.
-4. Live checks: the agent made v5, you click v3 and say "change the heading here", and the agent edits v3. With "Pricing v3" and "Pricing v3 / Empty" and no user-set frame, "edit pricing v3" hits the right id or the agent asks.
+1. Middle-drag over a frame in each mode, and out of the frame and back (F-421 confirms or turns `invalid`).
+2. Cursor zoom at +1 and -1: the canvas tracks the pointer 1:1.
+3. Linux: no middle-click paste on the stage; Windows: no autoscroll.
+4. Switch and rename a page: the tab title follows.
 
 ## Done means
 
-`pnpm verify` green (1381 tests), full `pnpm test:browser` green (369), gallery green, dual audit plus fresh re-review with no open P0-P2 findings, and the F5 checks above passing in Cursor.
+`pnpm verify` green (107 files, 1390 tests), full `pnpm test:browser` green, gallery approved, dual audit plus fresh re-review with no open P0-P2 findings, architecture review recorded, and the F5 checks above passing in Cursor.

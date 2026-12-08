@@ -89,7 +89,7 @@ export type ReadCanvasViewArgs = {
 };
 
 const FRAME_READ_ERROR_MESSAGE =
-	'Could not read this artboard file. Check the Output panel: Vibeboard.';
+	"Could not read this frame's file. Check the Output panel: Vibeboard.";
 
 type ScannedArtboard = {
 	artboardId: string;

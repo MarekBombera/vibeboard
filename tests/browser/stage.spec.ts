@@ -14,8 +14,13 @@ import {
 	centerOf,
 	clickChrome,
 	clickAt,
+	commentButton,
+	editButton,
 	expectBoxNear,
 	frameBox,
+	frameElementBox,
+	frameOf,
+	inspector,
 	isMessageOfType,
 	loadsOf,
 	messagesOfType,
@@ -23,6 +28,7 @@ import {
 	openHarness,
 	type Point,
 	lastRequest,
+	popover,
 	posted,
 	postToChrome,
 	requestsOf,
@@ -77,7 +83,7 @@ test('smoke: secure context, ready handshake, two frames load, network is blocke
 	await expect(page.locator('[data-cd-frame-id="b"] iframe')).toHaveCount(1);
 	await expect.poll(() => loadsOf(page, 'a')).toBeGreaterThanOrEqual(1);
 	await expect.poll(() => loadsOf(page, 'b')).toBeGreaterThanOrEqual(1);
-	await expect(page.getByText('No artboard yet', { exact: true })).toBeHidden();
+	await expect(page.getByText('No frames yet', { exact: true })).toBeHidden();
 	expect(harness.abortedRequests()).toBe(0);
 
 	const probe = await page.evaluate(() =>
@@ -578,7 +584,7 @@ test('a standing artboard:error mid-drag keeps the drag preview', async ({ page 
 
 test('ui:status shows the MCP banner and the stale-handoff marker', async ({ page }) => {
 	await openSeededStage(page);
-	const mcpBanner = page.getByText('MCP unavailable. Artboard still loads from disk.');
+	const mcpBanner = page.getByText('MCP unavailable. The canvas still loads from disk.');
 	const staleMarker = page.getByText('Handoff out of date', { exact: true });
 	await expect(mcpBanner).toBeHidden();
 	await expect(staleMarker).toBeHidden();
@@ -878,3 +884,371 @@ test(
 		expect(await requestsOf(page, 'frame:heights')).toHaveLength(1);
 	},
 );
+
+// 13j LT-9: the middle button pans from anywhere on the stage, frames included, in every mode.
+
+// Frame A with a design that counts the plain moves it receives.
+const COUNTING_PAGE = `<!doctype html><html><head><style>body{margin:0;height:1200px;background:#eef}</style></head><body><p>Frame A</p><script>window.moves = 0; window.addEventListener('pointermove', () => { window.moves += 1; });</script></body></html>`;
+
+const MIDDLE_PAN = { x: -80, y: -60 };
+
+// A middle drag by MIDDLE_PAN from `from`; the pan moves the stage under the pointer, so the
+// pointer stays over what it pressed.
+const middleDrag = async (page: Page, from: Point): Promise<void> => {
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down({ button: 'middle' });
+	await page.mouse.move(from.x + MIDDLE_PAN.x, from.y + MIDDLE_PAN.y, { steps: 8 });
+	await page.mouse.up({ button: 'middle' });
+	await nextAnimationFrame(page);
+};
+
+const expectMiddlePan = async (page: Page, from: Point): Promise<Point> => {
+	const before = await frameBox(page, 'a');
+	await middleDrag(page, from);
+	await expect
+		.poll(async () => (await frameBox(page, 'a')).x)
+		.toBeCloseTo(before.x + MIDDLE_PAN.x, 0);
+	const panned = await frameBox(page, 'a');
+	expectBoxNear(panned, { ...before, x: before.x + MIDDLE_PAN.x, y: before.y + MIDDLE_PAN.y });
+	return { x: from.x + MIDDLE_PAN.x, y: from.y + MIDDLE_PAN.y };
+};
+
+// A plain move after the release pans nothing.
+const expectNoPanOnMove = async (page: Page, from: Point): Promise<void> => {
+	const before = await frameBox(page, 'a');
+	await page.mouse.move(from.x - 30, from.y - 30, { steps: 4 });
+	await nextAnimationFrame(page);
+	expectBoxNear(await frameBox(page, 'a'), before);
+};
+
+// Points on frame A, its title, its resize handle and the empty stage between A and B, read now.
+const panTargets = async (
+	page: Page,
+): Promise<Record<'frame' | 'title' | 'handle' | 'empty', Point>> => {
+	const frame = await frameBox(page, 'a');
+	const other = await frameBox(page, 'b');
+	return {
+		frame: { x: frame.x + 300, y: frame.y + 300 },
+		title: centerOf(await boxOf(page.locator(labelOf('a')))),
+		handle: {
+			x: centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]'))).x,
+			y: frame.y + 300,
+		},
+		empty: { x: (frame.x + frame.width + other.x) / 2, y: frame.y + 300 },
+	};
+};
+
+// Frame A 300 px right and 200 px down the stage: its title and pin stay on screen through a few
+// middle pans up and left.
+const openPannableStage = async (page: Page, html = TALL_PAGE): Promise<void> => {
+	await openHarness(page, { savedView: SEEDED_VIEW });
+	await postToChrome(page, canvasUpdated([frameA({ html }), frameB()]));
+	await untilHeightReported(page, 'a');
+	await untilHeightReported(page, 'b');
+	const stage = await stageBox(page);
+	await page.mouse.move(stage.x + 700, stage.y + 300);
+	await page.mouse.wheel(-300, -200);
+	await expect.poll(async () => (await frameBox(page, 'a')).y).toBeCloseTo(stage.y + 200, 0);
+	expect((await frameBox(page, 'a')).x).toBeCloseTo(stage.x + 300, 0);
+};
+
+const frameRequests = async (page: Page): Promise<number> =>
+	(await requestsOf(page, 'frame:activate')).length +
+	(await requestsOf(page, 'frame:place')).length;
+
+test('a middle-button drag pans in Interact, over a frame, a title and the empty stage, and stops on release', async ({
+	page,
+}) => {
+	await openPannableStage(page, COUNTING_PAGE);
+	await page.evaluate(() => {
+		const log: { type: string; prevented: boolean }[] = [];
+		Object.assign(window, { middleLog: log });
+		for (const type of ['mousedown', 'auxclick']) {
+			window.addEventListener(type, (event) => {
+				if (event instanceof MouseEvent && event.button === 1) {
+					log.push({ type, prevented: event.defaultPrevented });
+				}
+			});
+		}
+	});
+	const middleLog = (): Promise<unknown> =>
+		page.evaluate((): unknown => Reflect.get(window, 'middleLog'));
+
+	const overFrame = await expectMiddlePan(page, (await panTargets(page)).frame);
+	await expectNoPanOnMove(page, overFrame);
+	const design = await frameOf(page, 'a');
+	const movesBefore = Number(await design.evaluate((): unknown => Reflect.get(window, 'moves')));
+	await page.mouse.move(overFrame.x + 10, overFrame.y + 10, { steps: 4 });
+	await expect
+		.poll(async () => Number(await design.evaluate((): unknown => Reflect.get(window, 'moves'))))
+		.toBeGreaterThan(movesBefore);
+	expect(await middleLog()).toEqual([]);
+
+	for (const target of ['title', 'empty'] as const) {
+		const released = await expectMiddlePan(page, (await panTargets(page))[target]);
+		await expectNoPanOnMove(page, released);
+	}
+	expect(await middleLog()).toEqual([
+		{ type: 'mousedown', prevented: true },
+		{ type: 'auxclick', prevented: true },
+		{ type: 'mousedown', prevented: true },
+		{ type: 'auxclick', prevented: true },
+	]);
+	expect(await messagesOfType({ page, frameId: 'a', type: 'cd:pick' })).toEqual([]);
+	expect(await frameRequests(page)).toBe(0);
+});
+
+test('a middle-button drag pans in Edit and Comment, over a frame, a title, a resize handle and a pin', async ({
+	page,
+}) => {
+	await openPannableStage(page);
+	await postToChrome(page, {
+		type: 'comments:updated',
+		pageId: 'page-1',
+		comments: [
+			{
+				id: 'c-page',
+				frameId: 'a',
+				selector: 'body',
+				tagName: 'body',
+				text: '',
+				rect: null,
+				pin: { x: 0.5, y: 0.1 },
+				body: 'Whole page',
+				isPage: true,
+				status: 'open',
+				createdAt: '2026-12-08T10:00:00.000Z',
+				replies: [],
+				stale: false,
+				targetMissing: false,
+			},
+		],
+	});
+	for (const mode of ['edit', 'comment'] as const) {
+		const button = mode === 'edit' ? editButton(page) : commentButton(page);
+		await clickChrome(button);
+		await expect(button).toHaveAttribute('aria-pressed', 'true');
+		const pin = page.locator('[data-cd-pin="c-page"]');
+		await expect(pin).toBeVisible();
+		// A live pick first: the inspector's element, or the Add comment popover.
+		const pickBefore = (await messagesOfType({ page, frameId: 'a', type: 'cd:pick' })).length;
+		await clickAt(page, centerOf(await frameElementBox({ page, frameId: 'a', selector: 'p' })));
+		await expect
+			.poll(async () => (await messagesOfType({ page, frameId: 'a', type: 'cd:pick' })).length)
+			.toBe(pickBefore + 1);
+		const livePick = (): Promise<void> =>
+			mode === 'edit'
+				? expect(inspector(page).getByText('No element selected')).toHaveCount(0)
+				: expect(popover(page)).toBeVisible();
+		await livePick();
+		const picks = pickBefore + 1;
+		const requests = await frameRequests(page);
+		await expectMiddlePan(page, centerOf(await boxOf(pin)));
+		for (const target of ['title', 'frame', 'handle'] as const) {
+			await expectMiddlePan(page, (await panTargets(page))[target]);
+		}
+		expect((await messagesOfType({ page, frameId: 'a', type: 'cd:pick' })).length).toBe(picks);
+		expect(await frameRequests(page)).toBe(requests);
+		await expect(button).toHaveAttribute('aria-pressed', 'true');
+		await livePick();
+		// Back to where the mode started, a view that cannot clamp, for the next mode.
+		const back = (await panTargets(page)).empty;
+		await page.mouse.move(back.x, back.y);
+		await page.mouse.down({ button: 'middle' });
+		await page.mouse.move(back.x - 4 * MIDDLE_PAN.x, back.y - 4 * MIDDLE_PAN.y, { steps: 8 });
+		await page.mouse.up({ button: 'middle' });
+	}
+});
+
+// A chorded mouse button is a pointermove, so the second press comes from another pointer (touch).
+test("a second pointer pressed during a middle drag keeps that drag's middle defaults blocked", async ({
+	page,
+}) => {
+	await openPannableStage(page);
+	await page.evaluate(() => {
+		const log: string[] = [];
+		Object.assign(window, { middleLog: log });
+		for (const type of ['mouseup', 'auxclick']) {
+			window.addEventListener(type, (event) => {
+				if (event instanceof MouseEvent && event.button === 1) {
+					log.push(`${type} ${String(event.defaultPrevented)}`);
+				}
+			});
+		}
+	});
+	const empty = (await panTargets(page)).empty;
+	await page.mouse.move(empty.x, empty.y);
+	await page.mouse.down({ button: 'middle' });
+	const session = await page.context().newCDPSession(page);
+	const touch = [{ x: empty.x, y: empty.y + 40 }];
+	await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch });
+	await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await page.mouse.up({ button: 'middle' });
+	// The touch ends the click sequence, so no auxclick follows; mouseup carries the paste default.
+	await expect
+		.poll(() => page.evaluate((): unknown => Reflect.get(window, 'middleLog')))
+		.toEqual(['mouseup true']);
+});
+
+// The chrome's screen-minus-client offset, from one trusted move over the empty stage.
+const screenOffset = async (page: Page): Promise<Point> => {
+	await page.evaluate(() => {
+		window.addEventListener(
+			'pointermove',
+			(event) => {
+				Object.assign(window, {
+					screenOffset: { x: event.screenX - event.clientX, y: event.screenY - event.clientY },
+				});
+			},
+			{ once: true },
+		);
+	});
+	const empty = (await panTargets(page)).empty;
+	await page.mouse.move(empty.x, empty.y);
+	await expect
+		.poll(() => page.evaluate((): unknown => Reflect.get(window, 'screenOffset')))
+		.toBeDefined();
+	return (await page.evaluate((): unknown => Reflect.get(window, 'screenOffset'))) as Point;
+};
+
+// F-435, F-436: Chromium can deliver a frame-started middle drag's release to the chrome, over
+// that iframe or another one. A synthetic chrome pointerup stands in for it (the frame never sees
+// it); the chrome relays it as cd:pan-release to the frame that last posted cd:pan.
+test('a middle release delivered to the chrome ends the frame drag at that point, over any frame', async ({
+	page,
+}) => {
+	await openPannableStage(page);
+	const offset = await screenOffset(page);
+	const pans = async (): Promise<number> =>
+		(await messagesOfType({ page, frameId: 'a', type: 'cd:pan' })).length;
+	for (const releaseOn of ['a', 'b'] as const) {
+		const before = await frameBox(page, 'a');
+		const from = (await panTargets(page)).frame;
+		const pansBefore = await pans();
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down({ button: 'middle' });
+		await page.mouse.move(from.x - 40, from.y - 30, { steps: 4 });
+		await expect.poll(pans).toBeGreaterThan(pansBefore);
+		await page.evaluate(
+			({ id, screenX, screenY }) => {
+				document.querySelector(`[data-cd-frame-id="${id}"] iframe`)?.dispatchEvent(
+					new PointerEvent('pointerup', {
+						bubbles: true,
+						button: 1,
+						pointerId: 1,
+						pointerType: 'mouse',
+						screenX,
+						screenY,
+					}),
+				);
+			},
+			{ id: releaseOn, screenX: from.x - 50 + offset.x, screenY: from.y - 40 + offset.y },
+		);
+		// The whole drag lands on the release point, 10 px past the last real move.
+		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x - 50, 0);
+		const released = await frameBox(page, 'a');
+		expectBoxNear(released, { ...before, x: before.x - 50, y: before.y - 40 });
+		// The drag is over: a later held move and the real release post nothing.
+		const pansAfter = await pans();
+		await page.mouse.move(from.x - 60, from.y - 50, { steps: 2 });
+		await page.mouse.up({ button: 'middle' });
+		await nextAnimationFrame(page);
+		expect(await pans()).toBe(pansAfter);
+		expectBoxNear(await frameBox(page, 'a'), released);
+	}
+});
+
+// F-437: synthetic, so the second pointer is exact. A touch during a chrome drag (button 0 on the
+// empty stage, then the middle button) neither pans nor ends it.
+test("a chrome drag ignores another pointer's move and release", async ({ page }) => {
+	await openPannableStage(page);
+	for (const button of [0, 1] as const) {
+		const before = await frameBox(page, 'a');
+		const empty = (await panTargets(page)).empty;
+		await page.evaluate(
+			({ x, y, button }) => {
+				const viewport = document.querySelector('.viewport');
+				const fire = (type: string, init: PointerEventInit): void => {
+					viewport?.dispatchEvent(new PointerEvent(type, { bubbles: true, ...init }));
+				};
+				const mouse = { pointerId: 1, pointerType: 'mouse', buttons: button === 1 ? 4 : 1 };
+				const touch = { pointerId: 2, pointerType: 'touch', buttons: 1 };
+				fire('pointerdown', { ...mouse, button, clientX: x, clientY: y });
+				fire('pointermove', { ...mouse, button: -1, clientX: x - 20, clientY: y - 10 });
+				fire('pointerdown', { ...touch, button: 0, clientX: x + 100, clientY: y + 50 });
+				fire('pointermove', { ...touch, button: -1, clientX: x + 120, clientY: y + 60 });
+				fire('pointerup', { ...touch, button: 0, buttons: 0, clientX: x + 120, clientY: y + 60 });
+				fire('pointermove', { ...mouse, button: -1, clientX: x - 40, clientY: y - 30 });
+				fire('pointerup', { ...mouse, button, buttons: 0, clientX: x - 40, clientY: y - 30 });
+			},
+			{ ...empty, button },
+		);
+		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x - 40, 0);
+		expectBoxNear(await frameBox(page, 'a'), { ...before, x: before.x - 40, y: before.y - 30 });
+	}
+});
+
+// F-438: a middle drag that ends without its auxclick (pointercancel) never blocks the paste of a
+// later middle press that stops before startDrag, as the rename field does.
+test("a middle drag ended by pointercancel leaves a later field press's middle defaults alone", async ({
+	page,
+}) => {
+	await openPannableStage(page);
+	const empty = (await panTargets(page)).empty;
+	const prevented = await page.evaluate(({ x, y }) => {
+		const viewport = document.querySelector('.viewport');
+		if (viewport === null) {
+			return undefined;
+		}
+		const press = { bubbles: true, pointerId: 1, pointerType: 'mouse', button: 1, buttons: 4 };
+		viewport.dispatchEvent(new PointerEvent('pointerdown', { ...press, clientX: x, clientY: y }));
+		viewport.dispatchEvent(new PointerEvent('pointercancel', { ...press, button: -1, buttons: 0 }));
+		const field = document.createElement('input');
+		field.addEventListener('pointerdown', (event) => {
+			event.stopPropagation();
+		});
+		viewport.append(field);
+		field.dispatchEvent(new PointerEvent('pointerdown', press));
+		const mouseup = new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 1 });
+		field.dispatchEvent(mouseup);
+		field.remove();
+		return mouseup.defaultPrevented;
+	}, empty);
+	expect(prevented).toBe(false);
+});
+
+// Captures the pointer on press and counts what it sees of the middle button.
+const CAPTURING_PAGE = `<!doctype html><html><head><style>body{margin:0}#grab{height:600px;background:#eef}</style></head><body><div id="grab">Grab</div><script>
+window.middleSeen = 0;
+window.leftDowns = 0;
+const grab = document.getElementById('grab');
+grab.addEventListener('pointerdown', (event) => {
+	grab.setPointerCapture(event.pointerId);
+	if (event.button === 0) window.leftDowns += 1;
+});
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'auxclick']) {
+	grab.addEventListener(type, (event) => { if (event.button === 1) window.middleSeen += 1; });
+}
+// Everything that carries the held middle button, counted on the way down (capture), anywhere.
+window.middleHeld = {};
+for (const type of ['pointermove', 'mousemove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointerrawupdate', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']) {
+	document.addEventListener(type, (event) => {
+		if (event.buttons & 4) window.middleHeld[type] = (window.middleHeld[type] ?? 0) + 1;
+	}, true);
+}
+</script></body></html>`;
+
+test('a middle-button drag pans over an element that captures the pointer, and the design never sees the press', async ({
+	page,
+}) => {
+	await openHarness(page, { savedView: SEEDED_VIEW });
+	await postToChrome(page, canvasUpdated([frameA({ html: CAPTURING_PAGE }), frameB()]));
+	await untilHeightReported(page, 'a');
+	const released = await expectMiddlePan(page, (await panTargets(page)).frame);
+	const design = await frameOf(page, 'a');
+	expect(await design.evaluate((): unknown => Reflect.get(window, 'middleSeen'))).toBe(0);
+	expect(await design.evaluate((): unknown => Reflect.get(window, 'middleHeld'))).toEqual({});
+	await page.mouse.click(released.x, released.y);
+	await expect.poll(() => design.evaluate((): unknown => Reflect.get(window, 'leftDowns'))).toBe(1);
+	expect(await design.evaluate((): unknown => Reflect.get(window, 'middleSeen'))).toBe(0);
+});

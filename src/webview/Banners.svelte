@@ -23,5 +23,5 @@
 	hidden={!commentsError}>{commentsError ?? ''}</Message
 >
 <Message tone="warning" variant="banner" icon="plug" role="status" hidden={!mcpUnavailable}>
-	{#if mcpUnavailable}<b>MCP unavailable.</b> Artboard still loads from disk.{/if}
+	{#if mcpUnavailable}<b>MCP unavailable.</b> The canvas still loads from disk.{/if}
 </Message>

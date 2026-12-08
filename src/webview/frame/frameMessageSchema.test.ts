@@ -8,6 +8,7 @@ import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
+	FRAME_PAN_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
@@ -46,6 +47,14 @@ test('frame wheel needs finite deltas and position and a boolean ctrlKey', () =>
 		{ ctrlKey: undefined },
 	]) {
 		assert.equal(parseFrameMessage({ ...wheel, ...broken }), undefined, JSON.stringify(broken));
+	}
+});
+
+test('frame pan needs two finite deltas and nothing else', () => {
+	const pan = { type: FRAME_PAN_MESSAGE, deltaX: 80, deltaY: -60 };
+	assert.deepEqual(parseFrameMessage(pan), pan);
+	for (const broken of [{ extra: 1 }, { deltaX: '80' }, { deltaY: Number.POSITIVE_INFINITY }]) {
+		assert.equal(parseFrameMessage({ ...pan, ...broken }), undefined, JSON.stringify(broken));
 	}
 });
 

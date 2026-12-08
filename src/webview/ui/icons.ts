@@ -49,7 +49,6 @@ export const ICONS = {
 		{ kind: 'path', path: 'M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2' },
 	],
 	fit: [{ kind: 'path', path: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10' }],
-	frame: [{ kind: 'path', path: 'M5 1.5v13M11 1.5v13M1.5 5h13M1.5 11h13' }],
 	gripper: [
 		{ kind: 'circle', cx: 6, cy: 4, radius: 1, fill: true },
 		{ kind: 'circle', cx: 10, cy: 4, radius: 1, fill: true },

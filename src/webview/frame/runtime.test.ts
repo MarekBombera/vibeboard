@@ -7,6 +7,7 @@ import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
+	FRAME_PAN_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
@@ -30,10 +31,11 @@ test('canvas runtime bundles no zod', () => {
 });
 
 test('canvas runtime posts only its frame messages and writes the artboard only to preview', () => {
-	// Call order: capture parent, register wheel, install picking, install pin anchors, cd:ready.
+	// Call order: capture parent, register wheel, install middle pan, install picking, install pin anchors, cd:ready.
 	const order = [
 		'window.parent',
 		'window.addEventListener("wheel"',
+		'installMiddlePan(host',
 		'installCommentPicking(host, ',
 		'installPinAnchors(host);',
 		'postToChrome(host, { type: FRAME_READY_MESSAGE }',
@@ -47,6 +49,7 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	for (const type of [
 		FRAME_HEIGHT_MESSAGE,
 		FRAME_WHEEL_MESSAGE,
+		FRAME_PAN_MESSAGE,
 		FRAME_KEY_MESSAGE,
 		FRAME_HOVER_MESSAGE,
 		FRAME_PICK_MESSAGE,
@@ -56,7 +59,7 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 		assert.ok(runtimeSource.includes(JSON.stringify(type)), type);
 	}
 	// One send per type above, no other, all through the one typed postToChrome.
-	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 7);
+	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 8);
 	assert.equal(runtimeSource.split('.postMessage(').length - 1, 1);
 	// Finder reads element.classList; only its mutators are forbidden. pinAnchors.ts is bundled
 	// into the same string, so the check covers it too.
@@ -86,8 +89,8 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 // ponytail: a source grep until a browser spec proves a design posting cd:mode or cd:edit-apply
 // to its own window changes nothing (11f B2P2).
 test('the runtime trusts only the captured parent and announces cd:ready after every listener', () => {
-	// One check per message listener: comment picking and pin anchors.
-	assert.equal(runtimeSource.split('event.source !== host').length - 1, 2);
+	// One check per message listener: middle pan, comment picking and pin anchors.
+	assert.equal(runtimeSource.split('event.source !== host').length - 1, 3);
 	const afterListeners = runtimeSource.slice(runtimeSource.lastIndexOf('addEventListener'));
 	assert.match(afterListeners, /postToChrome\(host, \{ type: (FRAME_READY_MESSAGE|"cd:ready") \}/);
 });

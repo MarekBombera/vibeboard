@@ -2,7 +2,7 @@
 	"name": "vibeboard",
 	"displayName": "Vibeboard: Agent Design Canvas",
 	"version": "0.5.0",
-	"description": "Agent design canvas for Cursor and VS Code: your AI agent writes live HTML artboards through a local MCP server; you review, comment and tweak them in a panel.",
+	"description": "Agent design canvas for Cursor and VS Code: your AI agent writes live HTML frames on a design canvas through a local MCP server; you review, comment and tweak them in a panel.",
 	"categories": [
 		"Other"
 	],
@@ -72,12 +72,12 @@
 		"commands": [
 			{
 				"command": "vibeboard.openArtboard",
-				"title": "Open Artboard",
+				"title": "Open",
 				"category": "Vibeboard"
 			},
 			{
 				"command": "vibeboard.openInNewWindow",
-				"title": "Open Artboard in New Window",
+				"title": "Open in New Window",
 				"category": "Vibeboard"
 			},
 			{
@@ -410,7 +410,7 @@
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": false,
-			"description": "Vibeboard writes and previews workspace HTML as executable artboard content."
+			"description": "Vibeboard writes and previews workspace HTML as executable design content."
 		}
 	}
 }

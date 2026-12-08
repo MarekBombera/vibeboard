@@ -10,6 +10,7 @@ import {
 	postToChrome,
 } from './frameMessages';
 import { frameForwardId } from './forwardKeys';
+import { installMiddlePan } from './middlePan';
 import { installPinAnchors } from './pinAnchors';
 
 // Runs in each artboard iframe ahead of every artboard script: `parent` is a replaceable global, so
@@ -128,6 +129,9 @@ window.addEventListener(
 	},
 	{ passive: false, capture: true },
 );
+
+// Before comment picking: its capture listeners stop presses in Edit and Comment.
+installMiddlePan(host);
 
 // A new document starts in the mode the panel stamped, not Interact until chrome's cd:mode answers
 // cd:ready (F-383); a design script cannot change it, it runs after this one.

@@ -9,10 +9,13 @@ import {
 	InvalidArgsError,
 	InvalidArtboardIdError,
 	LockTimeoutError,
+	NoArtboardsToExportError,
 	PageNotFoundError,
 	UnsupportedCanvasVersionError,
+	VibeboardError,
 	toSafeArtboardErrorMessage,
 } from '../disk/errors';
+import { DELETE_RETRY_MESSAGE, NOT_RESTORABLE_MESSAGE } from '../disk/frameDelete';
 import { MAX_PAGES, MAX_PAGE_TITLE_CHARS } from '../disk/layout';
 import type {
 	CommentRequestMessage,
@@ -22,6 +25,51 @@ import type {
 
 // Allowlists that keep the disk lib's Agent copy out of the panel.
 
+const CHECK_OUTPUT = 'Check the Output panel: Vibeboard.';
+
+const EDIT_FRAME_GONE_MESSAGE = 'This frame no longer exists.';
+
+const COMMENT_GONE_MESSAGE = 'This comment no longer exists.';
+
+// 13j-D9: a disk error a person sees reads this copy by code; its own message is Agent copy (tool
+// names, ids, paths) and goes only to the log. conflict, FIND_NOT_FOUND and FIND_AMBIGUOUS stay
+// unmapped: only edit_artboard raises the last two, and every panel path maps conflict itself.
+const PANEL_ERROR_COPY: Partial<Record<string, string>> = {
+	INVALID_ARTBOARD_ID: "This frame's id is invalid.",
+	CORRUPT_MANIFEST: `This page's frame list can't be read. ${CHECK_OUTPUT}`,
+	UNSUPPORTED_SCHEMA_VERSION: `This page's frame list can't be read. ${CHECK_OUTPUT}`,
+	CORRUPT_META: `This frame's settings file can't be read. ${CHECK_OUTPUT}`,
+	ARTBOARD_EXISTS: 'A frame with this id already exists.',
+	ARTBOARD_NOT_FOUND: EDIT_FRAME_GONE_MESSAGE,
+	UNSUPPORTED_PROJECT_VERSION:
+		'This design folder was written by a newer Vibeboard. Update the extension.',
+	// Not in the spec's table: their Agent copy names a tool or an artboards/ path (13j notes).
+	COMMENT_NOT_FOUND: COMMENT_GONE_MESSAGE,
+	COMMENT_RESOLVED: 'This comment is already resolved.',
+	MIGRATION_CONFLICT:
+		'This design folder holds two copies of some files. Check the Output panel: Vibeboard for the steps.',
+};
+
+const NOTHING_TO_EXPORT_MESSAGE = 'No frames to export yet. Ask your agent to make one.';
+
+const DISK_ERROR_MESSAGE =
+	"Could not read or write the design files. Check the Output panel: Vibeboard and the folder's permissions. Try again.";
+
+const PERSON_DISK_MESSAGES = new Set([DELETE_RETRY_MESSAGE, NOT_RESTORABLE_MESSAGE]);
+
+// The one panel copy for a disk error; anything unmapped falls back to toSafeArtboardErrorMessage.
+export const toPanelErrorMessage = (error: unknown, fallback?: string): string => {
+	if (error instanceof NoArtboardsToExportError) {
+		return NOTHING_TO_EXPORT_MESSAGE;
+	}
+	// A DiskError's own message is Agent copy (tool names, paths), except the frame delete copy.
+	if (error instanceof DiskError) {
+		return PERSON_DISK_MESSAGES.has(error.message) ? error.message : DISK_ERROR_MESSAGE;
+	}
+	const copy = error instanceof VibeboardError ? PANEL_ERROR_COPY[error.code] : undefined;
+	return copy ?? toSafeArtboardErrorMessage(error, fallback);
+};
+
 const CREATE_FALLBACK_MESSAGE = 'Could not add the comment. Check the Output panel: Vibeboard.';
 
 const MALFORMED_CREATE_MESSAGE = 'Could not add the comment. Pick the element again.';
@@ -29,8 +77,6 @@ const MALFORMED_CREATE_MESSAGE = 'Could not add the comment. Pick the element ag
 const CHANGE_FALLBACK_MESSAGE = 'Could not save the change. Check the Output panel: Vibeboard.';
 
 const MALFORMED_CHANGE_MESSAGE = 'Could not save the change. Try again.';
-
-const COMMENT_GONE_MESSAGE = 'This comment no longer exists.';
 
 // Every page-bound request for a page that is gone; PageNotFoundError's own text is Agent copy.
 export const PAGE_GONE_MESSAGE = 'That page no longer exists.';
@@ -73,21 +119,19 @@ export const commentRequestErrorMessage = ({
 		? COMMENT_GONE_MESSAGE
 		: error instanceof PageNotFoundError
 			? PAGE_GONE_MESSAGE
-			: toSafeArtboardErrorMessage(error, fallbackMessage(type));
+			: toPanelErrorMessage(error, fallbackMessage(type));
 
 export const MALFORMED_EDIT_MESSAGE = 'Could not save the edit. Try again.';
 
 const EDIT_FALLBACK_MESSAGE = 'Could not save the edit. Check the Output panel: Vibeboard.';
 
-const EDIT_CONFLICT_MESSAGE = 'This artboard changed on disk. Make the edit again.';
-
-const EDIT_FRAME_GONE_MESSAGE = 'This frame no longer exists.';
+const EDIT_CONFLICT_MESSAGE = 'This frame changed on disk. Make the edit again.';
 
 export const NOTHING_TO_UNDO_MESSAGE = 'Nothing to undo in this frame.';
 
 export const NOTHING_TO_REDO_MESSAGE = 'Nothing to redo in this frame.';
 
-const HISTORY_CLEARED_MESSAGE = 'This artboard changed on disk, so its undo history was cleared.';
+const HISTORY_CLEARED_MESSAGE = 'This frame changed on disk, so its undo history was cleared.';
 
 export const MALFORMED_HISTORY_MESSAGE = 'Could not undo or redo. Try again.';
 
@@ -115,7 +159,7 @@ export const editRequestErrorMessage = (error: unknown, kind: 'edit' | 'history'
 		error instanceof LockTimeoutError ||
 		error instanceof DiskError
 	) {
-		return error.message;
+		return toPanelErrorMessage(error);
 	}
 	return kind === 'edit' ? EDIT_FALLBACK_MESSAGE : HISTORY_FALLBACK_MESSAGE;
 };
@@ -157,7 +201,7 @@ export const pageRequestErrorMessage = ({
 		return PAGE_REFUSED_MESSAGES[type];
 	}
 	if (error instanceof LockTimeoutError || error instanceof DiskError) {
-		return error.message;
+		return toPanelErrorMessage(error);
 	}
 	return PAGES_FALLBACK_MESSAGE;
 };
@@ -202,7 +246,7 @@ export const frameRequestErrorMessage = ({
 		error instanceof CorruptCanvasError ||
 		error instanceof UnsupportedCanvasVersionError
 	) {
-		return error.message;
+		return toPanelErrorMessage(error);
 	}
 	return FRAMES_FALLBACK_MESSAGE;
 };

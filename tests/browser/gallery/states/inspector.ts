@@ -163,9 +163,9 @@ inspectorState(
 		await postToChrome(page, {
 			type: 'ui:error',
 			requestId: isMessageOfType(request, 'artboard:edit') ? String(request.requestId) : '',
-			message: 'This artboard changed on disk. Make the edit again.',
+			message: 'This frame changed on disk. Make the edit again.',
 		});
-		await expect(inspector(page).getByText('This artboard changed on disk.')).toBeVisible();
+		await expect(inspector(page).getByText('This frame changed on disk.')).toBeVisible();
 		await settle(page);
 		await session.shoot({ closeup: await boxOf(inspector(page)) });
 	},

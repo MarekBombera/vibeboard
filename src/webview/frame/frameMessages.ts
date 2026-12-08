@@ -22,6 +22,13 @@ export const FRAME_WHEEL_MESSAGE = 'cd:frame-wheel';
 
 export const FRAME_HEIGHT_MESSAGE = 'cd:frame-height';
 
+// Frame → chrome: a middle-button drag inside the frame pans the stage (13j).
+export const FRAME_PAN_MESSAGE = 'cd:pan';
+
+// Chrome → frame: the release of that drag, at its screen point, when the browser delivered the
+// pointerup to the chrome (over the iframe element) instead of into the frame (F-429).
+export const PAN_RELEASE_MESSAGE = 'cd:pan-release';
+
 export const FRAME_READY_MESSAGE = 'cd:ready';
 
 export const FRAME_HOVER_MESSAGE = 'cd:hover';
@@ -106,6 +113,7 @@ export type ChromeFrameMessage =
 	| { type: typeof PICK_CHILD_MESSAGE }
 	| { type: typeof PICK_FIRST_MESSAGE }
 	| { type: typeof PICK_REFRESH_MESSAGE }
+	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
 
@@ -233,6 +241,10 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 			return { type: PICK_FIRST_MESSAGE };
 		case PICK_REFRESH_MESSAGE:
 			return { type: PICK_REFRESH_MESSAGE };
+		case PAN_RELEASE_MESSAGE:
+			return isFiniteNumber(data.screenX) && isFiniteNumber(data.screenY)
+				? { type: PAN_RELEASE_MESSAGE, screenX: data.screenX, screenY: data.screenY }
+				: undefined;
 		case EDIT_APPLY_MESSAGE:
 			return parseEditApply(data);
 		case FRAME_ANCHORS_MESSAGE: {

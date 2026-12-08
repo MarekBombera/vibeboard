@@ -232,6 +232,7 @@ for (const theme of THEMES) {
 		await text('fg-2 text (resolved comment body)', `${item('h-f2')} .body`);
 		await text('fg-2 text (panel summary)', 'aside .summary');
 		await text('fg-2 text (panel group heading)', 'aside .section-title');
+		await text('body text (frame title)', '.label-name');
 		await text('fg-2 text (frame size)', '.label-size');
 		await text('fg-2 text (stage group heading)', '.heading');
 		await text('badge label (open status)', `${item('h-title')} .head .badge`);

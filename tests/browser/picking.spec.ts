@@ -395,7 +395,7 @@ test('Comment mode: a picked frame leaving takes its pick; an empty stage ends C
 
 	await postToChrome(page, canvasUpdated([]));
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('No artboard yet', { exact: true })).toBeVisible();
+	await expect(page.getByText('No frames yet', { exact: true })).toBeVisible();
 });
 
 test('Comment mode: an Agent edit reloads the picked frame once, drops the pick, and the reload picks again', async ({

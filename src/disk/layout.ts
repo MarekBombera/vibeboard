@@ -8,7 +8,7 @@ export const SCHEMA_VERSION = 1 as const;
 
 export const DEFAULT_ARTBOARD_ID = 'artboard' as const;
 
-export const DEFAULT_ARTBOARD_TITLE = 'Artboard' as const;
+export const DEFAULT_ARTBOARD_TITLE = 'Frame' as const;
 
 export const DEFAULT_VIEWPORT = '1280x800' as const;
 
@@ -206,10 +206,10 @@ export const DEFAULT_ARTBOARD_HTML = `<!DOCTYPE html>
 <head>
 	<meta charset="UTF-8" />
 	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-	<title>Artboard</title>
+	<title>Frame</title>
 </head>
 <body>
-	<p>Empty artboard.</p>
+	<p>Empty frame.</p>
 	<script>
 		console.log('vibeboard artboard');
 	</script>
@@ -374,5 +374,5 @@ This folder belongs to Vibeboard, the design canvas in this editor (the Vibeboar
 
 Agents: read and change these designs through the \`vibeboard\` MCP tools; start with \`list_artboards\`. Do not create, edit or delete files here by hand unless the user asks you to repair one, and never answer a design request with a scratch HTML file instead. To implement a design, follow \`handoff/<exportId>/IMPLEMENT.md\`; it works without the tools. If you were asked for a design and the \`vibeboard\` tools are not available to you, tell the user Vibeboard is not connected to this agent and stop.
 
-People: open it with Vibeboard: Open Artboard. Vibeboard writes this file; deleting it brings it back.
+People: open it with Vibeboard: Open. Vibeboard writes this file; deleting it brings it back.
 `;

@@ -213,7 +213,7 @@ test('runGoTo: no folder and untrusted show their errors, no pick', async () => 
 test('runGoTo: a read error shows it; no pages shows info, no pick', async () => {
 	assert.deepEqual(await run({ read: { kind: 'error', message: 'bad' } }), [['error', 'bad']]);
 	assert.deepEqual(await run({ read: { kind: 'pages', pages: [] } }), [
-		['info', 'No pages yet. Run Vibeboard: Open Artboard to start one.'],
+		['info', 'No pages yet. Run Vibeboard: Open to start one.'],
 	]);
 });
 

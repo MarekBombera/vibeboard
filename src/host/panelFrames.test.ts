@@ -164,14 +164,15 @@ test('malformed and untrusted attempts answer ui:error; no requestId is logged o
 	assert.equal(await heroExists(), true);
 });
 
-test('a DiskError answers its own message', async () => {
+test('a DiskError naming a path answers the disk copy, not the path', async () => {
 	const elsewhere = await mkdtemp(join(tmpdir(), 'vibeboard-panelFrames-target-'));
 	try {
 		await symlink(elsewhere, join(root, ...deletedDirSegments));
 		assert.deepEqual(await send({ type: 'frame:delete', requestId: 'e-1', id: 'hero' }), {
 			type: 'ui:error',
 			requestId: 'e-1',
-			message: '.vibeboard/deleted must be a directory (symlinks rejected).',
+			message:
+				"Could not read or write the design files. Check the Output panel: Vibeboard and the folder's permissions. Try again.",
 		});
 		assert.deepEqual(await readdir(elsewhere), []);
 	} finally {

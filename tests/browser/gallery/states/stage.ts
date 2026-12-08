@@ -104,6 +104,49 @@ stageState(
 		await shoot();
 	},
 );
+// 13j LT-10: two titles that differ only at the end, at two widths; middle truncation keeps both
+// endings.
+const titlePair = (width: number): PostedCanvasFrame[] =>
+	FRAMES.slice(0, 2).map((frame, index) => ({
+		...frame,
+		label: `Pricing page with a long name v${String(index + 3)}`,
+		x: index * (width + 24),
+		width,
+	}));
+stageState(
+	'title-long',
+	'Two 360 px frames titled "Pricing page with a long name v3" / "... v4".',
+	async ({ open, shoot }) => {
+		await open({ frames: titlePair(360) });
+		await shoot();
+	},
+);
+stageState('title-narrow', 'The same two titles on 120 px frames.', async ({ open, shoot }) => {
+	await open({ frames: titlePair(120) });
+	await shoot();
+});
+stageState(
+	'title-narrow-short',
+	'Two 120 px frames titled "Checkout": the size text gives way, the title stays whole.',
+	async ({ open, shoot }) => {
+		await open({
+			frames: titlePair(120).map((frame) => ({ ...frame, label: 'Checkout' })),
+		});
+		await shoot();
+	},
+);
+stageState(
+	'title-focused',
+	'Tab, then the Home title focused by keyboard: grip and focus ring.',
+	async ({ open, shoot, page }) => {
+		await open({});
+		// A key press first, so :focus-visible applies to the scripted focus.
+		await page.keyboard.press('Tab');
+		await labelOf(page, 'home').focus();
+		await settle(page);
+		await shoot();
+	},
+);
 stageState(
 	'resize-handle-hover',
 	'Mouse over the right-edge resize handle of Home.',

@@ -134,12 +134,12 @@ test('a refusal keeps its copy, drops the queue and names every frame to reload'
 	const refused = answerEdit(first.state, {
 		type: 'ui:error',
 		requestId: first.send?.requestId ?? '',
-		message: 'This artboard changed on disk. Make the edit again.',
+		message: 'This frame changed on disk. Make the edit again.',
 	});
 	assert.deepEqual(refused.state.waiting, []);
 	assert.equal(refused.state.inFlight, undefined);
 	assert.deepEqual(refused.state.error, {
-		message: 'This artboard changed on disk. Make the edit again.',
+		message: 'This frame changed on disk. Make the edit again.',
 		key: { frameId: 'a', sourceNumber: 3, documentVersion: 1 },
 	});
 	assert.deepEqual([...refused.reloadFrameIds].sort(), ['a', 'b']);
@@ -308,12 +308,12 @@ test('a refused step keeps its copy, drops steps silently and reloads only dropp
 	const refused = answerEdit(sent.state, {
 		type: 'ui:error',
 		requestId: sent.send?.requestId ?? '',
-		message: 'This artboard changed on disk, so its undo history was cleared.',
+		message: 'This frame changed on disk, so its undo history was cleared.',
 	});
 	assert.deepEqual(refused.reloadFrameIds, ['b']);
 	assert.deepEqual(refused.state.waiting, []);
 	assert.deepEqual(refused.state.error, {
-		message: 'This artboard changed on disk, so its undo history was cleared.',
+		message: 'This frame changed on disk, so its undo history was cleared.',
 		key: undefined,
 	});
 	assert.equal(refused.stepDone, undefined);

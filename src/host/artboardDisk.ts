@@ -9,7 +9,7 @@ import {
 } from './canvasSnapshot';
 import { createArtboard, placeFrame, setActiveArtboard } from '../disk/artboardFs';
 import { type CanvasView, readCanvasView, scanArtboardTitles } from '../disk/canvasView';
-import { ArtboardExistsError, PageNotFoundError, toSafeArtboardErrorMessage } from '../disk/errors';
+import { ArtboardExistsError, PageNotFoundError } from '../disk/errors';
 import {
 	DEFAULT_ARTBOARD_HTML,
 	DEFAULT_ARTBOARD_ID,
@@ -28,7 +28,7 @@ import { resolveOpenPage, resolveRequestedPage } from '../disk/openPage';
 import { listPages } from '../disk/pageOps';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import type { PostedPage } from '../webview/hostMessages';
-import { PAGE_GONE_MESSAGE } from './panelRequestCopy';
+import { PAGE_GONE_MESSAGE, toPanelErrorMessage } from './panelRequestCopy';
 
 // No manifest yet: create the default artboard, or make an existing artboard.html active.
 // Goes through the disk lib so the host gets the same symlink and ownership checks as MCP.
@@ -173,7 +173,7 @@ const loadActiveSnapshot = async ({
 
 	const failed = (error: unknown): CanvasSnapshot => {
 		ports.log(scope, error);
-		return emptyArtboardSnapshot(toSafeArtboardErrorMessage(error));
+		return emptyArtboardSnapshot(toPanelErrorMessage(error));
 	};
 	// Resolved outside the read's try, so a read failure still names the page it came from.
 	let page: PageLocation;
@@ -242,13 +242,11 @@ export const placeFrameFromChrome = async ({
 			ports.log('artboardDisk.placeFrame', error);
 			// ponytail: a gone requested page is never the open page, so this banner shows over the
 			// open page's snapshot and names no page. Upgrade path: 10d's page menu names it.
-			return error instanceof PageNotFoundError
-				? PAGE_GONE_MESSAGE
-				: toSafeArtboardErrorMessage(error);
+			return error instanceof PageNotFoundError ? PAGE_GONE_MESSAGE : toPanelErrorMessage(error);
 		}
 	} catch (error: unknown) {
 		ports.log('artboardDisk.placeFrameFromChrome', error);
-		return toSafeArtboardErrorMessage(error);
+		return toPanelErrorMessage(error);
 	}
 };
 

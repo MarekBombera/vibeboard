@@ -1004,7 +1004,7 @@ test('placeFrame with base appends an auto-placed frame, and a stale base leaves
 	const stored = JSON.parse(await readFile(canvasFileOf(workspaceRoot), 'utf8')) as unknown;
 	assert.deepEqual(stored, {
 		version: CANVAS_SCHEMA_VERSION,
-		frames: [{ id: 'a', label: 'Artboard', x: 8, y: 8, width: 800 }],
+		frames: [{ id: 'a', label: 'Frame', x: 8, y: 8, width: 800 }],
 	});
 });
 
@@ -1018,14 +1018,14 @@ test('placeFrame clamps width through the disk path and stores negative x/y as g
 		y: -8,
 		width: 119,
 	});
-	assert.deepEqual(narrow.frames[0], { id: 'a', label: 'Artboard', x: -40, y: -8, width: 120 });
+	assert.deepEqual(narrow.frames[0], { id: 'a', label: 'Frame', x: -40, y: -8, width: 120 });
 	const wide = await placeFrame({
 		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
 		id: 'a',
 		width: 3841,
 		base: { x: -40, y: -8, width: 120 },
 	});
-	assert.deepEqual(wide.frames[0], { id: 'a', label: 'Artboard', x: -40, y: -8, width: 3840 });
+	assert.deepEqual(wide.frames[0], { id: 'a', label: 'Frame', x: -40, y: -8, width: 3840 });
 	const entries = await readdir(join(workspaceRoot, VIBEBOARD_DIR));
 	assert.ok(!entries.includes(LOCK_FILE), 'lock released');
 });
@@ -1054,7 +1054,7 @@ test('createArtboard refuses a symlink at the new meta path and leaves the link 
 
 const frameAt = (id: string, x: number, width = DEFAULT_FRAME_WIDTH) => ({
 	id,
-	label: 'Artboard',
+	label: 'Frame',
 	x,
 	y: 0,
 	width,

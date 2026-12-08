@@ -153,7 +153,7 @@ const layerTransform = (page: Page): Promise<string | null> =>
 
 test('the first paint is unchanged: a disabled toolbar and the empty state', async ({ page }) => {
 	await openHarness(page);
-	await expect(page.getByText('No artboard yet', { exact: true })).toBeVisible();
+	await expect(page.getByText('No frames yet', { exact: true })).toBeVisible();
 	await expect(commentButton(page)).toBeDisabled();
 	await expect(page.getByRole('button', { name: 'Fit all' })).toBeDisabled();
 });
@@ -315,7 +315,7 @@ test('a canvas:updated with no page while A is staged does not remount A', async
 		pages: [],
 	});
 	await postToChrome(page, { type: 'artboard:error', message: 'Could not read the canvas.' });
-	await expect(page.getByText('No artboard yet', { exact: true })).toBeVisible();
+	await expect(page.getByText('No frames yet', { exact: true })).toBeVisible();
 	await expect(panel(page)).toBeVisible();
 	await expect(reply).toHaveValue('Kept');
 

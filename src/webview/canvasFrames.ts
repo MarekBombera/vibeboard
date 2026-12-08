@@ -47,7 +47,7 @@ export type FrameRecord = StageFrame & {
 };
 
 const TILE_HEIGHT = 160;
-const EMPTY_ARTBOARD_COPY = 'Empty artboard file.';
+const EMPTY_ARTBOARD_COPY = "This frame's file is empty.";
 const RENDER_ERROR_COPY = 'Could not render this frame.';
 
 const resetGuard = (): FrameHeightGuard => ({ lastGrowth: 0, frozen: false });
@@ -303,6 +303,23 @@ export const frameSizeText = (frame: FrameRecord): string => {
 		return '';
 	}
 	return frame.heightReported ? `${frame.width} × ${frame.measuredHeight}` : String(frame.width);
+};
+
+const TITLE_TAIL_GRAPHEMES = 8;
+// Control and line-break characters, not toOneLine's set: its \p{Cf} would break emoji ZWJ
+// sequences.
+const TITLE_BREAKERS = /[\p{Cc}\u2028\u2029]+/gu;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// The one title split (13j-D6): the head truncates, the tail (last 8 graphemes) always shows, so
+// "…v3" and "…v4" stay apart.
+export const titleParts = (text: string): { head: string; tail: string } => {
+	const parts = Array.from(
+		graphemes.segment(text.replace(TITLE_BREAKERS, ' ')),
+		(part) => part.segment,
+	);
+	const split = Math.max(0, parts.length - TITLE_TAIL_GRAPHEMES);
+	return { head: parts.slice(0, split).join(''), tail: parts.slice(split).join('') };
 };
 
 export const demoteToTile = (record: FrameRecord): FrameRecord => ({

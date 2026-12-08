@@ -135,7 +135,7 @@ export const editDraftBody = (draft: CommentDraft, body: string): CommentDraft =
 
 const blockedTargetCopy = (draft: CommentDraft, frame: DraftFrame): string | undefined => {
 	if (draft.generation < 1) {
-		return 'This artboard has no version yet. Ask the Agent to update it, then pick again.';
+		return 'This frame has no version yet. Ask the Agent to update it, then pick again.';
 	}
 	if (isDraftOutdated(draft, frame)) {
 		return PICK_OUTDATED_MESSAGE;

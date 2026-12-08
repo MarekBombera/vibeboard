@@ -17,7 +17,7 @@ These hold even if the rest of this guide is cut off:
 
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
 - One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
-- Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A `group` is one screen or flow, one row; another version or a state of a frame goes `after` it (end of its row); a breakpoint passes its `width`; "start over" is a new group, an unrelated design a new page. Say where it went. If the page holds only the blank starter `artboard` (body `Empty artboard.`), fill it with `update_artboard` instead.
+- Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A `group` is one screen or flow, one row; another version or a state of a frame goes `after` it (end of its row); a breakpoint passes its `width`; "start over" is a new group, an unrelated design a new page. Say where it went. If the page holds only the blank starter `artboard` (body `Empty frame.` or legacy `Empty artboard.`), fill it with `update_artboard` instead.
 - Edit: `read_artboard` (a big frame in slices: pass `limit`, follow `nextOffset`), then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })` with exact text that occurs once; `update_artboard` only to replace the whole document. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
 - "This one" or "the selected frame" is the active artboard when `activeSetBy` is `"user"`; otherwise match by label, and ask when two labels are similar.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
@@ -87,7 +87,7 @@ Size and layout:
 ### First design
 
 1. `list_artboards()`. Empty is fine.
-2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open Artboard** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu. `set_artboard` places the frame itself.
+2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu. `set_artboard` places the frame itself.
 
 ### A new design on its own page
 
@@ -95,7 +95,7 @@ When the user wants a separate design (another screen set, a new idea) rather th
 
 1. `create_page({ title, open: false })` when the user is looking at another page and did not ask to see the new one; `create_page({ title })` opens it (the panel moves: tell them). Either way it holds one blank artboard `artboard`.
 2. `update_artboard({ artboardId: "artboard", html, baseHash, pageId })` with the `page.id` and `hash` it returned (`baseHash`, not `baseGeneration`: another page's `artboard` can share generation 1, so a call that lost its `pageId` conflicts instead of overwriting a design). Add more frames with `set_artboard({ ..., pageId })`. Pass that `pageId` on every call for this page.
-3. A page that already exists and whose only artboard is the blank starter `artboard` (body `Empty artboard.`) counts as new: `read_artboard({ artboardId: "artboard", pageId })`, then `update_artboard({ artboardId: "artboard", html, baseHash, title, pageId })` with the `hash` it returned; the `title` renames the frame too. Both take that `pageId`: without it they act on the open page. Never add a frame beside an untouched starter.
+3. A page that already exists and whose only artboard is the blank starter `artboard` (body `Empty frame.` or legacy `Empty artboard.`) counts as new: `read_artboard({ artboardId: "artboard", pageId })`, then `update_artboard({ artboardId: "artboard", html, baseHash, title, pageId })` with the `hash` it returned; the `title` renames the frame too. Both take that `pageId`: without it they act on the open page. Never add a frame beside an untouched starter.
 
 ### Layout
 
@@ -169,4 +169,4 @@ A failed call returns `isError: true` with JSON `{ code, message, ... }`. The me
 - `MIGRATION_CONFLICT`: show the user the message. Never move or delete either copy yourself.
 - `DISK_ERROR`: tell the user. Details are in Output → Vibeboard.
 
-When the tools are unavailable or the user declined a call, never edit `.vibeboard/` files: tell the user and ask them to enable the vibeboard MCP server. If Cursor lists the server with 0 tools, ask the user to toggle it off and on in the MCP settings. If `.vibeboard/project.json` is missing, ask the user to open the panel once (**Vibeboard: Open Artboard**). Never create `pages/` or `project.json` by hand.
+When the tools are unavailable or the user declined a call, never edit `.vibeboard/` files: tell the user and ask them to enable the vibeboard MCP server. If Cursor lists the server with 0 tools, ask the user to toggle it off and on in the MCP settings. If `.vibeboard/project.json` is missing, ask the user to open the panel once (**Vibeboard: Open**). Never create `pages/` or `project.json` by hand.

@@ -20,7 +20,7 @@ In Cursor: open this folder → **F5** (Run Extension). The Extension Developmen
 
 Then in the **Extension Development Host** window (not this repo window):
 
-1. Command Palette → **Vibeboard: Open Artboard**: chrome + disk preview, no CSP errors in the **webview** console.
+1. Command Palette → **Vibeboard: Open**: chrome + disk preview, no CSP errors in the **webview** console.
 2. Check MCP: Settings → MCP. Server name `vibeboard`. Activation is `onStartupFinished`, so it registers without opening the panel.
 3. Allowlist `vibeboard` (toggle off/on if the tool count stays 0).
 
@@ -81,7 +81,7 @@ Per release, in order:
 
 F5 in the Extension Development Host with `fixtures/dev-workspace` open:
 
-1. Command Palette → **Vibeboard: Open Artboard**. No handoff badge.
+1. Command Palette → **Vibeboard: Open**. No handoff badge.
 2. Design at least two frames via your agent (`set_artboard` / `update_artboard`), for example a desktop page and a mobile page, in one `group`; `set_artboard` places each one (`group`, `after`, `width`).
 3. Call `export_artboard` (or Command Palette → **Vibeboard: Export Handoff**). Confirm `.vibeboard/handoff/<exportId>/` holds `IMPLEMENT.md`, `canvas.html`, `tokens.json`, and one `<group-folder>/<frame-id>/index.html` per frame, and that `.vibeboard/pages/page-1/manifest.json` `lastExport.frames` lists every frame. Badge still hidden. `canvas.html` opens in a browser as a view-only preview of the canvas.
 4. In a second Agent session, open `.vibeboard/handoff/<exportId>/IMPLEMENT.md` (from `lastExport.exportId` in `.vibeboard/pages/page-1/manifest.json`) and implement into `fixtures/dev-workspace/sample-app/`: one responsive page from the desktop and mobile variants. Do not copy `.vibeboard/` into the app.

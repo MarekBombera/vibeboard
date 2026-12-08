@@ -212,6 +212,11 @@
 			keys.handleFrameKey(frameId, message.key);
 			return;
 		}
+		if (message.type === 'cd:pan') {
+			// A middle-button drag inside the frame, in every mode: the one drag-pan path.
+			canvas.handleFramePan(frameId, message.deltaX, message.deltaY);
+			return;
+		}
 		canvas.handleFrameWheel(frame, message);
 	};
 
@@ -481,6 +486,7 @@
 		agentWork={agentWork.unseen}
 		onWheel={canvas.handleStageWheel}
 		onDragPan={canvas.handleDragPan}
+		onFramePanRelease={canvas.releaseFramePan}
 		onViewportSize={canvas.handleViewportSize}
 		onIframe={canvas.handleIframe}
 		onRenderError={handleRenderError}

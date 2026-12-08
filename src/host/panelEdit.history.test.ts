@@ -23,7 +23,7 @@ import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Pinned values: the module keeps these private.
 const EDIT_FRAME_GONE_MESSAGE = 'This frame no longer exists.';
-const HISTORY_CLEARED_MESSAGE = 'This artboard changed on disk, so its undo history was cleared.';
+const HISTORY_CLEARED_MESSAGE = 'This frame changed on disk, so its undo history was cleared.';
 
 // Undo and redo end to end over a real temp workspace: only the ports are faked
 // (panelEdit.test.ts covers edit answers the same way).

@@ -470,7 +470,7 @@ test('export with a missing meta succeeds and creates that meta', async () => {
 	const meta = JSON.parse(await readFile(metaPath, 'utf8')) as Record<string, unknown>;
 	assert.deepEqual(meta, {
 		id: 'd',
-		title: 'Artboard',
+		title: 'Frame',
 		generation: 1,
 		hash: hashHtml(FRAME_HTML.d ?? ''),
 		viewport: '1280x800',

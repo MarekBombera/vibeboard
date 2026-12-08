@@ -398,3 +398,11 @@
 **Why it matters:** In Edit or Comment mode a design's own script can post a non-repost `cd:pick`, writing `activeSetBy: "user"` for its frame (and two such frames could alternate, each turn a locked manifest write). Same posture as every other forged `cd:*`; `pickCounts` blocks Interact mode and an unchanged id writes nothing.
 **Suggested fix:** None now; revisit if agents act on a forged "user" signal in practice (frame-side provenance is the upgrade path).
 **Resolution:**
+
+### F-421 [P3] unverified - Frame-side pan jumps after the pointer leaves the frame without capture
+
+**File:** src/webview/frame/middlePan.ts
+**Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** when capture fails (out-of-process frame), leaving and re-entering the iframe with the button held sends one delta equal to the whole outside path.
+**Suggested fix:** clear the stored point on leaving the document (`pointerout` with no `relatedTarget` / `pointerleave` on documentElement) and re-seed on the next move.
+**Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.

@@ -65,6 +65,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
+	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
@@ -86,6 +88,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var postToChrome = (host, message) =&gt; {
 		host.postMessage(message, &quot;*&quot;);
 	};
+	var isFiniteNumber = (value) =&gt; Number.isFinite(value);
 	var isRecord = (value) =&gt; value !== null &amp;&amp; typeof value === &quot;object&quot;;
 	var CONTROL_CHARS = /[\\p{Cc}\\u2028\\u2029]/u;
 	var hasControlChars = (value) =&gt; CONTROL_CHARS.test(value);
@@ -139,6 +142,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
+				type: PAN_RELEASE_MESSAGE,
+				screenX: data.screenX,
+				screenY: data.screenY
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -1134,6 +1142,91 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/middlePan.ts
+	var installMiddlePan = (host) =&gt; {
+		let panning;
+		const options = { capture: true };
+		const panTo = (event) =&gt; {
+			if (panning === void 0) return;
+			const deltaX = panning.lastScreenX - event.screenX;
+			const deltaY = panning.lastScreenY - event.screenY;
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+				type: FRAME_PAN_MESSAGE,
+				deltaX,
+				deltaY
+			});
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.stopImmediatePropagation();
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 4) === 0) {
+				panning = void 0;
+				return;
+			}
+			event.stopImmediatePropagation();
+			panTo(event);
+		}, options);
+		const blockHeld = (event) =&gt; {
+			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
+			event.stopImmediatePropagation();
+		};
+		for (const type of [
+			&quot;mousemove&quot;,
+			&quot;pointerover&quot;,
+			&quot;pointerout&quot;,
+			&quot;pointerenter&quot;,
+			&quot;pointerleave&quot;,
+			&quot;pointerrawupdate&quot;,
+			&quot;mouseover&quot;,
+			&quot;mouseout&quot;,
+			&quot;mouseenter&quot;,
+			&quot;mouseleave&quot;
+		]) window.addEventListener(type, blockHeld, options);
+		const blockMiddle = (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; event.button === 1) {
+				panTo(event);
+				panning = void 0;
+			}
+			blockMiddle(event);
+		}, options);
+		for (const type of [
+			&quot;mousedown&quot;,
+			&quot;mouseup&quot;,
+			&quot;auxclick&quot;
+		]) window.addEventListener(type, blockMiddle, options);
+		const endPan = () =&gt; {
+			panning = void 0;
+		};
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-release&quot;) {
+				panTo(message);
+				panning = void 0;
+			}
+		});
+		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, endPan, options);
+	};
 	// src/webview/frame/anchorRects.ts
 	var MOVE_THRESHOLD_PX = .5;
 	var rectMoved = (last, next) =&gt; {
@@ -1346,6 +1439,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -1413,6 +1507,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
+	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
@@ -1434,6 +1530,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var postToChrome = (host, message) =&gt; {
 		host.postMessage(message, &quot;*&quot;);
 	};
+	var isFiniteNumber = (value) =&gt; Number.isFinite(value);
 	var isRecord = (value) =&gt; value !== null &amp;&amp; typeof value === &quot;object&quot;;
 	var CONTROL_CHARS = /[\\p{Cc}\\u2028\\u2029]/u;
 	var hasControlChars = (value) =&gt; CONTROL_CHARS.test(value);
@@ -1487,6 +1584,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
+				type: PAN_RELEASE_MESSAGE,
+				screenX: data.screenX,
+				screenY: data.screenY
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -2482,6 +2584,91 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/middlePan.ts
+	var installMiddlePan = (host) =&gt; {
+		let panning;
+		const options = { capture: true };
+		const panTo = (event) =&gt; {
+			if (panning === void 0) return;
+			const deltaX = panning.lastScreenX - event.screenX;
+			const deltaY = panning.lastScreenY - event.screenY;
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+				type: FRAME_PAN_MESSAGE,
+				deltaX,
+				deltaY
+			});
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.stopImmediatePropagation();
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 4) === 0) {
+				panning = void 0;
+				return;
+			}
+			event.stopImmediatePropagation();
+			panTo(event);
+		}, options);
+		const blockHeld = (event) =&gt; {
+			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
+			event.stopImmediatePropagation();
+		};
+		for (const type of [
+			&quot;mousemove&quot;,
+			&quot;pointerover&quot;,
+			&quot;pointerout&quot;,
+			&quot;pointerenter&quot;,
+			&quot;pointerleave&quot;,
+			&quot;pointerrawupdate&quot;,
+			&quot;mouseover&quot;,
+			&quot;mouseout&quot;,
+			&quot;mouseenter&quot;,
+			&quot;mouseleave&quot;
+		]) window.addEventListener(type, blockHeld, options);
+		const blockMiddle = (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; event.button === 1) {
+				panTo(event);
+				panning = void 0;
+			}
+			blockMiddle(event);
+		}, options);
+		for (const type of [
+			&quot;mousedown&quot;,
+			&quot;mouseup&quot;,
+			&quot;auxclick&quot;
+		]) window.addEventListener(type, blockMiddle, options);
+		const endPan = () =&gt; {
+			panning = void 0;
+		};
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-release&quot;) {
+				panTo(message);
+				panning = void 0;
+			}
+		});
+		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, endPan, options);
+	};
 	// src/webview/frame/anchorRects.ts
 	var MOVE_THRESHOLD_PX = .5;
 	var rectMoved = (last, next) =&gt; {
@@ -2694,6 +2881,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -2761,6 +2949,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
+	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
@@ -2782,6 +2972,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var postToChrome = (host, message) =&gt; {
 		host.postMessage(message, &quot;*&quot;);
 	};
+	var isFiniteNumber = (value) =&gt; Number.isFinite(value);
 	var isRecord = (value) =&gt; value !== null &amp;&amp; typeof value === &quot;object&quot;;
 	var CONTROL_CHARS = /[\\p{Cc}\\u2028\\u2029]/u;
 	var hasControlChars = (value) =&gt; CONTROL_CHARS.test(value);
@@ -2835,6 +3026,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
+				type: PAN_RELEASE_MESSAGE,
+				screenX: data.screenX,
+				screenY: data.screenY
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -3830,6 +4026,91 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/middlePan.ts
+	var installMiddlePan = (host) =&gt; {
+		let panning;
+		const options = { capture: true };
+		const panTo = (event) =&gt; {
+			if (panning === void 0) return;
+			const deltaX = panning.lastScreenX - event.screenX;
+			const deltaY = panning.lastScreenY - event.screenY;
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+				type: FRAME_PAN_MESSAGE,
+				deltaX,
+				deltaY
+			});
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.stopImmediatePropagation();
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 4) === 0) {
+				panning = void 0;
+				return;
+			}
+			event.stopImmediatePropagation();
+			panTo(event);
+		}, options);
+		const blockHeld = (event) =&gt; {
+			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
+			event.stopImmediatePropagation();
+		};
+		for (const type of [
+			&quot;mousemove&quot;,
+			&quot;pointerover&quot;,
+			&quot;pointerout&quot;,
+			&quot;pointerenter&quot;,
+			&quot;pointerleave&quot;,
+			&quot;pointerrawupdate&quot;,
+			&quot;mouseover&quot;,
+			&quot;mouseout&quot;,
+			&quot;mouseenter&quot;,
+			&quot;mouseleave&quot;
+		]) window.addEventListener(type, blockHeld, options);
+		const blockMiddle = (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; event.button === 1) {
+				panTo(event);
+				panning = void 0;
+			}
+			blockMiddle(event);
+		}, options);
+		for (const type of [
+			&quot;mousedown&quot;,
+			&quot;mouseup&quot;,
+			&quot;auxclick&quot;
+		]) window.addEventListener(type, blockMiddle, options);
+		const endPan = () =&gt; {
+			panning = void 0;
+		};
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-release&quot;) {
+				panTo(message);
+				panning = void 0;
+			}
+		});
+		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, endPan, options);
+	};
 	// src/webview/frame/anchorRects.ts
 	var MOVE_THRESHOLD_PX = .5;
 	var rectMoved = (last, next) =&gt; {
@@ -4042,6 +4323,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -4109,6 +4391,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_MODE_ATTRIBUTE = &quot;data-cd-mode&quot;;
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
+	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
@@ -4130,6 +4414,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var postToChrome = (host, message) =&gt; {
 		host.postMessage(message, &quot;*&quot;);
 	};
+	var isFiniteNumber = (value) =&gt; Number.isFinite(value);
 	var isRecord = (value) =&gt; value !== null &amp;&amp; typeof value === &quot;object&quot;;
 	var CONTROL_CHARS = /[\\p{Cc}\\u2028\\u2029]/u;
 	var hasControlChars = (value) =&gt; CONTROL_CHARS.test(value);
@@ -4183,6 +4468,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
+				type: PAN_RELEASE_MESSAGE,
+				screenX: data.screenX,
+				screenY: data.screenY
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -5178,6 +5468,91 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/middlePan.ts
+	var installMiddlePan = (host) =&gt; {
+		let panning;
+		const options = { capture: true };
+		const panTo = (event) =&gt; {
+			if (panning === void 0) return;
+			const deltaX = panning.lastScreenX - event.screenX;
+			const deltaY = panning.lastScreenY - event.screenY;
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+				type: FRAME_PAN_MESSAGE,
+				deltaX,
+				deltaY
+			});
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.stopImmediatePropagation();
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			panning = {
+				lastScreenX: event.screenX,
+				lastScreenY: event.screenY
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 4) === 0) {
+				panning = void 0;
+				return;
+			}
+			event.stopImmediatePropagation();
+			panTo(event);
+		}, options);
+		const blockHeld = (event) =&gt; {
+			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
+			event.stopImmediatePropagation();
+		};
+		for (const type of [
+			&quot;mousemove&quot;,
+			&quot;pointerover&quot;,
+			&quot;pointerout&quot;,
+			&quot;pointerenter&quot;,
+			&quot;pointerleave&quot;,
+			&quot;pointerrawupdate&quot;,
+			&quot;mouseover&quot;,
+			&quot;mouseout&quot;,
+			&quot;mouseenter&quot;,
+			&quot;mouseleave&quot;
+		]) window.addEventListener(type, blockHeld, options);
+		const blockMiddle = (event) =&gt; {
+			if (!event.isTrusted || event.button !== 1) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		};
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; event.button === 1) {
+				panTo(event);
+				panning = void 0;
+			}
+			blockMiddle(event);
+		}, options);
+		for (const type of [
+			&quot;mousedown&quot;,
+			&quot;mouseup&quot;,
+			&quot;auxclick&quot;
+		]) window.addEventListener(type, blockMiddle, options);
+		const endPan = () =&gt; {
+			panning = void 0;
+		};
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-release&quot;) {
+				panTo(message);
+				panning = void 0;
+			}
+		});
+		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, endPan, options);
+	};
 	// src/webview/frame/anchorRects.ts
 	var MOVE_THRESHOLD_PX = .5;
 	var rectMoved = (last, next) =&gt; {
@@ -5390,6 +5765,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -5714,8 +6090,12 @@ var stageGeometry = (function(exports) {
 const PAGE_PADDING = 48;
 const heightType = "cd:frame-height";
 const wheelType = "cd:frame-wheel";
+const panType = "cd:pan";
+const panReleaseType = "cd:pan-release";
 const entries = [{"id":"a","top":104,"right":448},{"id":"b","top":104,"right":948},{"id":"c","top":1104,"right":448},{"id":"d","top":2104,"right":448}];
 const records = [];
+// The frame that last posted cd:pan: a middle release delivered here goes back to it (F-430).
+let panRecord;
 for (const iframe of document.querySelectorAll('iframe[data-cd-frame]')) {
 	const id = iframe.getAttribute('data-cd-frame');
 	for (const entry of entries) {
@@ -5767,7 +6147,19 @@ window.addEventListener('message', (event) => {
 			return;
 		}
 		window.scrollBy(data.deltaX, data.deltaY);
+		return;
 	}
+	if (data.type === panType && Number.isFinite(data.deltaX) && Number.isFinite(data.deltaY)) {
+		panRecord = record;
+		window.scrollBy(data.deltaX, data.deltaY);
+	}
+});
+window.addEventListener('pointerup', (event) => {
+	if (!event.isTrusted || event.button !== 1 || panRecord === undefined) {
+		return;
+	}
+	panRecord.iframe.contentWindow?.postMessage({ type: panReleaseType, screenX: event.screenX, screenY: event.screenY }, '*');
+	panRecord = undefined;
 });
 resizePage();
 })();

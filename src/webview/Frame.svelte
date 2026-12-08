@@ -110,7 +110,7 @@
 	{#if kind === 'tile'}
 		<div class={['tile', { error: !emptyTile }]}>
 			<span class="tile-icon"><Icon name={emptyTile ? 'page' : 'error'} size={24} /></span>
-			<b class="tile-title">{emptyTile ? 'Empty artboard' : "Couldn't render this frame"}</b>
+			<b class="tile-title">{emptyTile ? 'Empty frame' : "Couldn't render this frame"}</b>
 			<span>{tileText}</span>
 		</div>
 	{:else}
