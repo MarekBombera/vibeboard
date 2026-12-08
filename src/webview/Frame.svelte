@@ -4,6 +4,7 @@
 
 	import type { StageFrame } from './canvasFrames';
 	import type { FrameMode } from './frame/frameMessages';
+	import { armKeyPort } from './hostBridge.svelte';
 	import { stampArtboardHtml } from './stampArtboardHtml';
 	import Icon from './ui/Icon.svelte';
 
@@ -88,6 +89,7 @@
 				onRenderError(frameId);
 				return;
 			}
+			armKeyPort(iframe, blobUrl);
 			iframe.src = blobUrl;
 			return () => {
 				URL.revokeObjectURL(blobUrl);

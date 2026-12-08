@@ -1,0 +1,118 @@
+// 13m element-delete rules (pure): what the chrome refuses before sending, the element's short
+// label, the toast text and when an undo's re-pick pans. EditState does the I/O.
+
+import { FRAME_KEY_MESSAGE, type FrameMessage, type FrameRect } from './frame/frameMessages';
+
+// element-delete is accepted only over the frame's key port, never as a window message (a design's
+// script can post those). runtime.ts sends it on its key channel; hostBridge.svelte.ts routes both.
+export const isPortOnlyKey = (message: FrameMessage): boolean =>
+	message.type === FRAME_KEY_MESSAGE && message.key === 'element-delete';
+
+// The host's not-removable copy (EDIT_REFUSED_MESSAGES), pinned equal by the test.
+const NOT_REMOVABLE_COPY = 'This element cannot be deleted here. Ask the Agent to remove it.';
+
+const PAGE_PICK_COPY = 'The whole frame cannot be deleted here. Use Delete Frame on its title.';
+
+// undefined: the pick can be sent as a delete.
+export const deleteRefusal = (pick: {
+	isPage: boolean;
+	edit?: { sourceNumber: number | null; sharedNumber: boolean } | undefined;
+}): string | undefined => {
+	if (pick.isPage) {
+		return PAGE_PICK_COPY;
+	}
+	return pick.edit === undefined || pick.edit.sourceNumber === null || pick.edit.sharedNumber
+		? NOT_REMOVABLE_COPY
+		: undefined;
+};
+
+const COMBINATOR = new Set([' ', '>', '+', '~', '\t', '\n']);
+
+// The selector's last compound step: split at unescaped combinators outside brackets and parens.
+const lastStep = (selector: string): string => {
+	let start = 0;
+	let depth = 0;
+	for (let index = 0; index < selector.length; index += 1) {
+		const character = selector.charAt(index);
+		if (character === '\\') {
+			index += 1;
+		} else if (character === '[' || character === '(') {
+			depth += 1;
+		} else if (character === ']' || character === ')') {
+			depth -= 1;
+		} else if (depth === 0 && COMBINATOR.has(character)) {
+			start = index + 1;
+		}
+	}
+	return selector.slice(start);
+};
+
+// The first `#id` or `.class` of a step, its escapes removed (`.md\:flex` is `.md:flex`).
+const firstName = (step: string): string | undefined => {
+	let depth = 0;
+	for (let index = 0; index < step.length; index += 1) {
+		const character = step.charAt(index);
+		if (character === '\\') {
+			index += 1;
+		} else if (character === '[' || character === '(') {
+			depth += 1;
+		} else if (character === ']' || character === ')') {
+			depth -= 1;
+		} else if (depth === 0 && (character === '#' || character === '.')) {
+			let end = index + 1;
+			while (end < step.length && !'.#:[('.includes(step.charAt(end))) {
+				end += step.charAt(end) === '\\' ? 2 : 1;
+			}
+			const name = step.slice(index + 1, end).replaceAll(/\\(.)/gu, '$1');
+			return name === '' ? undefined : `${character}${name}`;
+		}
+	}
+	return undefined;
+};
+
+// `section.hero`, `button#buy`, else the tag.
+export const elementLabel = ({
+	tagName,
+	selector,
+}: {
+	tagName: string;
+	selector: string | null;
+}): string => `${tagName}${selector === null ? '' : (firstName(lastStep(selector)) ?? '')}`;
+
+export const deleteToastText = ({
+	label,
+	lostComments,
+}: {
+	label: string;
+	lostComments: number | undefined;
+}): string => {
+	if (lostComments === undefined || lostComments <= 0) {
+		return `Deleted ${label}`;
+	}
+	const lost =
+		lostComments === 1 ? '1 comment lost its target' : `${lostComments} comments lost their target`;
+	return `Deleted ${label} · ${lost}`;
+};
+
+export type PendingPan = { frameId: string; sourceNumber: number };
+
+// After cd:pick-source: the frame's next cd:pick ends the wait; it is the restored element's answer
+// (pan to its box) only for that source number, not a re-post, with a non-empty box. A frame with
+// no match answers nothing, so the user's next pick of another element must not pan.
+export const repickPanRect = (
+	pending: PendingPan,
+	message: {
+		rect: FrameRect | null;
+		repost: boolean;
+		edit?: { sourceNumber: number | null } | undefined;
+	},
+): FrameRect | undefined => {
+	const { rect } = message;
+	return message.edit?.sourceNumber === pending.sourceNumber &&
+		!message.repost &&
+		rect !== null &&
+		rect.width > 0 &&
+		rect.height > 0
+		? rect
+		: undefined;
+};

@@ -81,6 +81,10 @@ const pagePick = { ...pick, selector: 'body', tagName: 'body', text: '', rect: n
 
 test('cd:ready, cd:hover and cd:pick parse; an extra key anywhere rejects the whole message', () => {
 	assert.deepEqual(parseFrameMessage({ type: FRAME_READY_MESSAGE }), { type: FRAME_READY_MESSAGE });
+	const ready = { type: FRAME_READY_MESSAGE, url: 'blob:null/1' };
+	assert.deepEqual(parseFrameMessage(ready), ready);
+	assert.equal(parseFrameMessage({ ...ready, url: 'x'.repeat(2049) }), undefined);
+	assert.equal(parseFrameMessage({ ...ready, url: 1 }), undefined);
 	assert.deepEqual(parseFrameMessage({ type: FRAME_HOVER_MESSAGE, rect }), {
 		type: FRAME_HOVER_MESSAGE,
 		rect,

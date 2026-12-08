@@ -100,6 +100,16 @@ export const FORWARD_ROWS = [
 		repeat: false,
 		forwardedIn: EDIT_COMMENT,
 	},
+	// 13m: delete the Edit pick. Edit only: in Interact the design keeps its own Backspace.
+	{
+		id: 'element-delete',
+		keys: [
+			{ kind: 'named', key: 'Backspace' },
+			{ kind: 'named', key: 'Delete' },
+		],
+		repeat: false,
+		forwardedIn: ['edit'],
+	},
 ] as const satisfies readonly ForwardRow[];
 
 export type FrameForwardId = (typeof FORWARD_ROWS)[number]['id'];

@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
 import {
+	CHECK_BUDGET_MS,
 	commentFlags,
+	lostTargetCount,
 	matchCommentTarget,
 	parseArtboardDocument,
 	targetAgrees,
 } from './commentTarget';
+import type { Comment } from './commentsFile';
+import { numberedElements } from './sourceTags';
 
 // Pinned values: the module keeps these private.
 const HINT_FRAME_MISSING = "The frame's artboard no longer exists.";
@@ -295,4 +299,56 @@ test('a tbody selector matches source written without tbody', () => {
 	assert.equal(match.checkable, true);
 	assert.equal(match.matches, 1);
 	assert.equal(match.tagName, 'tr');
+});
+
+const LOST_HTML = '<main><section><h1>Hi</h1><p>a</p><p>b</p></section><p>c</p><p>d</p></main>';
+
+const commentOn = (selector: string, extra: Partial<Comment> = {}): Comment => ({
+	id: 'c-1',
+	frameId: 'hero',
+	artboard: 'Hero',
+	version: 1,
+	selector,
+	tagName: 'p',
+	text: '',
+	rect: null,
+	pin: { x: 0, y: 0 },
+	styles: {},
+	body: 'Fix',
+	isPage: false,
+	status: 'open',
+	createdAt: '2026-12-08T00:00:00.000Z',
+	replies: [],
+	...extra,
+});
+
+// The section is number 1 in LOST_HTML.
+const lostOf = (comments: Comment[], now?: () => number): number | undefined => {
+	const document = parseArtboardDocument(LOST_HTML);
+	const [element] = numberedElements(document)[1] ?? [];
+	assert.ok(element);
+	return lostTargetCount({ comments, frameId: 'hero', document, element, now });
+};
+
+test('lostTargetCount counts open comments on the element or inside it, nothing else', () => {
+	assert.equal(lostOf([commentOn('section')]), 1);
+	assert.equal(lostOf([commentOn('h1')]), 1);
+	assert.equal(lostOf([commentOn('section > p:nth-of-type(2)'), commentOn('section')]), 2);
+	assert.equal(lostOf([commentOn('main')]), 0);
+	// A sibling with a positional selector keeps a target (it shifts; the stale flag shows it).
+	assert.equal(lostOf([commentOn('main > p:nth-of-type(1)')]), 0);
+	assert.equal(lostOf([commentOn('section', { isPage: true })]), 0);
+	assert.equal(lostOf([commentOn('section', { status: 'resolved' })]), 0);
+	assert.equal(lostOf([commentOn('section', { frameId: 'other' })]), 0);
+	// Several matches never count.
+	assert.equal(lostOf([commentOn('p')]), 0);
+});
+
+test('lostTargetCount gives up past the check budget', () => {
+	let clock = 0;
+	const now = (): number => {
+		clock += CHECK_BUDGET_MS;
+		return clock;
+	};
+	assert.equal(lostOf([commentOn('section'), commentOn('h1')], now), undefined);
 });

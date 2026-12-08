@@ -48,6 +48,8 @@
 		announcement: string;
 		onUndo: () => void;
 		onRedo: () => void;
+		// 13m: delete the picked element.
+		onDelete: () => void;
 		platform: Platform;
 		// Its fitted width, effective max and resize callbacks (panelWidths.svelte.ts).
 		resize: HandleProps;
@@ -72,6 +74,7 @@
 		announcement,
 		onUndo,
 		onRedo,
+		onDelete,
 		platform,
 		resize,
 		onClose,
@@ -213,6 +216,14 @@
 			label="Select child element"
 			aria-disabled={pick === undefined}
 			onclick={() => runIf(pick !== undefined, onChild)}
+		/>
+		<IconButton
+			icon="trash"
+			label="Delete element"
+			title={shortcutTitle('Delete element', 'element-delete', platform)}
+			aria-keyshortcuts={ariaKeyshortcuts('element-delete', platform)}
+			aria-disabled={pick === undefined}
+			onclick={() => runIf(pick !== undefined, onDelete)}
 		/>
 	</span>
 {/snippet}

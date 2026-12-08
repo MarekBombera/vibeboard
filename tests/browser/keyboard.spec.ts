@@ -183,7 +183,8 @@ const goToPosted = (count: number) => async (page: Page) => {
 	);
 };
 
-const ANYWHERE: Record<FrameForwardId, AnywhereRow> = {
+// element-delete is forwarded but matched on a stop: an OTHER_ROWS row.
+const ANYWHERE: Record<Exclude<FrameForwardId, 'element-delete'>, AnywhereRow> = {
 	'mode-interact': { press: 'v', check: (page) => expectMode(page, 'Interact') },
 	// E toggles Edit back off, as the Edit button does.
 	'mode-edit': { press: 'e', check: (page) => expectMode(page, 'Interact') },
@@ -240,8 +241,13 @@ const DELETE_TITLE = 'Delete posts frame:delete with the hash; Undo restores and
 const HANDLE_KEYS_TITLE =
 	'each handle: Tab reaches it; arrows, Shift+arrows, Home and End resize it';
 
+// 13m's row is proven in deleteElement.spec.ts.
+const ELEMENT_DELETE_TITLE =
+	'Backspace on a stop with the Edit pick deletes the element, not the frame';
+
 // The stop and in-frame rows: the test that proves each.
-const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId>, string> = {
+const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId> | 'element-delete', string> = {
+	'element-delete': ELEMENT_DELETE_TITLE,
 	'frame-enter': ENTER_TITLE,
 	'frame-nudge': NUDGE_TITLE,
 	'frame-width': WIDTH_TITLE,
@@ -562,7 +568,7 @@ test(SIBLINGS_TITLE, async ({ page }) => {
 	await labelOf(page, 'b').focus();
 	await page.keyboard.press('Enter');
 	await expect.poll(() => pickedSelector(page, 'b')).toBe('#hero');
-	await expect(hint).toHaveText('↑↓ parent / child · ←→ sibling · Esc deselect');
+	await expect(hint).toHaveText('↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete');
 
 	const step = async (key: string, selector: string): Promise<void> => {
 		await page.keyboard.press(key);

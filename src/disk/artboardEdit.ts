@@ -1,4 +1,4 @@
-import { defaultTreeAdapter, html as parse5Html } from 'parse5';
+import { type DefaultTreeAdapterMap, defaultTreeAdapter, html as parse5Html } from 'parse5';
 
 import {
 	type ArtboardDocument,
@@ -15,12 +15,13 @@ import {
 	normalizeEditText,
 	type StyleChange,
 } from './editValues';
-import { EDIT_STYLE_FIELDS, MAX_EDIT_TEXT_CHARS, RAW_TEXT_ELEMENTS } from './layout';
+import { EDIT_STYLE_FIELDS, MAX_EDIT_TEXT_CHARS, RAW_TEXT_ELEMENTS, VOID_ELEMENTS } from './layout';
 import { isJsonRecord } from './parse';
 import { entryOffset, numberedElements, tagNameEnd } from './sourceTags';
 
 // One Edit-mode change to disk HTML, by source number: string splices at parse5 offsets change
-// only the element's text or its inline style properties; every other byte stays. Pure.
+// only the element's text or its inline style properties, or remove the whole element (its range);
+// every other byte stays. Pure.
 
 export type ArtboardEdit = { sourceNumber: number } & EditChange;
 
@@ -29,6 +30,8 @@ export type EditResult = { ok: true; html: string } | { ok: false; refusal: Edit
 type TargetArgs = { html: string; element: ArtboardElement };
 
 const LEADING_NEWLINE_DROPPED = new Set(['pre', 'listing']);
+
+const NOT_REMOVABLE = new Set(['html', 'head', 'body']);
 
 const EMPTY_VALUE = /[\t\n\f\r ]*=/y;
 
@@ -45,12 +48,19 @@ const isStyleChange = (entry: unknown): entry is StyleChange => {
 	return EDIT_STYLE_FIELDS.some((styleField) => styleField === field) && typeof value === 'string';
 };
 
-// The untrusted edit's checked shape: `field: 'text'` selects the text variant, anything else must
-// be the styles shape. undefined: neither.
+// The untrusted edit's checked shape: `field: 'text'` selects the text variant, `field: 'delete'`
+// the delete, anything else must be the styles shape. undefined: none of them.
 const checkedEdit = (
 	edit: Record<string, unknown>,
-): { value: string; liveText: string } | { styles: readonly StyleChange[] } | undefined => {
-	const { field, value, liveText, styles } = edit;
+):
+	| { value: string; liveText: string }
+	| { styles: readonly StyleChange[] }
+	| { remove: { tagName: string } }
+	| undefined => {
+	const { field, value, liveText, styles, tagName } = edit;
+	if (field === 'delete') {
+		return typeof tagName === 'string' ? { remove: { tagName } } : undefined;
+	}
 	if (field === 'text') {
 		return typeof value === 'string' && typeof liveText === 'string'
 			? { value, liveText }
@@ -324,6 +334,202 @@ const editStyle = ({
 		: { ok: true, html: `${html.slice(0, quoted.start)}${styleText}${html.slice(quoted.end)}` };
 };
 
+type TreeNode = DefaultTreeAdapterMap['node'];
+type TextNode = DefaultTreeAdapterMap['textNode'];
+
+const CRLF = /\r\n/g;
+
+// The tree as tokens in document order, each with its depth: elements (namespace, tag, attributes,
+// start offset), comments, doctypes, and each run of adjacent text siblings as one decoded value.
+// Equal token lists = the same DOM. Template content is skipped (it is never numbered). Explicit
+// stack, as numberedElements.
+const treeTokens = (
+	document: ArtboardDocument,
+	{
+		skip,
+		offset,
+		text,
+	}: {
+		skip?: ArtboardElement;
+		offset: (value: number) => number;
+		text: (node: TextNode) => string;
+	},
+): string[] => {
+	const tokens: string[] = [];
+	const stack: [TreeNode | string, number][] = [[document, 0]];
+	for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
+		const [node, depth] = item;
+		if (typeof node === 'string') {
+			tokens.push(`${depth}"${node}`);
+			continue;
+		}
+		if (defaultTreeAdapter.isElementNode(node)) {
+			const start = node.sourceCodeLocation?.startTag?.startOffset;
+			const attrs = node.attrs.map(({ name, value }) => `${name}=${value}`).join('\u0000');
+			tokens.push(
+				`${depth}<${node.namespaceURI} ${node.tagName} ${start === undefined ? '' : offset(start)} ${attrs}`,
+			);
+		} else if (defaultTreeAdapter.isCommentNode(node)) {
+			tokens.push(`${depth}!${node.data}`);
+		} else if (defaultTreeAdapter.isDocumentTypeNode(node)) {
+			tokens.push(`${depth}doctype ${node.name}`);
+		}
+		const children: (TreeNode | string)[] = [];
+		for (const child of 'childNodes' in node ? node.childNodes : []) {
+			if (child === skip) {
+				continue;
+			}
+			const last = children.at(-1);
+			if (!defaultTreeAdapter.isTextNode(child)) {
+				children.push(child);
+			} else if (typeof last === 'string') {
+				children[children.length - 1] = `${last}${text(child)}`;
+			} else {
+				children.push(text(child));
+			}
+		}
+		for (let index = children.length - 1; index >= 0; index -= 1) {
+			const child = children[index];
+			if (child !== '' && child !== undefined) {
+				stack.push([child, depth + 1]);
+			}
+		}
+	}
+	return tokens;
+};
+
+// A cut of [start, end) must leave the same DOM minus the element: same nodes under the same
+// parents, every later offset shifted back, the text around the cut joined to exactly the old
+// characters (no new entity, `&am` + `p;`; no new tag, `<` + `/p>`; no leading newline a <pre>
+// drops). Catches a cut that lets the parser re-nest what follows (`<p>a<div>b</div><span>c`: the
+// div closes the p), text or untagged elements included.
+// ponytail: one full re-parse per delete, as for text; same upgrade path as keepsStructure.
+const keepsTreeAfterCut = ({
+	html,
+	document,
+	element,
+	next,
+	start,
+	end,
+}: TargetArgs & {
+	document: ArtboardDocument;
+	next: string;
+	start: number;
+	end: number;
+}): boolean => {
+	// The cut takes only the element and whitespace around it, so a text node loses the raw
+	// whitespace it shares with [start, end): its decoded length, \r\n read as one \n.
+	const keptText = (node: TextNode): string => {
+		const location = node.sourceCodeLocation;
+		if (location === undefined || location === null) {
+			return node.value;
+		}
+		const { startOffset, endOffset } = location;
+		if (endOffset <= start || startOffset >= end) {
+			return node.value;
+		}
+		if (startOffset >= start && endOffset <= end) {
+			return '';
+		}
+		const shared = html.slice(Math.max(startOffset, start), Math.min(endOffset, end));
+		const removed = shared.length - (shared.match(CRLF)?.length ?? 0);
+		return startOffset < start
+			? node.value.slice(0, node.value.length - removed)
+			: node.value.slice(removed);
+	};
+	const before = treeTokens(document, {
+		skip: element,
+		offset: (value) => (value >= end ? value - (end - start) : value),
+		text: keptText,
+	});
+	const after = treeTokens(parseArtboardDocument(next), {
+		offset: (value) => value,
+		text: (node) => node.value,
+	});
+	return before.length === after.length && before.every((token, index) => token === after[index]);
+};
+
+const SPACES_OR_TABS = /^[\t ]*$/;
+
+// The element's own line too when it stood alone on it (not inside pre / listing, where the
+// whitespace renders): no blank indented line stays. At the end of the file the preceding newline
+// goes instead, so no blank line and no lone \r remain.
+// ponytail: only the parent's tag says whitespace renders; under CSS `white-space: pre` (any
+// element) the removed line break shows. Upgrade path: the frame reports the parent's computed
+// white-space with the pick.
+const cutRange = ({
+	html,
+	start,
+	end,
+	keepWhitespace,
+}: {
+	html: string;
+	start: number;
+	end: number;
+	keepWhitespace: boolean;
+}): { start: number; end: number } => {
+	const lineStart = html.lastIndexOf('\n', start - 1) + 1;
+	if (keepWhitespace || !SPACES_OR_TABS.test(html.slice(lineStart, start))) {
+		return { start, end };
+	}
+	let after = end;
+	while (html.charAt(after) === ' ' || html.charAt(after) === '\t') {
+		after += 1;
+	}
+	if (html.charAt(after) === '\r') {
+		after += 1;
+	}
+	if (html.charAt(after) === '\n') {
+		return { start: lineStart, end: after + 1 };
+	}
+	if (after < html.length) {
+		return { start, end };
+	}
+	if (lineStart === 0) {
+		return { start: 0, end: after };
+	}
+	const newlineLength = html.charAt(lineStart - 2) === '\r' ? 2 : 1;
+	return { start: lineStart - newlineLength, end: after };
+};
+
+const removeElement = ({
+	html,
+	document,
+	element,
+	tagName,
+}: TargetArgs & { document: ArtboardDocument; tagName: string }): EditResult => {
+	const isHtml = element.namespaceURI === parse5Html.NS.HTML;
+	if (element.tagName.toLowerCase() !== tagName.toLowerCase()) {
+		return refuse('not-removable');
+	}
+	if (isHtml && NOT_REMOVABLE.has(element.tagName)) {
+		return refuse('not-removable');
+	}
+	const location = element.sourceCodeLocation;
+	const startTag = location?.startTag;
+	if (location === undefined || location === null || startTag === undefined) {
+		return refuse('not-removable');
+	}
+	const selfClosed = !isHtml && html.slice(startTag.endOffset - 2, startTag.endOffset) === '/>';
+	const end =
+		location.endTag?.endOffset ??
+		((isHtml && VOID_ELEMENTS.has(element.tagName)) || selfClosed ? startTag.endOffset : undefined);
+	if (end === undefined) {
+		return refuse('not-removable');
+	}
+	const parent = element.parentNode;
+	const keepWhitespace =
+		parent !== null &&
+		defaultTreeAdapter.isElementNode(parent) &&
+		parent.namespaceURI === parse5Html.NS.HTML &&
+		LEADING_NEWLINE_DROPPED.has(parent.tagName);
+	const range = cutRange({ html, start: startTag.startOffset, end, keepWhitespace });
+	const next = `${html.slice(0, range.start)}${html.slice(range.end)}`;
+	return keepsTreeAfterCut({ html, document, element, next, ...range })
+		? { ok: true, html: next }
+		: refuse('not-removable');
+};
+
 // `document` must be parseArtboardDocument(html); another document throws. The first failing
 // check wins: input shape, number lookup, then the field's rules. `ok: true` with the input HTML
 // unchanged is a no-op; the caller decides whether to write.
@@ -342,20 +548,25 @@ export const editArtboardHtml = ({
 	if (checked === undefined) {
 		return refuse('invalid-value');
 	}
+	// A delete's panel copy says "deleted", not "edited", for every number it cannot act on.
+	const removal = 'remove' in checked;
 	const { sourceNumber } = untrusted;
 	if (typeof sourceNumber !== 'number' || !Number.isSafeInteger(sourceNumber) || sourceNumber < 0) {
-		return refuse('unknown-number');
+		return refuse(removal ? 'not-removable' : 'unknown-number');
 	}
 	const entries = numberedElements(document);
 	const entry = entries[sourceNumber];
 	const [element] = entry ?? [];
 	if (entry === undefined || element === undefined) {
-		return refuse('unknown-number');
+		return refuse(removal ? 'not-removable' : 'unknown-number');
 	}
 	if (entry.length > 1) {
-		return refuse('shared-number');
+		return refuse(removal ? 'not-removable' : 'shared-number');
 	}
 	assertParsedFrom(html, element);
+	if ('remove' in checked) {
+		return removeElement({ html, document, element, tagName: checked.remove.tagName });
+	}
 	return 'styles' in checked
 		? editStyle({ html, element, changes: checked.styles })
 		: editText({

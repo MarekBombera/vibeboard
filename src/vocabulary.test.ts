@@ -123,6 +123,7 @@ const REFUSAL_REASONS: Record<EditRefusedReason, true> = {
 	'invalid-value': true,
 	'unsupported-style': true,
 	'too-large': true,
+	'not-removable': true,
 };
 
 test('the disk copy a person sees never says artboard', () => {

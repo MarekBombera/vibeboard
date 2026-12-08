@@ -101,6 +101,9 @@ const anchorRect = z
 	})
 	.check(z.refine((anchor) => anchor.box !== null || anchor.visible === null));
 
+// A blob: URL is about 60 units; anything near this cap is not one the chrome made.
+const MAX_READY_URL_UNITS = 2048;
+
 export const frameMessageSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal(FRAME_HEIGHT_MESSAGE), height: z.number(), width: z.number() }),
 	z.strictObject({
@@ -113,7 +116,12 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 	}),
 	// Screen px with the drag-pan sign (pointer 80 px left: deltaX +80), straight to handleDragPan.
 	z.strictObject({ type: z.literal(FRAME_PAN_MESSAGE), deltaX: z.number(), deltaY: z.number() }),
-	z.strictObject({ type: z.literal(FRAME_READY_MESSAGE) }),
+	// `url`: the runtime's location.href, which the chrome matches against the blob it loaded before
+	// it takes the key port the message transfers (13m, F-447). A forged cd:ready may omit it.
+	z.strictObject({
+		type: z.literal(FRAME_READY_MESSAGE),
+		url: z.optional(z.string().check(maxUnits(MAX_READY_URL_UNITS))),
+	}),
 	z.strictObject({ type: z.literal(FRAME_HOVER_MESSAGE), rect: z.nullable(frameRect) }),
 	z
 		.strictObject({

@@ -75,6 +75,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
+	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
@@ -141,6 +142,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_PARENT_MESSAGE: return { type: PICK_PARENT_MESSAGE };
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
+			case PICK_SOURCE_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
@@ -832,7 +840,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const pickFirst = () =&gt; {
 			const body = document.body ?? document.documentElement;
 			const first = firstRenderedChild(body);
-			const element = first === null ? body : resolve(first);
+			pickNew(first === null ? body : resolve(first));
+		};
+		const pickNew = (element) =&gt; {
 			path = [element];
 			descriptions = /* @__PURE__ */ new Map();
 			removed = /* @__PURE__ */ new WeakSet();
@@ -977,6 +987,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
+			else if (message.type === &quot;cd:pick-source&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
+			}
 		});
 		return () =&gt; mode;
 	};
@@ -1121,6 +1136,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -1442,6 +1469,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
+	var keyChannel = new MessageChannel();
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -1451,13 +1479,24 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
+		if (id === &quot;element-delete&quot;) {
+			if (event.isTrusted) keyChannel.port1.postMessage({
+				type: FRAME_KEY_MESSAGE,
+				key: id
+			});
+			return;
+		}
 		postToChrome(host, {
 			type: FRAME_KEY_MESSAGE,
 			key: id
 		});
 	}, { capture: true });
 	installPinAnchors(host);
-	postToChrome(host, { type: FRAME_READY_MESSAGE });
+	var ready = {
+		type: FRAME_READY_MESSAGE,
+		url: location.href
+	};
+	host.postMessage(ready, &quot;*&quot;, [keyChannel.port2]);
 })();
 &lt;/script&gt;&lt;p&gt;frame&lt;/p&gt;"></iframe>
 <div class="cd-label" style="left:548px;top:80px;width:400px;height:24px">b</div>
@@ -1517,6 +1556,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
+	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
@@ -1583,6 +1623,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_PARENT_MESSAGE: return { type: PICK_PARENT_MESSAGE };
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
+			case PICK_SOURCE_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
@@ -2274,7 +2321,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const pickFirst = () =&gt; {
 			const body = document.body ?? document.documentElement;
 			const first = firstRenderedChild(body);
-			const element = first === null ? body : resolve(first);
+			pickNew(first === null ? body : resolve(first));
+		};
+		const pickNew = (element) =&gt; {
 			path = [element];
 			descriptions = /* @__PURE__ */ new Map();
 			removed = /* @__PURE__ */ new WeakSet();
@@ -2419,6 +2468,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
+			else if (message.type === &quot;cd:pick-source&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
+			}
 		});
 		return () =&gt; mode;
 	};
@@ -2563,6 +2617,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -2884,6 +2950,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
+	var keyChannel = new MessageChannel();
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -2893,13 +2960,24 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
+		if (id === &quot;element-delete&quot;) {
+			if (event.isTrusted) keyChannel.port1.postMessage({
+				type: FRAME_KEY_MESSAGE,
+				key: id
+			});
+			return;
+		}
 		postToChrome(host, {
 			type: FRAME_KEY_MESSAGE,
 			key: id
 		});
 	}, { capture: true });
 	installPinAnchors(host);
-	postToChrome(host, { type: FRAME_READY_MESSAGE });
+	var ready = {
+		type: FRAME_READY_MESSAGE,
+		url: location.href
+	};
+	host.postMessage(ready, &quot;*&quot;, [keyChannel.port2]);
 })();
 &lt;/script&gt;&lt;p&gt;frame&lt;/p&gt;"></iframe>
 <div class="cd-label" style="left:48px;top:1080px;width:400px;height:24px">c</div>
@@ -2959,6 +3037,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
+	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
@@ -3025,6 +3104,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_PARENT_MESSAGE: return { type: PICK_PARENT_MESSAGE };
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
+			case PICK_SOURCE_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
@@ -3716,7 +3802,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const pickFirst = () =&gt; {
 			const body = document.body ?? document.documentElement;
 			const first = firstRenderedChild(body);
-			const element = first === null ? body : resolve(first);
+			pickNew(first === null ? body : resolve(first));
+		};
+		const pickNew = (element) =&gt; {
 			path = [element];
 			descriptions = /* @__PURE__ */ new Map();
 			removed = /* @__PURE__ */ new WeakSet();
@@ -3861,6 +3949,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
+			else if (message.type === &quot;cd:pick-source&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
+			}
 		});
 		return () =&gt; mode;
 	};
@@ -4005,6 +4098,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -4326,6 +4431,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
+	var keyChannel = new MessageChannel();
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -4335,13 +4441,24 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
+		if (id === &quot;element-delete&quot;) {
+			if (event.isTrusted) keyChannel.port1.postMessage({
+				type: FRAME_KEY_MESSAGE,
+				key: id
+			});
+			return;
+		}
 		postToChrome(host, {
 			type: FRAME_KEY_MESSAGE,
 			key: id
 		});
 	}, { capture: true });
 	installPinAnchors(host);
-	postToChrome(host, { type: FRAME_READY_MESSAGE });
+	var ready = {
+		type: FRAME_READY_MESSAGE,
+		url: location.href
+	};
+	host.postMessage(ready, &quot;*&quot;, [keyChannel.port2]);
 })();
 &lt;/script&gt;&lt;p&gt;frame&lt;/p&gt;"></iframe>
 <div class="cd-label" style="left:48px;top:2080px;width:400px;height:24px">d</div>
@@ -4401,6 +4518,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
+	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
@@ -4467,6 +4585,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			case PICK_PARENT_MESSAGE: return { type: PICK_PARENT_MESSAGE };
 			case PICK_CHILD_MESSAGE: return { type: PICK_CHILD_MESSAGE };
 			case PICK_FIRST_MESSAGE: return { type: PICK_FIRST_MESSAGE };
+			case PICK_SOURCE_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
@@ -5158,7 +5283,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const pickFirst = () =&gt; {
 			const body = document.body ?? document.documentElement;
 			const first = firstRenderedChild(body);
-			const element = first === null ? body : resolve(first);
+			pickNew(first === null ? body : resolve(first));
+		};
+		const pickNew = (element) =&gt; {
 			path = [element];
 			descriptions = /* @__PURE__ */ new Map();
 			removed = /* @__PURE__ */ new WeakSet();
@@ -5303,6 +5430,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
+			else if (message.type === &quot;cd:pick-source&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
+			}
 		});
 		return () =&gt; mode;
 	};
@@ -5447,6 +5579,18 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}],
 			repeat: false,
 			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
 		}
 	];
 	FORWARD_ROWS.map((row) =&gt; row.id);
@@ -5768,6 +5912,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	installMiddlePan(host);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
+	var keyChannel = new MessageChannel();
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -5777,13 +5922,24 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
+		if (id === &quot;element-delete&quot;) {
+			if (event.isTrusted) keyChannel.port1.postMessage({
+				type: FRAME_KEY_MESSAGE,
+				key: id
+			});
+			return;
+		}
 		postToChrome(host, {
 			type: FRAME_KEY_MESSAGE,
 			key: id
 		});
 	}, { capture: true });
 	installPinAnchors(host);
-	postToChrome(host, { type: FRAME_READY_MESSAGE });
+	var ready = {
+		type: FRAME_READY_MESSAGE,
+		url: location.href
+	};
+	host.postMessage(ready, &quot;*&quot;, [keyChannel.port2]);
 })();
 &lt;/script&gt;&lt;p&gt;frame&lt;/p&gt;"></iframe>
 <script>
@@ -5839,6 +5995,15 @@ var stageGeometry = (function(exports) {
 			width: rect.width * view.zoom,
 			height: rect.height * view.zoom
 		};
+	};
+	var boxWhollyOnScreen = ({ view, frame, rect, viewportWidth, viewportHeight }) => {
+		if (view === void 0 || viewportWidth <= 0 || viewportHeight <= 0) return false;
+		const box = frameRectToScreen({
+			view,
+			frame,
+			rect
+		});
+		return box.x >= 0 && box.y >= 0 && box.x + box.width <= viewportWidth && box.y + box.height <= viewportHeight;
 	};
 	var screenToStage = ({ view, screenX, screenY }) => ({
 		x: (screenX - view.x) / view.zoom,
@@ -6066,6 +6231,7 @@ var stageGeometry = (function(exports) {
 	exports.NUDGE_STEP = NUDGE_STEP;
 	exports.NUDGE_STEP_LARGE = NUDGE_STEP_LARGE;
 	exports.PROVISIONAL_FRAME_HEIGHT = PROVISIONAL_FRAME_HEIGHT;
+	exports.boxWhollyOnScreen = boxWhollyOnScreen;
 	exports.clampNumber = clampNumber;
 	exports.clampStageView = clampStageView;
 	exports.dragFrame = dragFrame;

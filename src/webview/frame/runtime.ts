@@ -6,6 +6,7 @@ import {
 	FRAME_MODE_ATTRIBUTE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
+	type FrameMessage,
 	isFrameMode,
 	postToChrome,
 } from './frameMessages';
@@ -138,6 +139,14 @@ installMiddlePan(host);
 const stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 const frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : 'interact');
 
+// 13m: the keys only a person may send (element-delete) go over this channel, not window
+// postMessage, which a design's script can forge. port2 travels with this load's cd:ready, posted
+// before any design script runs, with this document's URL; port1 stays in this closure. The chrome
+// takes the port only from the cd:ready whose URL is the blob it just loaded (F-447).
+// ponytail: a design that rewrites the frame's own built-ins (Event, MessagePort or KeyboardEvent
+// prototypes) can still recast a real key. Upgrade path: capture those primitives at start.
+const keyChannel = new MessageChannel();
+
 // A key table row pressed with focus in the frame reaches the chrome as cd:key (its row id), only
 // the rows the frame's current mode forwards; the chrome decides. In Interact nothing is prevented
 // (the design still sees the key); in Edit and Comment the design is blocked from it, as from
@@ -162,6 +171,13 @@ window.addEventListener(
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
+		// 13m: a delete only from a real key, only over the key channel.
+		if (id === 'element-delete') {
+			if (event.isTrusted) {
+				keyChannel.port1.postMessage({ type: FRAME_KEY_MESSAGE, key: id });
+			}
+			return;
+		}
 		postToChrome(host, { type: FRAME_KEY_MESSAGE, key: id });
 	},
 	{ capture: true },
@@ -170,4 +186,6 @@ window.addEventListener(
 installPinAnchors(host);
 
 // Last, after every listener exists: chrome answers with the current cd:mode.
-postToChrome(host, { type: FRAME_READY_MESSAGE });
+// It carries the key channel's port (13m), so it posts directly, not through postToChrome.
+const ready: FrameMessage = { type: FRAME_READY_MESSAGE, url: location.href };
+host.postMessage(ready, '*', [keyChannel.port2]);

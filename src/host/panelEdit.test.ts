@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm } from 'node:fs/promises';
+import {
+	lstat,
+	mkdir,
+	mkdtemp,
+	readFile,
+	readdir,
+	readlink,
+	rm,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
@@ -13,6 +22,7 @@ import {
 	PAGE_GONE_MESSAGE,
 } from './panelRequestCopy';
 import { createArtboard, readArtboard } from '../disk/artboardFs';
+import { addComment, resolveComment } from '../disk/comments';
 import {
 	EditRefusedError,
 	InvalidArgsError,
@@ -24,6 +34,7 @@ import {
 	FIRST_PAGE_ID,
 	artboardHtmlPathSegments,
 	artboardsTombstoneSegments,
+	commentsPathSegments,
 	pageDirSegments,
 	projectPathSegments,
 } from '../disk/layout';
@@ -32,6 +43,7 @@ import { createPage, openPage } from '../disk/pageOps';
 import { clearEditHistories, historyFlags, historyStepTarget } from './editHistory';
 import { answerEditRequest, answerHistoryRequest } from './panelEdit';
 import { parseHostMessage } from '../webview/hostMessageGuard';
+import type { PageLocation } from '../disk/layoutFs';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Edit answers over a real temp workspace; only the ports are faked. Undo and redo live in
@@ -55,6 +67,7 @@ type Answer = {
 	html?: string;
 	canUndo?: boolean;
 	canRedo?: boolean;
+	lostComments?: number;
 };
 
 let root = '';
@@ -335,4 +348,107 @@ test('nothing to undo or redo is answered without resolving a page', async () =>
 		{ type: 'ui:error', requestId: 'step-redo', message: NOTHING_TO_REDO_MESSAGE },
 	]);
 	assert.deepEqual(await readTree(root), tree);
+});
+
+// main 0, section 1, h1 2, p 3, p 4.
+const DELETE_HTML =
+	'<main>\n  <section>\n    <h1>Hi</h1>\n    <p>Body</p>\n  </section>\n  <p>After</p>\n</main>\n';
+const DELETED_HTML = '<main>\n  <p>After</p>\n</main>\n';
+const SECTION_DELETE = { field: 'delete', tagName: 'section' };
+
+const buildDeleteWorkspace = async (): Promise<PageLocation> => {
+	await buildWorkspace(root);
+	const page = { workspaceRoot: root, pageId: PAGE_2 };
+	await rm(join(root, ...artboardHtmlPathSegments(PAGE_2, 'hero')));
+	await createArtboard({
+		page,
+		artboardId: 'hero',
+		html: DELETE_HTML,
+		writeEnsurePanelMarker: false,
+	});
+	return page;
+};
+
+const commentAt = async (page: PageLocation, selector: string, text: string): Promise<string> => {
+	const read = await readArtboard({ page, artboardId: 'hero' });
+	const comment = await addComment({
+		page,
+		comment: {
+			frameId: 'hero',
+			generation: read.generation,
+			hash: read.hash,
+			selector,
+			tagName: selector,
+			text,
+			rect: { x: 0, y: 0, width: 10, height: 10 },
+			pin: { x: 0.5, y: 0.5 },
+			styles: {},
+			body: 'Fix this',
+			isPage: false,
+		},
+	});
+	return comment.id;
+};
+
+test('a delete writes exactly the cut and counts the open comments that lost their target', async () => {
+	const page = await buildDeleteWorkspace();
+	await commentAt(page, 'section', 'Hi');
+	await commentAt(page, 'h1', 'Hi');
+	await resolveComment({ page, id: await commentAt(page, 'section', 'Hi'), note: 'Done' });
+	await commentAt(page, 'main', 'Hi');
+	const comments = await readFile(join(root, ...commentsPathSegments(PAGE_2)), 'utf8');
+	await sendEdit(SECTION_DELETE);
+	assert.equal(await heroHtml(PAGE_2), DELETED_HTML);
+	assert.equal(answers()[0]?.type, 'artboard:edited');
+	assert.equal(answers()[0]?.lostComments, 2);
+	// A delete never writes comments.json.
+	assert.equal(await readFile(join(root, ...commentsPathSegments(PAGE_2)), 'utf8'), comments);
+	// One undo step restores the original bytes.
+	await answerHistoryRequest({
+		value: {
+			type: 'artboard:history',
+			requestId: 'undo-1',
+			pageId: PAGE_2,
+			frameId: 'hero',
+			step: 'undo',
+		},
+		ports,
+	});
+	assert.equal(await heroHtml(PAGE_2), DELETE_HTML);
+	assert.equal(answers()[1]?.type, 'artboard:edited');
+	assert.equal(answers()[1]?.lostComments, undefined);
+});
+
+test('a delete with no comments answers 0; text and style answers never carry the count', async () => {
+	await buildDeleteWorkspace();
+	await sendEdit({ sourceNumber: 3, field: 'text', value: 'New', liveText: 'Body' });
+	await sendEdit({ sourceNumber: 2, field: 'delete', tagName: 'h1' });
+	assert.deepEqual(
+		answers().map(({ type, lostComments }) => ({ type, lostComments })),
+		[
+			{ type: 'artboard:edited', lostComments: undefined },
+			{ type: 'artboard:edited', lostComments: 0 },
+		],
+	);
+});
+
+test('a corrupt comments.json still deletes, logs, and omits the count', async () => {
+	await buildDeleteWorkspace();
+	await writeFile(join(root, ...commentsPathSegments(PAGE_2)), '{ not json');
+	await sendEdit(SECTION_DELETE);
+	assert.equal(await heroHtml(PAGE_2), DELETED_HTML);
+	const [answer] = answers();
+	assert.equal(answer?.type, 'artboard:edited');
+	assert.equal(answer !== undefined && 'lostComments' in answer, false);
+	assert.equal(ports.log.mock.calls[0]?.[0], 'panelEdit.comments');
+});
+
+test('a delete against a stale hash answers ui:error and writes nothing', async () => {
+	await buildDeleteWorkspace();
+	const pageTwo = await pageTree(PAGE_2);
+	await sendEdit({ ...SECTION_DELETE, hash: hashHtml('<p>stale</p>') });
+	assert.deepEqual(answers(), [
+		{ type: 'ui:error', requestId: 'edit-1', message: EDIT_CONFLICT_MESSAGE },
+	]);
+	assert.deepEqual(await pageTree(PAGE_2), pageTwo);
 });

@@ -757,3 +757,20 @@ test('framesOnScreen: zoom and pan move the screen rect; no view or viewport is 
 		0,
 	);
 });
+
+test('boxWhollyOnScreen: inside or on the edges is in; past any edge, no view or no viewport is out', () => {
+	const view: View = { x: 10, y: 20, zoom: 2 };
+	const frame: Point = { x: 0, y: 0 };
+	const size = { viewportWidth: 210, viewportHeight: 220 };
+	const inView = (
+		rect: Rect,
+		overrides: Partial<Parameters<typeof geometry.boxWhollyOnScreen>[0]> = {},
+	) => geometry.boxWhollyOnScreen({ view, frame, rect, ...size, ...overrides });
+	// Screen box = rect * 2 + (10, 20): (0,0,100,100) fills it exactly.
+	assert.equal(inView({ x: 0, y: 0, width: 100, height: 100 }), true);
+	assert.equal(inView({ x: 1, y: 0, width: 100, height: 100 }), false);
+	assert.equal(inView({ x: 0, y: -11, width: 10, height: 10 }), false);
+	assert.equal(inView({ x: 0, y: 0, width: 10, height: 10 }, { view: undefined }), false);
+	assert.equal(inView({ x: 0, y: 0, width: 0, height: 0 }, { viewportWidth: 0 }), false);
+	assert.equal(inView({ x: 0, y: 0, width: 0, height: 0 }, { viewportHeight: 0 }), false);
+});

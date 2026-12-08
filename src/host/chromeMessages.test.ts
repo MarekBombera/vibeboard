@@ -359,6 +359,33 @@ test('artboard:edit parses a text and a styles edit', () => {
 	assert.equal(parsed({ ...textEdit, styles: styleEdit.styles }), undefined);
 });
 
+const deleteEdit = {
+	type: 'artboard:edit',
+	requestId: 'edit-3',
+	pageId: 'page-1',
+	frameId: 'hero',
+	sourceNumber: 2,
+	hash: HASH,
+	field: 'delete',
+	tagName: 'section',
+};
+
+test('artboard:edit parses a delete; any other key or a bad tagName is malformed', () => {
+	assert.deepEqual(parsed(deleteEdit), deleteEdit);
+	const { tagName: _tagName, ...noTag } = deleteEdit;
+	for (const broken of [
+		{ ...deleteEdit, value: 'x' },
+		{ ...deleteEdit, liveText: 'x' },
+		{ ...deleteEdit, styles: styleEdit.styles },
+		noTag,
+		{ ...deleteEdit, tagName: '' },
+		{ ...deleteEdit, tagName: 1 },
+		{ ...deleteEdit, field: 'remove' },
+	]) {
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
+	}
+});
+
 test('artboard:edit rejects bad fields, sizes, numbers, hashes and request ids', () => {
 	const over = 'x'.repeat(MAX_EDIT_TEXT_CHARS + 1);
 	const { styles: _styles, ...styleBase } = styleEdit;
@@ -537,6 +564,11 @@ test('toArtboardEdit hands the edit core only the edit, never the rest of the me
 		}),
 		{ sourceNumber: 1, field: 'text', value: 'New', liveText: 'Old' },
 	);
+	assert.deepEqual(toArtboardEdit({ ...wire, field: 'delete', tagName: 'section' }), {
+		sourceNumber: 1,
+		field: 'delete',
+		tagName: 'section',
+	});
 });
 
 test('every message type with one unknown key is malformed', () => {
@@ -550,6 +582,7 @@ test('every message type with one unknown key is malformed', () => {
 		{ type: 'comment:copy-open', requestId: 'r-5', pageId: 'page-1' },
 		textEdit,
 		styleEdit,
+		deleteEdit,
 		{ type: 'artboard:history', requestId: 's-1', pageId: 'page-1', frameId: 'h', step: 'undo' },
 		...pageRequests,
 	]) {

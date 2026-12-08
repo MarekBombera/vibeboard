@@ -13,6 +13,7 @@ import {
 	PICK_FIRST_MESSAGE,
 	PICK_PARENT_MESSAGE,
 	PICK_REFRESH_MESSAGE,
+	PICK_SOURCE_MESSAGE,
 	parseChromeFrameMessage,
 	postToChrome,
 } from './frameMessages';
@@ -337,7 +338,11 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 	const pickFirst = (): void => {
 		const body = document.body ?? document.documentElement;
 		const first = firstRenderedChild(body);
-		const element = first === null ? body : resolve(first);
+		pickNew(first === null ? body : resolve(first));
+	};
+
+	// A new pick of one element, as a click starts one: the path resets.
+	const pickNew = (element: Element): void => {
 		path = [element];
 		descriptions = new Map();
 		removed = new WeakSet();
@@ -525,6 +530,15 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 			postPick({ force: true, repost: true });
 		} else if (message.type === EDIT_APPLY_MESSAGE) {
 			applyEdit(message);
+		} else if (message.type === PICK_SOURCE_MESSAGE) {
+			// 13m: the element an undo of a delete restored; none or several: nothing.
+			const matches = document.querySelectorAll(
+				`[${SOURCE_TAG_ATTRIBUTE}="${message.sourceNumber}"]`,
+			);
+			const [target] = matches;
+			if (matches.length === 1 && target !== undefined) {
+				pickNew(resolve(target));
+			}
 		}
 	});
 

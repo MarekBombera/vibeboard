@@ -110,6 +110,33 @@ export const frameRectToScreen = ({
 	};
 };
 
+// The wholly-in-view rule (13m: pan or reveal only when not): a frame-local rect fits inside the
+// viewport; false without a view or a measured viewport (framesOnScreen is the overlap rule).
+export const boxWhollyOnScreen = ({
+	view,
+	frame,
+	rect,
+	viewportWidth,
+	viewportHeight,
+}: {
+	view: StageView | undefined;
+	frame: FramePoint;
+	rect: FrameRect;
+	viewportWidth: number;
+	viewportHeight: number;
+}): boolean => {
+	if (view === undefined || viewportWidth <= 0 || viewportHeight <= 0) {
+		return false;
+	}
+	const box = frameRectToScreen({ view, frame, rect });
+	return (
+		box.x >= 0 &&
+		box.y >= 0 &&
+		box.x + box.width <= viewportWidth &&
+		box.y + box.height <= viewportHeight
+	);
+};
+
 export const screenToStage = ({
 	view,
 	screenX,

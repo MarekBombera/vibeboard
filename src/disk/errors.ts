@@ -408,6 +408,7 @@ const EDIT_REFUSED_MESSAGES: Record<EditRefusedReason, string> = {
 	'invalid-value': 'That value cannot be saved. Check it and try again.',
 	'unsupported-style': "This element's style cannot be edited here. Ask the Agent to change it.",
 	'too-large': 'This frame is too large to edit here. Ask the Agent to change it.',
+	'not-removable': 'This element cannot be deleted here. Ask the Agent to remove it.',
 };
 
 export class EditRefusedError extends VibeboardError {

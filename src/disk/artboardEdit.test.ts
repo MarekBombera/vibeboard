@@ -275,3 +275,96 @@ test('a style attribute the core cannot edit safely is refused', () => {
 		refused('unsupported-style'),
 	);
 });
+
+const remove = (html: string, sourceNumber: number, tagName: string): EditResult =>
+	edited(html, { sourceNumber, field: 'delete', tagName });
+
+const cut = (html: string, start: number, end: number): EditResult =>
+	ok(`${html.slice(0, start)}${html.slice(end)}`);
+
+test('a delete cuts the element range, widened to its own line when it stood alone', () => {
+	const section =
+		'<main>\n  <section class="hero">\n    <h1>Hi</h1>\n  </section>\n  <p>x</p>\n</main>';
+	const sectionStart = section.indexOf('  <section');
+	const sectionEnd = section.indexOf('  <p>');
+	assert.deepEqual(remove(section, 1, 'section'), cut(section, sectionStart, sectionEnd));
+	const h1Start = section.indexOf('    <h1>');
+	assert.deepEqual(
+		remove(section, 2, 'H1'),
+		cut(section, h1Start, section.indexOf('</h1>') + '</h1>\n'.length),
+	);
+	const crlf = '<div>\r\n\t<button>Buy</button> \r\n</div>';
+	assert.deepEqual(remove(crlf, 1, 'button'), cut(crlf, 7, crlf.indexOf('</div>')));
+	// Shares its line with text: exact range.
+	const inline = '<p>Hi <button>Buy</button> now</p>';
+	assert.deepEqual(remove(inline, 1, 'button'), cut(inline, 6, 26));
+	// Inside pre the whitespace renders: exact range.
+	const pre = '<pre>\n  <b>x</b>\n</pre>';
+	assert.deepEqual(remove(pre, 1, 'b'), cut(pre, 8, 16));
+});
+
+test('a delete of void, stray-end and self-closing foreign elements', () => {
+	assert.deepEqual(remove('<div><img src="a.png"></div>', 1, 'img'), ok('<div></div>'));
+	// The parser ignores a stray </img>; it stays.
+	assert.deepEqual(remove('<div><img></img></div>', 1, 'img'), ok('<div></img></div>'));
+	assert.deepEqual(
+		remove('<svg><path d="M0"/><circle r="1"></circle></svg>', 1, 'path'),
+		ok('<svg><circle r="1"></circle></svg>'),
+	);
+});
+
+test('a delete at the end of the file takes the preceding newline; a lone line empties it', () => {
+	assert.deepEqual(remove('<p>a</p>\n<p>b</p>', 1, 'p'), ok('<p>a</p>'));
+	assert.deepEqual(remove('<p>a</p>\r\n  <p>b</p>  ', 1, 'p'), ok('<p>a</p>'));
+	assert.deepEqual(remove('<p>a</p>', 0, 'p'), ok(''));
+});
+
+test('a delete refuses html, head, body, implied end tags, tag mismatches and bad numbers', () => {
+	const page = '<html><head><title>t</title></head><body><p>a</p></body></html>';
+	assert.deepEqual(remove(page, 0, 'html'), refused('not-removable'));
+	assert.deepEqual(remove(page, 1, 'head'), refused('not-removable'));
+	assert.deepEqual(remove(page, 2, 'body'), refused('not-removable'));
+	assert.deepEqual(remove('<ul><li>a<li>b</ul>', 1, 'li'), refused('not-removable'));
+	assert.deepEqual(remove('<div><p>a</p></div>', 1, 'span'), refused('not-removable'));
+	assert.deepEqual(remove('<p><b>x</p><p>y</p>', 1, 'b'), refused('not-removable'));
+	assert.deepEqual(remove('<p>a</p>', 4, 'p'), refused('not-removable'));
+	assert.deepEqual(remove('<p>a</p>', -1, 'p'), refused('not-removable'));
+	// Text and styles keep their own number refusals.
+	assert.deepEqual(text('<p>a</p>', 4, 'b', 'a'), refused('unknown-number'));
+	assert.deepEqual(
+		edited('<p>a</p>', { sourceNumber: 0, field: 'delete' } as unknown as ArtboardEdit),
+		refused('invalid-value'),
+	);
+});
+
+test('a delete that would re-nest what follows is refused', () => {
+	// The div closes the p, so the span sits in body; without the div it would move into the p.
+	assert.deepEqual(
+		remove('<p>a<div>b</div><span>c</span></p>', 1, 'div'),
+		refused('not-removable'),
+	);
+	// Text after the div would move into the p.
+	assert.deepEqual(
+		remove('<section><p>Intro<div class=card>b</div>\n  Big tail text</section>', 2, 'div'),
+		refused('not-removable'),
+	);
+	// An untagged element (never numbered) would move into the p.
+	assert.deepEqual(
+		remove('<div><p>a<div>b</div><textarea>c</textarea></div>', 2, 'div'),
+		refused('not-removable'),
+	);
+	// The text around the cut would join into a new reference or a new end tag.
+	assert.deepEqual(remove('<p>a &am<b>x</b>p; c</p>', 1, 'b'), refused('not-removable'));
+	assert.deepEqual(
+		remove('<div><p>a <<b>x</b>/p> tail</p></div>', 2, 'b'),
+		refused('not-removable'),
+	);
+	// A <pre> would drop the newline that now follows its start tag.
+	assert.deepEqual(remove('<pre><b>x</b>\nfoo</pre>', 1, 'b'), refused('not-removable'));
+	// Joined text that reads the same is kept: a plain join, and \r\n on the cut line.
+	assert.deepEqual(remove('<p>a &amp;<b>x</b> c</p>', 1, 'b'), ok('<p>a &amp; c</p>'));
+	assert.deepEqual(
+		remove('<div>\r\n  <span>x</span>\r\n  tail\r\n</div>', 1, 'span'),
+		ok('<div>\r\n  tail\r\n</div>'),
+	);
+});

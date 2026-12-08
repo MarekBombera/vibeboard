@@ -173,6 +173,10 @@ export class PageKeys {
 		shortcuts: () => this.openSheet(),
 		escape: (from) => this.#escape(from),
 		'go-to': () => postGoTo(),
+		// 13m: only forwarded (scope frame-stop: the anywhere path never matches it). The bridge
+		// takes a forwarded delete only over the frame's key port, from a real key (runtime.ts
+		// key channel, hostBridge.svelte.ts).
+		'element-delete': (from) => from !== undefined && this.#edit.handleDelete(from),
 	};
 
 	#isAction = (id: ShortcutId | undefined): id is ActionId =>

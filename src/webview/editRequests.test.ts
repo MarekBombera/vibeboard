@@ -290,7 +290,7 @@ test('a written step adopts, names the step and asks for no reload by itself', (
 	assert.equal(answered.adopt?.baseHash, 'sha256:a0');
 	// The iframe shows the step only after its reload.
 	assert.equal(answered.adopt?.previewed, false);
-	assert.deepEqual(answered.stepDone, { frameId: 'a', step: 'redo' });
+	assert.deepEqual(answered.stepDone, { frameId: 'a', step: 'redo', baseHash: 'sha256:a0' });
 	assert.deepEqual(answered.reloadFrameIds, []);
 	assert.equal(answered.state.inFlight, undefined);
 	// Another frame's answer to the same id is ignored.
@@ -355,4 +355,122 @@ test('at most MAX_HISTORY_STEPS steps wait; a further one is ignored', () => {
 	assert.equal(state.waiting.length, MAX_HISTORY_STEPS);
 	// Edits still queue behind a full step queue.
 	assert.equal(enqueueEdit(state, commit()).waiting.length, MAX_HISTORY_STEPS + 1);
+});
+
+const deleteCommit = (documentVersion = 1): EditCommit => ({
+	key: { frameId: 'a', sourceNumber: 2, documentVersion },
+	field: 'delete',
+	tagName: 'section',
+	label: 'section.hero',
+});
+
+test('13m: a delete is sent as field delete with its tagName and no text or style keys', () => {
+	const sent = nextSend({ state: queued(deleteCommit()), frames: [frame('a')], newRequestId });
+	assert.deepEqual(sent.send, {
+		type: 'artboard:edit',
+		requestId: sent.state.inFlight?.requestId,
+		frameId: 'a',
+		sourceNumber: 2,
+		hash: 'sha256:a0',
+		field: 'delete',
+		tagName: 'section',
+	});
+});
+
+test('13m: a delete answer is adopted unpreviewed with deleteDone', () => {
+	const sent = nextSend({ state: queued(deleteCommit()), frames: [frame('a')], newRequestId });
+	const answered = answerEdit(sent.state, {
+		...edited(sent.send?.requestId ?? ''),
+		lostComments: 2,
+	});
+	assert.equal(answered.adopt?.previewed, false);
+	assert.deepEqual(answered.deleteDone, {
+		frameId: 'a',
+		sourceNumber: 2,
+		baseHash: 'sha256:a0',
+		label: 'section.hero',
+		lostComments: 2,
+	});
+	assert.equal(answered.stepDone, undefined);
+	assert.deepEqual(answered.reloadFrameIds, []);
+	// A text or style answer never carries deleteDone.
+	const styled = nextSend({ state: queued(commit()), frames: [frame('a')], newRequestId });
+	assert.equal(
+		answerEdit(styled.state, edited(styled.send?.requestId ?? '')).deleteDone,
+		undefined,
+	);
+});
+
+test('13m: a delete or edit queued against the pre-delete document is dropped, not sent', () => {
+	// The delete's answer reloaded the frame: its document version moved on.
+	for (const queuedCommit of [deleteCommit(1), commit()]) {
+		const sent = nextSend({
+			state: queued(queuedCommit),
+			frames: [frame('a', { documentVersion: 2 })],
+			newRequestId,
+		});
+		assert.equal(sent.send, undefined);
+		assert.equal(sent.state.error?.message, NOT_SAVED_COPY);
+	}
+});
+
+test('13m: two deletes in a row each keep their own label', () => {
+	const other: EditCommit = {
+		key: { frameId: 'b', sourceNumber: 5, documentVersion: 1 },
+		field: 'delete',
+		tagName: 'button',
+		label: 'button#buy',
+	};
+	const first = nextSend({
+		state: queued(deleteCommit(), other),
+		frames: [frame('a'), frame('b')],
+		newRequestId,
+	});
+	const firstDone = answerEdit(first.state, edited(first.send?.requestId ?? ''));
+	assert.equal(firstDone.deleteDone?.label, 'section.hero');
+	const second = nextSend({
+		state: firstDone.state,
+		frames: [frame('a'), frame('b')],
+		newRequestId,
+	});
+	assert.equal(
+		answerEdit(second.state, edited(second.send?.requestId ?? '', 'b')).deleteDone?.label,
+		'button#buy',
+	);
+});
+
+test('13m: a refused delete reloads no frame; a waiting style edit still reloads its own', () => {
+	const sent = nextSend({
+		state: queued(
+			deleteCommit(),
+			commit({ key: { frameId: 'b', sourceNumber: 1, documentVersion: 1 } }),
+		),
+		frames: [frame('a'), frame('b')],
+		newRequestId,
+	});
+	const refused = answerEdit(sent.state, {
+		type: 'ui:error',
+		requestId: sent.send?.requestId ?? '',
+		message: 'This element cannot be deleted here. Ask the Agent to remove it.',
+	});
+	assert.deepEqual(refused.reloadFrameIds, ['b']);
+});
+
+test('13m: the toast Undo step goes only while the frame holds the delete hash', () => {
+	// A draft saved on blur by the toast click went first and changed the frame's hash.
+	const step = { frameId: 'a', step: 'undo' as const, expectedHash: 'sha256:a1' };
+	const moved = nextSend({
+		state: enqueueStep(INITIAL_EDIT_REQUESTS, step),
+		frames: [frame('a', { hash: 'sha256:a2', canUndo: true })],
+		newRequestId,
+	});
+	assert.equal(moved.send, undefined);
+	assert.equal(moved.state.error?.message, 'Not undone: the frame changed after the delete.');
+	assert.deepEqual(moved.state.waiting, []);
+	const held = nextSend({
+		state: enqueueStep(INITIAL_EDIT_REQUESTS, step),
+		frames: [frame('a', { hash: 'sha256:a1', canUndo: true })],
+		newRequestId,
+	});
+	assert.equal(held.send?.type, 'artboard:history');
 });

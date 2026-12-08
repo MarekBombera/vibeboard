@@ -74,6 +74,14 @@ const FORWARD_META: Record<FrameForwardId, Meta & { hint?: string }> = {
 	redo: { scope: 'anywhere', phase: 'capture', label: 'Redo', group: 'General' },
 	escape: { ...anywhere('Step back (deselect, leave mode)', 'General'), hint: 'Esc deselect' },
 	'go-to': anywhere('Go to page or frame', 'General'),
+	// Forwarded by an Edit frame and matched on a frame stop; never from a chrome control (D1).
+	'element-delete': {
+		scope: 'frame-stop',
+		phase: 'bubble',
+		label: 'Delete the selected element (Edit)',
+		group: 'Selection',
+		hint: '⌫ delete',
+	},
 };
 
 const arrow = (key: string, alt = false): KeyMatcher => ({ kind: 'named', key, alt });
@@ -225,21 +233,30 @@ export const shortcutApplies = (id: ShortcutId, input: MatchContext): boolean =>
 	if (id === 'frame-delete') {
 		return !input.hasEditPick;
 	}
+	if (id === 'element-delete') {
+		return input.hasEditPick;
+	}
 	return id === 'zoom-selection' ? input.hasStop : true;
 };
 
-// The row this key fires in this zone and listener phase, if any. Undo / redo's "can step" is the
+// The row this key fires in this zone and listener phase, if any. Rows whose rule does not apply
+// are skipped before the first match, so a key two rows share (Backspace: element-delete with an
+// Edit pick, frame-delete without) fires the one that applies. Undo / redo's "can step" is the
 // dispatcher's (historyKeyStep).
 export const matchShortcut = (key: KeyInput, input: MatchContext): ShortcutId | undefined => {
 	if (input.zone === 'overlay') {
 		return undefined;
 	}
 	const scope: Scope = input.zone === 'frame-stop' ? 'frame-stop' : 'anywhere';
-	const row = matchRow(
-		SHORTCUTS.filter((candidate) => candidate.scope === scope && candidate.phase === input.phase),
+	return matchRow(
+		SHORTCUTS.filter(
+			(candidate) =>
+				candidate.scope === scope &&
+				candidate.phase === input.phase &&
+				shortcutApplies(candidate.id, input),
+		),
 		key,
-	);
-	return row !== undefined && shortcutApplies(row.id, input) ? row.id : undefined;
+	)?.id;
 };
 
 const HANDLE_STEPS: Record<string, [WidthStep, WidthStep]> = {

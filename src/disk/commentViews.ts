@@ -2,6 +2,7 @@ import {
 	type ArtboardDocument,
 	type CommentDocument,
 	type CommentFlags,
+	CHECK_BUDGET_MS,
 	HINT_CHECK_BUDGET,
 	commentFlags,
 	parseArtboardDocument,
@@ -20,9 +21,6 @@ import {
 // Each comment's stale / targetMissing flags, checked against its frame's HTML on disk.
 
 export type CommentView = Comment & CommentFlags;
-
-// Per read: past it, a comment that needs a target match reports unchecked.
-const CHECK_BUDGET_MS = 200;
 
 // One parse per workspace, page and frame, reused while the HTML text is identical (which also keeps
 // matchCommentTarget's per-document match cache, so an unchanged frame runs no match).

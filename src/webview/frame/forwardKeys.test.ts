@@ -110,3 +110,16 @@ test('13g2: G and Cmd/Ctrl+Shift+O forward go-to in Edit and Comment, never in I
 	assert.equal(forward({ key: 'o', metaKey: true }), undefined);
 	assert.equal(forward({ key: 'O', shiftKey: true }), undefined);
 });
+
+test('13m: Backspace and Delete forward element-delete in Edit only, never held or with a modifier', () => {
+	for (const name of ['Backspace', 'Delete']) {
+		assert.equal(forward({ key: name }), 'element-delete');
+		assert.equal(forward({ key: name }, 'interact'), undefined);
+		assert.equal(forward({ key: name }, 'comment'), undefined);
+		assert.equal(forward({ key: name, repeat: true }), undefined);
+		assert.equal(forward({ key: name, isComposing: true }), undefined);
+		for (const extra of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+			assert.equal(forward({ key: name, ...extra }), undefined);
+		}
+	}
+});

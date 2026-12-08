@@ -168,6 +168,13 @@ const artboardEditStylesSchema = z.strictObject({
 	),
 });
 
+// Remove the whole element; tagName is the pick's, re-checked against the source by the edit core.
+const artboardEditDeleteSchema = z.strictObject({
+	...artboardEditShape,
+	field: z.literal('delete'),
+	tagName: tagNameString,
+});
+
 // Undo or redo the panel's own last write to the frame. The host writes only bytes it holds, so
 // nothing else crosses this boundary; the frame id charset is the disk lib's. Answered once:
 // artboard:edited or ui:error { requestId }.
@@ -268,4 +275,5 @@ export const chromeMessageSchema = z.union([
 	]),
 	artboardEditTextSchema,
 	artboardEditStylesSchema,
+	artboardEditDeleteSchema,
 ]);

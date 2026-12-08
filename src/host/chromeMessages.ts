@@ -106,8 +106,11 @@ export const frameRequestType = (value: unknown): FrameRequestMessage['type'] | 
 };
 
 // The edit core's union, built key by key: nothing else of the message reaches it.
-export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit =>
-	'styles' in message
+export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit => {
+	if ('field' in message && message.field === 'delete') {
+		return { sourceNumber: message.sourceNumber, field: 'delete', tagName: message.tagName };
+	}
+	return 'styles' in message
 		? { sourceNumber: message.sourceNumber, styles: message.styles }
 		: {
 				sourceNumber: message.sourceNumber,
@@ -115,6 +118,7 @@ export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit =>
 				value: message.value,
 				liveText: message.liveText,
 			};
+};
 
 // Pin = point / unclipped box, never the (maybe clipped or null) rect. A zero-size box pins at 0,
 // not NaN (addComment clamps 0..1 but leaves NaN). A non-page null rect is left for addComment to

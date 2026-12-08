@@ -40,6 +40,8 @@
 		onRenameBlur: () => void;
 		onRenameCancel: () => void;
 		onFrameDelete: (id: string) => void;
+		// 13m: Backspace / Delete on a stop with an Edit pick. False: no pick in that frame.
+		onElementDelete: (id: string) => boolean;
 		mode: FrameMode;
 		// The stage's one tab stop (CanvasState.stopId).
 		stopId: string | undefined;
@@ -89,6 +91,7 @@
 		onRenameBlur,
 		onRenameCancel,
 		onFrameDelete,
+		onElementDelete,
 		mode,
 		stopId,
 		hasPick,
@@ -119,6 +122,7 @@
 
 	const labelShortcuts = $derived(
 		ariaKeyshortcuts(
+			// frame-delete's Backspace / Delete also name element-delete (13m): listed once.
 			['frame-enter', 'frame-nudge', 'frame-width', 'frame-rename', 'frame-delete'],
 			platform,
 		),
@@ -252,6 +256,8 @@
 		} else if (row === 'frame-delete') {
 			event.preventDefault();
 			onFrameDelete(id);
+		} else if (row === 'element-delete' && onElementDelete(id)) {
+			event.preventDefault();
 		}
 	};
 

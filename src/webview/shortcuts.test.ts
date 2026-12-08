@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
-import type { KeyInput } from './frame/forwardKeys';
+import { type KeyInput, type KeyMatcher, matchRow } from './frame/forwardKeys';
 import {
 	ariaKeyshortcuts,
 	escapeStep,
 	hintRows,
 	type MatchContext,
+	shortcutApplies,
 	matchHandleKey,
 	matchShortcut,
 	SHORTCUTS,
@@ -73,7 +74,7 @@ test('13l: F2 renames and Backspace / Delete delete on a stop, never with an Edi
 	assert.equal(match({ key: 'F2', zone: 'frame-stop' }), 'frame-rename');
 	assert.equal(match({ key: 'Backspace', zone: 'frame-stop' }), 'frame-delete');
 	assert.equal(match({ key: 'Delete', zone: 'frame-stop' }), 'frame-delete');
-	assert.equal(match({ key: 'Delete', zone: 'frame-stop', hasEditPick: true }), undefined);
+	assert.equal(match({ key: 'Delete', zone: 'frame-stop', hasEditPick: true }), 'element-delete');
 	assert.equal(match({ key: 'Delete', zone: 'frame-stop', repeat: true }), undefined);
 	assert.equal(match({ key: 'Delete' }), undefined);
 	assert.equal(match({ key: 'F2' }), undefined);
@@ -165,7 +166,7 @@ test('the sheet lists every keyed row exactly once', () => {
 test('hintRows: the Edit pick hint, else empty', () => {
 	assert.equal(
 		hintRows({ mode: 'edit', hasPick: true }),
-		'↑↓ parent / child · ←→ sibling · Esc deselect',
+		'↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete',
 	);
 	assert.equal(hintRows({ mode: 'edit', hasPick: false }), '');
 	assert.equal(hintRows({ mode: 'comment', hasPick: true }), '');
@@ -212,4 +213,78 @@ test('13g2: G matches go-to in the chrome; the forwarded chord never does', () =
 			label: 'Go to page or frame',
 		},
 	);
+});
+
+test('13m: Backspace / Delete on a stop delete the element with an Edit pick, else the frame', () => {
+	for (const key of ['Backspace', 'Delete']) {
+		assert.equal(match({ key, zone: 'frame-stop', hasEditPick: true }), 'element-delete');
+		assert.equal(match({ key, zone: 'frame-stop' }), 'frame-delete');
+		assert.equal(match({ key, hasEditPick: true }), undefined);
+		assert.equal(match({ key }), undefined);
+		assert.equal(match({ key, zone: 'overlay', hasEditPick: true }), undefined);
+		assert.equal(match({ key, zone: 'frame-stop', hasEditPick: true, repeat: true }), undefined);
+	}
+	const selection = sheetGroups('mac').find((group) => group.group === 'Selection');
+	assert.deepEqual(selection?.rows.find((row) => row.id === 'element-delete')?.keys, [
+		'Backspace',
+		'Delete',
+	]);
+});
+
+// A key event that a matcher matches.
+const keyFor = (matcher: KeyMatcher): Partial<KeyInput> & Pick<KeyInput, 'key'> => {
+	switch (matcher.kind) {
+		case 'letter':
+			return {
+				key: matcher.shift ? matcher.letter.toUpperCase() : matcher.letter,
+				shiftKey: matcher.shift,
+				ctrlKey: matcher.mod === true,
+			};
+		case 'code':
+			return { key: '', code: matcher.code, shiftKey: matcher.shift };
+		case 'char':
+			return { key: matcher.chars[0] ?? '' };
+		case 'named':
+			return { key: matcher.key, shiftKey: matcher.shift === true, altKey: matcher.alt === true };
+	}
+};
+
+test('13m: skipping rows that do not apply changes no match but the Backspace / Delete pair', () => {
+	const shared = new Set(['Backspace', 'Delete']);
+	for (const row of SHORTCUTS) {
+		for (const matcher of row.keys) {
+			const key = keyFor(matcher);
+			if (shared.has(key.key)) {
+				continue;
+			}
+			for (const zone of ['overlay', 'chrome', 'frame-stop'] as const) {
+				for (const phase of ['capture', 'bubble'] as const) {
+					for (const flag of [true, false]) {
+						const all = input({
+							...key,
+							zone,
+							phase,
+							hasFrames: flag,
+							hasLiveFrames: flag,
+							hasStop: flag,
+							popoverOpen: flag,
+							hasEditPick: flag,
+						});
+						const scope = zone === 'frame-stop' ? 'frame-stop' : 'anywhere';
+						const old = matchRow(
+							SHORTCUTS.filter(
+								(candidate) => candidate.scope === scope && candidate.phase === phase,
+							),
+							all,
+						);
+						const expected =
+							zone !== 'overlay' && old !== undefined && shortcutApplies(old.id, all)
+								? old.id
+								: undefined;
+						assert.equal(matchShortcut(all, all), expected, `${row.id} ${zone} ${phase} ${flag}`);
+					}
+				}
+			}
+		}
+	}
 });

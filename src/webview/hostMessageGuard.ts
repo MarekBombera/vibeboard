@@ -187,6 +187,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		html: z.string(),
 		canUndo: z.boolean(),
 		canRedo: z.boolean(),
+		// Only on a written delete: open comments that targeted the element or something inside it.
+		lostComments: z.optional(z.int().check(z.gte(0))),
 	}),
 ]);
 

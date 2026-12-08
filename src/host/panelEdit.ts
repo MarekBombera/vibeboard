@@ -19,10 +19,14 @@ import {
 } from './panelRequestCopy';
 import { editArtboard } from '../disk/artboardEditFs';
 import { updateArtboard } from '../disk/artboardFs';
+import { lostTargetCount } from '../disk/commentTarget';
+import { cachedArtboardDocument } from '../disk/commentViews';
+import { type CommentsFile, readCommentsFile } from '../disk/commentsFile';
 import { ArtboardNotFoundError, ConflictError, InvalidArgsError } from '../disk/errors';
 import type { PageLocation } from '../disk/layoutFs';
 import { resolveRequestedPage } from '../disk/openPage';
 import { parseArtboardId } from '../disk/parse';
+import { numberedElements } from '../disk/sourceTags';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Panel edit and undo/redo handlers; all I/O through ports. Neither export ever rejects.
@@ -33,6 +37,7 @@ import type { PanelPorts } from '../panel/openArtboardPanel';
 
 const EDIT_SCOPE = 'panelEdit.answer';
 const HISTORY_SCOPE = 'panelEdit.history';
+const COMMENTS_SCOPE = 'panelEdit.comments';
 
 // The answer to a written (or same-bytes) change: the tagged copy the echo will post, and the
 // history flags after it. editArtboard refuses a result over the preview cap and an undo or redo
@@ -42,11 +47,13 @@ const postEdited = ({
 	page,
 	written,
 	ports,
+	lostComments,
 }: {
 	requestId: string;
 	page: PageLocation;
 	written: { artboardId: string; hash: string; generation: number; html: string };
 	ports: PanelPorts;
+	lostComments?: number | undefined;
 }): void => {
 	const posted = panelFrameHtml({
 		workspaceRoot: page.workspaceRoot,
@@ -65,7 +72,39 @@ const postEdited = ({
 		generation: written.generation,
 		html: posted.html,
 		...historyFlags({ pageId: page.pageId, frameId: written.artboardId }),
+		...(lostComments === undefined ? {} : { lostComments }),
 	});
+};
+
+// The pre-delete parse is the edit core's cached one (a cache hit, no new parse).
+const deletedCommentCount = ({
+	page,
+	edited,
+	sourceNumber,
+	commentsFile,
+}: {
+	page: PageLocation;
+	edited: { artboardId: string; baseHtml: string };
+	sourceNumber: number;
+	commentsFile: CommentsFile;
+}): number | undefined => {
+	const document = cachedArtboardDocument({
+		workspaceRoot: page.workspaceRoot,
+		pageId: page.pageId,
+		frameId: edited.artboardId,
+		html: edited.baseHtml,
+	});
+	const [element] = numberedElements(document)[sourceNumber] ?? [];
+	// ponytail: synchronous selector matching on the extension host, up to CHECK_BUDGET_MS (200 ms)
+	// per delete with many open comments; then the count is omitted. Upgrade path: count in a worker.
+	return element === undefined
+		? undefined
+		: lostTargetCount({
+				comments: commentsFile.comments,
+				frameId: edited.artboardId,
+				document,
+				element,
+			});
 };
 
 // Answered exactly once unless it has no usable requestId.
@@ -95,11 +134,22 @@ export const answerEditRequest = async ({
 		const { workspaceRoot, message } = checked;
 		const epoch = historyEpoch();
 		const page = await resolveRequestedPage({ workspaceRoot, pageId: message.pageId });
+		const edit = toArtboardEdit(message);
+		const isDelete = 'field' in edit && edit.field === 'delete';
+		// Before the write: the count needs no awaited I/O between the write and the post. Any read
+		// failure only drops the count; the delete still runs.
+		let commentsFile: CommentsFile | undefined;
+		if (isDelete) {
+			commentsFile = await readCommentsFile(page).catch((error: unknown) => {
+				ports.log(COMMENTS_SCOPE, error);
+				return undefined;
+			});
+		}
 		const edited = await editArtboard({
 			page,
 			artboardId: message.frameId,
 			baseHash: message.hash,
-			edit: toArtboardEdit(message),
+			edit,
 		});
 		// ponytail: no await from here to the post, so the answer beats the watcher echo's 200 ms
 		// debounce. None of these ceilings loses data: a write plus lock release over 200 ms lets
@@ -116,7 +166,16 @@ export const answerEditRequest = async ({
 				epoch,
 			});
 		}
-		postEdited({ requestId, page, written: edited, ports });
+		postEdited({
+			requestId,
+			page,
+			written: edited,
+			ports,
+			lostComments:
+				isDelete && commentsFile !== undefined && edited.html !== edited.baseHtml
+					? deletedCommentCount({ page, edited, sourceNumber: edit.sourceNumber, commentsFile })
+					: undefined,
+		});
 	} catch (error: unknown) {
 		refuse(editRequestErrorMessage(error, 'edit'), error);
 	}

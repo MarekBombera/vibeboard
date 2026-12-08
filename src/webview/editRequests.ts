@@ -27,12 +27,18 @@ export type EditField = 'text' | StyleField;
 export type EditKey = { frameId: string; sourceNumber: number; documentVersion: number };
 
 // Values are the raw drafts: the host normalizes. liveText: the draft's baseline raw text node.
-export type EditCommit = { key: EditKey } & EditChange;
+// A delete carries its toast label (13m), never sent.
+export type EditCommit = { key: EditKey } & (
+	| Exclude<EditChange, { field: 'delete' }>
+	| (Extract<EditChange, { field: 'delete' }> & { label: string })
+);
 
 // A step has no element and no preview: it undoes or redoes the frame's last own write.
+// `expectedHash`: send only while the frame still holds it (13m: the delete toast's Undo must undo
+// that delete, not a save made after it).
 type QueuedRequest =
 	| { kind: 'edit'; commit: EditCommit }
-	| { kind: 'step'; frameId: string; step: HistoryStep };
+	| { kind: 'step'; frameId: string; step: HistoryStep; expectedHash?: string };
 
 // baseVersion: the frame's document at send; a reload while in flight rebuilds it from the base.
 type InFlight = QueuedRequest & { requestId: string; baseHash: string; baseVersion: number };
@@ -48,6 +54,8 @@ export type EditRequestsState = {
 };
 
 export const NOT_SAVED_COPY = 'Not saved: the frame changed. Try again.';
+
+const NOT_UNDONE_COPY = 'Not undone: the frame changed after the delete.';
 
 export const INITIAL_EDIT_REQUESTS: EditRequestsState = {
 	waiting: [],
@@ -72,13 +80,13 @@ export const enqueueEdit = (state: EditRequestsState, commit: EditCommit): EditR
 // can hold; a further step is ignored.
 export const enqueueStep = (
 	state: EditRequestsState,
-	{ frameId, step }: { frameId: string; step: HistoryStep },
+	request: { frameId: string; step: HistoryStep; expectedHash?: string },
 ): EditRequestsState =>
-	state.waiting.filter((request) => request.kind === 'step').length >= MAX_HISTORY_STEPS
+	state.waiting.filter((queued) => queued.kind === 'step').length >= MAX_HISTORY_STEPS
 		? state
 		: {
 				...state,
-				waiting: [...state.waiting, { kind: 'step', frameId, step }],
+				waiting: [...state.waiting, { kind: 'step', ...request }],
 				error: undefined,
 			};
 
@@ -125,6 +133,10 @@ export const nextSend = ({
 			if (!isSendableStep(request.step, frame)) {
 				continue;
 			}
+			if (request.expectedHash !== undefined && frame.hash !== request.expectedHash) {
+				next = notSaved(next, { key: undefined, message: NOT_UNDONE_COPY });
+				continue;
+			}
 			const requestId = newRequestId();
 			return {
 				state: {
@@ -146,16 +158,20 @@ export const nextSend = ({
 			continue;
 		}
 		const requestId = newRequestId();
-		const send: PageFree<ArtboardEditMessage> = {
+		const base = {
 			type: 'artboard:edit',
 			requestId,
 			frameId: commit.key.frameId,
 			sourceNumber: commit.key.sourceNumber,
 			hash: frame.hash,
-			...('styles' in commit
-				? { styles: commit.styles }
-				: { field: 'text', value: commit.value, liveText: commit.liveText }),
-		};
+		} as const;
+		// The delete first: its `field` is not 'text', and it has no styles.
+		const send: PageFree<ArtboardEditMessage> =
+			'field' in commit && commit.field === 'delete'
+				? { ...base, field: 'delete', tagName: commit.tagName }
+				: 'styles' in commit
+					? { ...base, styles: commit.styles }
+					: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
 		return {
 			state: {
 				...next,
@@ -189,7 +205,40 @@ export type EditAnswerStep = {
 	// Refusal: frames whose previews must go (an in-flight edit's and every dropped waiting edit's).
 	reloadFrameIds: string[];
 	// A written step: the caller reloads the frame if the adopt applied, and announces it.
-	stepDone: { frameId: string; step: HistoryStep } | undefined;
+	// `baseHash`: the frame's hash the step was sent against.
+	stepDone: { frameId: string; step: HistoryStep; baseHash: string } | undefined;
+	// A written delete: the caller reloads the frame if the adopt applied (every later source
+	// number shifted), and shows the toast.
+	deleteDone:
+		| {
+				frameId: string;
+				sourceNumber: number;
+				baseHash: string;
+				label: string;
+				lostComments: number | undefined;
+		  }
+		| undefined;
+};
+
+const deleteOf = (request: QueuedRequest): Extract<EditCommit, { field: 'delete' }> | undefined =>
+	request.kind === 'edit' && 'field' in request.commit && request.commit.field === 'delete'
+		? request.commit
+		: undefined;
+
+const deleteDoneOf = (
+	inFlight: InFlight,
+	lostComments: number | undefined,
+): EditAnswerStep['deleteDone'] => {
+	const commit = deleteOf(inFlight);
+	return commit === undefined
+		? undefined
+		: {
+				frameId: commit.key.frameId,
+				sourceNumber: commit.key.sourceNumber,
+				baseHash: inFlight.baseHash,
+				label: commit.label,
+				lostComments,
+			};
 };
 
 // Only the in-flight request's answer counts (comment answers share ui:error; ids never match).
@@ -197,7 +246,13 @@ export const answerEdit = (
 	state: EditRequestsState,
 	message: ArtboardEditedMessage | UiErrorMessage,
 ): EditAnswerStep => {
-	const unchanged = { state, adopt: undefined, reloadFrameIds: [], stepDone: undefined };
+	const unchanged = {
+		state,
+		adopt: undefined,
+		reloadFrameIds: [],
+		stepDone: undefined,
+		deleteDone: undefined,
+	};
 	const inFlight = state.inFlight;
 	if (inFlight === undefined || message.requestId !== inFlight.requestId) {
 		return unchanged;
@@ -213,17 +268,24 @@ export const answerEdit = (
 				answer: message,
 				baseHash: inFlight.baseHash,
 				baseVersion: inFlight.baseVersion,
-				previewed: inFlight.kind === 'edit',
+				// A delete is never previewed: the live DOM still holds the element.
+				previewed: inFlight.kind === 'edit' && deleteOf(inFlight) === undefined,
 			},
 			reloadFrameIds: [],
-			stepDone: inFlight.kind === 'step' ? { frameId, step: inFlight.step } : undefined,
+			stepDone:
+				inFlight.kind === 'step'
+					? { frameId, step: inFlight.step, baseHash: inFlight.baseHash }
+					: undefined,
+			deleteDone: deleteDoneOf(inFlight, message.lostComments),
 		};
 	}
-	// Every waiting request is dropped: steps silently (no preview), edits by reloading their frames.
-	const frameIds = new Set([
-		...(inFlight.kind === 'edit' ? [frameId] : []),
-		...state.waiting.filter((request) => request.kind === 'edit').map(requestFrameId),
-	]);
+	// Every waiting request is dropped: steps silently (no preview), edits by reloading their frames;
+	// a delete has no preview, so it reloads nothing.
+	const frameIds = new Set(
+		[inFlight, ...state.waiting]
+			.filter((request) => request.kind === 'edit' && deleteOf(request) === undefined)
+			.map(requestFrameId),
+	);
 	return {
 		state: {
 			waiting: [],
@@ -236,6 +298,7 @@ export const answerEdit = (
 		adopt: undefined,
 		reloadFrameIds: [...frameIds],
 		stepDone: undefined,
+		deleteDone: undefined,
 	};
 };
 

@@ -1,5 +1,6 @@
 import { type DefaultTreeAdapterMap, defaultTreeAdapter, parse, serializeOuter } from 'parse5';
 
+import type { Comment } from './commentsFile';
 import { hashHtml } from './hash';
 import { selectMatches } from './selectorMatch';
 
@@ -51,6 +52,9 @@ const HINT_UNCHECKED =
 	'The target is generated or changed by script; it cannot be checked from disk.';
 
 const HINT_NO_SINGLE_MATCH = 'The selector now matches no element or several elements.';
+
+// Per read: past it, a comment that needs a target match reports unchecked.
+export const CHECK_BUDGET_MS = 200;
 
 export const HINT_CHECK_BUDGET =
 	'Too many comments to check at once; read again to check this one.';
@@ -195,4 +199,47 @@ export const commentFlags = ({
 		flags.hint = HINT_CONTAINER;
 	}
 	return flags;
+};
+
+// How many open element comments of `frameId` targeted `element` or something inside it, matched in
+// the pre-delete `document`. Unmatchable selectors, no match and several matches never count, nor
+// ancestors or shifted siblings (they keep a target; the stale flag shows them). undefined: the
+// matching ran past CHECK_BUDGET_MS.
+// ponytail: a positional selector (:nth-of-type / :nth-child) that, after the delete, resolves to a
+// byte-identical neighbour reads as current in the comments panel. Upgrade path: a source-offset
+// hint on comments, or flag same-parent positional selectors after a structural edit.
+export const lostTargetCount = ({
+	comments,
+	frameId,
+	document,
+	element,
+	now = () => performance.now(),
+}: {
+	comments: readonly Comment[];
+	frameId: string;
+	document: ArtboardDocument;
+	element: ArtboardElement;
+	now?: () => number;
+}): number | undefined => {
+	const started = now();
+	let count = 0;
+	for (const comment of comments) {
+		if (comment.status === 'resolved' || comment.frameId !== frameId || comment.isPage) {
+			continue;
+		}
+		if (now() - started > CHECK_BUDGET_MS) {
+			return undefined;
+		}
+		const matches = selectMatches(document, comment.selector);
+		const [match] = matches ?? [];
+		if (matches?.length !== 1 || match === undefined) {
+			continue;
+		}
+		let node: DefaultTreeAdapterMap['parentNode'] | null = match;
+		while (node !== null && node !== element) {
+			node = 'parentNode' in node ? node.parentNode : null;
+		}
+		count += node === element ? 1 : 0;
+	}
+	return count;
 };

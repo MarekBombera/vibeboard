@@ -13,11 +13,11 @@ import {
 	FRAME_WHEEL_MESSAGE,
 } from './frameMessages';
 
-// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 41,529-char
-// unminified baseline plus 4,096. Re-baselined in 13g1 (+5,700 over 35,829: the key table's
-// forward rows and matcher, cd:pick-first, sibling and descend steps). Re-baseline when a
-// toolchain bump changes the unminified output.
-const RUNTIME_SIZE_BUDGET = 45_625;
+// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 45,699-char
+// unminified baseline plus 4,096. Re-baselined in 13m (+4,170 over 41,529: 13j's middle pan and
+// 13m's key channel, cd:pick-source and element-delete row; 13g1 was 35,829 -> 41,529).
+// Re-baseline when a toolchain bump changes the unminified output.
+const RUNTIME_SIZE_BUDGET = 49_795;
 
 test('canvas runtime stays within its size budget', () => {
 	assert.ok(runtimeSource.length < RUNTIME_SIZE_BUDGET, String(runtimeSource.length));
@@ -38,7 +38,7 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 		'installMiddlePan(host',
 		'installCommentPicking(host, ',
 		'installPinAnchors(host);',
-		'postToChrome(host, { type: FRAME_READY_MESSAGE }',
+		'host.postMessage(ready, "*", [keyChannel.port2])',
 	].map((marker) => runtimeSource.indexOf(marker));
 	assert.ok(!order.includes(-1), String(order));
 	assert.deepEqual(
@@ -58,9 +58,11 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	]) {
 		assert.ok(runtimeSource.includes(JSON.stringify(type)), type);
 	}
-	// One send per type above, no other, all through the one typed postToChrome.
-	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 8);
-	assert.equal(runtimeSource.split('.postMessage(').length - 1, 1);
+	// One send per type above, no other, all through the one typed postToChrome except cd:ready,
+	// which transfers the key port (13m).
+	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 7);
+	// host.postMessage in postToChrome and for cd:ready; the element-delete send on the key channel.
+	assert.equal(runtimeSource.split('.postMessage(').length - 1, 3);
 	// Finder reads element.classList; only its mutators are forbidden. pinAnchors.ts is bundled
 	// into the same string, so the check covers it too.
 	for (const forbidden of [
@@ -89,8 +91,8 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 // ponytail: a source grep until a browser spec proves a design posting cd:mode or cd:edit-apply
 // to its own window changes nothing (11f B2P2).
 test('the runtime trusts only the captured parent and announces cd:ready after every listener', () => {
-	// One check per message listener: middle pan, comment picking and pin anchors.
+	// One check per window message listener: middle pan, comment picking and pin anchors.
 	assert.equal(runtimeSource.split('event.source !== host').length - 1, 3);
 	const afterListeners = runtimeSource.slice(runtimeSource.lastIndexOf('addEventListener'));
-	assert.match(afterListeners, /postToChrome\(host, \{ type: (FRAME_READY_MESSAGE|"cd:ready") \}/);
+	assert.match(afterListeners, /host\.postMessage\(ready, "\*", \[keyChannel\.port2\]\)/);
 });

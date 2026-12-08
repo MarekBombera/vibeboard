@@ -29,7 +29,7 @@
 **Found:** 2026-12-02 by /audit independent review (scope: current; lenses: all; outside the 12d delta)
 **Why it matters:** The first `pnpm verify` of this review failed on `selectMatches agrees with happy-dom on random simple trees` with Vitest's default 5 s timeout (84 worker files in parallel); it passed alone in about 1 s and on the immediate full rerun (1072/1072). The 12d delta does not touch this file or `selectorMatch.ts`. A recurrence would make the Verify gate flaky at `/complete` and in CI.
 **Suggested fix:** None yet: watch for a recurrence; if it repeats, give this property test an explicit timeout or a fixed `numRuns`.
-**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07). V8 keeps every `WeakRef` target made in a job alive until the job ends, and happy-dom makes WeakRefs per parsed document, so the 500 synchronous runs retained all 500 documents (about 95 MB). The property is now async and yields one macrotask per run: peak heap 38 MB, 123 ms; same `numRuns`, no timeout change. No counterexample in 30,000 cases.
+**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07). V8 keeps every `WeakRef` target made in a job alive until the job ends, and happy-dom makes WeakRefs per parsed document, so the 500 synchronous runs retained all 500 documents (about 95 MB). The property is now async and yields one macrotask per run: peak heap 38 MB, 123 ms; same `numRuns`, no timeout change. No counterexample in 30,000 cases. Recurred 2026-12-08 during the 13m audit fix pass, only with the machine at load 24-38 (another worktree's browser suite and a game running): timed out at 5 s in two parallel `pnpm verify` runs, passed alone and serially, and the next full `pnpm verify` was green.
 
 ### F-76 [P3] unverified - Cursor can drop a new panel, and the move would take the active code file
 
@@ -406,3 +406,4 @@
 **Why it matters:** when capture fails (out-of-process frame), leaving and re-entering the iframe with the button held sends one delta equal to the whole outside path.
 **Suggested fix:** clear the stored point on leaving the document (`pointerout` with no `relatedTarget` / `pointerleave` on documentElement) and re-seed on the next move.
 **Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.
+

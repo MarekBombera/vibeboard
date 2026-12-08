@@ -46,6 +46,10 @@ export const PICK_CHILD_MESSAGE = 'cd:pick-child';
 // Chrome → frame, Edit and Comment: pick the first rendered element (Enter on a frame stop).
 export const PICK_FIRST_MESSAGE = 'cd:pick-first';
 
+// Chrome → frame, Edit mode only: pick the one element with this data-cd-src (13m: the element an
+// undo of a delete restored). None or several: nothing, no answer.
+export const PICK_SOURCE_MESSAGE = 'cd:pick-source';
+
 // Chrome → frame, Edit mode only: preview one element's whole text node or style attribute.
 export const EDIT_APPLY_MESSAGE = 'cd:edit-apply';
 
@@ -112,12 +116,14 @@ export type ChromeFrameMessage =
 	| { type: typeof PICK_PARENT_MESSAGE }
 	| { type: typeof PICK_CHILD_MESSAGE }
 	| { type: typeof PICK_FIRST_MESSAGE }
+	| { type: typeof PICK_SOURCE_MESSAGE; sourceNumber: number }
 	| { type: typeof PICK_REFRESH_MESSAGE }
 	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
 
-// The one frame → chrome send. A structural host type keeps this module DOM-free.
+// The frame → chrome send (the runtime's cd:ready, which transfers the key port, posts directly).
+// A structural host type keeps this module DOM-free.
 export const postToChrome = (
 	host: { postMessage: (message: FrameMessage, targetOrigin: string) => void },
 	message: FrameMessage,
@@ -239,6 +245,12 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 			return { type: PICK_CHILD_MESSAGE };
 		case PICK_FIRST_MESSAGE:
 			return { type: PICK_FIRST_MESSAGE };
+		case PICK_SOURCE_MESSAGE: {
+			const { sourceNumber } = data;
+			return isSourceNumber(sourceNumber) && sourceNumber !== null && Object.keys(data).length === 2
+				? { type: PICK_SOURCE_MESSAGE, sourceNumber }
+				: undefined;
+		}
 		case PICK_REFRESH_MESSAGE:
 			return { type: PICK_REFRESH_MESSAGE };
 		case PAN_RELEASE_MESSAGE:

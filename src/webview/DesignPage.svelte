@@ -313,6 +313,19 @@
 		}
 	};
 
+	// 13m: the element toast's Escape closes it (rung 1); its Undo and Dismiss as the frame toast's.
+	const dismissElementToast = (): void => {
+		edit.dismissDeleteToast();
+		pinThread.stage?.focusViewport();
+	};
+
+	const handleElementToastKeydown = (event: KeyboardEvent): void => {
+		if (event.key === 'Escape' && !event.isComposing && edit.deleteToast !== undefined) {
+			event.preventDefault();
+			dismissElementToast();
+		}
+	};
+
 	// 13l-D7: an empty canvas stays up while its last frame's Undo toast shows, and until a
 	// restore's snapshot lands (no first-run flash).
 	const stageEmpty = $derived(
@@ -428,6 +441,11 @@
 			announcement={edit.announcement}
 			onUndo={() => edit.handleHistoryStep('undo')}
 			onRedo={() => edit.handleHistoryStep('redo')}
+			onDelete={() => {
+				if (pick !== undefined) {
+					edit.handleDelete(pick.frameId);
+				}
+			}}
 			{platform}
 			resize={widths.handle('inspector', fit)}
 			onClose={() => picker.handleChooseMode('interact')}
@@ -476,6 +494,7 @@
 		onRenameBlur={frameActions.blurRename}
 		onRenameCancel={frameActions.cancelRename}
 		onFrameDelete={frameActions.deleteFrame}
+		onElementDelete={edit.handleDelete}
 		mode={picker.picking.mode}
 		stopId={canvas.stopId}
 		hasPick={picker.picking.pick !== undefined}
@@ -572,6 +591,24 @@
 					onAction={frameActions.undoDelete}
 					dismissLabel="Dismiss"
 					onDismiss={dismissFrameToast}
+				/>
+			</div>
+			<div
+				role="presentation"
+				data-cd-element-toast
+				onkeydown={handleElementToastKeydown}
+				onpointerenter={() => edit.holdDeleteToast('hover', true)}
+				onpointerleave={() => edit.holdDeleteToast('hover', false)}
+				onfocusin={() => edit.holdDeleteToast('focus', true)}
+				onfocusout={() => edit.holdDeleteToast('focus', false)}
+			>
+				<Toast
+					message={edit.deleteToast?.text}
+					actionLabel="Undo"
+					actionAriaLabel="Undo delete"
+					onAction={edit.undoDeleteToast}
+					dismissLabel="Dismiss"
+					onDismiss={dismissElementToast}
 				/>
 			</div>
 			<div data-cd-agent-toast>

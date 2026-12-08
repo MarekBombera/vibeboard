@@ -1,5 +1,10 @@
 import type { PageWork, SeenPages } from './agentWork';
-import { type ChromeFrameMessage, type FrameMessage, isRecord } from './frame/frameMessages';
+import {
+	type ChromeFrameMessage,
+	FRAME_READY_MESSAGE,
+	type FrameMessage,
+	isRecord,
+} from './frame/frameMessages';
 import { parseFrameMessage } from './frame/frameMessageSchema';
 import {
 	type ArtboardEditMessage,
@@ -15,6 +20,7 @@ import {
 	type PageRequestMessage,
 	type StartAction,
 } from './hostMessages';
+import { isPortOnlyKey } from './elementDelete';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 import type { PanelWidths } from './panelWidths';
 import {
@@ -204,6 +210,21 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 	iframe.contentWindow?.postMessage(message, '*');
 };
 
+// 13m key ports (F-443, F-447). The runtime sends element-delete on a MessagePort it transfers with
+// its cd:ready, posted before any design script runs, with its location.href. Frame.svelte arms the
+// iframe with the blob URL right before it sets src (dropping the old load's port); only a
+// cd:ready carrying that URL takes the arm and its port. The previous document (still live until
+// the new blob commits), a stale cd:ready from it, a second cd:ready in one load (a design that
+// replaced its document) and a load the chrome did not start (a blob: self-navigation) all carry
+// another URL or come after the arm is taken: their ports are ignored.
+const keyPortArms = new WeakMap<HTMLIFrameElement, string>();
+const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
+export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
+	keyPorts.get(iframe)?.close();
+	keyPorts.delete(iframe);
+	keyPortArms.set(iframe, blobUrl);
+};
+
 type HostBridgeArgs = {
 	// Read at message time (the mounted page's iframes), so a page change needs no new subscription.
 	iframes: () => ReadonlyMap<string, HTMLIFrameElement>;
@@ -218,6 +239,29 @@ export const connectHostBridge = ({
 	onFrameMessage,
 }: HostBridgeArgs): void => {
 	$effect(() => {
+		const takeKeyPort = (
+			frameId: string,
+			url: string | undefined,
+			port: MessagePort | undefined,
+		): void => {
+			const iframe = iframes().get(frameId);
+			if (
+				port === undefined ||
+				url === undefined ||
+				iframe === undefined ||
+				keyPortArms.get(iframe) !== url
+			) {
+				return;
+			}
+			keyPortArms.delete(iframe);
+			keyPorts.set(iframe, port);
+			port.onmessage = (portEvent): void => {
+				const message = parseFrameMessage(portEvent.data);
+				if (message !== undefined && isPortOnlyKey(message)) {
+					onFrameMessage(frameId, message);
+				}
+			};
+		};
 		const handleMessage = (event: MessageEvent): void => {
 			const route = routeMessage({
 				source: event.source,
@@ -225,13 +269,19 @@ export const connectHostBridge = ({
 				iframes: iframes(),
 			});
 			if (route.kind === 'frame') {
-				// ponytail: rejects are not logged (wheel fires at 60+ Hz), and a late cd:frame-height or
-				// cd:frame-wheel from a previous document is accepted. Upgrade: a sampled reject count
-				// posted to the host log; a document id on frame messages.
+				// ponytail: rejects are not logged (wheel fires at 60+ Hz), and a late cd:frame-height,
+				// cd:frame-wheel or cd:pick from a previous document is accepted (a late cd:pick after a
+				// reload carries the old numbers; the edit core's tag check refuses all but a same-tag
+				// neighbour, 13m). Upgrade: a sampled reject count posted to the host log; a document id
+				// on frame messages.
 				const message = parseFrameMessage(event.data);
-				if (message !== undefined) {
-					onFrameMessage(route.frameId, message);
+				if (message === undefined || isPortOnlyKey(message)) {
+					return;
 				}
+				if (message.type === FRAME_READY_MESSAGE) {
+					takeKeyPort(route.frameId, message.url, event.ports[0]);
+				}
+				onFrameMessage(route.frameId, message);
 				return;
 			}
 			if (route.kind === 'drop') {

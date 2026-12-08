@@ -22,6 +22,7 @@ import {
 	PICK_PARENT_MESSAGE,
 	PAN_RELEASE_MESSAGE,
 	PICK_REFRESH_MESSAGE,
+	PICK_SOURCE_MESSAGE,
 	hasControlChars,
 	isSafeStyleValue,
 	parseChromeFrameMessage,
@@ -120,6 +121,22 @@ test('cd:pick-refresh and cd:edit-apply: one of text or style, a real source num
 		{ type: EDIT_APPLY_MESSAGE, sourceNumber: 1, style: 'a'.repeat(MAX_PICK_STYLE_CHARS + 1) },
 	]) {
 		assert.equal(parseChromeFrameMessage(value), undefined, JSON.stringify(value).slice(0, 80));
+	}
+});
+
+test('cd:pick-source: a non-negative safe integer and no other key', () => {
+	assert.deepEqual(parseChromeFrameMessage({ type: PICK_SOURCE_MESSAGE, sourceNumber: 3 }), {
+		type: PICK_SOURCE_MESSAGE,
+		sourceNumber: 3,
+	});
+	for (const value of [
+		{ type: PICK_SOURCE_MESSAGE, sourceNumber: -1 },
+		{ type: PICK_SOURCE_MESSAGE, sourceNumber: 1.5 },
+		{ type: PICK_SOURCE_MESSAGE, sourceNumber: null },
+		{ type: PICK_SOURCE_MESSAGE },
+		{ type: PICK_SOURCE_MESSAGE, sourceNumber: 3, extra: 1 },
+	]) {
+		assert.equal(parseChromeFrameMessage(value), undefined, JSON.stringify(value));
 	}
 });
 
@@ -264,6 +281,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:pick-parent': true,
 	'cd:pick-child': true,
 	'cd:pick-first': true,
+	'cd:pick-source': true,
 	'cd:anchors': true,
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,

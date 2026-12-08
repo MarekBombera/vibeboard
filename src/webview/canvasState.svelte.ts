@@ -59,6 +59,7 @@ import {
 	clampStageView,
 	fitStageView,
 	fitZoom,
+	boxWhollyOnScreen,
 	jumpStageView,
 	layoutCanvasChrome,
 	MIN_STAGE_ZOOM,
@@ -505,6 +506,54 @@ export class CanvasState {
 				center: { x: frame.x + frame.width / 2, y: top + height / 2 },
 				fitZoom: fitZoom({ width: frame.width, height, ...size }),
 				...size,
+			}),
+		);
+	};
+
+	// A frame-local box wholly inside the stage viewport; false with no frame, view or viewport.
+	#boxInView = (frameId: string, rect: FrameRect): boolean => {
+		const frame = this.displayFrames.find((candidate) => candidate.id === frameId);
+		return (
+			frame !== undefined &&
+			boxWhollyOnScreen({
+				view: this.committedView,
+				frame,
+				rect,
+				viewportWidth: this.viewportWidth,
+				viewportHeight: this.viewportHeight,
+			})
+		);
+	};
+
+	// 13m: the redo of a delete reveals its frame only when it is not wholly in view.
+	frameInView = (id: string): boolean => {
+		const frame = this.displayFrames.find((candidate) => candidate.id === id);
+		return (
+			frame !== undefined &&
+			this.#boxInView(id, { x: 0, y: 0, width: frame.width, height: frame.height })
+		);
+	};
+
+	// 13m: centres a frame-local box at the current zoom when it is not wholly in view (the element
+	// an undo of a delete restored).
+	revealBox = (frameId: string, rect: FrameRect): void => {
+		const frame = this.displayFrames.find((candidate) => candidate.id === frameId);
+		if (
+			frame === undefined ||
+			this.committedView === undefined ||
+			this.viewportWidth === 0 ||
+			this.viewportHeight === 0 ||
+			this.#boxInView(frameId, rect)
+		) {
+			return;
+		}
+		this.commitStageView(
+			jumpStageView({
+				view: this.#stageView,
+				center: { x: frame.x + rect.x + rect.width / 2, y: frame.y + rect.y + rect.height / 2 },
+				fitZoom: undefined,
+				viewportWidth: this.viewportWidth,
+				viewportHeight: this.viewportHeight,
 			}),
 		);
 	};
