@@ -3,8 +3,8 @@
 
 	import IconButton from './IconButton.svelte';
 
-	// Every side-panel header (13k): title, actions and the close button on row 1, an optional
-	// context line on row 2. Actions and close never shrink, so a narrow panel ellipsizes the title.
+	// Every side-panel header (13k): title and the close button on row 1, the actions on their own
+	// row (F-451: the Inspector's seven never fit beside the title), then an optional context line.
 	type Props = {
 		title: string;
 		context?: Snippet;
@@ -20,42 +20,38 @@
 </script>
 
 <div class="head" data-cd-panel-header>
-	<div class="row">
-		<p class="title">{title}</p>
-		{#if actions !== undefined}
-			<span class="actions">{@render actions()}</span>
-		{/if}
-		<span class="close">
-			<IconButton
-				icon="close"
-				label={closeLabel}
-				title={closeTitle}
-				aria-keyshortcuts={closeKeyshortcuts}
-				onclick={onClose}
-			/>
-		</span>
-	</div>
+	<p class="title">{title}</p>
+	{#if actions !== undefined}
+		<div class="actions">{@render actions()}</div>
+	{/if}
+	<span class="close">
+		<IconButton
+			icon="close"
+			label={closeLabel}
+			title={closeTitle}
+			aria-keyshortcuts={closeKeyshortcuts}
+			onclick={onClose}
+		/>
+	</span>
 	{#if context !== undefined}
 		<div class="context">{@render context()}</div>
 	{/if}
 </div>
 
 <style>
+	/* DOM order is title, actions, close (the tab order); the grid shows close on the title row. */
 	.head {
 		display: grid;
+		grid-template-areas: 'title close' 'actions actions' 'context context';
+		grid-template-columns: minmax(0, 1fr) auto;
 		flex: none;
-		gap: var(--cd-space-4);
+		align-items: center;
+		gap: var(--cd-space-4) var(--cd-space-8);
 		padding: var(--cd-space-8) var(--cd-space-8) var(--cd-space-10) var(--cd-space-12);
 		border-bottom: 1px solid var(--cd-divider);
 	}
-	.row {
-		display: flex;
-		align-items: center;
-		gap: var(--cd-space-8);
-		min-width: 0;
-	}
 	.title {
-		flex: 1 1 auto;
+		grid-area: title;
 		min-width: 0;
 		margin: 0;
 		overflow: hidden;
@@ -65,12 +61,17 @@
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
-	.actions,
 	.close {
 		display: inline-flex;
-		flex: none;
+		grid-area: close;
+	}
+	.actions {
+		display: flex;
+		grid-area: actions;
+		min-width: 0;
 	}
 	.context {
+		grid-area: context;
 		min-width: 0;
 		padding-right: var(--cd-space-4);
 	}

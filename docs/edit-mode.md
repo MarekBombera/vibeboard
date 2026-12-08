@@ -33,11 +33,15 @@ As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the par
 
 ## What a save writes
 
-A save writes only that element's text, or the properties it changed in its `style` attribute, to `.vibeboard/pages/<pageId>/artboards/<id>.html`, or, for a delete, removes that element's source (and its own line when it stood alone on it). A shorthand box replaces its longhands (`padding-left` and so on), and Reset on Border also removes a `border` shorthand; Reset never removes an inline `font`, `text-decoration` or `background` shorthand (ask the Agent). Your own text or style save does not reload the frame; a delete does.
+A save writes only that element's text, or the properties it changed in its `style` attribute, to `.vibeboard/pages/<pageId>/artboards/<id>.html`, or, for a delete, removes that element's source (and its own line when it stood alone on it), or, for a move, swaps that element's source with its sibling's. A shorthand box replaces its longhands (`padding-left` and so on), and Reset on Border also removes a `border` shorthand; Reset never removes an inline `font`, `text-decoration` or `background` shorthand (ask the Agent). Your own text or style save does not reload the frame; a delete or a move does.
 
 ## Delete
 
 With an element selected, press Backspace or Delete in the frame or on the frame's title, or use the Inspector's **Delete element** button. The element is removed from the file with everything inside it; nothing else changes and there is no confirm. A toast names what went (for example "Deleted section.hero"), says when comments lost their target, and offers **Undo**; it closes after 10 seconds, on Esc inside it, or when the frame changes again. Undo (the toast, the Inspector or Cmd/Ctrl+Z) restores the element, selects it again and scrolls the canvas to it. The whole frame (the page pick), `html`, `head` and `body`, an element whose end tag the file leaves out (an open `<li>` or `<p>`) and an element a script created or copied cannot be deleted here: ask the Agent. Focus goes to the frame afterwards, so a second Backspace never deletes the frame.
+
+## Move
+
+With an element selected, press Alt+↑ or Alt+↓ (Option on macOS) in the frame or on the frame's title, or use the Inspector's **Move earlier** and **Move later** buttons. The element swaps places with the element next to it inside the same parent; comments and blank lines between them stay where they were, and nothing else in the file changes. The frame reloads, the element stays selected and focus stays where it was, so you can press the key again; Undo puts it back. A move never goes into another parent. It is refused when there is no element in that direction, when visible text sits between the two, and for the whole frame, `html`, `head`, `body`, an element whose end tag the file leaves out, a `script`, `style`, `title` or `textarea` neighbour, and an element a script created or copied: ask the Agent.
 
 ## What is not editable
 

@@ -183,8 +183,9 @@ const goToPosted = (count: number) => async (page: Page) => {
 	);
 };
 
-// element-delete is forwarded but matched on a stop: an OTHER_ROWS row.
-const ANYWHERE: Record<Exclude<FrameForwardId, 'element-delete'>, AnywhereRow> = {
+// element-delete and the moves are forwarded but matched on a stop: OTHER_ROWS rows.
+type StopForwardId = 'element-delete' | 'element-move-earlier' | 'element-move-later';
+const ANYWHERE: Record<Exclude<FrameForwardId, StopForwardId>, AnywhereRow> = {
 	'mode-interact': { press: 'v', check: (page) => expectMode(page, 'Interact') },
 	// E toggles Edit back off, as the Edit button does.
 	'mode-edit': { press: 'e', check: (page) => expectMode(page, 'Interact') },
@@ -245,9 +246,14 @@ const HANDLE_KEYS_TITLE =
 const ELEMENT_DELETE_TITLE =
 	'Backspace on a stop with the Edit pick deletes the element, not the frame';
 
+// 13n1's rows are proven in moveElement.spec.ts.
+const ELEMENT_MOVE_TITLE = 'Alt+↓ on the stop with an Edit pick moves it; no pick posts nothing';
+
 // The stop and in-frame rows: the test that proves each.
-const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId> | 'element-delete', string> = {
+const OTHER_ROWS: Record<Exclude<ShortcutId, FrameForwardId> | StopForwardId, string> = {
 	'element-delete': ELEMENT_DELETE_TITLE,
+	'element-move-earlier': ELEMENT_MOVE_TITLE,
+	'element-move-later': ELEMENT_MOVE_TITLE,
 	'frame-enter': ENTER_TITLE,
 	'frame-nudge': NUDGE_TITLE,
 	'frame-width': WIDTH_TITLE,
@@ -568,7 +574,9 @@ test(SIBLINGS_TITLE, async ({ page }) => {
 	await labelOf(page, 'b').focus();
 	await page.keyboard.press('Enter');
 	await expect.poll(() => pickedSelector(page, 'b')).toBe('#hero');
-	await expect(hint).toHaveText('↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete');
+	await expect(hint).toHaveText(
+		'↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete · Alt+↑↓ move',
+	);
 
 	const step = async (key: string, selector: string): Promise<void> => {
 		await page.keyboard.press(key);
@@ -633,6 +641,16 @@ test('every mapped control has the title and aria-keyshortcuts of the table', as
 		[panelToggle(page), 'Comments', 'comments-panel'],
 		[inspector(page).getByRole('button', { name: /^Undo/ }), 'Undo in Edit', 'undo'],
 		[inspector(page).getByRole('button', { name: /^Redo/ }), 'Redo in Edit', 'redo'],
+		[
+			inspector(page).getByRole('button', { name: 'Move earlier' }),
+			'Move earlier',
+			'element-move-earlier',
+		],
+		[
+			inspector(page).getByRole('button', { name: 'Move later' }),
+			'Move later',
+			'element-move-later',
+		],
 	];
 	for (const [control, name, ids] of controls) {
 		await expect(control).toHaveAttribute('title', shortcutTitle(name, ids, platform));
@@ -641,7 +659,15 @@ test('every mapped control has the title and aria-keyshortcuts of the table', as
 	await expect(labelOf(page, 'a')).toHaveAttribute(
 		'aria-keyshortcuts',
 		ariaKeyshortcuts(
-			['frame-enter', 'frame-nudge', 'frame-width', 'frame-rename', 'frame-delete'],
+			[
+				'frame-enter',
+				'frame-nudge',
+				'frame-width',
+				'frame-rename',
+				'frame-delete',
+				'element-move-earlier',
+				'element-move-later',
+			],
 			platform,
 		),
 	);

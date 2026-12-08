@@ -65,8 +65,11 @@ test('repickPanRect: only the restored number, not a re-post, with a non-empty b
 	assert.equal(repickPanRect(pending, { ...pick, rect: { ...rect, height: 0 } }), undefined);
 });
 
-test('isPortOnlyKey: only cd:key element-delete; the bridge drops it from the window path', () => {
-	assert.equal(isPortOnlyKey({ type: 'cd:key', key: 'element-delete' }), true);
+test('isPortOnlyKey: only cd:key delete and the moves; the bridge drops them from the window path', () => {
+	for (const key of ['element-delete', 'element-move-earlier', 'element-move-later'] as const) {
+		assert.equal(isPortOnlyKey({ type: 'cd:key', key }), true);
+	}
+	assert.equal(isPortOnlyKey({ type: 'cd:key', key: 'undo' }), false);
 	assert.equal(isPortOnlyKey({ type: 'cd:key', key: 'redo' }), false);
 	assert.equal(isPortOnlyKey({ type: 'cd:ready' }), false);
 });

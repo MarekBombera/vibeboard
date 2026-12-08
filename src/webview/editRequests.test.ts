@@ -474,3 +474,87 @@ test('13m: the toast Undo step goes only while the frame holds the delete hash',
 	});
 	assert.equal(held.send?.type, 'artboard:history');
 });
+
+const sentField = (send: ReturnType<typeof nextSend>['send']) => {
+	const sent = editSent(send);
+	return sent !== undefined && 'field' in sent ? sent.field : undefined;
+};
+
+const moveCommit = (direction: 'earlier' | 'later' = 'later'): EditCommit => ({
+	key: { frameId: 'a', sourceNumber: 3, documentVersion: 1 },
+	field: 'move',
+	tagName: 'p',
+	direction,
+	label: 'p',
+});
+
+test('13n1: a move is sent as field move with its tagName and direction only', () => {
+	const sent = nextSend({ state: queued(moveCommit()), frames: [frame('a')], newRequestId });
+	assert.deepEqual(sent.send, {
+		type: 'artboard:edit',
+		requestId: sent.state.inFlight?.requestId,
+		frameId: 'a',
+		sourceNumber: 3,
+		hash: 'sha256:a0',
+		field: 'move',
+		tagName: 'p',
+		direction: 'later',
+	});
+});
+
+test('13n1: a move answer is adopted unpreviewed with moveDone, with or without movedTo', () => {
+	for (const movedTo of [4, undefined]) {
+		const sent = nextSend({ state: queued(moveCommit()), frames: [frame('a')], newRequestId });
+		const answered = answerEdit(sent.state, {
+			...edited(sent.send?.requestId ?? ''),
+			...(movedTo === undefined ? {} : { movedTo }),
+		});
+		assert.equal(answered.adopt?.previewed, false);
+		assert.deepEqual(answered.moveDone, {
+			frameId: 'a',
+			sourceNumber: 3,
+			movedTo,
+			baseHash: 'sha256:a0',
+			direction: 'later',
+			label: 'p',
+		});
+		assert.equal(answered.deleteDone, undefined);
+	}
+	// A delete answer never carries moveDone.
+	const deleted = nextSend({ state: queued(deleteCommit()), frames: [frame('a')], newRequestId });
+	assert.equal(
+		answerEdit(deleted.state, edited(deleted.send?.requestId ?? '')).moveDone,
+		undefined,
+	);
+});
+
+test('13n1: a refused move reloads no frame', () => {
+	const sent = nextSend({ state: queued(moveCommit()), frames: [frame('a')], newRequestId });
+	const refused = answerEdit(sent.state, {
+		type: 'ui:error',
+		requestId: sent.send?.requestId ?? '',
+		message: 'There is no element to move past in that direction.',
+	});
+	assert.deepEqual(refused.reloadFrameIds, []);
+	assert.equal(refused.state.error?.message, 'There is no element to move past in that direction.');
+});
+
+test('13n1: a move queued behind a text save of the same element sends after it, on its hash', () => {
+	const text: EditCommit = {
+		key: { frameId: 'a', sourceNumber: 3, documentVersion: 1 },
+		field: 'text',
+		value: 'New',
+		liveText: 'Old',
+	};
+	const first = nextSend({ state: queued(text, moveCommit()), frames: [frame('a')], newRequestId });
+	assert.equal(sentField(first.send), 'text');
+	const answered = answerEdit(first.state, edited(first.send?.requestId ?? ''));
+	// The text answer is adopted with its preview: the frame's document version stays.
+	const second = nextSend({
+		state: answered.state,
+		frames: [frame('a', { hash: 'sha256:a1' })],
+		newRequestId,
+	});
+	assert.equal(sentField(second.send), 'move');
+	assert.equal(editSent(second.send)?.hash, 'sha256:a1');
+});

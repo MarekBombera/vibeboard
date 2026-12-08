@@ -62,6 +62,9 @@ export const ICONS = {
 		{ kind: 'path', path: 'M8 7.4v3.8' },
 		{ kind: 'circle', cx: 8, cy: 5.1, radius: 0.85, fill: true },
 	],
+	// 13n1: an arrow to a bar (the arrow-up / arrow-down pair selects parent and child).
+	'move-earlier': [{ kind: 'path', path: 'M3.5 2.5h9M8 13.5V5.5M4.5 9L8 5.5 11.5 9' }],
+	'move-later': [{ kind: 'path', path: 'M3.5 13.5h9M8 2.5v8M4.5 7L8 10.5 11.5 7' }],
 	notes: [
 		{ kind: 'rect', x: 3, y: 1.5, width: 10, height: 13, rx: 1.2 },
 		{ kind: 'path', path: 'M5.5 5h5M5.5 8h5M5.5 11h3' },

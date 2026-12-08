@@ -27,10 +27,11 @@ export type EditField = 'text' | StyleField;
 export type EditKey = { frameId: string; sourceNumber: number; documentVersion: number };
 
 // Values are the raw drafts: the host normalizes. liveText: the draft's baseline raw text node.
-// A delete carries its toast label (13m), never sent.
+// A delete carries its toast label (13m), a move its live-region label (13n1); never sent.
 export type EditCommit = { key: EditKey } & (
-	| Exclude<EditChange, { field: 'delete' }>
+	| Exclude<EditChange, { field: 'delete' } | { field: 'move' }>
 	| (Extract<EditChange, { field: 'delete' }> & { label: string })
+	| (Extract<EditChange, { field: 'move' }> & { label: string })
 );
 
 // A step has no element and no preview: it undoes or redoes the frame's last own write.
@@ -165,13 +166,15 @@ export const nextSend = ({
 			sourceNumber: commit.key.sourceNumber,
 			hash: frame.hash,
 		} as const;
-		// The delete first: its `field` is not 'text', and it has no styles.
+		// The delete and the move first: their `field` is not 'text', and they have no styles.
 		const send: PageFree<ArtboardEditMessage> =
 			'field' in commit && commit.field === 'delete'
 				? { ...base, field: 'delete', tagName: commit.tagName }
-				: 'styles' in commit
-					? { ...base, styles: commit.styles }
-					: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
+				: 'field' in commit && commit.field === 'move'
+					? { ...base, field: 'move', tagName: commit.tagName, direction: commit.direction }
+					: 'styles' in commit
+						? { ...base, styles: commit.styles }
+						: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
 		return {
 			state: {
 				...next,
@@ -218,12 +221,57 @@ export type EditAnswerStep = {
 				lostComments: number | undefined;
 		  }
 		| undefined;
+	// Every adopted move answer (13n1), written or same bytes. `movedTo`: the element's number in
+	// the new document, when the host sent it.
+	moveDone:
+		| {
+				frameId: string;
+				sourceNumber: number;
+				movedTo: number | undefined;
+				baseHash: string;
+				direction: 'earlier' | 'later';
+				label: string;
+		  }
+		| undefined;
 };
 
 const deleteOf = (request: QueuedRequest): Extract<EditCommit, { field: 'delete' }> | undefined =>
 	request.kind === 'edit' && 'field' in request.commit && request.commit.field === 'delete'
 		? request.commit
 		: undefined;
+
+const moveOf = (request: QueuedRequest): Extract<EditCommit, { field: 'move' }> | undefined =>
+	request.kind === 'edit' && 'field' in request.commit && request.commit.field === 'move'
+		? request.commit
+		: undefined;
+
+// A delete or a move: the live DOM is not previewed, so a refusal has no preview to drop.
+const isUnpreviewed = (request: QueuedRequest): boolean =>
+	deleteOf(request) !== undefined || moveOf(request) !== undefined;
+
+// A delete or a move of `frameId` in flight or waiting (13n1: a second move press is ignored).
+export const hasStructuralEdit = (state: EditRequestsState, frameId: string): boolean =>
+	[state.inFlight, ...state.waiting].some(
+		(request) =>
+			request !== undefined && isUnpreviewed(request) && requestFrameId(request) === frameId,
+	);
+
+const moveDoneOf = (
+	inFlight: InFlight,
+	movedTo: number | undefined,
+): EditAnswerStep['moveDone'] => {
+	const commit = moveOf(inFlight);
+	return commit === undefined
+		? undefined
+		: {
+				frameId: commit.key.frameId,
+				sourceNumber: commit.key.sourceNumber,
+				movedTo,
+				baseHash: inFlight.baseHash,
+				direction: commit.direction,
+				label: commit.label,
+			};
+};
 
 const deleteDoneOf = (
 	inFlight: InFlight,
@@ -252,6 +300,7 @@ export const answerEdit = (
 		reloadFrameIds: [],
 		stepDone: undefined,
 		deleteDone: undefined,
+		moveDone: undefined,
 	};
 	const inFlight = state.inFlight;
 	if (inFlight === undefined || message.requestId !== inFlight.requestId) {
@@ -268,8 +317,8 @@ export const answerEdit = (
 				answer: message,
 				baseHash: inFlight.baseHash,
 				baseVersion: inFlight.baseVersion,
-				// A delete is never previewed: the live DOM still holds the element.
-				previewed: inFlight.kind === 'edit' && deleteOf(inFlight) === undefined,
+				// A delete or a move is never previewed: the live DOM still holds the old order.
+				previewed: inFlight.kind === 'edit' && !isUnpreviewed(inFlight),
 			},
 			reloadFrameIds: [],
 			stepDone:
@@ -277,13 +326,14 @@ export const answerEdit = (
 					? { frameId, step: inFlight.step, baseHash: inFlight.baseHash }
 					: undefined,
 			deleteDone: deleteDoneOf(inFlight, message.lostComments),
+			moveDone: moveDoneOf(inFlight, message.movedTo),
 		};
 	}
 	// Every waiting request is dropped: steps silently (no preview), edits by reloading their frames;
-	// a delete has no preview, so it reloads nothing.
+	// a delete or a move has no preview, so it reloads nothing.
 	const frameIds = new Set(
 		[inFlight, ...state.waiting]
-			.filter((request) => request.kind === 'edit' && deleteOf(request) === undefined)
+			.filter((request) => request.kind === 'edit' && !isUnpreviewed(request))
 			.map(requestFrameId),
 	);
 	return {
@@ -299,6 +349,7 @@ export const answerEdit = (
 		reloadFrameIds: [...frameIds],
 		stepDone: undefined,
 		deleteDone: undefined,
+		moveDone: undefined,
 	};
 };
 

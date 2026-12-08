@@ -1,5 +1,5 @@
 import { MAX_FRAME_HEIGHT } from '../../disk/layout';
-import { installCommentPicking } from './commentPicking';
+import { installCommentPicking, isEditableOrigin } from './commentPicking';
 import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_KEY_MESSAGE,
@@ -10,7 +10,7 @@ import {
 	isFrameMode,
 	postToChrome,
 } from './frameMessages';
-import { frameForwardId } from './forwardKeys';
+import { frameForwardId, PORT_ONLY_KEYS } from './forwardKeys';
 import { installMiddlePan } from './middlePan';
 import { installPinAnchors } from './pinAnchors';
 
@@ -139,7 +139,7 @@ installMiddlePan(host);
 const stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 const frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : 'interact');
 
-// 13m: the keys only a person may send (element-delete) go over this channel, not window
+// 13m: the keys only a person may send (PORT_ONLY_KEYS) go over this channel, not window
 // postMessage, which a design's script can forge. port2 travels with this load's cd:ready, posted
 // before any design script runs, with this document's URL; port1 stays in this closure. The chrome
 // takes the port only from the cd:ready whose URL is the blob it just loaded (F-447).
@@ -158,21 +158,15 @@ window.addEventListener(
 	(event) => {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
-		// composedPath, so an input inside a shadow root counts as editable too.
-		const origin = event.composedPath()[0];
-		if (
-			id === undefined ||
-			(origin instanceof HTMLElement &&
-				(origin.isContentEditable || origin.matches('input, textarea, select')))
-		) {
+		if (id === undefined || isEditableOrigin(event)) {
 			return;
 		}
 		if (mode !== 'interact' && id !== 'undo' && id !== 'redo') {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
-		// 13m: a delete only from a real key, only over the key channel.
-		if (id === 'element-delete') {
+		// 13m, 13n1: a delete or move only from a real key, only over the key channel.
+		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) {
 				keyChannel.port1.postMessage({ type: FRAME_KEY_MESSAGE, key: id });
 			}

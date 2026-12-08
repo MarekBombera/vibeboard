@@ -129,6 +129,8 @@ Choose **Edit** in the toolbar and click an element. The Inspector shows the sec
 
 Backspace or Delete (or the Inspector's **Delete element**) removes the selected element, with an **Undo** toast.
 
+Alt+↑ / Alt+↓ (Option on macOS; or the Inspector's **Move earlier** / **Move later**) moves the selected element one place among its siblings; it stays selected.
+
 **Undo** and **Redo** are in the Inspector, or use Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z: 20 steps per frame. Esc deselects the element, then goes back to Interact.
 
 Every field, value rule and edge case: [Edit mode reference](./docs/edit-mode.md).

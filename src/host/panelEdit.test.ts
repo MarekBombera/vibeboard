@@ -68,6 +68,7 @@ type Answer = {
 	canUndo?: boolean;
 	canRedo?: boolean;
 	lostComments?: number;
+	movedTo?: number;
 };
 
 let root = '';
@@ -449,6 +450,65 @@ test('a delete against a stale hash answers ui:error and writes nothing', async 
 	await sendEdit({ ...SECTION_DELETE, hash: hashHtml('<p>stale</p>') });
 	assert.deepEqual(answers(), [
 		{ type: 'ui:error', requestId: 'edit-1', message: EDIT_CONFLICT_MESSAGE },
+	]);
+	assert.deepEqual(await pageTree(PAGE_2), pageTwo);
+});
+
+const MOVED_HTML =
+	'<main>\n  <p>After</p>\n  <section>\n    <h1>Hi</h1>\n    <p>Body</p>\n  </section>\n</main>\n';
+
+test('a move writes exactly the swapped bytes, answers movedTo, and one undo restores it', async () => {
+	await buildDeleteWorkspace();
+	// The section (1) moves past the p (4); its h1 and p go with it, so it is number 2 after.
+	await sendEdit({ field: 'move', tagName: 'section', direction: 'later' });
+	assert.equal(await heroHtml(PAGE_2), MOVED_HTML);
+	assert.equal(answers()[0]?.type, 'artboard:edited');
+	assert.equal(answers()[0]?.movedTo, 2);
+	assert.equal(answers()[0]?.lostComments, undefined);
+	await answerHistoryRequest({
+		value: {
+			type: 'artboard:history',
+			requestId: 'undo-1',
+			pageId: PAGE_2,
+			frameId: 'hero',
+			step: 'undo',
+		},
+		ports,
+	});
+	assert.equal(await heroHtml(PAGE_2), DELETE_HTML);
+	assert.equal(answers()[1]?.type, 'artboard:edited');
+	assert.equal(answers()[1]?.movedTo, undefined);
+	// Text and delete answers never carry it.
+	await sendEdit({ sourceNumber: 3, field: 'text', value: 'New', liveText: 'Body' });
+	await sendEdit({ sourceNumber: 2, field: 'delete', tagName: 'h1' });
+	assert.deepEqual(
+		answers()
+			.slice(2)
+			.map((answer) => [answer.type, answer.movedTo]),
+		[
+			['artboard:edited', undefined],
+			['artboard:edited', undefined],
+		],
+	);
+});
+
+test('a stale or no-sibling move answers ui:error and writes nothing', async () => {
+	await buildDeleteWorkspace();
+	const pageTwo = await pageTree(PAGE_2);
+	await sendEdit({
+		field: 'move',
+		tagName: 'section',
+		direction: 'later',
+		hash: hashHtml('<p>stale</p>'),
+	});
+	await sendEdit({ field: 'move', tagName: 'section', direction: 'earlier' });
+	assert.deepEqual(answers(), [
+		{ type: 'ui:error', requestId: 'edit-1', message: EDIT_CONFLICT_MESSAGE },
+		{
+			type: 'ui:error',
+			requestId: 'edit-2',
+			message: new EditRefusedError('no-sibling').message,
+		},
 	]);
 	assert.deepEqual(await pageTree(PAGE_2), pageTwo);
 });

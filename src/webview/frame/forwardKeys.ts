@@ -110,6 +110,19 @@ export const FORWARD_ROWS = [
 		repeat: false,
 		forwardedIn: ['edit'],
 	},
+	// 13n1: move the Edit pick past its adjacent element sibling.
+	{
+		id: 'element-move-earlier',
+		keys: [{ kind: 'named', key: 'ArrowUp', shift: false, alt: true }],
+		repeat: false,
+		forwardedIn: ['edit'],
+	},
+	{
+		id: 'element-move-later',
+		keys: [{ kind: 'named', key: 'ArrowDown', shift: false, alt: true }],
+		repeat: false,
+		forwardedIn: ['edit'],
+	},
 ] as const satisfies readonly ForwardRow[];
 
 export type FrameForwardId = (typeof FORWARD_ROWS)[number]['id'];
@@ -118,6 +131,14 @@ export const FRAME_FORWARD_IDS = FORWARD_ROWS.map((row) => row.id) as [
 	FrameForwardId,
 	...FrameForwardId[],
 ];
+
+// The keys only a person may send: the frame posts them only over its key port, for a trusted
+// keydown, and the chrome drops them from a window message (a design's script can post those).
+export const PORT_ONLY_KEYS: ReadonlySet<FrameForwardId> = new Set<FrameForwardId>([
+	'element-delete',
+	'element-move-earlier',
+	'element-move-later',
+]);
 
 const matchesKey = (matcher: KeyMatcher, input: KeyInput): boolean => {
 	const mod = input.ctrlKey || input.metaKey;

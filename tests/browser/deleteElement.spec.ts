@@ -5,7 +5,7 @@ import { parseArtboardDocument } from '../../src/disk/commentTarget';
 import { hashHtml } from '../../src/disk/hash';
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
 import type { FramePickMessage } from '../../src/webview/frame/frameMessages';
-import type { PostedCanvasFrame } from '../../src/webview/hostMessages';
+import type { HostMessage, PostedCanvasFrame } from '../../src/webview/hostMessages';
 import {
 	canvasUpdated,
 	centerOf,
@@ -89,10 +89,10 @@ const iframeHasFocus = (page: Page): Promise<boolean> =>
 	);
 
 // The host's answer to the latest artboard:edit: the real cut, tagged.
-const answerDelete = async (
+const deleteAnswer = async (
 	page: Page,
 	{ lostComments, base = HTML }: { lostComments?: number; base?: string } = {},
-): Promise<string> => {
+): Promise<{ message: HostMessage; html: string }> => {
 	const request = (await deletes(page)).at(-1) ?? {};
 	const result = editArtboardHtml({
 		html: base,
@@ -106,7 +106,7 @@ const answerDelete = async (
 	if (!result.ok) {
 		throw new Error(`refused: ${result.refusal}`);
 	}
-	await postToChrome(page, {
+	const message: HostMessage = {
 		type: 'artboard:edited',
 		requestId: String(request.requestId),
 		frameId: 'a',
@@ -116,8 +116,17 @@ const answerDelete = async (
 		canUndo: true,
 		canRedo: false,
 		...(lostComments === undefined ? {} : { lostComments }),
-	});
-	return result.html;
+	};
+	return { message, html: result.html };
+};
+
+const answerDelete = async (
+	page: Page,
+	answer: { lostComments?: number; base?: string } = {},
+): Promise<string> => {
+	const { message, html } = await deleteAnswer(page, answer);
+	await postToChrome(page, message);
+	return html;
 };
 
 // Delete `selector` with `key` from inside the frame, answer it, and wait for the reload.
@@ -170,6 +179,42 @@ for (const [selector, tagName, key] of [
 		expect(await iframeHasFocus(page)).toBe(true);
 	});
 }
+
+test('a pick in the same frame made while the delete is in flight is gone after the answer', async ({
+	page,
+}) => {
+	await openStage(page);
+	await pickElement(page, '#title');
+	await page.keyboard.press('Backspace');
+	await expect.poll(async () => (await deletes(page)).length).toBe(1);
+	await pickElement(page, '#buy');
+	await expect(inspector(page).getByText(/› button$/u)).toBeVisible();
+	const loads = await loadsOf(page, 'a');
+	const { message } = await deleteAnswer(page);
+	// Read in the answer's own task: cleared before the reload's cd:ready could drop it, since its
+	// number is stale in the new document.
+	const inspectorAtAnswer = await page.evaluate(async (answer) => {
+		await new Promise<void>((resolve) => {
+			const handled = (event: MessageEvent): void => {
+				if (event.source === window) {
+					window.removeEventListener('message', handled);
+					resolve();
+				}
+			};
+			window.addEventListener('message', handled);
+			window.postMessage(answer, '*');
+		});
+		await Promise.resolve();
+		return document.querySelector('[data-cd-inspector]')?.textContent ?? '';
+	}, message);
+	expect(inspectorAtAnswer).toContain('No element selected');
+	await expect.poll(() => loadsOf(page, 'a')).toBe(loads + 1);
+	await untilHeightReported(page, 'a');
+	await iframe(page).focus();
+	await page.keyboard.press('Backspace');
+	await nextAnimationFrame(page);
+	expect(await deletes(page)).toHaveLength(1);
+});
 
 test('a section with children is deleted whole', async ({ page }) => {
 	await openStage(page);

@@ -409,6 +409,8 @@ const EDIT_REFUSED_MESSAGES: Record<EditRefusedReason, string> = {
 	'unsupported-style': "This element's style cannot be edited here. Ask the Agent to change it.",
 	'too-large': 'This frame is too large to edit here. Ask the Agent to change it.',
 	'not-removable': 'This element cannot be deleted here. Ask the Agent to remove it.',
+	'not-movable': 'This element cannot be moved here. Ask the Agent to move it.',
+	'no-sibling': 'There is no element to move past in that direction.',
 };
 
 export class EditRefusedError extends VibeboardError {

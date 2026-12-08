@@ -123,3 +123,22 @@ test('13m: Backspace and Delete forward element-delete in Edit only, never held 
 		}
 	}
 });
+
+test('13n1: Alt+↑ / Alt+↓ forward the moves in Edit only, never held, composing or with a modifier', () => {
+	const rows = [
+		['ArrowUp', 'element-move-earlier'],
+		['ArrowDown', 'element-move-later'],
+	] as const;
+	for (const [name, id] of rows) {
+		assert.equal(forward({ key: name, altKey: true }), id);
+		assert.equal(forward({ key: name, altKey: true }, 'interact'), undefined);
+		assert.equal(forward({ key: name, altKey: true }, 'comment'), undefined);
+		assert.equal(forward({ key: name, altKey: true, repeat: true }), undefined);
+		assert.equal(forward({ key: name, altKey: true, isComposing: true }), undefined);
+		for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+			assert.equal(forward({ key: name, altKey: true, ...extra }), undefined);
+		}
+		// Plain ↑ / ↓ step the pick inside the frame: no row.
+		assert.equal(forward({ key: name }), undefined);
+	}
+});

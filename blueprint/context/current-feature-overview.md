@@ -1,4 +1,4 @@
-# Delete element (13m) - Overview for review
+# Move earlier / later (13n1) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,126 +6,91 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13m-delete-element.md`. This file is the steering summary, not the build spec. Shipped 2026-12-08 on top of 13j (`c28b3bc`).
+Source of truth: `blueprint/history/features/13n1-move-earlier-later.md`. This file is the steering summary, not the build spec. Shipped 2026-12-08 on top of 13m (`cd44d1a`).
 
 ## TL;DR
 
-In Edit mode, `Backspace` or `Delete` removes the selected element, and the inspector gets a Delete button. The element's own lines are cut from the frame's HTML through the same checked write as every other Edit change, so nothing else in the file moves and Undo puts it back. A toast says "Deleted section.hero" with an Undo button, and adds "· 2 comments lost their target" when that is true. No confirm dialog.
+In Edit mode the selected element moves one place earlier or later among its siblings: `Alt+↑` / `Alt+↓` (Option on macOS) in the stage zone, or the inspector's Move earlier / Move later buttons. The element's source range and its adjacent sibling's range swap in the frame's HTML through the same checked write as every other Edit change, so nothing else in the file changes and Undo puts it back. The moved element stays selected and focus stays put, so the key can be pressed again.
 
-This changes the 0.4 rule "Edit never adds, removes or moves tags": Edit may now remove one whole element. It still never adds or moves tags (moving is 13n). The Notion 0.4 page is patched at `/complete`.
+This widens the 0.4 own-edit rule again: Edit may now **move one whole element past its adjacent element sibling**. It still never adds tags and never moves an element into another parent (0.8). The drag with a drop indicator is 13n2, on this move core. The Notion 0.4 page carries the new rule (patched at `/complete`).
 
-## What you will see
+## System map
 
-- Click an element in Edit, press `Backspace`: it is gone, the selection clears, focus is in the frame, and a toast offers Undo for 10 s (paused while you hover or focus it).
-- The same key on the frame's title works when that frame holds the selection; focus then moves into the frame, so a second `Backspace` does nothing (it never deletes the frame). With focus in the inspector, toolbar or comments panel the keys never delete (D1); the inspector's trash button does.
-- Selecting the whole frame (the page) and pressing `Backspace` shows "The whole frame cannot be deleted here. Use Delete Frame on its title." An element the editor cannot cut cleanly (an open `<li>`, a cut that would move other elements, a number a script changed) says "This element cannot be deleted here. Ask the Agent to remove it."
-- Undo (toast, inspector or Cmd/Ctrl+Z) brings the element back, selects it, and pans to it if it is off-screen. Redo flashes the frame.
-- The toast counts open comments on the deleted element or inside it. In the comments panel they show "target missing" (or "stale" when the selector now lands on other markup).
+```mermaid
+flowchart LR
+  K[Alt+Up / Alt+Down in a frame] -->|cd:key over the key port| C
+  S[Alt+Up / Alt+Down on a frame stop] --> C
+  B[Inspector Move buttons] --> C
+  C[Chrome: pageKeys, editState, elementMove] -->|artboard:edit field move| H[Host: panelEdit]
+  H -->|editArtboard, moveElement, compare-and-write| D[(.vibeboard artboard HTML)]
+  H -->|artboard:edited + movedTo| C
+  C -->|reload, cd:pick-source movedTo| F[Frame runtime]
+```
 
-## In / out
-
-In: the edit core's delete (with a tag check and a parent-aware structure check), the message variant, the comments count, one key row, the inspector button, the toast, undo/redo feedback, a guard against a design's script deleting on its own.
-Out: moving or adding elements (13n), multi-select, deleting in Comment or Interact, any MCP tool or skill change, rewriting comment selectors, counting ancestor or sibling comments, a `deleted/` copy of the element, any `runtime.ts` change.
-
-## Data flow (13m, as built)
+## Key loop
 
 ```mermaid
 sequenceDiagram
   actor U as User
-  participant S as Design script (in the frame)
   participant F as Frame runtime
-  participant C as Chrome (PageKeys, Stage, Inspector, EditState)
+  participant C as Chrome (EditState)
   participant H as Host (panelEdit)
-  participant D as Disk (.vibeboard)
-  alt key with focus in the frame (Edit)
-    U->>F: Backspace / Delete
-    F->>F: forwardKeys row element-delete, design blocked from the key
-    F->>C: cd:key {key: 'element-delete'} over the key port its cd:ready transferred, only for a trusted keydown
-    C->>C: handleFrameKey: sender holds focus, mode edit, no popover. Else dropped
-  else key on the frame's title stop
-    U->>C: Backspace / Delete (zone frame-stop, Edit pick in that frame; no pick: 13l frame-delete)
-  else inspector Delete button
-    U->>C: click trash
+  U->>F: Alt+Down (trusted key, Edit mode)
+  F->>C: cd:key element-move-later (key port only; a window message is dropped)
+  C->>H: artboard:edit {field: move, sourceNumber, tagName, direction, hash}
+  alt written
+    H-->>C: artboard:edited {hash, movedTo}
+    C->>F: reload the frame, then cd:pick-source {movedTo}; announce "Moved p#intro later."
+  else twin siblings (same bytes, no write)
+    H-->>C: artboard:edited {same hash, movedTo}
+    C->>F: cd:pick-source {movedTo}, no reload
+  else refused
+    H-->>C: ui:error (copy shown in the inspector, pick kept)
   end
-  opt forged by a design script (even right after a real click)
-    S->>C: window cd:key {key: 'element-delete'}, synthetic keydown, forged cd:ready with its own port (also after document.open, even in its first parse, or a blob: self-navigation)
-    C->>C: window cd:key element-delete dropped; a synthetic key is not trusted; a forged cd:ready's port is ignored (only the cd:ready carrying the blob URL the chrome just loaded counts, even while the previous document spams during a reload)
-  end
-  C->>C: handleDelete: page pick, no number or shared number → refusal copy, nothing sent
-  C->>C: drafts of the element end silently, picker.clearPick(), focus to the iframe, enqueueEdit
-  C->>H: artboard:edit {requestId, pageId, frameId, sourceNumber, hash, field: 'delete', tagName}
-  H->>D: readCommentsFile (any rejection: logged, no count)
-  H->>D: editArtboard → removeElement, then updateArtboard {html, baseHash} under the lock
-  alt conflict, busy, not-removable (unknown or shared number, tag mismatch, no own range, tree changed)
-    H->>C: ui:error {requestId, message}
-    C->>F: reloadFrame (inspector shows the copy, no toast)
-  else written
-    H->>H: recordEdit (one undo step), lostTargetCount on the pre-delete parse (over budget: no count)
-    H->>C: artboard:edited {requestId, frameId, hash, generation, html, canUndo, canRedo, lostComments?}
-    alt adopted
-      C->>F: reloadFrame (numbers after the cut shifted)
-      F->>C: cd:ready
-      C->>F: cd:mode {edit}
-    else a newer post won
-      C->>C: no reload (that post already reloaded the frame)
-    end
-    C->>U: toast "Deleted section.hero" (+ "· N comments lost their target")
-    D-->>H: watcher echo (200 ms)
-    H->>C: canvas:updated (same hash: nothing reloads, toast stays)
-    H->>C: comments:updated (targetMissing or stale on the lost comments)
-  end
-  U->>C: toast Undo, inspector Undo or Cmd/Ctrl+Z
-  C->>H: artboard:history {requestId, pageId, frameId, step: 'undo'}
-  H->>D: updateArtboard {html: base snapshot, baseHash} under the lock
-  H->>C: artboard:edited {requestId, frameId, hash, generation, html, canUndo, canRedo}
-  C->>C: toast closes (frame hash changed); adopted undo of the latest delete: pendingRepick
-  C->>F: reloadFrame
-  F->>C: cd:ready
-  C->>F: cd:mode {edit}
-  alt still Edit, live iframe, frame hash unchanged since the undo
-    C->>F: cd:pick-source {sourceNumber}
-    F->>C: cd:pick {..., edit, repost: false} (none or several matches: no answer)
-    C->>C: select it; pan when its rect is off-screen
-  else mode left, tile, page switched, hash moved on
-    C->>C: latches dropped, no pick, no pan
-  end
-  U->>C: Redo
-  C->>H: artboard:history {step: 'redo'}
-  H->>C: artboard:edited (hash equals the delete's)
-  C->>C: flashFrame, revealFrame when off-screen (the toast does not reopen)
+  U->>C: Cmd/Ctrl+Z: one undo step, the pick returns to the old number
 ```
 
-- A forwarded delete acts only from the frame holding focus and only on that frame's pick, and it arrives only over a private channel the chrome hands the frame, sent only for a real key press; a design's script cannot delete with messages or synthetic keys, even right after a click. Known ceiling: a design that rewrites the frame's own built-in prototypes could still get through.
-- The host refuses a delete whose tag no longer matches the pick's, and one that would move any other element to a new parent.
-- A delete or edit queued against the pre-delete document is dropped (document version changed), never sent with a stale number.
-- The toast closes when the frame changes again (any edit, step or outside write), and its Undo is sent only while the frame still holds the delete's version (a field saved on blur by the same click goes first; then the Undo says "Not undone: the frame changed after the delete."), so it never undoes anything but the delete.
+## What you will see
 
-## Locked decisions
+- Pick an element in Edit, press `Alt+↓`, or click Move later in the inspector: the frame reloads in the new order, the same element is selected again (the stage pans to it when it went off-screen) and the screen reader line says "Moved p#intro later."
+- The inspector's header actions (Undo, Redo, select parent / child, then Move earlier, Move later, Delete, in dividered groups) now sit on their own row under the title (F-451: the two new buttons cut the title to "IN…" on one row).
+- At the first or last sibling: "There is no element to move past in that direction." The selection stays. A press while the last move is still on its way is ignored; holding the key moves once.
+- Two identical siblings (`<li>a</li><li>a</li>`): the file is unchanged, but the selection follows to the second, so the next press moves on (F-450).
+- After a move, delete or undo, a pick of another element in the same frame is cleared, so no stale number is sent against the new document (F-449, F-458).
+- Cmd/Ctrl+Z puts the element back and selects it where it was; redo flashes the frame.
 
-- `artboard:edit` gets a third strict variant `field: 'delete'` with the pick's `tagName`; no new request type. The delete is one undo step in the shipped history.
-- Range: start tag through end tag; a void or self-closing foreign element is its start tag; anything with an implied end tag is refused. When the element stood alone on its line (not inside `pre`), that line goes too, CRLF included.
-- `html`, `head`, `body` are refused; the page pick is refused in the chrome; a delete's unknown or shared number reads "cannot be deleted", not "cannot be edited".
-- Comments: nothing is written to `comments.json`; the count is the deleted element and its descendants only; the shipped flags show the rest. A positional selector that now lands on a byte-identical sibling is a recorded limit.
-- Keys: one new table row `element-delete`, frame-forwarded in Edit and matched on a stop; 13l's frame delete keeps its rule (a stop with no Edit pick).
-- The element toast and its timer live in `EditState`, separate from the frame toast.
-- User-facing strings say "frame" or "canvas", never "artboard" (13j is changing the vocabulary in parallel). The Runtime map edge and Message contract rows change, so the architecture diagram is re-rendered and reviewed in this item.
+## Architecture decisions
 
-## Defaults Bombic kept
+- One move = swap the element's own source range with its adjacent element sibling's; whitespace and comments between them stay. Delete and move share one range rule (`targetRange`).
+- `artboard:edit` gets a fourth strict variant `field: 'move'`; `artboard:edited` gains optional `movedTo`; `cd:key` gains `element-move-earlier` / `element-move-later`, port-only like `element-delete` (13m's key port).
+- Refused (`not-movable`, `no-sibling`): visible text between them, a script, style or SVG text neighbour, an element without its own end tag, `html` / `head` / `body`, overlapping ranges, any swap the parser would re-nest.
 
-- Remove the element's own line too (chosen), or only the exact tag range?
-- Resolved, ancestor and sibling comments are not counted in the toast's "lost their target".
-- Identical-neighbour comments: recorded limit (chosen) rather than a stale flag.
-- The empty stage viewport is not a delete zone; only the frame and its title stop are.
-- Script-forged deletes: blocked by the user-activation check (chosen), with the ~5 s window as a recorded ceiling, rather than a runtime token (would need `runtime.ts`, 13j's file).
-- After a delete focus goes into the frame, also from the title stop (chosen), so a double tap never deletes the frame.
+## Decisions locked
+
+- Keys and buttons first; no toast (the selection staying put is the feedback); the live region names the element by tag plus id.
+- No CSS visual-order check: the keyboard move is defined on source order. 13n2's drag owns that refusal.
+- A move writes no comment; a positional-selector comment may now point at the neighbour (the shipped `stale` flag, or a recorded limit for byte-identical twins, as in 13m).
+- Known ceilings: a CSS-hidden sibling still counts (a move past it looks like nothing happened); scripts inside the moved ranges run in the new order after the reload; F-448 (open): a forged `cd:pick` plus a real move key or button moves the forged target, same frame and same tag check, as for delete.
+
+## Out of scope
+
+The drag and drop indicator (13n2), moving into another parent or a layers panel (0.8), multi-select, Comment or Interact mode, any MCP tool, Agent-visible error code, runtime limit, sandbox or CSP change (`skills/vibeboard/SKILL.md` unchanged).
+
+## Glossary
+
+| Term | Why it exists |
+| --- | --- |
+| Sibling | The adjacent element with the same parent; the only thing an element can swap with |
+| Key port | The private channel the chrome hands the frame, so a design's script cannot fake a move key |
+| `movedTo` | The moved element's new source number, so the chrome re-selects it after the reload |
+| Twin siblings | Two byte-identical siblings; swapping them changes nothing on disk |
 
 ## Your actions (F5, batched)
 
-1. In Cursor, Edit mode: delete a section, a heading and a button from the keyboard alone; each comes back with the toast's Undo and with Cmd+Z. This also proves a real key reaches the chrome over the frame's key port.
-2. Delete from the frame's title stop, then press `Backspace` again: the frame stays.
-3. Focus an inspector select and press Backspace: nothing is deleted.
-4. Diff the artboard file after a delete: only the element's lines are gone.
+1. In Cursor, Edit mode: `Option+↑` / `Option+↓` from inside a frame reaches the frame (not taken by Cursor) and a second press works after the reload; also from a frame stop and the inspector buttons.
+2. Cmd+Z restores the order; the file on disk differs only by the swapped ranges.
+3. Diff the artboard file after a move; the swap is the only change.
 
 ## Done means
 
-`pnpm verify` green (architecture gate included), full `pnpm test:browser` green once, gallery reviewed, dual audit with no open P0-P2 findings, the F5 checks above, and the Notion 0.4 page carrying the new own-edit rule.
+`pnpm verify` green (109 files, 1434 passed, 36 skipped), full `pnpm test:browser` green (409 passed), gallery reviewed, dual audit and re-review closed F-449 to F-460 with no open P0 or P1 finding (F-448, P2, and F-461, P3, stay open, recorded), and the F5 checks above.

@@ -446,6 +446,11 @@
 					edit.handleDelete(pick.frameId);
 				}
 			}}
+			onMove={(direction) => {
+				if (pick !== undefined) {
+					edit.handleMove(pick.frameId, direction);
+				}
+			}}
 			{platform}
 			resize={widths.handle('inspector', fit)}
 			onClose={() => picker.handleChooseMode('interact')}
@@ -495,6 +500,7 @@
 		onRenameCancel={frameActions.cancelRename}
 		onFrameDelete={frameActions.deleteFrame}
 		onElementDelete={edit.handleDelete}
+		onElementMove={edit.handleMove}
 		mode={picker.picking.mode}
 		stopId={canvas.stopId}
 		hasPick={picker.picking.pick !== undefined}

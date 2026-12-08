@@ -41,6 +41,8 @@ export type EditArtboardResult = {
 	// normalized hash, for the undo history. Equal to `html` when the edit changed no byte.
 	baseHtml: string;
 	baseHash: string;
+	// A move's element number in the new document (same bytes included); absent for other edits.
+	movedTo?: number;
 };
 
 export type PatchArtboardArgs = {
@@ -135,6 +137,7 @@ export const editArtboard = async ({
 	baseHash,
 	edit,
 }: EditArtboardArgs): Promise<EditArtboardResult> => {
+	let movedTo: number | undefined;
 	const result = await rewriteArtboard({
 		page,
 		artboardId,
@@ -160,6 +163,7 @@ export const editArtboard = async ({
 			if (edited.html.length > MAX_POSTED_ARTBOARD_HTML_CHARS) {
 				throw new EditRefusedError('too-large');
 			}
+			({ movedTo } = edited);
 			return edited.html;
 		},
 	});
@@ -170,6 +174,7 @@ export const editArtboard = async ({
 		html: result.html,
 		baseHtml: result.baseHtml,
 		baseHash: result.baseHash,
+		...(movedTo === undefined ? {} : { movedTo }),
 	};
 };
 

@@ -210,9 +210,10 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 	iframe.contentWindow?.postMessage(message, '*');
 };
 
-// 13m key ports (F-443, F-447). The runtime sends element-delete on a MessagePort it transfers with
-// its cd:ready, posted before any design script runs, with its location.href. Frame.svelte arms the
-// iframe with the blob URL right before it sets src (dropping the old load's port); only a
+// 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
+// delete, move earlier, move later) on a MessagePort it transfers with its cd:ready, posted before
+// any design script runs, with its location.href. Frame.svelte arms the iframe with the blob URL
+// right before it sets src (dropping the old load's port); only a
 // cd:ready carrying that URL takes the arm and its port. The previous document (still live until
 // the new blob commits), a stale cd:ready from it, a second cd:ready in one load (a design that
 // replaced its document) and a load the chrome did not start (a blob: self-navigation) all carry

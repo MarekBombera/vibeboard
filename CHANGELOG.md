@@ -6,6 +6,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Move element: in Edit mode, Alt+↑ / Alt+↓ (in the frame or on its title) or the Inspector's **Move earlier** / **Move later** swaps the selected element with the element next to it in the same parent. It stays selected, so you can press again; Undo puts it back.
 - Delete element: in Edit mode, Backspace or Delete (in the frame or on its title) or the Inspector's **Delete element** removes the selected element from the file, with an **Undo** toast that also says when comments lost their target. Undo restores it and selects it again.
 - Go to: **Vibeboard: Go to...** (`G` or Cmd/Ctrl+Shift+O in the panel) jumps to any page or frame; a frame jump opens its page, centres and flashes the frame. **Vibeboard: Open Page** is in the Command Palette. While the panel is the active editor, the palette also lists Fit All, the three modes, Toggle Comments Panel, Copy Open Comments for Agent and Keyboard Shortcuts.
 - Frame placement: `set_artboard` places every new frame itself, never on top of another: `after` puts it at the end of that frame's row (a new version or state), `group` at the end of that group's row, neither in a new row below every frame; `width` sets its width. `place_frame` takes `after` and reports the frames it now `overlaps`. Rows use real heights: the panel keeps each frame's last measured height as a hint in the page's `frame-heights.json`, and `list_artboards` reports it.

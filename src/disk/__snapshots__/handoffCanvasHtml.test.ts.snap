@@ -525,6 +525,207 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/forwardKeys.ts
+	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
+	var EVERY_MODE = [
+		&quot;interact&quot;,
+		&quot;edit&quot;,
+		&quot;comment&quot;
+	];
+	var letter = (value, shift = false) =&gt; ({
+		kind: &quot;letter&quot;,
+		letter: value,
+		shift
+	});
+	var shiftCode = (code) =&gt; ({
+		kind: &quot;code&quot;,
+		code,
+		shift: true
+	});
+	var FORWARD_ROWS = [
+		{
+			id: &quot;mode-interact&quot;,
+			keys: [letter(&quot;v&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-edit&quot;,
+			keys: [letter(&quot;e&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-comment&quot;,
+			keys: [letter(&quot;c&quot;)],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;comments-panel&quot;,
+			keys: [letter(&quot;c&quot;, true)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;fit-all&quot;,
+			keys: [shiftCode(&quot;Digit1&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-selection&quot;,
+			keys: [shiftCode(&quot;Digit2&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-100&quot;,
+			keys: [shiftCode(&quot;Digit0&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-in&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;+&quot;, &quot;=&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-out&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;-&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;next-frame&quot;,
+			keys: [letter(&quot;n&quot;)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;prev-frame&quot;,
+			keys: [letter(&quot;n&quot;, true)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;shortcuts&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;?&quot;]
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;undo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: false,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;redo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: true,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;escape&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Escape&quot;
+			}],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-earlier&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowUp&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-later&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowDown&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		}
+	];
+	FORWARD_ROWS.map((row) =&gt; row.id);
+	var PORT_ONLY_KEYS = /* @__PURE__ */ new Set([
+		&quot;element-delete&quot;,
+		&quot;element-move-earlier&quot;,
+		&quot;element-move-later&quot;
+	]);
+	var matchesKey = (matcher, input) =&gt; {
+		const mod = input.ctrlKey || input.metaKey;
+		switch (matcher.kind) {
+			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
+			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
+		}
+	};
+	var matchRow = (rows, input) =&gt; {
+		if (input.isComposing) return;
+		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
+		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
+	};
+	var frameForwardId = (input, mode) =&gt; {
+		const row = matchRow(FORWARD_ROWS, input);
+		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -623,6 +824,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
 	};
 	// src/webview/frame/commentPicking.ts
+	var isEditableOrigin = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		return origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;));
+	};
 	var isRoot = (element) =&gt; element.localName === &quot;html&quot; || element.localName === &quot;body&quot;;
 	var toFrameRect = (box) =&gt; ({
 		x: box.x,
@@ -864,6 +1069,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const blockWhilePicking = (event) =&gt; {
 			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
+			if (event instanceof KeyboardEvent &amp;&amp; mode === &quot;edit&quot; &amp;&amp; !isEditableOrigin(event)) {
+				const id = frameForwardId(event, &quot;edit&quot;);
+				if (id === &quot;element-move-earlier&quot; || id === &quot;element-move-later&quot;) return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event instanceof KeyboardEvent) {
@@ -994,180 +1203,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		});
 		return () =&gt; mode;
-	};
-	// src/webview/frame/forwardKeys.ts
-	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
-	var EVERY_MODE = [
-		&quot;interact&quot;,
-		&quot;edit&quot;,
-		&quot;comment&quot;
-	];
-	var letter = (value, shift = false) =&gt; ({
-		kind: &quot;letter&quot;,
-		letter: value,
-		shift
-	});
-	var shiftCode = (code) =&gt; ({
-		kind: &quot;code&quot;,
-		code,
-		shift: true
-	});
-	var FORWARD_ROWS = [
-		{
-			id: &quot;mode-interact&quot;,
-			keys: [letter(&quot;v&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-edit&quot;,
-			keys: [letter(&quot;e&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-comment&quot;,
-			keys: [letter(&quot;c&quot;)],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;comments-panel&quot;,
-			keys: [letter(&quot;c&quot;, true)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;fit-all&quot;,
-			keys: [shiftCode(&quot;Digit1&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-selection&quot;,
-			keys: [shiftCode(&quot;Digit2&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-100&quot;,
-			keys: [shiftCode(&quot;Digit0&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-in&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;+&quot;, &quot;=&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-out&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;-&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;next-frame&quot;,
-			keys: [letter(&quot;n&quot;)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;prev-frame&quot;,
-			keys: [letter(&quot;n&quot;, true)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;shortcuts&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;?&quot;]
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;undo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: false,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;redo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: true,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;escape&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Escape&quot;
-			}],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;go-to&quot;,
-			keys: [letter(&quot;g&quot;), {
-				kind: &quot;letter&quot;,
-				letter: &quot;o&quot;,
-				shift: true,
-				mod: true,
-				forwardOnly: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;element-delete&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Backspace&quot;
-			}, {
-				kind: &quot;named&quot;,
-				key: &quot;Delete&quot;
-			}],
-			repeat: false,
-			forwardedIn: [&quot;edit&quot;]
-		}
-	];
-	FORWARD_ROWS.map((row) =&gt; row.id);
-	var matchesKey = (matcher, input) =&gt; {
-		const mod = input.ctrlKey || input.metaKey;
-		switch (matcher.kind) {
-			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
-			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
-		}
-	};
-	var matchRow = (rows, input) =&gt; {
-		if (input.isComposing) return;
-		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
-		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
-	};
-	var frameForwardId = (input, mode) =&gt; {
-		const row = matchRow(FORWARD_ROWS, input);
-		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host) =&gt; {
@@ -1473,13 +1508,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
-		const origin = event.composedPath()[0];
-		if (id === void 0 || origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;))) return;
+		if (id === void 0 || isEditableOrigin(event)) return;
 		if (mode !== &quot;interact&quot; &amp;&amp; id !== &quot;undo&quot; &amp;&amp; id !== &quot;redo&quot;) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
-		if (id === &quot;element-delete&quot;) {
+		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) keyChannel.port1.postMessage({
 				type: FRAME_KEY_MESSAGE,
 				key: id
@@ -2006,6 +2040,207 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/forwardKeys.ts
+	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
+	var EVERY_MODE = [
+		&quot;interact&quot;,
+		&quot;edit&quot;,
+		&quot;comment&quot;
+	];
+	var letter = (value, shift = false) =&gt; ({
+		kind: &quot;letter&quot;,
+		letter: value,
+		shift
+	});
+	var shiftCode = (code) =&gt; ({
+		kind: &quot;code&quot;,
+		code,
+		shift: true
+	});
+	var FORWARD_ROWS = [
+		{
+			id: &quot;mode-interact&quot;,
+			keys: [letter(&quot;v&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-edit&quot;,
+			keys: [letter(&quot;e&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-comment&quot;,
+			keys: [letter(&quot;c&quot;)],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;comments-panel&quot;,
+			keys: [letter(&quot;c&quot;, true)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;fit-all&quot;,
+			keys: [shiftCode(&quot;Digit1&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-selection&quot;,
+			keys: [shiftCode(&quot;Digit2&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-100&quot;,
+			keys: [shiftCode(&quot;Digit0&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-in&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;+&quot;, &quot;=&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-out&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;-&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;next-frame&quot;,
+			keys: [letter(&quot;n&quot;)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;prev-frame&quot;,
+			keys: [letter(&quot;n&quot;, true)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;shortcuts&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;?&quot;]
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;undo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: false,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;redo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: true,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;escape&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Escape&quot;
+			}],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-earlier&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowUp&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-later&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowDown&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		}
+	];
+	FORWARD_ROWS.map((row) =&gt; row.id);
+	var PORT_ONLY_KEYS = /* @__PURE__ */ new Set([
+		&quot;element-delete&quot;,
+		&quot;element-move-earlier&quot;,
+		&quot;element-move-later&quot;
+	]);
+	var matchesKey = (matcher, input) =&gt; {
+		const mod = input.ctrlKey || input.metaKey;
+		switch (matcher.kind) {
+			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
+			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
+		}
+	};
+	var matchRow = (rows, input) =&gt; {
+		if (input.isComposing) return;
+		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
+		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
+	};
+	var frameForwardId = (input, mode) =&gt; {
+		const row = matchRow(FORWARD_ROWS, input);
+		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -2104,6 +2339,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
 	};
 	// src/webview/frame/commentPicking.ts
+	var isEditableOrigin = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		return origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;));
+	};
 	var isRoot = (element) =&gt; element.localName === &quot;html&quot; || element.localName === &quot;body&quot;;
 	var toFrameRect = (box) =&gt; ({
 		x: box.x,
@@ -2345,6 +2584,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const blockWhilePicking = (event) =&gt; {
 			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
+			if (event instanceof KeyboardEvent &amp;&amp; mode === &quot;edit&quot; &amp;&amp; !isEditableOrigin(event)) {
+				const id = frameForwardId(event, &quot;edit&quot;);
+				if (id === &quot;element-move-earlier&quot; || id === &quot;element-move-later&quot;) return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event instanceof KeyboardEvent) {
@@ -2475,180 +2718,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		});
 		return () =&gt; mode;
-	};
-	// src/webview/frame/forwardKeys.ts
-	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
-	var EVERY_MODE = [
-		&quot;interact&quot;,
-		&quot;edit&quot;,
-		&quot;comment&quot;
-	];
-	var letter = (value, shift = false) =&gt; ({
-		kind: &quot;letter&quot;,
-		letter: value,
-		shift
-	});
-	var shiftCode = (code) =&gt; ({
-		kind: &quot;code&quot;,
-		code,
-		shift: true
-	});
-	var FORWARD_ROWS = [
-		{
-			id: &quot;mode-interact&quot;,
-			keys: [letter(&quot;v&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-edit&quot;,
-			keys: [letter(&quot;e&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-comment&quot;,
-			keys: [letter(&quot;c&quot;)],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;comments-panel&quot;,
-			keys: [letter(&quot;c&quot;, true)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;fit-all&quot;,
-			keys: [shiftCode(&quot;Digit1&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-selection&quot;,
-			keys: [shiftCode(&quot;Digit2&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-100&quot;,
-			keys: [shiftCode(&quot;Digit0&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-in&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;+&quot;, &quot;=&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-out&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;-&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;next-frame&quot;,
-			keys: [letter(&quot;n&quot;)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;prev-frame&quot;,
-			keys: [letter(&quot;n&quot;, true)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;shortcuts&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;?&quot;]
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;undo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: false,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;redo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: true,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;escape&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Escape&quot;
-			}],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;go-to&quot;,
-			keys: [letter(&quot;g&quot;), {
-				kind: &quot;letter&quot;,
-				letter: &quot;o&quot;,
-				shift: true,
-				mod: true,
-				forwardOnly: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;element-delete&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Backspace&quot;
-			}, {
-				kind: &quot;named&quot;,
-				key: &quot;Delete&quot;
-			}],
-			repeat: false,
-			forwardedIn: [&quot;edit&quot;]
-		}
-	];
-	FORWARD_ROWS.map((row) =&gt; row.id);
-	var matchesKey = (matcher, input) =&gt; {
-		const mod = input.ctrlKey || input.metaKey;
-		switch (matcher.kind) {
-			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
-			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
-		}
-	};
-	var matchRow = (rows, input) =&gt; {
-		if (input.isComposing) return;
-		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
-		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
-	};
-	var frameForwardId = (input, mode) =&gt; {
-		const row = matchRow(FORWARD_ROWS, input);
-		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host) =&gt; {
@@ -2954,13 +3023,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
-		const origin = event.composedPath()[0];
-		if (id === void 0 || origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;))) return;
+		if (id === void 0 || isEditableOrigin(event)) return;
 		if (mode !== &quot;interact&quot; &amp;&amp; id !== &quot;undo&quot; &amp;&amp; id !== &quot;redo&quot;) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
-		if (id === &quot;element-delete&quot;) {
+		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) keyChannel.port1.postMessage({
 				type: FRAME_KEY_MESSAGE,
 				key: id
@@ -3487,6 +3555,207 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/forwardKeys.ts
+	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
+	var EVERY_MODE = [
+		&quot;interact&quot;,
+		&quot;edit&quot;,
+		&quot;comment&quot;
+	];
+	var letter = (value, shift = false) =&gt; ({
+		kind: &quot;letter&quot;,
+		letter: value,
+		shift
+	});
+	var shiftCode = (code) =&gt; ({
+		kind: &quot;code&quot;,
+		code,
+		shift: true
+	});
+	var FORWARD_ROWS = [
+		{
+			id: &quot;mode-interact&quot;,
+			keys: [letter(&quot;v&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-edit&quot;,
+			keys: [letter(&quot;e&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-comment&quot;,
+			keys: [letter(&quot;c&quot;)],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;comments-panel&quot;,
+			keys: [letter(&quot;c&quot;, true)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;fit-all&quot;,
+			keys: [shiftCode(&quot;Digit1&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-selection&quot;,
+			keys: [shiftCode(&quot;Digit2&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-100&quot;,
+			keys: [shiftCode(&quot;Digit0&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-in&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;+&quot;, &quot;=&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-out&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;-&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;next-frame&quot;,
+			keys: [letter(&quot;n&quot;)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;prev-frame&quot;,
+			keys: [letter(&quot;n&quot;, true)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;shortcuts&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;?&quot;]
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;undo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: false,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;redo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: true,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;escape&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Escape&quot;
+			}],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-earlier&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowUp&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-later&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowDown&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		}
+	];
+	FORWARD_ROWS.map((row) =&gt; row.id);
+	var PORT_ONLY_KEYS = /* @__PURE__ */ new Set([
+		&quot;element-delete&quot;,
+		&quot;element-move-earlier&quot;,
+		&quot;element-move-later&quot;
+	]);
+	var matchesKey = (matcher, input) =&gt; {
+		const mod = input.ctrlKey || input.metaKey;
+		switch (matcher.kind) {
+			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
+			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
+		}
+	};
+	var matchRow = (rows, input) =&gt; {
+		if (input.isComposing) return;
+		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
+		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
+	};
+	var frameForwardId = (input, mode) =&gt; {
+		const row = matchRow(FORWARD_ROWS, input);
+		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -3585,6 +3854,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
 	};
 	// src/webview/frame/commentPicking.ts
+	var isEditableOrigin = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		return origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;));
+	};
 	var isRoot = (element) =&gt; element.localName === &quot;html&quot; || element.localName === &quot;body&quot;;
 	var toFrameRect = (box) =&gt; ({
 		x: box.x,
@@ -3826,6 +4099,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const blockWhilePicking = (event) =&gt; {
 			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
+			if (event instanceof KeyboardEvent &amp;&amp; mode === &quot;edit&quot; &amp;&amp; !isEditableOrigin(event)) {
+				const id = frameForwardId(event, &quot;edit&quot;);
+				if (id === &quot;element-move-earlier&quot; || id === &quot;element-move-later&quot;) return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event instanceof KeyboardEvent) {
@@ -3956,180 +4233,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		});
 		return () =&gt; mode;
-	};
-	// src/webview/frame/forwardKeys.ts
-	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
-	var EVERY_MODE = [
-		&quot;interact&quot;,
-		&quot;edit&quot;,
-		&quot;comment&quot;
-	];
-	var letter = (value, shift = false) =&gt; ({
-		kind: &quot;letter&quot;,
-		letter: value,
-		shift
-	});
-	var shiftCode = (code) =&gt; ({
-		kind: &quot;code&quot;,
-		code,
-		shift: true
-	});
-	var FORWARD_ROWS = [
-		{
-			id: &quot;mode-interact&quot;,
-			keys: [letter(&quot;v&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-edit&quot;,
-			keys: [letter(&quot;e&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-comment&quot;,
-			keys: [letter(&quot;c&quot;)],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;comments-panel&quot;,
-			keys: [letter(&quot;c&quot;, true)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;fit-all&quot;,
-			keys: [shiftCode(&quot;Digit1&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-selection&quot;,
-			keys: [shiftCode(&quot;Digit2&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-100&quot;,
-			keys: [shiftCode(&quot;Digit0&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-in&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;+&quot;, &quot;=&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-out&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;-&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;next-frame&quot;,
-			keys: [letter(&quot;n&quot;)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;prev-frame&quot;,
-			keys: [letter(&quot;n&quot;, true)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;shortcuts&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;?&quot;]
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;undo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: false,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;redo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: true,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;escape&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Escape&quot;
-			}],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;go-to&quot;,
-			keys: [letter(&quot;g&quot;), {
-				kind: &quot;letter&quot;,
-				letter: &quot;o&quot;,
-				shift: true,
-				mod: true,
-				forwardOnly: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;element-delete&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Backspace&quot;
-			}, {
-				kind: &quot;named&quot;,
-				key: &quot;Delete&quot;
-			}],
-			repeat: false,
-			forwardedIn: [&quot;edit&quot;]
-		}
-	];
-	FORWARD_ROWS.map((row) =&gt; row.id);
-	var matchesKey = (matcher, input) =&gt; {
-		const mod = input.ctrlKey || input.metaKey;
-		switch (matcher.kind) {
-			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
-			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
-		}
-	};
-	var matchRow = (rows, input) =&gt; {
-		if (input.isComposing) return;
-		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
-		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
-	};
-	var frameForwardId = (input, mode) =&gt; {
-		const row = matchRow(FORWARD_ROWS, input);
-		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host) =&gt; {
@@ -4435,13 +4538,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
-		const origin = event.composedPath()[0];
-		if (id === void 0 || origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;))) return;
+		if (id === void 0 || isEditableOrigin(event)) return;
 		if (mode !== &quot;interact&quot; &amp;&amp; id !== &quot;undo&quot; &amp;&amp; id !== &quot;redo&quot;) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
-		if (id === &quot;element-delete&quot;) {
+		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) keyChannel.port1.postMessage({
 				type: FRAME_KEY_MESSAGE,
 				key: id
@@ -4968,6 +5070,207 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/forwardKeys.ts
+	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
+	var EVERY_MODE = [
+		&quot;interact&quot;,
+		&quot;edit&quot;,
+		&quot;comment&quot;
+	];
+	var letter = (value, shift = false) =&gt; ({
+		kind: &quot;letter&quot;,
+		letter: value,
+		shift
+	});
+	var shiftCode = (code) =&gt; ({
+		kind: &quot;code&quot;,
+		code,
+		shift: true
+	});
+	var FORWARD_ROWS = [
+		{
+			id: &quot;mode-interact&quot;,
+			keys: [letter(&quot;v&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-edit&quot;,
+			keys: [letter(&quot;e&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;mode-comment&quot;,
+			keys: [letter(&quot;c&quot;)],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;comments-panel&quot;,
+			keys: [letter(&quot;c&quot;, true)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;fit-all&quot;,
+			keys: [shiftCode(&quot;Digit1&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-selection&quot;,
+			keys: [shiftCode(&quot;Digit2&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-100&quot;,
+			keys: [shiftCode(&quot;Digit0&quot;)],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-in&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;+&quot;, &quot;=&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;zoom-out&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;-&quot;]
+			}],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;next-frame&quot;,
+			keys: [letter(&quot;n&quot;)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;prev-frame&quot;,
+			keys: [letter(&quot;n&quot;, true)],
+			repeat: true,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;shortcuts&quot;,
+			keys: [{
+				kind: &quot;char&quot;,
+				chars: [&quot;?&quot;]
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;undo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: false,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;redo&quot;,
+			keys: [{
+				kind: &quot;letter&quot;,
+				letter: &quot;z&quot;,
+				shift: true,
+				mod: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;escape&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Escape&quot;
+			}],
+			repeat: false,
+			forwardedIn: EVERY_MODE
+		},
+		{
+			id: &quot;go-to&quot;,
+			keys: [letter(&quot;g&quot;), {
+				kind: &quot;letter&quot;,
+				letter: &quot;o&quot;,
+				shift: true,
+				mod: true,
+				forwardOnly: true
+			}],
+			repeat: false,
+			forwardedIn: EDIT_COMMENT
+		},
+		{
+			id: &quot;element-delete&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;Backspace&quot;
+			}, {
+				kind: &quot;named&quot;,
+				key: &quot;Delete&quot;
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-earlier&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowUp&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		},
+		{
+			id: &quot;element-move-later&quot;,
+			keys: [{
+				kind: &quot;named&quot;,
+				key: &quot;ArrowDown&quot;,
+				shift: false,
+				alt: true
+			}],
+			repeat: false,
+			forwardedIn: [&quot;edit&quot;]
+		}
+	];
+	FORWARD_ROWS.map((row) =&gt; row.id);
+	var PORT_ONLY_KEYS = /* @__PURE__ */ new Set([
+		&quot;element-delete&quot;,
+		&quot;element-move-earlier&quot;,
+		&quot;element-move-later&quot;
+	]);
+	var matchesKey = (matcher, input) =&gt; {
+		const mod = input.ctrlKey || input.metaKey;
+		switch (matcher.kind) {
+			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
+			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
+			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
+		}
+	};
+	var matchRow = (rows, input) =&gt; {
+		if (input.isComposing) return;
+		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
+		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
+	};
+	var frameForwardId = (input, mode) =&gt; {
+		const row = matchRow(FORWARD_ROWS, input);
+		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -5066,6 +5369,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
 	};
 	// src/webview/frame/commentPicking.ts
+	var isEditableOrigin = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		return origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;));
+	};
 	var isRoot = (element) =&gt; element.localName === &quot;html&quot; || element.localName === &quot;body&quot;;
 	var toFrameRect = (box) =&gt; ({
 		x: box.x,
@@ -5307,6 +5614,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const blockWhilePicking = (event) =&gt; {
 			if (mode === &quot;interact&quot; || !event.isTrusted) return;
 			if (event instanceof KeyboardEvent &amp;&amp; !BLOCKED_KEYS.has(event.key)) return;
+			if (event instanceof KeyboardEvent &amp;&amp; mode === &quot;edit&quot; &amp;&amp; !isEditableOrigin(event)) {
+				const id = frameForwardId(event, &quot;edit&quot;);
+				if (id === &quot;element-move-earlier&quot; || id === &quot;element-move-later&quot;) return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (event instanceof KeyboardEvent) {
@@ -5437,180 +5748,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		});
 		return () =&gt; mode;
-	};
-	// src/webview/frame/forwardKeys.ts
-	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
-	var EVERY_MODE = [
-		&quot;interact&quot;,
-		&quot;edit&quot;,
-		&quot;comment&quot;
-	];
-	var letter = (value, shift = false) =&gt; ({
-		kind: &quot;letter&quot;,
-		letter: value,
-		shift
-	});
-	var shiftCode = (code) =&gt; ({
-		kind: &quot;code&quot;,
-		code,
-		shift: true
-	});
-	var FORWARD_ROWS = [
-		{
-			id: &quot;mode-interact&quot;,
-			keys: [letter(&quot;v&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-edit&quot;,
-			keys: [letter(&quot;e&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;mode-comment&quot;,
-			keys: [letter(&quot;c&quot;)],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;comments-panel&quot;,
-			keys: [letter(&quot;c&quot;, true)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;fit-all&quot;,
-			keys: [shiftCode(&quot;Digit1&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-selection&quot;,
-			keys: [shiftCode(&quot;Digit2&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-100&quot;,
-			keys: [shiftCode(&quot;Digit0&quot;)],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-in&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;+&quot;, &quot;=&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;zoom-out&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;-&quot;]
-			}],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;next-frame&quot;,
-			keys: [letter(&quot;n&quot;)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;prev-frame&quot;,
-			keys: [letter(&quot;n&quot;, true)],
-			repeat: true,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;shortcuts&quot;,
-			keys: [{
-				kind: &quot;char&quot;,
-				chars: [&quot;?&quot;]
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;undo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: false,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;redo&quot;,
-			keys: [{
-				kind: &quot;letter&quot;,
-				letter: &quot;z&quot;,
-				shift: true,
-				mod: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;escape&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Escape&quot;
-			}],
-			repeat: false,
-			forwardedIn: EVERY_MODE
-		},
-		{
-			id: &quot;go-to&quot;,
-			keys: [letter(&quot;g&quot;), {
-				kind: &quot;letter&quot;,
-				letter: &quot;o&quot;,
-				shift: true,
-				mod: true,
-				forwardOnly: true
-			}],
-			repeat: false,
-			forwardedIn: EDIT_COMMENT
-		},
-		{
-			id: &quot;element-delete&quot;,
-			keys: [{
-				kind: &quot;named&quot;,
-				key: &quot;Backspace&quot;
-			}, {
-				kind: &quot;named&quot;,
-				key: &quot;Delete&quot;
-			}],
-			repeat: false,
-			forwardedIn: [&quot;edit&quot;]
-		}
-	];
-	FORWARD_ROWS.map((row) =&gt; row.id);
-	var matchesKey = (matcher, input) =&gt; {
-		const mod = input.ctrlKey || input.metaKey;
-		switch (matcher.kind) {
-			case &quot;letter&quot;: return input.key.toLowerCase() === matcher.letter &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; mod === (matcher.mod ?? false) &amp;&amp; !input.altKey;
-			case &quot;code&quot;: return input.code === matcher.code &amp;&amp; input.shiftKey === matcher.shift &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;char&quot;: return matcher.chars.includes(input.key) &amp;&amp; !mod &amp;&amp; !input.altKey;
-			case &quot;named&quot;: return input.key === matcher.key &amp;&amp; (matcher.shift === void 0 || input.shiftKey === matcher.shift) &amp;&amp; input.altKey === (matcher.alt ?? false) &amp;&amp; !mod;
-		}
-	};
-	var matchRow = (rows, input) =&gt; {
-		if (input.isComposing) return;
-		const row = rows.find((row) =&gt; row.keys.some((matcher) =&gt; matcher.kind === &quot;code&quot; &amp;&amp; matchesKey(matcher, input))) ?? rows.find((candidate) =&gt; candidate.keys.some((matcher) =&gt; matcher.kind !== &quot;code&quot; &amp;&amp; matchesKey(matcher, input)));
-		return row === void 0 || input.repeat &amp;&amp; !row.repeat ? void 0 : row;
-	};
-	var frameForwardId = (input, mode) =&gt; {
-		const row = matchRow(FORWARD_ROWS, input);
-		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host) =&gt; {
@@ -5916,13 +6053,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
-		const origin = event.composedPath()[0];
-		if (id === void 0 || origin instanceof HTMLElement &amp;&amp; (origin.isContentEditable || origin.matches(&quot;input, textarea, select&quot;))) return;
+		if (id === void 0 || isEditableOrigin(event)) return;
 		if (mode !== &quot;interact&quot; &amp;&amp; id !== &quot;undo&quot; &amp;&amp; id !== &quot;redo&quot;) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		}
-		if (id === &quot;element-delete&quot;) {
+		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) keyChannel.port1.postMessage({
 				type: FRAME_KEY_MESSAGE,
 				key: id

@@ -82,6 +82,20 @@ const FORWARD_META: Record<FrameForwardId, Meta & { hint?: string }> = {
 		group: 'Selection',
 		hint: '⌫ delete',
 	},
+	// 13n1: as element-delete. The hint names the pair once, spelled out: one string per platform.
+	'element-move-earlier': {
+		scope: 'frame-stop',
+		phase: 'bubble',
+		label: 'Move the selected element earlier (Edit)',
+		group: 'Selection',
+		hint: 'Alt+↑↓ move',
+	},
+	'element-move-later': {
+		scope: 'frame-stop',
+		phase: 'bubble',
+		label: 'Move the selected element later (Edit)',
+		group: 'Selection',
+	},
 };
 
 const arrow = (key: string, alt = false): KeyMatcher => ({ kind: 'named', key, alt });
@@ -233,7 +247,7 @@ export const shortcutApplies = (id: ShortcutId, input: MatchContext): boolean =>
 	if (id === 'frame-delete') {
 		return !input.hasEditPick;
 	}
-	if (id === 'element-delete') {
+	if (id === 'element-delete' || id === 'element-move-earlier' || id === 'element-move-later') {
 		return input.hasEditPick;
 	}
 	return id === 'zoom-selection' ? input.hasStop : true;

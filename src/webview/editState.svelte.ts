@@ -12,6 +12,7 @@ import {
 	type EditRequestsState,
 	enqueueEdit,
 	enqueueStep,
+	hasStructuralEdit,
 	INITIAL_EDIT_REQUESTS,
 	nextSend,
 	notSaved,
@@ -35,6 +36,7 @@ import {
 	type PendingPan,
 	repickPanRect,
 } from './elementDelete';
+import { type MoveDirection, moveAnnouncement, moveRefusal } from './elementMove';
 import { FRAME_TOAST_MS } from './frameActions';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
@@ -63,13 +65,15 @@ export class EditState {
 	deleteToast: DeleteToast | undefined = $state.raw();
 	#toastHovered = $state(false);
 	#toastFocused = $state(false);
-	// The latest written delete this page session: its undo re-picks, its redo flashes.
-	// ponytail: only the latest delete gets this feedback; an older delete undone later reloads as
-	// any step does. Upgrade path: keep a delete mark on the history entries.
-	#lastDelete:
+	// The latest written delete or move this page session (`sourceNumber`: the element's number
+	// before it): its undo re-picks, its redo flashes.
+	// ponytail: only the latest structural edit gets this feedback; an older one undone later
+	// reloads as any step does. Upgrade path: keep a structural mark on the history entries.
+	#lastStructural:
 		| { frameId: string; sourceNumber: number; baseHash: string; hash: string }
 		| undefined;
-	// After an adopted undo of it: re-pick on the frame's next cd:ready, then pan on its cd:pick.
+	// After an adopted undo of it, or a written move: re-pick on the frame's next cd:ready, then pan
+	// on its cd:pick.
 	#pendingRepick: { frameId: string; sourceNumber: number; hash: string } | undefined;
 	#pendingPan: PendingPan | undefined;
 
@@ -199,6 +203,52 @@ export class EditState {
 		});
 		this.#picker.clearPick();
 		this.#canvas.iframes.get(frameId)?.focus();
+		this.#pump();
+		return true;
+	};
+
+	// Alt+↑ / Alt+↓ forwarded from the frame or on its stop, or the inspector's Move buttons: move the
+	// picked element of `frameId` past its adjacent element sibling. False: no Edit pick in that live
+	// frame (the key is not handled). A press while a move or delete of the frame is in flight or
+	// waiting for its re-pick is ignored: against the old numbers it would end as "Not saved".
+	// Focus is not moved: the frame, stop or button keeps it for the next press.
+	handleMove = (frameId: string, direction: MoveDirection): boolean => {
+		const pick = this.#picker.picking.pick;
+		const frame = this.#canvas.frames.find((candidate) => candidate.id === frameId);
+		if (
+			this.#picker.picking.mode !== 'edit' ||
+			pick === undefined ||
+			pick.frameId !== frameId ||
+			frame?.kind !== 'iframe'
+		) {
+			return false;
+		}
+		if (hasStructuralEdit(this.requests, frameId) || this.#pendingRepick?.frameId === frameId) {
+			return true;
+		}
+		const refusal = moveRefusal(pick);
+		const sourceNumber = pick.edit?.sourceNumber;
+		if (refusal !== undefined || sourceNumber == null) {
+			this.requests = {
+				...this.requests,
+				error: {
+					message: refusal ?? '',
+					key:
+						sourceNumber == null
+							? undefined
+							: { frameId, sourceNumber, documentVersion: frame.documentVersion },
+				},
+			};
+			return true;
+		}
+		this.#clearRepick();
+		this.requests = enqueueEdit(this.requests, {
+			key: { frameId, sourceNumber, documentVersion: frame.documentVersion },
+			field: 'move',
+			tagName: pick.tagName,
+			direction,
+			label: elementLabel(pick),
+		});
 		this.#pump();
 		return true;
 	};
@@ -507,14 +557,14 @@ export class EditState {
 		}
 	};
 
-	// Undo of the latest delete (adopted): re-pick the restored element on the next cd:ready. Redo
-	// of it: flash the frame and bring it into view.
-	#deleteStepFeedback = (
+	// Undo of the latest delete or move (adopted): re-pick the element at its old number on the
+	// next cd:ready. Redo of it: flash the frame and bring it into view.
+	#structuralStepFeedback = (
 		done: { frameId: string; step: HistoryStep; baseHash: string },
 		hash: string,
 		adopted: boolean,
 	): void => {
-		const last = this.#lastDelete;
+		const last = this.#lastStructural;
 		if (last?.frameId !== done.frameId) {
 			return;
 		}
@@ -525,6 +575,48 @@ export class EditState {
 			if (!this.#canvas.frameInView(done.frameId)) {
 				this.#canvas.revealFrame(done.frameId);
 			}
+		}
+	};
+
+	// A written move reloads the frame (both ranges' numbers shifted) and re-picks the element by its
+	// new number; any other pick in that frame holds an old number until the reload drops it, so it
+	// is cleared now (F-449). Same bytes (identical siblings): no reload; the pick follows to the
+	// twin at `movedTo`, so the next press moves on (F-450).
+	// ponytail: not adopted (a newer post won and already reloaded the frame), the file moved but
+	// the selection is lost. Upgrade path: re-pick against the newer document's numbers.
+	#moveDone = (
+		done: NonNullable<ReturnType<typeof answerEdit>['moveDone']>,
+		hash: string,
+		adopted: boolean,
+	): void => {
+		const { frameId, sourceNumber, movedTo, baseHash, direction, label } = done;
+		const pick = this.#picker.picking.pick;
+		const ownPick =
+			pick === undefined || (pick.frameId === frameId && pick.edit?.sourceNumber === sourceNumber);
+		if (adopted && hash !== baseHash) {
+			const iframe = this.#canvas.iframes.get(frameId);
+			const hadFocus = iframe !== undefined && document.activeElement === iframe;
+			this.#canvas.reloadFrame(frameId);
+			this.#clearFramePick(frameId);
+			if (ownPick && movedTo !== undefined) {
+				this.#pendingRepick = { frameId, sourceNumber: movedTo, hash };
+			}
+			this.#lastStructural = { frameId, sourceNumber, baseHash, hash };
+			// The new document keeps keyboard focus for the next press, as a delete's frame does.
+			if (hadFocus) {
+				iframe.focus();
+			}
+		} else if (adopted && pick !== undefined && ownPick && movedTo !== undefined) {
+			this.#canvas.sendToFrame(frameId, { type: 'cd:pick-source', sourceNumber: movedTo });
+			this.#pendingPan = { frameId, sourceNumber: movedTo };
+		}
+		this.#announce(moveAnnouncement({ label, direction }));
+	};
+
+	// A kept pick in a frame about to reload carries pre-edit numbers: drop it.
+	#clearFramePick = (frameId: string): void => {
+		if (this.#picker.picking.pick?.frameId === frameId) {
+			this.#picker.clearPick();
 		}
 	};
 
@@ -549,24 +641,30 @@ export class EditState {
 				// Written either way; when a newer post won, it already reloaded the frame.
 				if (adopted) {
 					this.#canvas.reloadFrame(step.stepDone.frameId);
+					// A kept pick holds pre-step numbers until cd:ready (F-458, as F-449).
+					this.#clearFramePick(step.stepDone.frameId);
 				}
 				const verb = step.stepDone.step === 'undo' ? 'Undone' : 'Redone';
 				this.#announce(`${verb} in ${frameLabel(this.#canvas.frames, step.stepDone.frameId)}.`);
-				this.#deleteStepFeedback(step.stepDone, answer.hash, adopted);
+				this.#structuralStepFeedback(step.stepDone, answer.hash, adopted);
 			}
 			if (step.deleteDone !== undefined) {
 				// The live DOM still holds the element and every later number is one too high; when
 				// a newer post won, it already reloaded the frame.
 				if (adopted) {
 					this.#canvas.reloadFrame(answer.frameId);
+					this.#clearFramePick(answer.frameId);
 				}
 				const { frameId, sourceNumber, baseHash, label, lostComments } = step.deleteDone;
-				this.#lastDelete = { frameId, sourceNumber, baseHash, hash: answer.hash };
+				this.#lastStructural = { frameId, sourceNumber, baseHash, hash: answer.hash };
 				this.deleteToast = {
 					frameId,
 					hash: answer.hash,
 					text: deleteToastText({ label, lostComments }),
 				};
+			}
+			if (step.moveDone !== undefined) {
+				this.#moveDone(step.moveDone, answer.hash, adopted);
 			}
 		}
 		for (const frameId of step.reloadFrameIds) {

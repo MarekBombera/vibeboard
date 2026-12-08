@@ -368,3 +368,107 @@ test('a delete that would re-nest what follows is refused', () => {
 		ok('<div>\r\n  tail\r\n</div>'),
 	);
 });
+
+const move = (
+	html: string,
+	sourceNumber: number,
+	tagName: string,
+	direction: 'earlier' | 'later',
+): EditResult => edited(html, { sourceNumber, field: 'move', tagName, direction });
+
+const moved = (html: string, movedTo: number): EditResult => ({ ok: true, html, movedTo });
+
+test('a move swaps the element with its adjacent sibling; the gap between them stays', () => {
+	const hero = '<div class="hero">\n  <h1>Hi</h1>\n  <p>Text</p>\n  <button>Go</button>\n</div>';
+	assert.deepEqual(
+		move(hero, 2, 'p', 'earlier'),
+		moved('<div class="hero">\n  <p>Text</p>\n  <h1>Hi</h1>\n  <button>Go</button>\n</div>', 1),
+	);
+	assert.deepEqual(
+		move(hero, 2, 'P', 'later'),
+		moved('<div class="hero">\n  <h1>Hi</h1>\n  <button>Go</button>\n  <p>Text</p>\n</div>', 3),
+	);
+	assert.deepEqual(
+		move(hero, 3, 'button', 'earlier'),
+		moved('<div class="hero">\n  <h1>Hi</h1>\n  <button>Go</button>\n  <p>Text</p>\n</div>', 2),
+	);
+	assert.deepEqual(
+		move('<ul><li>a</li><!-- x --><li>b</li></ul>', 2, 'li', 'earlier'),
+		moved('<ul><li>b</li><!-- x --><li>a</li></ul>', 1),
+	);
+	assert.deepEqual(
+		move('<div>\r\n\t<p>a</p>\r\n\t<p>b</p>\r\n</div>', 2, 'p', 'earlier'),
+		moved('<div>\r\n\t<p>b</p>\r\n\t<p>a</p>\r\n</div>', 1),
+	);
+});
+
+test('a move carries the subtree; movedTo skips the numbers the neighbour holds', () => {
+	// section 1, h2 2, p 3, nav 4, a 5, a 6: section moves past nav and its two links.
+	assert.deepEqual(
+		move(
+			'<div><section><h2>A</h2><p>a</p></section>\n<nav><a>1</a><a>2</a></nav></div>',
+			1,
+			'section',
+			'later',
+		),
+		moved('<div><nav><a>1</a><a>2</a></nav>\n<section><h2>A</h2><p>a</p></section></div>', 4),
+	);
+});
+
+test('a move of void and self-closing foreign elements; identical siblings change no byte', () => {
+	assert.deepEqual(
+		move('<div><img src="a.png"><p>x</p></div>', 1, 'img', 'later'),
+		moved('<div><p>x</p><img src="a.png"></div>', 2),
+	);
+	assert.deepEqual(
+		move('<svg><rect width="1"/><circle r="1"></circle></svg>', 2, 'circle', 'earlier'),
+		moved('<svg><circle r="1"></circle><rect width="1"/></svg>', 1),
+	);
+	const twins = '<ul><li>a</li><li>a</li></ul>';
+	assert.deepEqual(move(twins, 1, 'li', 'later'), moved(twins, 2));
+});
+
+test('a move refuses no sibling, text, untagged or implied neighbours and bad targets', () => {
+	const hero = '<div class="hero">\n  <h1>Hi</h1>\n  <p>Text</p>\n  <button>Go</button>\n</div>';
+	assert.deepEqual(move(hero, 1, 'h1', 'earlier'), refused('no-sibling'));
+	assert.deepEqual(move(hero, 3, 'button', 'later'), refused('no-sibling'));
+	assert.deepEqual(
+		move('<p><span>a</span> and <span>b</span></p>', 1, 'span', 'later'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(
+		move('<div><p>a</p><script>x()</script></div>', 1, 'p', 'later'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(
+		move('<svg><rect/><text>t</text></svg>', 1, 'rect', 'later'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(move('<ul><li>a<li>b</ul>', 1, 'li', 'later'), refused('not-movable'));
+	assert.deepEqual(move('<ul><li>a</li><li>b</ul>', 1, 'li', 'later'), refused('not-movable'));
+	// parse5 foster-parents the p before the table, inside the table's range.
+	const foster = '<div><table><tr><td>x</td></tr><p>y</p></table></div>';
+	assert.deepEqual(move(foster, 4, 'p', 'later'), refused('not-movable'));
+	const page = '<html><head><title>t</title></head><body><p>a</p></body></html>';
+	assert.deepEqual(move(page, 2, 'body', 'later'), refused('not-movable'));
+	assert.deepEqual(move('<div><p>a</p><p>b</p></div>', 1, 'span', 'later'), refused('not-movable'));
+	assert.deepEqual(move('<p>a</p>', 9, 'p', 'later'), refused('not-movable'));
+	assert.deepEqual(move('<p><b>x</p><p>y</p>', 1, 'b', 'later'), refused('not-movable'));
+	for (const edit of [
+		{ sourceNumber: 1, field: 'move', tagName: 'p', direction: 'up' },
+		{ sourceNumber: 1, field: 'move', direction: 'later' },
+	]) {
+		assert.deepEqual(
+			edited('<div><p>a</p><p>b</p></div>', edit as unknown as ArtboardEdit),
+			refused('invalid-value'),
+		);
+	}
+});
+
+test('moving the span earlier re-wraps the em in a rebuilt b', () => {
+	// The swap gives <div><span><b>bold</span>\n<em>e</em></div>: the open b is rebuilt around em.
+	assert.deepEqual(
+		move('<div><em>e</em>\n<span><b>bold</span></div>', 2, 'span', 'earlier'),
+		refused('not-movable'),
+	);
+});

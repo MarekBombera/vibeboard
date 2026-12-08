@@ -166,7 +166,7 @@ test('the sheet lists every keyed row exactly once', () => {
 test('hintRows: the Edit pick hint, else empty', () => {
 	assert.equal(
 		hintRows({ mode: 'edit', hasPick: true }),
-		'↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete',
+		'↑↓ parent / child · ←→ sibling · Esc deselect · ⌫ delete · Alt+↑↓ move',
 	);
 	assert.equal(hintRows({ mode: 'edit', hasPick: false }), '');
 	assert.equal(hintRows({ mode: 'comment', hasPick: true }), '');
@@ -287,4 +287,40 @@ test('13m: skipping rows that do not apply changes no match but the Backspace / 
 			}
 		}
 	}
+});
+
+test('13n1: Alt+↑ / Alt+↓ on a stop move the element with an Edit pick, else nothing', () => {
+	const rows = [
+		['ArrowUp', 'element-move-earlier'],
+		['ArrowDown', 'element-move-later'],
+	] as const;
+	for (const [key, id] of rows) {
+		assert.equal(match({ key, altKey: true, zone: 'frame-stop', hasEditPick: true }), id);
+		assert.equal(match({ key, altKey: true, zone: 'frame-stop' }), undefined);
+		assert.equal(match({ key, altKey: true, hasEditPick: true }), undefined);
+		assert.equal(match({ key, altKey: true, zone: 'overlay', hasEditPick: true }), undefined);
+		assert.equal(
+			match({ key, altKey: true, zone: 'frame-stop', hasEditPick: true, repeat: true }),
+			undefined,
+		);
+		// The table-driven "only the shared pair changed" test above covers these rows too.
+		assert.ok(SHORTCUTS.some((row) => row.id === id && row.keys.length === 1));
+	}
+	const selection = sheetGroups('other').find((group) => group.group === 'Selection');
+	assert.deepEqual(
+		selection?.rows.filter((row) => row.id.startsWith('element-move')),
+		[
+			{
+				id: 'element-move-earlier',
+				keys: ['Alt+↑'],
+				label: 'Move the selected element earlier (Edit)',
+			},
+			{
+				id: 'element-move-later',
+				keys: ['Alt+↓'],
+				label: 'Move the selected element later (Edit)',
+			},
+		],
+	);
+	assert.match(hintRows({ mode: 'edit', hasPick: true }), /Alt\+↑↓ move/u);
 });

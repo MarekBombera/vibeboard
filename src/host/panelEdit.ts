@@ -48,12 +48,14 @@ const postEdited = ({
 	written,
 	ports,
 	lostComments,
+	movedTo,
 }: {
 	requestId: string;
 	page: PageLocation;
 	written: { artboardId: string; hash: string; generation: number; html: string };
 	ports: PanelPorts;
 	lostComments?: number | undefined;
+	movedTo?: number | undefined;
 }): void => {
 	const posted = panelFrameHtml({
 		workspaceRoot: page.workspaceRoot,
@@ -73,6 +75,7 @@ const postEdited = ({
 		html: posted.html,
 		...historyFlags({ pageId: page.pageId, frameId: written.artboardId }),
 		...(lostComments === undefined ? {} : { lostComments }),
+		...(movedTo === undefined ? {} : { movedTo }),
 	});
 };
 
@@ -175,6 +178,8 @@ export const answerEditRequest = async ({
 				isDelete && commentsFile !== undefined && edited.html !== edited.baseHtml
 					? deletedCommentCount({ page, edited, sourceNumber: edit.sourceNumber, commentsFile })
 					: undefined,
+			// Only a move's result carries it, written or same bytes.
+			movedTo: edited.movedTo,
 		});
 	} catch (error: unknown) {
 		refuse(editRequestErrorMessage(error, 'edit'), error);

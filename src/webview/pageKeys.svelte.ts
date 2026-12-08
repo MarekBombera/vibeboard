@@ -177,6 +177,8 @@ export class PageKeys {
 		// takes a forwarded delete only over the frame's key port, from a real key (runtime.ts
 		// key channel, hostBridge.svelte.ts).
 		'element-delete': (from) => from !== undefined && this.#edit.handleDelete(from),
+		'element-move-earlier': (from) => from !== undefined && this.#edit.handleMove(from, 'earlier'),
+		'element-move-later': (from) => from !== undefined && this.#edit.handleMove(from, 'later'),
 	};
 
 	#isAction = (id: ShortcutId | undefined): id is ActionId =>

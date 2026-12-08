@@ -3,6 +3,7 @@
 	import { MAX_EDIT_TEXT_CHARS } from '../disk/layout';
 	import type { ChromePick } from './commentPick';
 	import type { EditField } from './editRequests';
+	import type { MoveDirection } from './elementMove';
 	import { type EditDraft, fieldValue, swatchValue, textMaxLength } from './editDrafts';
 	import {
 		type ContentView,
@@ -50,6 +51,8 @@
 		onRedo: () => void;
 		// 13m: delete the picked element.
 		onDelete: () => void;
+		// 13n1: move the picked element past its adjacent element sibling.
+		onMove: (direction: MoveDirection) => void;
 		platform: Platform;
 		// Its fitted width, effective max and resize callbacks (panelWidths.svelte.ts).
 		resize: HandleProps;
@@ -75,6 +78,7 @@
 		onUndo,
 		onRedo,
 		onDelete,
+		onMove,
 		platform,
 		resize,
 		onClose,
@@ -205,26 +209,46 @@
 				onclick={() => runIf(canRedo, onRedo)}
 			/>
 		</span>
-		<IconButton
-			icon="arrow-up"
-			label="Select parent element"
-			aria-disabled={pick === undefined}
-			onclick={() => runIf(pick !== undefined, onParent)}
-		/>
-		<IconButton
-			icon="arrow-down"
-			label="Select child element"
-			aria-disabled={pick === undefined}
-			onclick={() => runIf(pick !== undefined, onChild)}
-		/>
-		<IconButton
-			icon="trash"
-			label="Delete element"
-			title={shortcutTitle('Delete element', 'element-delete', platform)}
-			aria-keyshortcuts={ariaKeyshortcuts('element-delete', platform)}
-			aria-disabled={pick === undefined}
-			onclick={() => runIf(pick !== undefined, onDelete)}
-		/>
+		<span class="group">
+			<IconButton
+				icon="arrow-up"
+				label="Select parent element"
+				aria-disabled={pick === undefined}
+				onclick={() => runIf(pick !== undefined, onParent)}
+			/>
+			<IconButton
+				icon="arrow-down"
+				label="Select child element"
+				aria-disabled={pick === undefined}
+				onclick={() => runIf(pick !== undefined, onChild)}
+			/>
+		</span>
+		<span class="group">
+			<IconButton
+				icon="move-earlier"
+				label="Move earlier"
+				title={shortcutTitle('Move earlier', 'element-move-earlier', platform)}
+				aria-keyshortcuts={ariaKeyshortcuts('element-move-earlier', platform)}
+				aria-disabled={pick === undefined}
+				onclick={() => runIf(pick !== undefined, () => onMove('earlier'))}
+			/>
+			<IconButton
+				icon="move-later"
+				label="Move later"
+				title={shortcutTitle('Move later', 'element-move-later', platform)}
+				aria-keyshortcuts={ariaKeyshortcuts('element-move-later', platform)}
+				aria-disabled={pick === undefined}
+				onclick={() => runIf(pick !== undefined, () => onMove('later'))}
+			/>
+			<IconButton
+				icon="trash"
+				label="Delete element"
+				title={shortcutTitle('Delete element', 'element-delete', platform)}
+				aria-keyshortcuts={ariaKeyshortcuts('element-delete', platform)}
+				aria-disabled={pick === undefined}
+				onclick={() => runIf(pick !== undefined, onDelete)}
+			/>
+		</span>
 	</span>
 {/snippet}
 
@@ -402,11 +426,14 @@
 		text-transform: uppercase;
 	}
 	.steps,
-	.history {
+	.history,
+	.group {
 		display: inline-flex;
 		gap: var(--cd-space-2);
 	}
-	.history {
+	/* One row under the title (PanelHeader), groups split by a divider: history, select, change. */
+	.history,
+	.group:not(:last-child) {
 		margin-inline-end: var(--cd-space-4);
 		padding-inline-end: var(--cd-space-4);
 		border-inline-end: 1px solid var(--cd-divider);

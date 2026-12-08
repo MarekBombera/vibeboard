@@ -175,6 +175,14 @@ const artboardEditDeleteSchema = z.strictObject({
 	tagName: tagNameString,
 });
 
+// Move the whole element past its adjacent element sibling; tagName as for a delete.
+const artboardEditMoveSchema = z.strictObject({
+	...artboardEditShape,
+	field: z.literal('move'),
+	tagName: tagNameString,
+	direction: z.enum(['earlier', 'later']),
+});
+
 // Undo or redo the panel's own last write to the frame. The host writes only bytes it holds, so
 // nothing else crosses this boundary; the frame id charset is the disk lib's. Answered once:
 // artboard:edited or ui:error { requestId }.
@@ -276,4 +284,5 @@ export const chromeMessageSchema = z.union([
 	artboardEditTextSchema,
 	artboardEditStylesSchema,
 	artboardEditDeleteSchema,
+	artboardEditMoveSchema,
 ]);

@@ -18,6 +18,7 @@ import {
 	postToChrome,
 } from './frameMessages';
 import { describeEditTarget, hasOtherContent } from './editTarget';
+import { frameForwardId } from './forwardKeys';
 import { stepToChild, stepToParent, stepToSibling } from './pickPath';
 import {
 	clipRect,
@@ -30,6 +31,16 @@ import {
 import { describeContent, describeElement, type PickDescription } from './selector';
 
 type Described = PickDescription & Pick<FramePickMessage, 'edit'>;
+
+// A key typed into a design's own field: never forwarded. composedPath, so an input inside a
+// shadow root counts as editable too.
+export const isEditableOrigin = (event: Event): boolean => {
+	const origin = event.composedPath()[0];
+	return (
+		origin instanceof HTMLElement &&
+		(origin.isContentEditable || origin.matches('input, textarea, select'))
+	);
+};
 
 const isRoot = (element: Element): boolean =>
 	element.localName === 'html' || element.localName === 'body';
@@ -363,6 +374,14 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 		}
 		if (event instanceof KeyboardEvent && !BLOCKED_KEYS.has(event.key)) {
 			return;
+		}
+		// 13n1: Alt+↑ / Alt+↓ in Edit pass on to the runtime's forward listener, which blocks them
+		// itself. A held one or one typed in a design field stays blocked here.
+		if (event instanceof KeyboardEvent && mode === 'edit' && !isEditableOrigin(event)) {
+			const id = frameForwardId(event, 'edit');
+			if (id === 'element-move-earlier' || id === 'element-move-later') {
+				return;
+			}
 		}
 		event.preventDefault();
 		event.stopImmediatePropagation();

@@ -124,6 +124,8 @@ const REFUSAL_REASONS: Record<EditRefusedReason, true> = {
 	'unsupported-style': true,
 	'too-large': true,
 	'not-removable': true,
+	'not-movable': true,
+	'no-sibling': true,
 };
 
 test('the disk copy a person sees never says artboard', () => {

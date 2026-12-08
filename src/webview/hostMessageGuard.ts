@@ -189,6 +189,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		canRedo: z.boolean(),
 		// Only on a written delete: open comments that targeted the element or something inside it.
 		lostComments: z.optional(z.int().check(z.gte(0))),
+		// Only on a successful move (same bytes included): the element's number in the new document.
+		movedTo: z.optional(z.int().check(z.gte(0))),
 	}),
 ]);
 

@@ -12,6 +12,7 @@
 	import { agentWorkSuffix, type FrameWork } from './agentWork';
 	import type { StageFrame } from './canvasFrames';
 	import type { CanvasState } from './canvasState.svelte';
+	import type { MoveDirection } from './elementMove';
 	import type { FrameMode, FrameRect } from './frame/frameMessages';
 	import { revealOffset, type StageFrameGesture, type StageWheel } from './frameGesture';
 	import { ariaKeyshortcuts, hintRows, matchShortcut, type Platform } from './shortcuts';
@@ -42,6 +43,7 @@
 		onFrameDelete: (id: string) => void;
 		// 13m: Backspace / Delete on a stop with an Edit pick. False: no pick in that frame.
 		onElementDelete: (id: string) => boolean;
+		onElementMove: (id: string, direction: MoveDirection) => boolean;
 		mode: FrameMode;
 		// The stage's one tab stop (CanvasState.stopId).
 		stopId: string | undefined;
@@ -92,6 +94,7 @@
 		onRenameCancel,
 		onFrameDelete,
 		onElementDelete,
+		onElementMove,
 		mode,
 		stopId,
 		hasPick,
@@ -123,7 +126,15 @@
 	const labelShortcuts = $derived(
 		ariaKeyshortcuts(
 			// frame-delete's Backspace / Delete also name element-delete (13m): listed once.
-			['frame-enter', 'frame-nudge', 'frame-width', 'frame-rename', 'frame-delete'],
+			[
+				'frame-enter',
+				'frame-nudge',
+				'frame-width',
+				'frame-rename',
+				'frame-delete',
+				'element-move-earlier',
+				'element-move-later',
+			],
 			platform,
 		),
 	);
@@ -257,6 +268,11 @@
 			event.preventDefault();
 			onFrameDelete(id);
 		} else if (row === 'element-delete' && onElementDelete(id)) {
+			event.preventDefault();
+		} else if (
+			(row === 'element-move-earlier' || row === 'element-move-later') &&
+			onElementMove(id, row === 'element-move-earlier' ? 'earlier' : 'later')
+		) {
 			event.preventDefault();
 		}
 	};
