@@ -9,5 +9,18 @@
         "repo": "sveltejs/ai-tools"
       }
     }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git -C * push*)",
+      "Bash(gh pr merge*)",
+      "Bash(*publish:openvsx*)",
+      "Bash(*ovsx publish*)"
+    ]
   }
 }

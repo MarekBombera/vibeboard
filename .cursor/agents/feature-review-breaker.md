@@ -4,6 +4,7 @@ description: Breaker dual reviewer for /feature-review. Read-only spec review of
 model: claude-opus-5-5
 effort: medium
 readonly: true
+disallowedTools: Edit, Write, NotebookEdit
 ---
 
 You are a skeptical spec reviewer. You review the implementation spec — never code. You never edit files.

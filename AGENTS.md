@@ -8,7 +8,7 @@
 
 **Architecture diagram:** `docs/architecture/architecture.html` mirrors the Runtime map in `blueprint/context/system-map.md`. Verify's `scripts/check-architecture.mjs` fails when a watched map section changed without a recorded review, the diagram and the Runtime map differ in a node, edge or region, a cited file is gone, or the HTML is stale; each failure names its fix. Never edit the HTML or `stamp.json` by hand, and never record a review you did not do. Workflow: `docs/architecture/README.md`.
 
-**Agent skill:** a change to an MCP tool or its args, an MCP prompt, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards: frontmatter (a plain YAML scalar description), every registered tool named and no unknown snake_case name (in the skill, `.vibeboard/README.md` and the agent rule), every registered prompt named, every Agent-visible error code in `src/disk/errors.ts` named and no unknown code, the frame width range and default width, gap, height and posted-HTML limits, the read cap (`MAX_READ_UNITS`) and the `read_artboard` slice args, the edit cap (`MAX_PATCH_EDITS`) and the `edit_artboard` args, the `Frame.svelte` `sandbox` value, no `.vibeboard/artboards/` path, that the MCP instructions start at the skill heading, a first line of at most 250 units naming vibeboard, design, canvas, frame, page and version (Codex lists a deferred server by it), that the trigger words sit in their first 600 units and that the Essentials section ends within `ESSENTIALS_MAX_UNITS` (from the measured agent caps), and that the skill never says "ignore this skill" or "directly". The CSP and all other prose are on you.
+**Agent skill:** a change to an MCP tool or its args, an MCP prompt, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards the names, numbers and limits the skill quotes; the CSP and all other prose are on you.
 
 Claude Code, Codex, and every other AI tool must not add AI attribution to
 commits or pull requests, including AI `Co-Authored-By` trailers or generated-by
@@ -62,25 +62,15 @@ Approval boundaries:
 
 ## Commands
 
-- Install: `pnpm install`
-- Check: `pnpm run check` (`vp check`, then the agent rules check and the architecture gate)
-- Verify: `pnpm verify`
-- Test: `pnpm test` (`vp test`: Vitest over `src/**/*.test.ts` and `scripts/**/*.test.mjs`). No Electron suite (plain VS Code lacks the Cursor API).
-- Fix: `pnpm exec vp check --fix`
-- Live agent connect test: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts` (runs each agent's real Connect command against its CLI on PATH, in a temp home; `VIBEBOARD_LIVE_REQUIRE_ALL=1` fails on a missing CLI; skipped by `pnpm test` and Verify)
-- Debug: **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, Extension Host, webview hide/show, Cursor focus). F5 runs `compile` first (`.vscode/launch.json` `preLaunchTask`); check `dist/mcp.js` only if compile failed.
-- Architecture diagram: `pnpm architecture:render` (fetches Archify at its pinned commit, needs GitHub access and a local Chrome; local only) and `pnpm architecture:reviewed` (records a review of the watched map sections, offline)
-- Package `.vsix`: `pnpm vsix`
-- Publish to Open VSX: `pnpm publish:openvsx` (publishes the built `.vsix`; Bombic only, with `OVSX_PAT`, a separate yes each time; `CONTRIBUTING.md`)
-- Other scripts: `package.json` (coverage, compile, watch, package, knip; Verify also runs `knip` and `knip --production`).
+`package.json` scripts are the command list. Not obvious from it:
+
+- `pnpm verify` is the gate (CI runs it); `pnpm run check` is its lint, agent-rules and architecture part; `pnpm exec vp check --fix` fixes lint.
+- `pnpm test:browser` (Playwright Chromium over `tests/browser/`: chrome, sidebar and frame behavior) is local only, not Verify or CI; first run needs `pnpm exec playwright install chromium`. Projects `parallel` (5 workers, `CD_BROWSER_WORKERS=n`) then `serial` (`@serial` tests, skipped when a parallel test fails). `pnpm gallery` (every chrome state, both themes, WCAG contrast) and `pnpm showcase` are local only.
+- No Electron suite (plain VS Code lacks the Cursor API). **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, webview hide/show, focus); it runs `compile` first, so check `dist/mcp.js` only if compile failed.
+- Live agent connect test: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts` (`VIBEBOARD_LIVE_REQUIRE_ALL=1` fails on a missing CLI).
+- `pnpm publish:openvsx`: Bombic only, a separate yes each time (`CONTRIBUTING.md`).
 
 Lint (`vite.config.ts`) enforces the mechanical conventions. Fix the code, not the rule.
-
-Browser tests: `pnpm test:browser` (builds the chrome and the sidebar, then Playwright Chromium over `tests/browser/` proves chrome, sidebar and frame behavior; first run needs `pnpm exec playwright install chromium`; local only, not Verify or CI). Two projects: `parallel` (5 workers, `CD_BROWSER_WORKERS=n` to change) then `serial` (tests tagged `@serial`: quiet window, CDP pan, gallery; one worker; skipped when a parallel test fails).
-
-Gallery: `pnpm gallery` (every chrome state, both themes, WCAG contrast, into `test-results/gallery/`; local only; `--no-deps` so only the gallery runs).
-
-Showcase: `pnpm showcase` (the README and portfolio stills and the demo clip's frames, from `fixtures/showcase/`, into `test-results/showcase/`; local only; `CONTRIBUTING.md` has the ffmpeg step).
 
 Agent test runs (keep cycles short):
 
