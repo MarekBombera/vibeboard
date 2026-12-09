@@ -13,10 +13,12 @@ import * as toolNames from '../../mcp/toolNames';
 import type { ChromeMessage, HostMessage } from '../hostMessages';
 import type { ChromeFrameMessage, FrameMessage } from './frameMessages';
 import {
+	DROP_RELEASE_MESSAGE,
 	EDIT_APPLY_MESSAGE,
 	FRAME_ANCHORS_MESSAGE,
 	FRAME_MODE_MESSAGE,
 	FRAME_PICK_MESSAGE,
+	FRAME_ZOOM_MESSAGE,
 	PICK_CHILD_MESSAGE,
 	PICK_FIRST_MESSAGE,
 	PICK_PARENT_MESSAGE,
@@ -83,6 +85,13 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 		parseChromeFrameMessage({ type: PAN_RELEASE_MESSAGE, screenX: 4, screenY: -2.5, extra: 1 }),
 		{ type: PAN_RELEASE_MESSAGE, screenX: 4, screenY: -2.5 },
 	);
+	assert.deepEqual(parseChromeFrameMessage({ type: DROP_RELEASE_MESSAGE, extra: 1 }), {
+		type: DROP_RELEASE_MESSAGE,
+	});
+	assert.deepEqual(parseChromeFrameMessage({ type: FRAME_ZOOM_MESSAGE, zoom: 0.25 }), {
+		type: FRAME_ZOOM_MESSAGE,
+		zoom: 0.25,
+	});
 	for (const value of [
 		null,
 		'cd:mode',
@@ -90,6 +99,11 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 		{ type: PAN_RELEASE_MESSAGE, screenX: 0 },
 		{ type: FRAME_MODE_MESSAGE, mode: 'Edit' },
 		{ type: FRAME_MODE_MESSAGE },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: 0 },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: -0.5 },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: Number.NaN },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: Number.POSITIVE_INFINITY },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: 1, extra: 1 },
 		{ type: FRAME_PICK_MESSAGE },
 		{ type: 'cd:anchors' },
 	]) {
@@ -274,6 +288,8 @@ const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
 	'cd:hover': true,
 	'cd:pick': true,
 	'cd:key': true,
+	'cd:drop-indicator': true,
+	'cd:drop': true,
 	'cd:anchor-rects': true,
 };
 const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
@@ -286,6 +302,8 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,
 	'cd:pan-release': true,
+	'cd:drop-release': true,
+	'cd:zoom': true,
 };
 
 const runtimeMapSection = (): string => {

@@ -13,6 +13,7 @@ import {
 import { frameForwardId, PORT_ONLY_KEYS } from './forwardKeys';
 import { installMiddlePan } from './middlePan';
 import { installPinAnchors } from './pinAnchors';
+import { installStageZoom } from './stageZoom';
 
 // Runs in each artboard iframe ahead of every artboard script: `parent` is a replaceable global, so
 // it is captured first.
@@ -132,20 +133,30 @@ window.addEventListener(
 );
 
 // Before comment picking: its capture listeners stop presses in Edit and Comment.
+installStageZoom(host);
 installMiddlePan(host);
+
+// 13m: the keys only a person may send (PORT_ONLY_KEYS) and a trusted drag's cd:drop (13n2) go
+// over this channel, not window postMessage, which a design's script can forge. port2 travels with
+// this load's cd:ready, posted before any design script runs, with this document's URL; port1 stays
+// in this closure, behind sendTrusted. The chrome takes the port only from the cd:ready whose URL is
+// the blob it just loaded (F-447).
+// ponytail: a design that rewrites the frame's own built-ins (Event, MessagePort or KeyboardEvent
+// prototypes) can still recast a real key. Upgrade path: capture those primitives at start.
+const keyChannel = new MessageChannel();
+
+const sendTrusted = (message: FrameMessage): void => {
+	keyChannel.port1.postMessage(message);
+};
 
 // A new document starts in the mode the panel stamped, not Interact until chrome's cd:mode answers
 // cd:ready (F-383); a design script cannot change it, it runs after this one.
 const stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
-const frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : 'interact');
-
-// 13m: the keys only a person may send (PORT_ONLY_KEYS) go over this channel, not window
-// postMessage, which a design's script can forge. port2 travels with this load's cd:ready, posted
-// before any design script runs, with this document's URL; port1 stays in this closure. The chrome
-// takes the port only from the cd:ready whose URL is the blob it just loaded (F-447).
-// ponytail: a design that rewrites the frame's own built-ins (Event, MessagePort or KeyboardEvent
-// prototypes) can still recast a real key. Upgrade path: capture those primitives at start.
-const keyChannel = new MessageChannel();
+const frameMode = installCommentPicking(
+	host,
+	isFrameMode(stampedMode) ? stampedMode : 'interact',
+	sendTrusted,
+);
 
 // A key table row pressed with focus in the frame reaches the chrome as cd:key (its row id), only
 // the rows the frame's current mode forwards; the chrome decides. In Interact nothing is prevented
@@ -168,7 +179,7 @@ window.addEventListener(
 		// 13m, 13n1: a delete or move only from a real key, only over the key channel.
 		if (PORT_ONLY_KEYS.has(id)) {
 			if (event.isTrusted) {
-				keyChannel.port1.postMessage({ type: FRAME_KEY_MESSAGE, key: id });
+				sendTrusted({ type: FRAME_KEY_MESSAGE, key: id });
 			}
 			return;
 		}

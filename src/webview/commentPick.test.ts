@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
 import {
+	applyDropMessage,
 	applyPickMessage,
 	type ChromePick,
 	chooseMode,
@@ -47,6 +48,7 @@ const commenting = (overrides: Partial<CommentPickState> = {}): CommentPickState
 	mode: 'comment',
 	hover: undefined,
 	pick: undefined,
+	drop: undefined,
 	...overrides,
 });
 
@@ -206,7 +208,12 @@ test('a re-post keeps the pick sequence, so the toolbar does not re-announce it'
 
 test('choosing a mode forgets hover and pick and tells every frame', () => {
 	const step = chooseMode({ mode: 'edit', frameIds: ['a', 'b'] });
-	assert.deepEqual(step.state, { mode: 'edit', hover: undefined, pick: undefined });
+	assert.deepEqual(step.state, {
+		mode: 'edit',
+		hover: undefined,
+		pick: undefined,
+		drop: undefined,
+	});
 	assert.deepEqual(step.sends, [
 		{ frameId: 'a', message: { type: 'cd:mode', mode: 'edit' } },
 		{ frameId: 'b', message: { type: 'cd:mode', mode: 'edit' } },
@@ -228,7 +235,12 @@ test('pressing the active mode returns to Interact; any other press chooses that
 test('frames leaving the stage take their hover and pick; an empty stage leaves Comment or Edit mode', () => {
 	const state = commenting({ hover: { frameId: 'gone', rect }, pick: pickIn('kept') });
 	const kept = keepLiveFrames({ state, liveFrameIds: new Set(['kept']) });
-	assert.deepEqual(kept, { mode: 'comment', hover: undefined, pick: pickIn('kept') });
+	assert.deepEqual(kept, {
+		mode: 'comment',
+		hover: undefined,
+		pick: pickIn('kept'),
+		drop: undefined,
+	});
 	assert.deepEqual(keepLiveFrames({ state, liveFrameIds: new Set() }), INITIAL_COMMENT_PICK);
 	assert.deepEqual(
 		keepLiveFrames({ state: commenting({ mode: 'edit' }), liveFrameIds: new Set() }),
@@ -242,4 +254,71 @@ test('clearPick drops the pick and resets only the picked frame', () => {
 	assert.deepEqual(step.state.hover, { frameId: 'b', rect });
 	assert.deepEqual(step.sends, [{ frameId: 'a', message: { type: 'cd:mode', mode: 'comment' } }]);
 	assert.deepEqual(clearPick(commenting()).sends, []);
+});
+
+test('13n2: the drop line is set in Edit mode and cleared by each rule', () => {
+	const editing = commenting({ mode: 'edit' });
+	const indicator = (line: typeof rect | null) =>
+		({ type: 'cd:drop-indicator', rect: line, refused: false }) as const;
+	const shown = applyDropMessage({ state: editing, frameId: 'a', message: indicator(rect) });
+	assert.deepEqual(shown.drop, { frameId: 'a', rect });
+	// Not outside Edit mode.
+	for (const mode of ['interact', 'comment'] as const) {
+		const other = commenting({ mode });
+		assert.equal(applyDropMessage({ state: other, frameId: 'a', message: indicator(rect) }), other);
+	}
+	// A null rect clears that frame's line only.
+	assert.equal(
+		applyDropMessage({ state: shown, frameId: 'a', message: indicator(null) }).drop,
+		undefined,
+	);
+	assert.equal(applyDropMessage({ state: shown, frameId: 'b', message: indicator(null) }), shown);
+	// That frame's cd:drop clears it.
+	const drop = { type: 'cd:drop', sourceNumber: 3, targetNumber: 1, position: 'before' } as const;
+	assert.equal(applyDropMessage({ state: shown, frameId: 'a', message: drop }).drop, undefined);
+	assert.equal(applyDropMessage({ state: shown, frameId: 'b', message: drop }), shown);
+	// That frame's cd:ready, a mode change and the frame leaving clear it.
+	const ready = { type: 'cd:ready' } as const;
+	assert.equal(
+		applyPickMessage({ state: shown, frameId: 'a', message: ready }).state.drop,
+		undefined,
+	);
+	assert.deepEqual(
+		applyPickMessage({ state: shown, frameId: 'b', message: ready }).state.drop,
+		shown.drop,
+	);
+	assert.equal(chooseMode({ mode: 'interact', frameIds: ['a'] }).state.drop, undefined);
+	assert.equal(keepLiveFrames({ state: shown, liveFrameIds: new Set(['b']) }).drop, undefined);
+	assert.deepEqual(keepLiveFrames({ state: shown, liveFrameIds: new Set(['a']) }).drop, shown.drop);
+});
+
+test('F-481: an Edit hover from another frame ends the pick frame drag and clears the line', () => {
+	const dragging = commenting({
+		mode: 'edit',
+		pick: { ...pickIn('a'), edit },
+		drop: { frameId: 'a', rect },
+	});
+	for (const hoverRect of [rect, null]) {
+		const fromB = applyPickMessage({
+			state: dragging,
+			frameId: 'b',
+			message: { type: 'cd:hover', rect: hoverRect },
+		});
+		assert.deepEqual(fromB.sends, [{ frameId: 'a', message: { type: 'cd:drop-release' } }]);
+		assert.equal(fromB.state.drop, undefined);
+	}
+	// The pick's own frame, or Comment mode, sends nothing and keeps the line.
+	const fromA = applyPickMessage({
+		state: dragging,
+		frameId: 'a',
+		message: { type: 'cd:hover', rect },
+	});
+	assert.deepEqual(fromA.sends, []);
+	assert.deepEqual(fromA.state.drop, dragging.drop);
+	const comment = applyPickMessage({
+		state: commenting({ pick: pickIn('a') }),
+		frameId: 'b',
+		message: { type: 'cd:hover', rect },
+	});
+	assert.deepEqual(comment.sends, []);
 });

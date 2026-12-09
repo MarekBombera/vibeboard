@@ -1060,6 +1060,29 @@ test('a middle-button drag pans in Edit and Comment, over a frame, a title, a re
 	}
 });
 
+// 13n2 Step 7: inside the CSS-scaled iframe Chromium reports the client part of screenX / screenY
+// in frame px, so the frame converts with screenPoint (cd:zoom) before it posts cd:pan; the stage
+// moves by the hand's move at any zoom.
+for (const zoom of [0.25, 2]) {
+	test(`a middle drag over a frame at ${String(zoom * 100)} % moves the stage by the hand's move`, async ({
+		page,
+	}) => {
+		await openHarness(page, { savedView: { x: 400, y: 200, zoom } });
+		await postToChrome(page, canvasUpdated([frameA(), frameB()]));
+		await untilHeightReported(page, 'a');
+		const before = await frameBox(page, 'a');
+		await middleDrag(page, { x: before.x + 50, y: before.y + 50 });
+		await expect
+			.poll(async () => (await frameBox(page, 'a')).x)
+			.toBeCloseTo(before.x + MIDDLE_PAN.x, 0);
+		expectBoxNear(await frameBox(page, 'a'), {
+			...before,
+			x: before.x + MIDDLE_PAN.x,
+			y: before.y + MIDDLE_PAN.y,
+		});
+	});
+}
+
 // A chorded mouse button is a pointermove, so the second press comes from another pointer (touch).
 test("a second pointer pressed during a middle drag keeps that drag's middle defaults blocked", async ({
 	page,

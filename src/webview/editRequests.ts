@@ -171,7 +171,15 @@ export const nextSend = ({
 			'field' in commit && commit.field === 'delete'
 				? { ...base, field: 'delete', tagName: commit.tagName }
 				: 'field' in commit && commit.field === 'move'
-					? { ...base, field: 'move', tagName: commit.tagName, direction: commit.direction }
+					? 'direction' in commit
+						? { ...base, field: 'move', tagName: commit.tagName, direction: commit.direction }
+						: {
+								...base,
+								field: 'move',
+								tagName: commit.tagName,
+								targetNumber: commit.targetNumber,
+								position: commit.position,
+							}
 					: 'styles' in commit
 						? { ...base, styles: commit.styles }
 						: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
@@ -222,14 +230,14 @@ export type EditAnswerStep = {
 		  }
 		| undefined;
 	// Every adopted move answer (13n1), written or same bytes. `movedTo`: the element's number in
-	// the new document, when the host sent it.
+	// the new document, when the host sent it. `direction`: none for a drop (13n2).
 	moveDone:
 		| {
 				frameId: string;
 				sourceNumber: number;
 				movedTo: number | undefined;
 				baseHash: string;
-				direction: 'earlier' | 'later';
+				direction: 'earlier' | 'later' | undefined;
 				label: string;
 		  }
 		| undefined;
@@ -268,7 +276,7 @@ const moveDoneOf = (
 				sourceNumber: commit.key.sourceNumber,
 				movedTo,
 				baseHash: inFlight.baseHash,
-				direction: commit.direction,
+				direction: 'direction' in commit ? commit.direction : undefined,
 				label: commit.label,
 			};
 };

@@ -21,11 +21,15 @@ export const moveRefusal = (pick: {
 		: undefined;
 };
 
-// `label` from elementLabel: "Moved section.hero earlier."
+// 13n2: a drag refused because CSS decouples the visual order from the source order.
+export const DRAG_REFUSED_COPY =
+	"This element's place is set by its CSS, so it cannot be dragged. Use Move earlier or Move later.";
+
+// `label` from elementLabel: "Moved section.hero earlier."; a drop has no direction: "Moved p#intro."
 export const moveAnnouncement = ({
 	label,
 	direction,
 }: {
 	label: string;
-	direction: MoveDirection;
-}): string => `Moved ${label} ${direction}.`;
+	direction?: MoveDirection | undefined;
+}): string => (direction === undefined ? `Moved ${label}.` : `Moved ${label} ${direction}.`);

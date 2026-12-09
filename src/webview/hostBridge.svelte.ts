@@ -20,7 +20,7 @@ import {
 	type PageRequestMessage,
 	type StartAction,
 } from './hostMessages';
-import { isPortOnlyKey } from './elementDelete';
+import { isPortOnlyMessage } from './elementDelete';
 import { parseHostMessage, routeMessage } from './hostMessageGuard';
 import type { PanelWidths } from './panelWidths';
 import {
@@ -211,13 +211,13 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 };
 
 // 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
-// delete, move earlier, move later) on a MessagePort it transfers with its cd:ready, posted before
-// any design script runs, with its location.href. Frame.svelte arms the iframe with the blob URL
-// right before it sets src (dropping the old load's port); only a
-// cd:ready carrying that URL takes the arm and its port. The previous document (still live until
-// the new blob commits), a stale cd:ready from it, a second cd:ready in one load (a design that
-// replaced its document) and a load the chrome did not start (a blob: self-navigation) all carry
-// another URL or come after the arm is taken: their ports are ignored.
+// delete, move earlier, move later) and a trusted drag's cd:drop (13n2) on a MessagePort it
+// transfers with its cd:ready, posted before any design script runs, with its location.href.
+// Frame.svelte arms the iframe with the blob URL right before it sets src (dropping the old load's
+// port); only a cd:ready carrying that URL takes the arm and its port. The previous document
+// (still live until the new blob commits), a stale cd:ready from it, a second cd:ready in one load
+// (a design that replaced its document) and a load the chrome did not start (a blob:
+// self-navigation) all carry another URL or come after the arm is taken: their ports are ignored.
 const keyPortArms = new WeakMap<HTMLIFrameElement, string>();
 const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
 export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
@@ -258,7 +258,7 @@ export const connectHostBridge = ({
 			keyPorts.set(iframe, port);
 			port.onmessage = (portEvent): void => {
 				const message = parseFrameMessage(portEvent.data);
-				if (message !== undefined && isPortOnlyKey(message)) {
+				if (message !== undefined && isPortOnlyMessage(message)) {
 					onFrameMessage(frameId, message);
 				}
 			};
@@ -276,7 +276,7 @@ export const connectHostBridge = ({
 				// neighbour, 13m). Upgrade: a sampled reject count posted to the host log; a document id
 				// on frame messages.
 				const message = parseFrameMessage(event.data);
-				if (message === undefined || isPortOnlyKey(message)) {
+				if (message === undefined || isPortOnlyMessage(message)) {
 					return;
 				}
 				if (message.type === FRAME_READY_MESSAGE) {

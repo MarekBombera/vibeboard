@@ -185,3 +185,30 @@ inspectorState(
 		await session.shoot({ closeup: await boxOf(inspector(page)) });
 	},
 );
+inspectorState(
+	'drop-line',
+	'Edit mode, picked #padded mid-drag: the drop line on the h1 top edge (13n2), posted from inside the frame on the window path.',
+	async (session) => {
+		const { page } = session;
+		await openEditMode(session);
+		await pickToEdit(page, '#padded');
+		await (
+			await frameOf(page, 'edit')
+		).evaluate(() => {
+			const box = document.querySelector('#title')?.getBoundingClientRect();
+			if (box !== undefined) {
+				parent.postMessage(
+					{
+						type: 'cd:drop-indicator',
+						rect: { x: box.x, y: box.y, width: box.width, height: 0 },
+						refused: false,
+					},
+					'*',
+				);
+			}
+		});
+		await expect(page.locator('.overlay .drop')).toBeAttached();
+		await settle(page);
+		await session.shoot({ closeup: await boxOf(page.locator('[data-cd-frame-id="edit"]')) });
+	},
+);

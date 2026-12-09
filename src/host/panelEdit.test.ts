@@ -357,14 +357,14 @@ const DELETE_HTML =
 const DELETED_HTML = '<main>\n  <p>After</p>\n</main>\n';
 const SECTION_DELETE = { field: 'delete', tagName: 'section' };
 
-const buildDeleteWorkspace = async (): Promise<PageLocation> => {
+const buildDeleteWorkspace = async (html = DELETE_HTML): Promise<PageLocation> => {
 	await buildWorkspace(root);
 	const page = { workspaceRoot: root, pageId: PAGE_2 };
 	await rm(join(root, ...artboardHtmlPathSegments(PAGE_2, 'hero')));
 	await createArtboard({
 		page,
 		artboardId: 'hero',
-		html: DELETE_HTML,
+		html,
 		writeEnsurePanelMarker: false,
 	});
 	return page;
@@ -511,4 +511,30 @@ test('a stale or no-sibling move answers ui:error and writes nothing', async () 
 		},
 	]);
 	assert.deepEqual(await pageTree(PAGE_2), pageTwo);
+});
+
+const HERO_HTML = '<main>\n  <h1>Hi</h1>\n  <p>Text</p>\n  <button>Go</button>\n</main>\n';
+
+test('a target move writes exactly the rotated bytes, answers movedTo, and undo restores it', async () => {
+	await buildDeleteWorkspace(HERO_HTML);
+	// main 0, h1 1, p 2, button 3: the h1 lands after the button; the gaps keep their slots.
+	await sendEdit({ field: 'move', tagName: 'h1', targetNumber: 3, position: 'after' });
+	assert.equal(
+		await heroHtml(PAGE_2),
+		'<main>\n  <p>Text</p>\n  <button>Go</button>\n  <h1>Hi</h1>\n</main>\n',
+	);
+	assert.equal(answers()[0]?.type, 'artboard:edited');
+	assert.equal(answers()[0]?.movedTo, 3);
+	await answerHistoryRequest({
+		value: {
+			type: 'artboard:history',
+			requestId: 'undo-1',
+			pageId: PAGE_2,
+			frameId: 'hero',
+			step: 'undo',
+		},
+		ports,
+	});
+	assert.equal(await heroHtml(PAGE_2), HERO_HTML);
+	assert.equal(answers()[1]?.type, 'artboard:edited');
 });

@@ -36,7 +36,12 @@ import {
 	type PendingPan,
 	repickPanRect,
 } from './elementDelete';
-import { type MoveDirection, moveAnnouncement, moveRefusal } from './elementMove';
+import {
+	DRAG_REFUSED_COPY,
+	type MoveDirection,
+	moveAnnouncement,
+	moveRefusal,
+} from './elementMove';
 import { FRAME_TOAST_MS } from './frameActions';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
@@ -212,7 +217,51 @@ export class EditState {
 	// frame (the key is not handled). A press while a move or delete of the frame is in flight or
 	// waiting for its re-pick is ignored: against the old numbers it would end as "Not saved".
 	// Focus is not moved: the frame, stop or button keeps it for the next press.
-	handleMove = (frameId: string, direction: MoveDirection): boolean => {
+	handleMove = (frameId: string, direction: MoveDirection): boolean =>
+		this.#move(frameId, { direction });
+
+	// 13n2: a trusted drag's cd:drop (key port only) moves the pick to before or after the target.
+	// A drop for another element than the pick (the pick changed under the drag) is ignored.
+	// ponytail: as 13n1, a drop ignored while a structural edit is in flight is silent.
+	handleDrop = (
+		frameId: string,
+		drop: { sourceNumber: number; targetNumber: number; position: 'before' | 'after' },
+	): void => {
+		if (this.#picker.picking.pick?.edit?.sourceNumber === drop.sourceNumber) {
+			this.#move(frameId, { targetNumber: drop.targetNumber, position: drop.position });
+		}
+	};
+
+	// 13n2: the frame refused a drag (CSS sets the element's place): the copy goes to the inspector's
+	// error region, keyed to the pick as a move refusal is. A copy already showing wins: the window
+	// path is untrusted, so a forged refusal never hides a real "Not saved" (F-470).
+	// ponytail: a second refused drag sets the same text, which a screen reader may not announce
+	// again. Upgrade path: clear and re-set the region across a frame.
+	handleDragRefused = (frameId: string): void => {
+		const pick = this.#picker.picking.pick;
+		const frame = this.#canvas.frames.find((candidate) => candidate.id === frameId);
+		if (
+			this.#picker.picking.mode !== 'edit' ||
+			pick === undefined ||
+			pick.frameId !== frameId ||
+			frame?.kind !== 'iframe'
+		) {
+			return;
+		}
+		const sourceNumber = pick.edit?.sourceNumber;
+		this.requests = notSaved(this.requests, {
+			message: DRAG_REFUSED_COPY,
+			key:
+				sourceNumber == null
+					? undefined
+					: { frameId, sourceNumber, documentVersion: frame.documentVersion },
+		});
+	};
+
+	#move = (
+		frameId: string,
+		to: { direction: MoveDirection } | { targetNumber: number; position: 'before' | 'after' },
+	): boolean => {
 		const pick = this.#picker.picking.pick;
 		const frame = this.#canvas.frames.find((candidate) => candidate.id === frameId);
 		if (
@@ -246,7 +295,7 @@ export class EditState {
 			key: { frameId, sourceNumber, documentVersion: frame.documentVersion },
 			field: 'move',
 			tagName: pick.tagName,
-			direction,
+			...to,
 			label: elementLabel(pick),
 		});
 		this.#pump();

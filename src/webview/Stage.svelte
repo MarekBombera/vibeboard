@@ -53,6 +53,8 @@
 		hoverOutline: FrameRect | undefined;
 		pickOutline: FrameRect | undefined;
 		flashOutline: FrameRect | undefined;
+		// 13n2: the drag's drop line.
+		dropOutline: FrameRect | undefined;
 		// Frames the Agent added or changed that the user has not seen (13b title dot).
 		agentWork: ReadonlyMap<string, FrameWork>;
 		onWheel: (wheel: StageWheel) => void;
@@ -102,6 +104,7 @@
 		hoverOutline,
 		pickOutline,
 		flashOutline,
+		dropOutline,
 		agentWork,
 		onWheel,
 		onDragPan,
@@ -509,7 +512,7 @@
 			</div>
 		{/each}
 	</div>
-	<Overlay hover={hoverOutline} pick={pickOutline} flash={flashOutline} />
+	<Overlay hover={hoverOutline} pick={pickOutline} flash={flashOutline} drop={dropOutline} />
 	<!-- aria-hidden: the toolbar's live region already announces the mode. -->
 	{#if mode !== 'interact'}
 		{const hint = $derived(MODE_HINTS[mode])}

@@ -1,14 +1,20 @@
 // 13m element-delete rules (pure): what the chrome refuses before sending, the element's short
 // label, the toast text and when an undo's re-pick pans. EditState does the I/O.
 
-import { FRAME_KEY_MESSAGE, type FrameMessage, type FrameRect } from './frame/frameMessages';
+import {
+	FRAME_DROP_MESSAGE,
+	FRAME_KEY_MESSAGE,
+	type FrameMessage,
+	type FrameRect,
+} from './frame/frameMessages';
 import { PORT_ONLY_KEYS } from './frame/forwardKeys';
 
-// element-delete, element-move-earlier and element-move-later are accepted only over the frame's key
-// port, never as a window message (a design's script can post those). runtime.ts sends them on its
-// key channel; hostBridge.svelte.ts routes both.
-export const isPortOnlyKey = (message: FrameMessage): boolean =>
-	message.type === FRAME_KEY_MESSAGE && PORT_ONLY_KEYS.has(message.key);
+// element-delete, element-move-earlier, element-move-later and a drag's cd:drop (13n2) are accepted
+// only over the frame's key port, never as a window message (a design's script can post those).
+// runtime.ts sends them on its key channel; hostBridge.svelte.ts routes both.
+export const isPortOnlyMessage = (message: FrameMessage): boolean =>
+	message.type === FRAME_DROP_MESSAGE ||
+	(message.type === FRAME_KEY_MESSAGE && PORT_ONLY_KEYS.has(message.key));
 
 // The host's not-removable copy (EDIT_REFUSED_MESSAGES), pinned equal by the test.
 const NOT_REMOVABLE_COPY = 'This element cannot be deleted here. Ask the Agent to remove it.';

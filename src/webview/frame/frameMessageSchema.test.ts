@@ -5,6 +5,8 @@ import { MAX_COMMENTS, MAX_EDIT_TEXT_CHARS, MAX_PICK_STYLE_CHARS } from '../../d
 import { parseFrameMessage } from './frameMessageSchema';
 import {
 	FRAME_ANCHOR_RECTS_MESSAGE,
+	FRAME_DROP_INDICATOR_MESSAGE,
+	FRAME_DROP_MESSAGE,
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
@@ -380,5 +382,47 @@ test('cd:anchor-rects needs valid rects, and box null with visible null', () => 
 			undefined,
 			JSON.stringify(anchors).slice(0, 80),
 		);
+	}
+});
+
+test('cd:drop-indicator carries a line or none; refused only without a line', () => {
+	const line = { x: 1, y: 2, width: 30, height: 0 };
+	for (const valid of [
+		{ type: FRAME_DROP_INDICATOR_MESSAGE, rect: line, refused: false },
+		{ type: FRAME_DROP_INDICATOR_MESSAGE, rect: null, refused: false },
+		{ type: FRAME_DROP_INDICATOR_MESSAGE, rect: null, refused: true },
+	]) {
+		assert.deepEqual(parseFrameMessage(valid), valid);
+		assert.equal(parseFrameMessage({ ...valid, extra: 1 }), undefined);
+	}
+	for (const broken of [
+		{ rect: line, refused: true },
+		{ rect: null },
+		{ rect: { ...line, width: -1 }, refused: false },
+	]) {
+		assert.equal(
+			parseFrameMessage({ type: FRAME_DROP_INDICATOR_MESSAGE, ...broken }),
+			undefined,
+			JSON.stringify(broken),
+		);
+	}
+});
+
+test('cd:drop names two different non-negative integers and before or after', () => {
+	const drop = { type: FRAME_DROP_MESSAGE, sourceNumber: 3, targetNumber: 0, position: 'before' };
+	assert.deepEqual(parseFrameMessage(drop), drop);
+	assert.deepEqual(parseFrameMessage({ ...drop, position: 'after' }), {
+		...drop,
+		position: 'after',
+	});
+	for (const broken of [
+		{ targetNumber: 3 },
+		{ sourceNumber: -1 },
+		{ targetNumber: -1 },
+		{ targetNumber: 1.5 },
+		{ position: 'middle' },
+		{ extra: 1 },
+	]) {
+		assert.equal(parseFrameMessage({ ...drop, ...broken }), undefined, JSON.stringify(broken));
 	}
 });

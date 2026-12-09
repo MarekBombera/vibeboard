@@ -5,6 +5,7 @@ import {
 	FRAME_HOVER_MESSAGE,
 	FRAME_MODE_MESSAGE,
 	FRAME_PICK_MESSAGE,
+	type FrameMessage,
 	type FrameMode,
 	type FramePickMessage,
 	type FramePoint,
@@ -17,6 +18,7 @@ import {
 	parseChromeFrameMessage,
 	postToChrome,
 } from './frameMessages';
+import { installDragMove, uniqueNumber } from './dragMove';
 import { describeEditTarget, hasOtherContent } from './editTarget';
 import { frameForwardId } from './forwardKeys';
 import { stepToChild, stepToParent, stepToSibling } from './pickPath';
@@ -77,6 +79,9 @@ export const visibleRect = (element: Element): FrameRect | null => {
 	return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 };
 
+// A pause between pointer moves this long ends a held gesture's run here (F-488).
+const REENTRY_GAP_MS = 100;
+
 const UNRENDERED_TAGS = new Set(['script', 'style', 'template', 'noscript']);
 
 // What the keyboard can pick: drawn, with a box (not both sides 0), or a box-less container
@@ -102,7 +107,11 @@ const firstRenderedChild = (element: Element): Element | null =>
 // while chrome keeps it (steps and scroll re-posts then do nothing until the next pick), and a hover
 // outline stays until the next pointer move; the window is one round trip after a document's script
 // runs. Upgrade: skip the reset for that first answer.
-export const installCommentPicking = (host: Window, initialMode: FrameMode): (() => FrameMode) => {
+export const installCommentPicking = (
+	host: Window,
+	initialMode: FrameMode,
+	sendTrusted: (message: FrameMessage) => void,
+): (() => FrameMode) => {
 	let mode = initialMode;
 	// Empty means no pick.
 	let path: readonly Element[] = [];
@@ -116,6 +125,10 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 	// Last posted hover; undefined means none posted since the last reset.
 	let hover: { element: Element | undefined; rect: FrameRect | null } | undefined;
 	let lastPointer: (FramePoint & { altKey: boolean }) | undefined;
+	// The primary button was down at this frame's last pointer event. A pointer that left with it
+	// down sends nothing more here, so this stays true while it is elsewhere (F-489).
+	let held = false;
+	let lastMoveAt = Number.NEGATIVE_INFINITY;
 	let pendingHover: number | undefined;
 	// The last cd:pick sent; a scroll or resize re-post that would repeat it is skipped.
 	let lastPosted:
@@ -289,6 +302,7 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 
 	// Chrome relies on this: every cd:mode, even a repeat, forgets the pick and the hover.
 	const setMode = (next: FrameMode): void => {
+		drag.cancel();
 		mode = next;
 		path = [];
 		anchorOffset = { x: 0, y: 0 };
@@ -362,6 +376,32 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 		postPick({ force: true, repost: false });
 	};
 
+	// 13n2: before the blocking listeners below, which stop presses, releases, clicks and keys.
+	const drag = installDragMove({
+		host,
+		sendTrusted,
+		// The Edit pick's element and its unique number; none for a page pick.
+		dragged: () => {
+			const current = path.at(-1);
+			if (mode !== 'edit' || current === undefined || isRoot(current)) {
+				return undefined;
+			}
+			const element = editTargetOf(current);
+			const sourceNumber = uniqueNumber(element);
+			return sourceNumber === undefined ? undefined : { element, sourceNumber };
+		},
+		isRendered: isRenderedElement,
+		visibleRect,
+		onDragStart: () => {
+			cancelPendingHover();
+			postHover(undefined);
+		},
+		onDragEnd: () => {
+			hover = undefined;
+			lastPointer = undefined;
+		},
+	});
+
 	const BLOCKED_KEYS = new Set(['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
 	// One capture listener for every blocked event, so picking can never race a second listener.
@@ -413,6 +453,34 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 		}
 	};
 
+	// F-481, F-487: a press here may end another frame's drag (the pointer left it with the button
+	// down, which that frame cannot see). Post the hover at the press, not on rAF and even when
+	// unchanged, so the chrome's cd:drop-release leaves a whole gesture ahead of that frame's
+	// pointerup. Registered before blockWhilePicking, which stops the press and the release.
+	window.addEventListener(
+		'pointerdown',
+		(event) => {
+			if (mode === 'interact' || !event.isTrusted || event.button !== 0) {
+				return;
+			}
+			held = true;
+			lastPointer = { x: event.clientX, y: event.clientY, altKey: event.altKey };
+			cancelPendingHover();
+			hover = undefined;
+			postHover(pathAt(lastPointer).at(-1));
+		},
+		{ capture: true },
+	);
+	window.addEventListener(
+		'pointerup',
+		(event) => {
+			if (event.button === 0) {
+				held = false;
+			}
+		},
+		{ capture: true },
+	);
+
 	for (const type of [
 		'pointerdown',
 		'pointerup',
@@ -445,6 +513,16 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 				return;
 			}
 			lastPointer = { x: event.clientX, y: event.clientY, altKey: event.altKey };
+			held = (event.buttons & 1) !== 0;
+			// F-481, F-488: a button-down move after a pause may be another frame's drag arriving. A
+			// pointer that left with the button down got no mouseout (nor, back with one step, a
+			// mouseover), so the memo may still hold this element: forget it once, so this frame posts
+			// and the chrome ends that drag. Moves of one gesture here come far faster than the gap.
+			// ponytail: time heuristic; a return within REENTRY_GAP_MS keeps the stale memo.
+			if (held && event.timeStamp - lastMoveAt > REENTRY_GAP_MS) {
+				hover = undefined;
+			}
+			lastMoveAt = event.timeStamp;
 			if (pendingHover === undefined) {
 				pendingHover = requestAnimationFrame(updateHover);
 			}
@@ -471,7 +549,9 @@ export const installCommentPicking = (host: Window, initialMode: FrameMode): (()
 		if (mode === 'interact') {
 			return;
 		}
-		if (hover?.element !== undefined) {
+		// F-489: not while held. The pointer may have left with the button down; then this hover is
+		// stale, and its re-post would make the chrome end a drag in another frame.
+		if (hover?.element !== undefined && !held) {
 			postHover(hover.element);
 		}
 		if (path.length > 0) {

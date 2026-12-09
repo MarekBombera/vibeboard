@@ -1,4 +1,4 @@
-# Design skills (13q) - Overview for review
+# Drag to reorder (13n2) - Overview for review
 
 > **Generated file.** Human-facing steering summary of the active work item:
 > same content as `current-feature.md`, trimmed. Written at `/feature` when the
@@ -6,75 +6,83 @@
 > polish this into the archive-ready one-pager; it is not the first write.
 > Open in Markdown preview to render the diagrams.
 
-Source of truth: `blueprint/history/features/13q-design-skills.md`. This file is the steering summary, not the build spec. Shipped 2026-12-08 on top of 13n1 (`6ed6dfb`).
+Source of truth: `blueprint/history/features/13n2-drag-to-reorder.md`. This file is the steering summary, not the build spec. Shipped 2026-12-09 on top of 13q (`ca3d94a`).
 
 ## TL;DR
 
-Vibeboard now points users at three open-source design skills and credits each in full. Those skills handle design quality inside a frame. The Vibeboard skill keeps the canvas, tools and layout. Install types the skill's own command into a terminal, and you press Enter. Vibeboard never downloads, bundles or updates a skill.
+In Edit mode, drag the selected element to a new place among its siblings. A line shows where it will land; releasing moves it in the file, Undo restores it, and the element stays selected. Where CSS makes the visual order differ from the source order, the drag is refused and points at Move earlier / Move later (13n1). This closes LT-4 and 13n.
 
 ## What you will see
 
-- **Sidebar:** a **Design skills** card under the Connect card. Each row shows the name, license, summary, who created and maintains it, a **GitHub** link and **Install**.
-- **Palette:** **Vibeboard: Design Skills** lists the same three skills with their credit, license and GitHub path. Picking one installs it.
-- **Install:** a new terminal named `Vibeboard: Install <skill>` opens in your project with the command typed in. A message asks you to review it and press Enter, repeats the credit, license and link, and offers **Open on GitHub**.
+- Press on the selected element and move more than 4 screen px (at any zoom): a thin accent line appears at the edge of the sibling it would land next to and follows the pointer. Rows (row flex, inline elements, table cells, multi-column grids) get a vertical line; stacks get a horizontal one.
+- Release: the frame reloads in the new order, the element is selected again, and the screen reader hears "Moved p#intro." (the element's label).
+- A short press still just selects, even at 25 % zoom. Escape mid-drag cancels; other keys do nothing while dragging. Releasing outside the frame, or over another frame, ends the drag with no move.
+- The line never offers a place across visible text or an unnumbered element (a `<script>`).
+- Refused with "This element's place is set by its CSS, so it cannot be dragged. Use Move earlier or Move later.": a reversed flex row or column, `wrap-reverse`, a dense, column-flow or explicitly placed grid, `order` in a flex or grid parent, floats outside flex and grid, absolute or fixed siblings, a right-to-left row.
 
-| Skill | By | License | Typed command |
-|---|---|---|---|
-| Impeccable | Paul Bakaus | Apache-2.0 | `npx impeccable install` |
-| Frontend Design | Anthropic | Apache-2.0 | `npx skills add anthropics/skills --skill frontend-design` |
-| Web Design Guidelines | Vercel | MIT | `npx skills add vercel-labs/agent-skills --skill web-design-guidelines` |
-
-## Data flow
+## Key loop
 
 ```mermaid
-flowchart LR
-  User(["User"])
-  Sidebar["Sidebar webview<br/>DesignSkillsCard"]
-  Host["Extension host<br/>handleSidebarMessage, actionCommand"]
-  Cmd["vibeboard.installDesignSkill<br/>(hidden)"]
-  Pick["Vibeboard: Design Skills<br/>showQuickPick"]
-  Term["Terminal in the workspace folder"]
-  Gh["GitHub page"]
-
-  User -->|"clicks Install"| Sidebar
-  Sidebar -->|"sidebar:install-skill {skill}"| Host
-  Host -->|"malformed: dropped, logged sidebar.message"| Host
-  Host -->|"unknown skill: logged sidebar.message, nothing runs"| Host
-  Host -->|"executeCommand with the skill id"| Cmd
-  User -->|"runs the palette command, picks a skill"| Pick
-  Pick -->|"installDesignSkill with the picked skillId. Dismissed: nothing"| Cmd
-  Cmd -->|"no trusted folder: error message, no terminal"| User
-  Cmd -->|"createTerminal, sendText(shipped command, false): typed, not run. A throw: error message"| Term
-  Cmd -->|"info message: review, credit, license, link, Open on GitHub. A failure: logged only"| User
-  User -->|"clicks a GitHub link, or Open on GitHub"| Gh
-  User -->|"presses Enter"| Term
+sequenceDiagram
+  actor U as User
+  participant F as Frame runtime
+  participant C as Chrome
+  participant H as Host
+  participant D as Disk
+  U->>F: press on the picked element, move over 4 screen px
+  alt order set by CSS
+    F->>C: cd:drop-indicator {rect: null, refused: true} (window)
+    C->>C: inspector shows the refusal copy, pick kept
+  else plain flow
+    loop each move whose slot changed
+      F->>C: cd:drop-indicator {rect} (window, geometry only)
+      C->>C: Overlay draws the line (Edit mode only)
+    end
+    alt release outside the frame, or another frame reports a hover
+      C->>F: cd:drop-release (the drag ends, no drop)
+    else release on a slot
+      F->>C: cd:drop {sourceNumber, targetNumber, position} (key port only)
+      C->>H: artboard:edit {field: 'move', tagName, targetNumber, position}
+      H->>D: hash check, rotate the sibling run (gaps stay), re-parse check, write
+      H->>C: artboard:edited {movedTo}
+      C->>F: reload, then cd:pick-source {movedTo} re-picks it
+    end
+  end
 ```
 
-The list is a constant that both the sidebar and the host import, so `sidebar:state` does not change. The typed text always comes from that constant, never from a message.
+An Agent write during a drag reloads the frame: the drag dies with the document and nothing is sent. Undo (Cmd/Ctrl+Z) is 13n1's path unchanged.
+
+## Architecture decisions
+
+- **Same move core as 13n1.** `moveElement` rotates the run of siblings between the element and the target; 13n1's swap is the two-element case. Whitespace and comments between them keep their slots.
+- **Trust split.** The line (`cd:drop-indicator`) is untrusted geometry on the window: a forged one can only draw a line or show the refusal. The drop (`cd:drop`) rides the frame's trusted key port, like Delete and Alt+↑/↓.
+- **Stage zoom reaches the frame** (Step 7). Chromium reports pointer coordinates inside the scaled iframe in frame px, so the chrome sends `cd:zoom` (trusted, clamped) and the frame converts to screen px. This also fixed 13j's middle pan speed at non-100 % zoom.
+- **The chrome ends drags the frame cannot see** (audit F-480, F-481): a release delivered to the chrome, or a hover from another frame, sends `cd:drop-release`.
 
 ## Decisions locked
 
-- **D13 (Bombic, 2026-12-08):** Impeccable, Anthropic frontend-design and Vercel web-design-guidelines. UI UX Pro Max and Taste Skill were rejected.
-- **13q-D1:** only shipped command text ever reaches a terminal.
-- **13q-D2:** the list is imported by the sidebar, not posted.
-- **13q-D3:** there is no installed-state detection, and credit shows regardless.
-- **13q-D4 (Bombic):** Anthropic and Vercel install through Vercel's `skills` CLI with `--skill`.
-- **13q-D5:** the palette is a plain quick pick.
-- **13q-D6:** a shared `Card` primitive holds the card look, and the Connect card uses it too.
+- Only the current Edit pick drags; dragging any element under the pointer is 0.8.
+- Siblings only; never into another parent (0.8).
+- Refused, not mirrored, where CSS decouples order; the keyboard path (Move earlier / later) is the WCAG 2.5.7 alternative.
+- A design script that reorders its own DOM can make the write differ from the line (inside the accepted F-439 ceiling; Undo restores).
 
 ## Out of scope
 
-Detecting installed skills; running, bundling, updating or removing a skill; pinning installer versions; reusing install terminals; choosing agents for you; any MCP, Vibeboard skill, CSP, disk or panel change.
+Moving into another parent, multi-select, a layers panel, autoscroll while dragging, a grab cursor, dragging in Interact or Comment, any MCP, skill, CSP or sandbox change.
+
+## Glossary
+
+| Term | Why it exists |
+|------|---------------|
+| Pick | The element selected in Edit mode; only it can be dragged |
+| Run | The siblings between the element's old and new place; they shift one slot |
+| Key port | A private channel from the frame to the chrome that design scripts cannot post on |
+| Decoupled order | CSS that shows siblings in a different order than the file holds them |
 
 ## Your actions
 
-- F5 in Cursor:
-  - Check the card in light and dark, and that the Connect card looks unchanged.
-  - Install from the sidebar and from the palette: the command is typed and nothing runs, and the message is readable (F-467).
-  - Optionally check `npx` under Windows PowerShell (F-466).
-- Run one full `pnpm test:browser` to confirm the F-468 `@serial` fix.
-- Run `pnpm verify` on `main`: no check ran after the rebase onto 13n1.
+Batched F5 checks in Cursor: drag in a column and in a row flex at 25 % and 100 % zoom; a tiny press at 25 % still picks; release outside the frame clears the line; Cmd+Z restores; the file differs only by the moved run.
 
 ## Done means
 
-The three skills show with full credit in the sidebar and the palette. Install only types. The credit guard test fails on a missing field.
+`pnpm verify` green (1478 tests), the full browser suite green (427), dual audit plus re-reviews closed F-468 to F-496, and LT-4's drag check passes at F5.

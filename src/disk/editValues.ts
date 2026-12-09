@@ -143,13 +143,14 @@ export type StyleChange = { field: StyleField; value: string };
 // the edit started from, never the pick excerpt), or 1..EDIT_STYLE_FIELDS.length distinct style
 // fields set or cleared together (an empty value clears), or the whole element removed (tagName:
 // the pick's, checked against the source), or the whole element moved past its adjacent element
-// sibling. The panel message, the edit core and the chrome's save
-// queue all carry it.
+// sibling, or moved to before or after another element sibling. The panel message, the edit core
+// and the chrome's save queue all carry it.
 export type EditChange =
 	| { field: 'text'; value: string; liveText: string }
 	| { styles: readonly StyleChange[] }
 	| { field: 'delete'; tagName: string }
-	| { field: 'move'; tagName: string; direction: 'earlier' | 'later' };
+	| { field: 'move'; tagName: string; direction: 'earlier' | 'later' }
+	| { field: 'move'; tagName: string; targetNumber: number; position: 'before' | 'after' };
 
 export type EditRefusal =
 	| 'unknown-number'

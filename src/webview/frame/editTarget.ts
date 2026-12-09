@@ -13,7 +13,7 @@ import { readStyles } from './selector';
 
 const CANONICAL_NUMBER = /^(?:0|[1-9]\d*)$/;
 
-const NOT_ASCII_WHITESPACE = /[^\t\n\f\r ]/;
+export const NOT_ASCII_WHITESPACE = /[^\t\n\f\r ]/;
 
 const sourceNumberOf = (element: Element): number | null => {
 	const value = element.getAttribute(SOURCE_TAG_ATTRIBUTE);

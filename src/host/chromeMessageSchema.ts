@@ -138,12 +138,14 @@ const commentCopyOpenSchema = z.strictObject({
 // HTML had `hash`. Answered once: artboard:edited or ui:error { requestId }. Shape and size only:
 // text encoding, control characters, style value safety and the live text compare are the edit
 // core's; the frame id charset and exact file name the disk lib's.
+const sourceNumberInt = z.int().check(z.gte(0), z.lte(Number.MAX_SAFE_INTEGER));
+
 const artboardEditShape = {
 	type: z.literal('artboard:edit'),
 	requestId: requestIdField,
 	pageId: pageIdField,
 	frameId: z.string(),
-	sourceNumber: z.int().check(z.gte(0), z.lte(Number.MAX_SAFE_INTEGER)),
+	sourceNumber: sourceNumberInt,
 	hash: z.string().check(z.refine(isArtboardHash)),
 };
 
@@ -181,6 +183,15 @@ const artboardEditMoveSchema = z.strictObject({
 	field: z.literal('move'),
 	tagName: tagNameString,
 	direction: z.enum(['earlier', 'later']),
+});
+
+// Move the whole element to before or after the sibling numbered `targetNumber` (a drop).
+const artboardEditTargetMoveSchema = z.strictObject({
+	...artboardEditShape,
+	field: z.literal('move'),
+	tagName: tagNameString,
+	targetNumber: sourceNumberInt,
+	position: z.enum(['before', 'after']),
 });
 
 // Undo or redo the panel's own last write to the frame. The host writes only bytes it holds, so
@@ -285,4 +296,5 @@ export const chromeMessageSchema = z.union([
 	artboardEditStylesSchema,
 	artboardEditDeleteSchema,
 	artboardEditMoveSchema,
+	artboardEditTargetMoveSchema,
 ]);

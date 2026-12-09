@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
 import { EditRefusedError } from '../disk/errors';
-import { moveAnnouncement, moveRefusal } from './elementMove';
+import { DRAG_REFUSED_COPY, moveAnnouncement, moveRefusal } from './elementMove';
 
 const edit = { sourceNumber: 3, sharedNumber: false } as const;
 
@@ -25,4 +25,12 @@ test('moveAnnouncement names the element and the direction', () => {
 		'Moved section.hero earlier.',
 	);
 	assert.equal(moveAnnouncement({ label: 'h1', direction: 'later' }), 'Moved h1 later.');
+});
+
+test('moveAnnouncement without a direction (a drop) and the drag refusal copy', () => {
+	assert.equal(moveAnnouncement({ label: 'p#intro' }), 'Moved p#intro.');
+	assert.equal(
+		DRAG_REFUSED_COPY,
+		"This element's place is set by its CSS, so it cannot be dragged. Use Move earlier or Move later.",
+	);
 });

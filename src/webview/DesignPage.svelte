@@ -188,6 +188,7 @@
 			picker.handlePickMessage(frame, message);
 			// A new document: its old answers are gone, and it measures after the cd:mode above.
 			if (message.type === 'cd:ready') {
+				canvas.sendZoom(frameId);
 				pinThread.resetFrameAnchors(frameId);
 				edit.handleFrameReady(frameId);
 			} else if (message.type === 'cd:pick') {
@@ -210,6 +211,19 @@
 		}
 		if (message.type === 'cd:key') {
 			keys.handleFrameKey(frameId, message.key);
+			return;
+		}
+		if (message.type === 'cd:drop-indicator') {
+			picker.handleDropMessage(frameId, message);
+			if (message.refused) {
+				edit.handleDragRefused(frameId);
+			}
+			return;
+		}
+		if (message.type === 'cd:drop') {
+			// Key port only (hostBridge): a trusted drag's release.
+			picker.handleDropMessage(frameId, message);
+			edit.handleDrop(frameId, message);
 			return;
 		}
 		if (message.type === 'cd:pan') {
@@ -370,6 +384,7 @@
 <svelte:window
 	onkeydowncapture={keys.handleCaptureKeydown}
 	onkeydown={keys.handleKeydown}
+	onpointerupcapture={picker.releaseDrop}
 	onscroll={canvas.handleSinkScroll}
 	onresize={canvas.recentreScrollSink}
 />
@@ -507,6 +522,7 @@
 		{platform}
 		hoverOutline={picker.hoverOutline}
 		pickOutline={picker.pickOutline}
+		dropOutline={picker.dropOutline}
 		flashOutline={pinThread.flashOutline ?? canvas.frameFlashOutline}
 		agentWork={agentWork.unseen}
 		onWheel={canvas.handleStageWheel}

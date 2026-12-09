@@ -111,12 +111,16 @@ export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit => {
 		return { sourceNumber: message.sourceNumber, field: 'delete', tagName: message.tagName };
 	}
 	if ('field' in message && message.field === 'move') {
-		return {
-			sourceNumber: message.sourceNumber,
-			field: 'move',
-			tagName: message.tagName,
-			direction: message.direction,
-		};
+		const { sourceNumber, tagName } = message;
+		return 'direction' in message
+			? { sourceNumber, field: 'move', tagName, direction: message.direction }
+			: {
+					sourceNumber,
+					field: 'move',
+					tagName,
+					targetNumber: message.targetNumber,
+					position: message.position,
+				};
 	}
 	return 'styles' in message
 		? { sourceNumber: message.sourceNumber, styles: message.styles }

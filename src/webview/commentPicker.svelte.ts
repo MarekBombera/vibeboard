@@ -1,6 +1,7 @@
 import { type FrameRecord, frameOutline } from './canvasFrames';
 import type { CanvasState } from './canvasState.svelte';
 import {
+	applyDropMessage,
 	applyPickMessage,
 	chooseMode,
 	clearPick,
@@ -23,11 +24,13 @@ import {
 	savedDraft,
 	submitDraft,
 } from './commentPopover';
-import type {
-	FrameHoverMessage,
-	FrameMode,
-	FramePickMessage,
-	FrameReadyMessage,
+import {
+	DROP_RELEASE_MESSAGE,
+	type FrameHoverMessage,
+	type FrameMessage,
+	type FrameMode,
+	type FramePickMessage,
+	type FrameReadyMessage,
 } from './frame/frameMessages';
 import type { CommentCreateMessage, PagePost } from './hostMessages';
 import { canTakeFocus, type PinThread } from './pinThread.svelte';
@@ -79,6 +82,14 @@ export class CommentPicker {
 			view: this.#canvas.committedView,
 			frames: this.#canvas.displayFrames,
 			target: this.picking.pick,
+		}),
+	);
+	// 13n2: the drag's drop line, placed like the outlines.
+	readonly dropOutline = $derived.by(() =>
+		frameOutline({
+			view: this.#canvas.committedView,
+			frames: this.#canvas.displayFrames,
+			target: this.picking.drop,
 		}),
 	);
 	// The popover follows pan, zoom and a drag of its frame, like the outlines.
@@ -304,6 +315,29 @@ export class CommentPicker {
 		}
 		if (pickCounts({ mode: this.picking.mode, message })) {
 			this.#canvas.activateFrame(frame.id);
+		}
+	};
+
+	// 13n2: cd:drop-indicator sets or clears the drop line; that frame's cd:drop clears it.
+	handleDropMessage = (
+		frameId: string,
+		message: Extract<FrameMessage, { type: 'cd:drop-indicator' | 'cd:drop' }>,
+	): void => {
+		this.picking = applyDropMessage({ state: this.picking, frameId, message });
+	};
+
+	// Any primary release the chrome receives in Edit mode is one the frame never saw (F-429): the
+	// line goes, whatever frame drew it, and the pick's frame ends a drag it would otherwise keep
+	// (F-480). A drag exists only in Edit mode, with the primary button.
+	releaseDrop = (event: PointerEvent): void => {
+		if (event.button !== 0 || this.picking.mode !== 'edit') {
+			return;
+		}
+		if (this.picking.drop !== undefined) {
+			this.picking = { ...this.picking, drop: undefined };
+		}
+		if (this.picking.pick !== undefined) {
+			this.#canvas.sendToFrame(this.picking.pick.frameId, { type: DROP_RELEASE_MESSAGE });
 		}
 	};
 

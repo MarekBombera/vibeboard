@@ -405,6 +405,22 @@ test('artboard:edit parses a move; any other key, a bad tagName or direction is 
 	}
 });
 
+const targetMoveEdit = { ...deleteEdit, field: 'move', targetNumber: 4, position: 'before' };
+
+test('artboard:edit parses a target move; a mixed, partial or bad target is malformed', () => {
+	assert.deepEqual(parsed(targetMoveEdit), targetMoveEdit);
+	const { position: _position, ...noPosition } = targetMoveEdit;
+	for (const broken of [
+		{ ...targetMoveEdit, direction: 'later' },
+		noPosition,
+		{ ...targetMoveEdit, position: 'middle' },
+		{ ...targetMoveEdit, targetNumber: 1.5 },
+		{ ...targetMoveEdit, targetNumber: -1 },
+	]) {
+		assert.equal(parsed(broken), undefined, JSON.stringify(broken));
+	}
+});
+
 test('artboard:edit rejects bad fields, sizes, numbers, hashes and request ids', () => {
 	const over = 'x'.repeat(MAX_EDIT_TEXT_CHARS + 1);
 	const { styles: _styles, ...styleBase } = styleEdit;
@@ -592,6 +608,16 @@ test('toArtboardEdit hands the edit core only the edit, never the rest of the me
 		toArtboardEdit({ ...wire, field: 'move', tagName: 'section', direction: 'earlier' }),
 		{ sourceNumber: 1, field: 'move', tagName: 'section', direction: 'earlier' },
 	);
+	assert.deepEqual(
+		toArtboardEdit({
+			...wire,
+			field: 'move',
+			tagName: 'section',
+			targetNumber: 3,
+			position: 'after',
+		}),
+		{ sourceNumber: 1, field: 'move', tagName: 'section', targetNumber: 3, position: 'after' },
+	);
 });
 
 test('every message type with one unknown key is malformed', () => {
@@ -607,6 +633,7 @@ test('every message type with one unknown key is malformed', () => {
 		styleEdit,
 		deleteEdit,
 		moveEdit,
+		targetMoveEdit,
 		{ type: 'artboard:history', requestId: 's-1', pageId: 'page-1', frameId: 'h', step: 'undo' },
 		...pageRequests,
 	]) {

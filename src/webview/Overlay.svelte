@@ -7,12 +7,14 @@
 		pick: FrameRect | undefined;
 		// After a jump, for JUMP_FLASH_MS.
 		flash: FrameRect | undefined;
+		// 13n2: the drag's drop line, zero thickness on the drop axis.
+		drop: FrameRect | undefined;
 	};
 
-	let { hover, pick, flash }: Props = $props();
+	let { hover, pick, flash, drop }: Props = $props();
 </script>
 
-{#snippet outline(rect: FrameRect, kind: 'hover' | 'pick' | 'flash')}
+{#snippet outline(rect: FrameRect, kind: 'hover' | 'pick' | 'flash' | 'drop')}
 	<div
 		class={['outline', kind]}
 		data-cd-flash={kind === 'flash' ? '' : undefined}
@@ -32,6 +34,9 @@
 	{/if}
 	{#if flash !== undefined}
 		{@render outline(flash, 'flash')}
+	{/if}
+	{#if drop !== undefined}
+		{@render outline(drop, 'drop')}
 	{/if}
 </div>
 
@@ -61,5 +66,9 @@
 	}
 	.flash {
 		border: 2px solid var(--cd-focus);
+	}
+	/* A 1px outline around a zero-thickness box: a 2px line at any zoom. */
+	.drop {
+		outline: 1px solid var(--cd-accent);
 	}
 </style>

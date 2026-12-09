@@ -528,6 +528,39 @@ test('13n1: a move answer is adopted unpreviewed with moveDone, with or without 
 	);
 });
 
+test('13n2: a target move is sent with targetNumber and position only, adopted unpreviewed', () => {
+	const drop: EditCommit = {
+		key: { frameId: 'a', sourceNumber: 3, documentVersion: 1 },
+		field: 'move',
+		tagName: 'p',
+		targetNumber: 1,
+		position: 'before',
+		label: 'p#intro',
+	};
+	const sent = nextSend({ state: queued(drop), frames: [frame('a')], newRequestId });
+	assert.deepEqual(sent.send, {
+		type: 'artboard:edit',
+		requestId: sent.state.inFlight?.requestId,
+		frameId: 'a',
+		sourceNumber: 3,
+		hash: 'sha256:a0',
+		field: 'move',
+		tagName: 'p',
+		targetNumber: 1,
+		position: 'before',
+	});
+	const answered = answerEdit(sent.state, { ...edited(sent.send?.requestId ?? ''), movedTo: 1 });
+	assert.equal(answered.adopt?.previewed, false);
+	assert.deepEqual(answered.moveDone, {
+		frameId: 'a',
+		sourceNumber: 3,
+		movedTo: 1,
+		baseHash: 'sha256:a0',
+		direction: undefined,
+		label: 'p#intro',
+	});
+});
+
 test('13n1: a refused move reloads no frame', () => {
 	const sent = nextSend({ state: queued(moveCommit()), frames: [frame('a')], newRequestId });
 	const refused = answerEdit(sent.state, {

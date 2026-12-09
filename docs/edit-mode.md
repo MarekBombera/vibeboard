@@ -33,7 +33,7 @@ As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the par
 
 ## What a save writes
 
-A save writes only that element's text, or the properties it changed in its `style` attribute, to `.vibeboard/pages/<pageId>/artboards/<id>.html`, or, for a delete, removes that element's source (and its own line when it stood alone on it), or, for a move, swaps that element's source with its sibling's. A shorthand box replaces its longhands (`padding-left` and so on), and Reset on Border also removes a `border` shorthand; Reset never removes an inline `font`, `text-decoration` or `background` shorthand (ask the Agent). Your own text or style save does not reload the frame; a delete or a move does.
+A save writes only that element's text, or the properties it changed in its `style` attribute, to `.vibeboard/pages/<pageId>/artboards/<id>.html`, or, for a delete, removes that element's source (and its own line when it stood alone on it), or, for a move, re-orders that element's source among its siblings'. A shorthand box replaces its longhands (`padding-left` and so on), and Reset on Border also removes a `border` shorthand; Reset never removes an inline `font`, `text-decoration` or `background` shorthand (ask the Agent). Your own text or style save does not reload the frame; a delete or a move does.
 
 ## Delete
 
@@ -42,6 +42,8 @@ With an element selected, press Backspace or Delete in the frame or on the frame
 ## Move
 
 With an element selected, press Alt+↑ or Alt+↓ (Option on macOS) in the frame or on the frame's title, or use the Inspector's **Move earlier** and **Move later** buttons. The element swaps places with the element next to it inside the same parent; comments and blank lines between them stay where they were, and nothing else in the file changes. The frame reloads, the element stays selected and focus stays where it was, so you can press the key again; Undo puts it back. A move never goes into another parent. It is refused when there is no element in that direction, when visible text sits between the two, and for the whole frame, `html`, `head`, `body`, an element whose end tag the file leaves out, a `script`, `style`, `title` or `textarea` neighbour, and an element a script created or copied: ask the Agent.
+
+**Drag.** Press the selected element and drag it past 4 screen pixels (at any zoom); a line shows the edge of the sibling it would land next to, and releasing moves it there. The same rules apply as for the keys: the element stays in its parent, the siblings between shift one place, comments and blank lines between them stay where they were, and Undo puts it back. Esc, a lost pointer or a mode change cancels the drag, and the keys do nothing while it runs. A short press still just picks. The drag offers no place across visible text or an element it cannot move, and none that would leave the order unchanged. It is refused, with a note that points at Move earlier / Move later, when the page's CSS makes the visual order differ from the file's order (a reversed flex row or column, `order`, explicit grid placement, a column-flow or dense grid, absolute or fixed position, floats, a right-to-left row): a drop line there would show the wrong place. Move earlier and Move later are also the way to move without a pointer.
 
 ## What is not editable
 

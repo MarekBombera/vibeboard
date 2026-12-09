@@ -67,10 +67,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
+	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
+	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
 	var FRAME_KEY_MESSAGE = &quot;cd:key&quot;;
+	var FRAME_DROP_INDICATOR_MESSAGE = &quot;cd:drop-indicator&quot;;
+	var FRAME_DROP_MESSAGE = &quot;cd:drop&quot;;
 	var FRAME_MODE_MESSAGE = &quot;cd:mode&quot;;
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
@@ -155,6 +159,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
+			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: FRAME_ZOOM_MESSAGE,
+				zoom: data.zoom
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -165,6 +174,77 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 			default: return;
 		}
+	};
+	// src/webview/stageGeometry.ts
+	var MIN_STAGE_ZOOM = .05;
+	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
+	// src/webview/frame/dropTarget.ts
+	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
+	var isGrid = (display) =&gt; display === &quot;grid&quot; || display === &quot;inline-grid&quot;;
+	var shareRow = (left, right) =&gt; left.y &lt; right.y + right.height &amp;&amp; right.y &lt; left.y + left.height;
+	var dropAxis = ({ parentDisplay, flexDirection, elementDisplay, boxes }) =&gt; {
+		if (isFlex(parentDisplay) &amp;&amp; flexDirection === &quot;row&quot;) return &quot;x&quot;;
+		if (elementDisplay.startsWith(&quot;inline&quot;) || elementDisplay === &quot;table-cell&quot; || isGrid(parentDisplay)) return boxes.some((box, index) =&gt; boxes.slice(index + 1).some((other) =&gt; shareRow(box, other))) ? &quot;x&quot; : &quot;y&quot;;
+		return &quot;y&quot;;
+	};
+	var SPAN_ONLY = /^span \\d+$/;
+	var isExplicitPlacement = (value) =&gt; value !== &quot;auto&quot; &amp;&amp; !SPAN_ONLY.test(value);
+	var orderDecoupled = ({ parent, siblings, axis }) =&gt; {
+		if (isFlex(parent.display) &amp;&amp; (parent.flexDirection.endsWith(&quot;-reverse&quot;) || parent.flexWrap === &quot;wrap-reverse&quot;)) return true;
+		const grid = isGrid(parent.display);
+		if (grid &amp;&amp; /\\b(?:dense|column)\\b/.test(parent.gridAutoFlow)) return true;
+		if (axis === &quot;x&quot; &amp;&amp; parent.direction === &quot;rtl&quot;) return true;
+		const flexOrGrid = grid || isFlex(parent.display);
+		const contents = parent.display === &quot;contents&quot;;
+		return siblings.some((sibling) =&gt; (flexOrGrid || contents) &amp;&amp; sibling.order !== &quot;0&quot; || !flexOrGrid &amp;&amp; sibling.float !== &quot;none&quot; || sibling.position === &quot;absolute&quot; || sibling.position === &quot;fixed&quot; || grid &amp;&amp; [
+			sibling.gridRowStart,
+			sibling.gridRowEnd,
+			sibling.gridColumnStart,
+			sibling.gridColumnEnd
+		].some(isExplicitPlacement));
+	};
+	var distanceToRect = (point, box) =&gt; Math.hypot(Math.max(box.x - point.x, 0, point.x - (box.x + box.width)), Math.max(box.y - point.y, 0, point.y - (box.y + box.height)));
+	var isInside = (point, zone) =&gt; point.x &gt;= zone.x &amp;&amp; point.x &lt;= zone.x + zone.width &amp;&amp; point.y &gt;= zone.y &amp;&amp; point.y &lt;= zone.y + zone.height;
+	var clamp = (value) =&gt; clampNumber({
+		value,
+		min: -1e5,
+		max: MAX_FRAME_COORDINATE
+	});
+	var dropSlot = ({ candidates, draggedIndex, axis, point, zone }) =&gt; {
+		if (!isInside(point, zone)) return;
+		let targetIndex = -1;
+		let nearest = Number.POSITIVE_INFINITY;
+		for (const [index, candidate] of candidates.entries()) {
+			const distance = distanceToRect(point, candidate.box);
+			if (distance &lt; nearest) {
+				nearest = distance;
+				targetIndex = index;
+			}
+		}
+		const target = candidates[targetIndex];
+		if (target === void 0 || targetIndex === draggedIndex) return;
+		const { box, visible } = target;
+		const start = axis === &quot;x&quot; ? box.x : box.y;
+		const size = axis === &quot;x&quot; ? box.width : box.height;
+		const position = (axis === &quot;x&quot; ? point.x : point.y) &lt; start + size / 2 ? &quot;before&quot; : &quot;after&quot;;
+		if (position === &quot;before&quot; ? targetIndex === draggedIndex + 1 : targetIndex === draggedIndex - 1) return;
+		const edge = clamp(position === &quot;before&quot; ? start : start + size);
+		const line = visible === null ? null : axis === &quot;x&quot; ? {
+			x: edge,
+			y: clamp(visible.y),
+			width: 0,
+			height: clamp(visible.height)
+		} : {
+			x: clamp(visible.x),
+			y: edge,
+			width: clamp(visible.width),
+			height: 0
+		};
+		return {
+			targetIndex,
+			position,
+			line
+		};
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -525,6 +605,326 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/pickTarget.ts
+	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
+		const resolved = stack.map(resolve);
+		for (const [index, candidate] of resolved.entries()) {
+			if (isRoot(candidate)) continue;
+			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
+		}
+	};
+	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
+	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
+	var clipRect = (rect, clips) =&gt; {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.width;
+		let bottom = rect.y + rect.height;
+		for (const clip of clips) {
+			left = Math.max(left, clip.x);
+			top = Math.max(top, clip.y);
+			right = Math.min(right, clip.x + clip.width);
+			bottom = Math.min(bottom, clip.y + clip.height);
+		}
+		if (left &gt;= right || top &gt;= bottom) return null;
+		return {
+			x: left,
+			y: top,
+			width: right - left,
+			height: bottom - top
+		};
+	};
+	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
+		x: clampNumber({
+			value: anchorBox.x + offset.x - targetBox.x,
+			min: 0,
+			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
+		}),
+		y: clampNumber({
+			value: anchorBox.y + offset.y - targetBox.y,
+			min: 0,
+			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
+		})
+	});
+	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
+	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
+	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
+	var isTransparentColor = (value) =&gt; {
+		const color = value.trim();
+		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
+	};
+	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
+		&quot;img&quot;,
+		&quot;svg&quot;,
+		&quot;video&quot;,
+		&quot;audio&quot;,
+		&quot;canvas&quot;,
+		&quot;iframe&quot;,
+		&quot;embed&quot;,
+		&quot;object&quot;,
+		&quot;picture&quot;,
+		&quot;input&quot;,
+		&quot;textarea&quot;,
+		&quot;select&quot;,
+		&quot;button&quot;,
+		&quot;progress&quot;,
+		&quot;meter&quot;,
+		&quot;hr&quot;
+	]);
+	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
+		if (width === 0 || height === 0) return false;
+		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
+		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
+		return [
+			[style.borderTopWidth, style.borderTopColor],
+			[style.borderRightWidth, style.borderRightColor],
+			[style.borderBottomWidth, style.borderBottomColor],
+			[style.borderLeftWidth, style.borderLeftColor]
+		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
+	};
+	// src/webview/frame/stageZoom.ts
+	var zoom = 1;
+	var installStageZoom = (host) =&gt; {
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+				value: message.zoom,
+				min: MIN_STAGE_ZOOM,
+				max: 10
+			});
+		});
+	};
+	var screenPoint = (event) =&gt; ({
+		x: event.screenX - event.clientX + event.clientX * zoom,
+		y: event.screenY - event.clientY + event.clientY * zoom
+	});
+	// src/webview/frame/dragMove.ts
+	var START_DISTANCE = 4;
+	var uniqueNumber = (element) =&gt; {
+		const { sourceNumber, sharedNumber } = describeEditTarget(element);
+		return sourceNumber === null || sharedNumber ? void 0 : sourceNumber;
+	};
+	var installDragMove = ({ host, sendTrusted, dragged, isRendered, visibleRect, onDragStart, onDragEnd }) =&gt; {
+		let armed;
+		let drag;
+		let swallowClick = false;
+		let pendingIndicator;
+		let lastPoint;
+		let shown;
+		const options = { capture: true };
+		const postIndicator = (rect, refused) =&gt; {
+			postToChrome(host, {
+				type: FRAME_DROP_INDICATOR_MESSAGE,
+				rect,
+				refused
+			});
+		};
+		const candidateWindow = (target) =&gt; {
+			const nodes = Array.from(target.element.parentNode?.childNodes ?? [target.element]);
+			const index = nodes.indexOf(target.element);
+			const walk = (step) =&gt; {
+				const found = [];
+				for (let at = index + step; at &gt;= 0 &amp;&amp; at &lt; nodes.length; at += step) {
+					const node = nodes[at];
+					if (node?.nodeType === Node.COMMENT_NODE) continue;
+					if (node?.nodeType === Node.TEXT_NODE &amp;&amp; !NOT_ASCII_WHITESPACE.test(node.textContent ?? &quot;&quot;)) continue;
+					const sourceNumber = node instanceof Element ? uniqueNumber(node) : void 0;
+					if (!(node instanceof Element) || sourceNumber === void 0) break;
+					if (isRendered(node)) found.push({
+						element: node,
+						sourceNumber
+					});
+				}
+				return found;
+			};
+			return [
+				...walk(-1).reverse(),
+				target,
+				...walk(1)
+			];
+		};
+		const currentSlot = (current, point) =&gt; {
+			const candidates = current.candidates.map(({ element }) =&gt; ({
+				box: element.getBoundingClientRect(),
+				visible: visibleRect(element)
+			}));
+			const parentBox = current.dragged.element.parentElement?.getBoundingClientRect();
+			const left = Math.min(...candidates.map(({ box }) =&gt; box.x));
+			const top = Math.min(...candidates.map(({ box }) =&gt; box.y));
+			const zone = parentBox !== void 0 &amp;&amp; (parentBox.width &gt; 0 || parentBox.height &gt; 0) ? parentBox : {
+				x: left,
+				y: top,
+				width: Math.max(...candidates.map(({ box }) =&gt; box.x + box.width)) - left,
+				height: Math.max(...candidates.map(({ box }) =&gt; box.y + box.height)) - top
+			};
+			return dropSlot({
+				candidates,
+				draggedIndex: current.draggedIndex,
+				axis: current.axis,
+				point,
+				zone
+			});
+		};
+		const updateIndicator = () =&gt; {
+			pendingIndicator = void 0;
+			if (drag === void 0 || drag.dead || lastPoint === void 0) return;
+			const next = currentSlot(drag, lastPoint);
+			if (next === void 0 || shown === void 0 ? next === shown : next.targetIndex === shown.targetIndex &amp;&amp; next.position === shown.position &amp;&amp; sameRect(next.line, shown.line)) return;
+			shown = next;
+			postIndicator(next?.line ?? null, false);
+		};
+		const end = () =&gt; {
+			armed = void 0;
+			const current = drag;
+			if (current === void 0) return;
+			drag = void 0;
+			shown = void 0;
+			lastPoint = void 0;
+			if (pendingIndicator !== void 0) {
+				cancelAnimationFrame(pendingIndicator);
+				pendingIndicator = void 0;
+			}
+			postIndicator(null, false);
+			try {
+				document.documentElement.releasePointerCapture(current.pointerId);
+			} catch {}
+			onDragEnd();
+		};
+		const start = (event) =&gt; {
+			armed = void 0;
+			const target = dragged();
+			if (target === void 0) return;
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			window.focus();
+			swallowClick = true;
+			onDragStart();
+			const candidates = candidateWindow(target);
+			const draggedIndex = candidates.indexOf(target);
+			const parent = target.element.parentElement;
+			const next = {
+				pointerId: event.pointerId,
+				dragged: target,
+				candidates,
+				draggedIndex,
+				axis: &quot;y&quot;,
+				dead: candidates.length &lt; 2 || parent === null
+			};
+			drag = next;
+			if (parent === null || next.dead) return;
+			const parentComputed = window.getComputedStyle(parent);
+			const siblingComputed = candidates.map(({ element }) =&gt; window.getComputedStyle(element));
+			next.axis = dropAxis({
+				parentDisplay: parentComputed.display,
+				flexDirection: parentComputed.flexDirection,
+				elementDisplay: siblingComputed[draggedIndex]?.display ?? &quot;&quot;,
+				boxes: candidates.map(({ element }) =&gt; element.getBoundingClientRect())
+			});
+			next.dead = orderDecoupled({
+				parent: {
+					display: parentComputed.display,
+					flexDirection: parentComputed.flexDirection,
+					flexWrap: parentComputed.flexWrap,
+					gridAutoFlow: parentComputed.gridAutoFlow,
+					direction: parentComputed.direction
+				},
+				siblings: siblingComputed.map((computed) =&gt; ({
+					order: computed.order,
+					position: computed.position,
+					float: computed.getPropertyValue(&quot;float&quot;),
+					gridRowStart: computed.gridRowStart,
+					gridRowEnd: computed.gridRowEnd,
+					gridColumnStart: computed.gridColumnStart,
+					gridColumnEnd: computed.gridColumnEnd
+				})),
+				axis: next.axis
+			});
+			if (next.dead) {
+				postIndicator(null, true);
+				return;
+			}
+			lastPoint = {
+				x: event.clientX,
+				y: event.clientY
+			};
+			pendingIndicator = requestAnimationFrame(updateIndicator);
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			swallowClick = false;
+			armed = void 0;
+			const plain = !event.ctrlKey &amp;&amp; !event.metaKey &amp;&amp; !event.shiftKey &amp;&amp; !event.altKey;
+			if (!event.isTrusted || event.button !== 0 || !plain || drag !== void 0) return;
+			const target = dragged();
+			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
+				pointerId: event.pointerId,
+				start: screenPoint(event)
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 1) === 0) {
+				armed = void 0;
+				end();
+				return;
+			}
+			if (drag !== void 0) {
+				event.stopImmediatePropagation();
+				if (event.pointerId === drag.pointerId &amp;&amp; !drag.dead) {
+					lastPoint = {
+						x: event.clientX,
+						y: event.clientY
+					};
+					pendingIndicator ??= requestAnimationFrame(updateIndicator);
+				}
+				return;
+			}
+			const point = screenPoint(event);
+			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
+				event.stopImmediatePropagation();
+				start(event);
+			}
+		}, options);
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			armed = void 0;
+			if (!event.isTrusted || drag === void 0 || event.pointerId !== drag.pointerId) return;
+			const slot = drag.dead ? void 0 : currentSlot(drag, {
+				x: event.clientX,
+				y: event.clientY
+			});
+			const target = slot === void 0 ? void 0 : drag.candidates[slot.targetIndex];
+			if (slot !== void 0 &amp;&amp; target !== void 0) sendTrusted({
+				type: FRAME_DROP_MESSAGE,
+				sourceNumber: drag.dragged.sourceNumber,
+				targetNumber: target.sourceNumber,
+				position: slot.position
+			});
+			end();
+		}, options);
+		window.addEventListener(&quot;click&quot;, (event) =&gt; {
+			if (!event.isTrusted || !swallowClick || event.detail === 0) return;
+			swallowClick = false;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}, options);
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (!event.isTrusted || drag === void 0) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.key === &quot;Escape&quot;) end();
+		}, options);
+		window.addEventListener(&quot;pointercancel&quot;, end, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, end, options);
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			if (parseChromeFrameMessage(event.data)?.type === &quot;cd:drop-release&quot;) end();
+		});
+		return { cancel: () =&gt; {
+			swallowClick = false;
+			end();
+		} };
+	};
 	// src/webview/frame/forwardKeys.ts
 	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
 	var EVERY_MODE = [
@@ -744,85 +1144,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const sibling = current === void 0 ? null : siblingOf(current, forward);
 		return sibling === null ? path : [sibling];
 	};
-	// src/webview/stageGeometry.ts
-	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
-	// src/webview/frame/pickTarget.ts
-	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
-		const resolved = stack.map(resolve);
-		for (const [index, candidate] of resolved.entries()) {
-			if (isRoot(candidate)) continue;
-			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
-		}
-	};
-	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
-	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
-	var clipRect = (rect, clips) =&gt; {
-		let left = rect.x;
-		let top = rect.y;
-		let right = rect.x + rect.width;
-		let bottom = rect.y + rect.height;
-		for (const clip of clips) {
-			left = Math.max(left, clip.x);
-			top = Math.max(top, clip.y);
-			right = Math.min(right, clip.x + clip.width);
-			bottom = Math.min(bottom, clip.y + clip.height);
-		}
-		if (left &gt;= right || top &gt;= bottom) return null;
-		return {
-			x: left,
-			y: top,
-			width: right - left,
-			height: bottom - top
-		};
-	};
-	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
-		x: clampNumber({
-			value: anchorBox.x + offset.x - targetBox.x,
-			min: 0,
-			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
-		}),
-		y: clampNumber({
-			value: anchorBox.y + offset.y - targetBox.y,
-			min: 0,
-			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
-		})
-	});
-	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
-	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
-	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
-	var isTransparentColor = (value) =&gt; {
-		const color = value.trim();
-		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
-	};
-	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
-		&quot;img&quot;,
-		&quot;svg&quot;,
-		&quot;video&quot;,
-		&quot;audio&quot;,
-		&quot;canvas&quot;,
-		&quot;iframe&quot;,
-		&quot;embed&quot;,
-		&quot;object&quot;,
-		&quot;picture&quot;,
-		&quot;input&quot;,
-		&quot;textarea&quot;,
-		&quot;select&quot;,
-		&quot;button&quot;,
-		&quot;progress&quot;,
-		&quot;meter&quot;,
-		&quot;hr&quot;
-	]);
-	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
-		if (width === 0 || height === 0) return false;
-		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
-		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
-		return [
-			[style.borderTopWidth, style.borderTopColor],
-			[style.borderRightWidth, style.borderRightColor],
-			[style.borderBottomWidth, style.borderBottomColor],
-			[style.borderLeftWidth, style.borderLeftColor]
-		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
-	};
 	// src/webview/frame/commentPicking.ts
 	var isEditableOrigin = (event) =&gt; {
 		const origin = event.composedPath()[0];
@@ -852,6 +1173,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		clips.push(viewport);
 		return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 	};
+	var REENTRY_GAP_MS = 100;
 	var UNRENDERED_TAGS = /* @__PURE__ */ new Set([
 		&quot;script&quot;,
 		&quot;style&quot;,
@@ -864,7 +1186,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host, initialMode) =&gt; {
+	var installCommentPicking = (host, initialMode, sendTrusted) =&gt; {
 		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
@@ -875,6 +1197,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		let removed = /* @__PURE__ */ new WeakSet();
 		let hover;
 		let lastPointer;
+		let held = false;
+		let lastMoveAt = Number.NEGATIVE_INFINITY;
 		let pendingHover;
 		let lastPosted;
 		let pendingRepost;
@@ -995,6 +1319,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		};
 		const setMode = (next) =&gt; {
+			drag.cancel();
 			mode = next;
 			path = [];
 			anchorOffset = {
@@ -1058,6 +1383,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const drag = installDragMove({
+			host,
+			sendTrusted,
+			dragged: () =&gt; {
+				const current = path.at(-1);
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				const element = editTargetOf(current);
+				const sourceNumber = uniqueNumber(element);
+				return sourceNumber === void 0 ? void 0 : {
+					element,
+					sourceNumber
+				};
+			},
+			isRendered: isRenderedElement,
+			visibleRect,
+			onDragStart: () =&gt; {
+				cancelPendingHover();
+				postHover(void 0);
+			},
+			onDragEnd: () =&gt; {
+				hover = void 0;
+				lastPointer = void 0;
+			}
+		});
 		const BLOCKED_KEYS = /* @__PURE__ */ new Set([
 			&quot;Enter&quot;,
 			&quot; &quot;,
@@ -1109,6 +1458,21 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 			}
 		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (mode === &quot;interact&quot; || !event.isTrusted || event.button !== 0) return;
+			held = true;
+			lastPointer = {
+				x: event.clientX,
+				y: event.clientY,
+				altKey: event.altKey
+			};
+			cancelPendingHover();
+			hover = void 0;
+			postHover(pathAt(lastPointer).at(-1));
+		}, { capture: true });
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.button === 0) held = false;
+		}, { capture: true });
 		for (const type of [
 			&quot;pointerdown&quot;,
 			&quot;pointerup&quot;,
@@ -1133,6 +1497,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				y: event.clientY,
 				altKey: event.altKey
 			};
+			held = (event.buttons &amp; 1) !== 0;
+			if (held &amp;&amp; event.timeStamp - lastMoveAt &gt; REENTRY_GAP_MS) hover = void 0;
+			lastMoveAt = event.timeStamp;
 			if (pendingHover === void 0) pendingHover = requestAnimationFrame(updateHover);
 		}, { capture: true });
 		window.addEventListener(&quot;mouseout&quot;, (event) =&gt; {
@@ -1144,7 +1511,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const repostFrame = () =&gt; {
 			pendingRepost = void 0;
 			if (mode === &quot;interact&quot;) return;
-			if (hover?.element !== void 0) postHover(hover.element);
+			if (hover?.element !== void 0 &amp;&amp; !held) postHover(hover.element);
 			if (path.length &gt; 0) postPick({
 				force: false,
 				repost: true
@@ -1208,14 +1575,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var installMiddlePan = (host) =&gt; {
 		let panning;
 		const options = { capture: true };
-		const panTo = (event) =&gt; {
+		const panTo = (point) =&gt; {
 			if (panning === void 0) return;
-			const deltaX = panning.lastScreenX - event.screenX;
-			const deltaY = panning.lastScreenY - event.screenY;
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			const deltaX = panning.x - point.x;
+			const deltaY = panning.y - point.y;
+			panning = point;
 			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
 				deltaX,
@@ -1228,10 +1592,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			panning = screenPoint(event);
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
@@ -1240,7 +1601,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(event);
+			panTo(screenPoint(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -1265,7 +1626,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(event);
+				panTo(screenPoint(event));
 				panning = void 0;
 			}
 			blockMiddle(event);
@@ -1282,7 +1643,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			if (event.source !== host) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo(message);
+				panTo({
+					x: message.screenX,
+					y: message.screenY
+				});
 				panning = void 0;
 			}
 		});
@@ -1501,10 +1865,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installStageZoom(host);
 	installMiddlePan(host);
-	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
-	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	var keyChannel = new MessageChannel();
+	var sendTrusted = (message) =&gt; {
+		keyChannel.port1.postMessage(message);
+	};
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -1514,7 +1882,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.stopImmediatePropagation();
 		}
 		if (PORT_ONLY_KEYS.has(id)) {
-			if (event.isTrusted) keyChannel.port1.postMessage({
+			if (event.isTrusted) sendTrusted({
 				type: FRAME_KEY_MESSAGE,
 				key: id
 			});
@@ -1582,10 +1950,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
+	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
+	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
 	var FRAME_KEY_MESSAGE = &quot;cd:key&quot;;
+	var FRAME_DROP_INDICATOR_MESSAGE = &quot;cd:drop-indicator&quot;;
+	var FRAME_DROP_MESSAGE = &quot;cd:drop&quot;;
 	var FRAME_MODE_MESSAGE = &quot;cd:mode&quot;;
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
@@ -1670,6 +2042,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
+			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: FRAME_ZOOM_MESSAGE,
+				zoom: data.zoom
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -1680,6 +2057,77 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 			default: return;
 		}
+	};
+	// src/webview/stageGeometry.ts
+	var MIN_STAGE_ZOOM = .05;
+	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
+	// src/webview/frame/dropTarget.ts
+	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
+	var isGrid = (display) =&gt; display === &quot;grid&quot; || display === &quot;inline-grid&quot;;
+	var shareRow = (left, right) =&gt; left.y &lt; right.y + right.height &amp;&amp; right.y &lt; left.y + left.height;
+	var dropAxis = ({ parentDisplay, flexDirection, elementDisplay, boxes }) =&gt; {
+		if (isFlex(parentDisplay) &amp;&amp; flexDirection === &quot;row&quot;) return &quot;x&quot;;
+		if (elementDisplay.startsWith(&quot;inline&quot;) || elementDisplay === &quot;table-cell&quot; || isGrid(parentDisplay)) return boxes.some((box, index) =&gt; boxes.slice(index + 1).some((other) =&gt; shareRow(box, other))) ? &quot;x&quot; : &quot;y&quot;;
+		return &quot;y&quot;;
+	};
+	var SPAN_ONLY = /^span \\d+$/;
+	var isExplicitPlacement = (value) =&gt; value !== &quot;auto&quot; &amp;&amp; !SPAN_ONLY.test(value);
+	var orderDecoupled = ({ parent, siblings, axis }) =&gt; {
+		if (isFlex(parent.display) &amp;&amp; (parent.flexDirection.endsWith(&quot;-reverse&quot;) || parent.flexWrap === &quot;wrap-reverse&quot;)) return true;
+		const grid = isGrid(parent.display);
+		if (grid &amp;&amp; /\\b(?:dense|column)\\b/.test(parent.gridAutoFlow)) return true;
+		if (axis === &quot;x&quot; &amp;&amp; parent.direction === &quot;rtl&quot;) return true;
+		const flexOrGrid = grid || isFlex(parent.display);
+		const contents = parent.display === &quot;contents&quot;;
+		return siblings.some((sibling) =&gt; (flexOrGrid || contents) &amp;&amp; sibling.order !== &quot;0&quot; || !flexOrGrid &amp;&amp; sibling.float !== &quot;none&quot; || sibling.position === &quot;absolute&quot; || sibling.position === &quot;fixed&quot; || grid &amp;&amp; [
+			sibling.gridRowStart,
+			sibling.gridRowEnd,
+			sibling.gridColumnStart,
+			sibling.gridColumnEnd
+		].some(isExplicitPlacement));
+	};
+	var distanceToRect = (point, box) =&gt; Math.hypot(Math.max(box.x - point.x, 0, point.x - (box.x + box.width)), Math.max(box.y - point.y, 0, point.y - (box.y + box.height)));
+	var isInside = (point, zone) =&gt; point.x &gt;= zone.x &amp;&amp; point.x &lt;= zone.x + zone.width &amp;&amp; point.y &gt;= zone.y &amp;&amp; point.y &lt;= zone.y + zone.height;
+	var clamp = (value) =&gt; clampNumber({
+		value,
+		min: -1e5,
+		max: MAX_FRAME_COORDINATE
+	});
+	var dropSlot = ({ candidates, draggedIndex, axis, point, zone }) =&gt; {
+		if (!isInside(point, zone)) return;
+		let targetIndex = -1;
+		let nearest = Number.POSITIVE_INFINITY;
+		for (const [index, candidate] of candidates.entries()) {
+			const distance = distanceToRect(point, candidate.box);
+			if (distance &lt; nearest) {
+				nearest = distance;
+				targetIndex = index;
+			}
+		}
+		const target = candidates[targetIndex];
+		if (target === void 0 || targetIndex === draggedIndex) return;
+		const { box, visible } = target;
+		const start = axis === &quot;x&quot; ? box.x : box.y;
+		const size = axis === &quot;x&quot; ? box.width : box.height;
+		const position = (axis === &quot;x&quot; ? point.x : point.y) &lt; start + size / 2 ? &quot;before&quot; : &quot;after&quot;;
+		if (position === &quot;before&quot; ? targetIndex === draggedIndex + 1 : targetIndex === draggedIndex - 1) return;
+		const edge = clamp(position === &quot;before&quot; ? start : start + size);
+		const line = visible === null ? null : axis === &quot;x&quot; ? {
+			x: edge,
+			y: clamp(visible.y),
+			width: 0,
+			height: clamp(visible.height)
+		} : {
+			x: clamp(visible.x),
+			y: edge,
+			width: clamp(visible.width),
+			height: 0
+		};
+		return {
+			targetIndex,
+			position,
+			line
+		};
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -2040,6 +2488,326 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/pickTarget.ts
+	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
+		const resolved = stack.map(resolve);
+		for (const [index, candidate] of resolved.entries()) {
+			if (isRoot(candidate)) continue;
+			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
+		}
+	};
+	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
+	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
+	var clipRect = (rect, clips) =&gt; {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.width;
+		let bottom = rect.y + rect.height;
+		for (const clip of clips) {
+			left = Math.max(left, clip.x);
+			top = Math.max(top, clip.y);
+			right = Math.min(right, clip.x + clip.width);
+			bottom = Math.min(bottom, clip.y + clip.height);
+		}
+		if (left &gt;= right || top &gt;= bottom) return null;
+		return {
+			x: left,
+			y: top,
+			width: right - left,
+			height: bottom - top
+		};
+	};
+	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
+		x: clampNumber({
+			value: anchorBox.x + offset.x - targetBox.x,
+			min: 0,
+			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
+		}),
+		y: clampNumber({
+			value: anchorBox.y + offset.y - targetBox.y,
+			min: 0,
+			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
+		})
+	});
+	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
+	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
+	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
+	var isTransparentColor = (value) =&gt; {
+		const color = value.trim();
+		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
+	};
+	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
+		&quot;img&quot;,
+		&quot;svg&quot;,
+		&quot;video&quot;,
+		&quot;audio&quot;,
+		&quot;canvas&quot;,
+		&quot;iframe&quot;,
+		&quot;embed&quot;,
+		&quot;object&quot;,
+		&quot;picture&quot;,
+		&quot;input&quot;,
+		&quot;textarea&quot;,
+		&quot;select&quot;,
+		&quot;button&quot;,
+		&quot;progress&quot;,
+		&quot;meter&quot;,
+		&quot;hr&quot;
+	]);
+	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
+		if (width === 0 || height === 0) return false;
+		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
+		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
+		return [
+			[style.borderTopWidth, style.borderTopColor],
+			[style.borderRightWidth, style.borderRightColor],
+			[style.borderBottomWidth, style.borderBottomColor],
+			[style.borderLeftWidth, style.borderLeftColor]
+		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
+	};
+	// src/webview/frame/stageZoom.ts
+	var zoom = 1;
+	var installStageZoom = (host) =&gt; {
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+				value: message.zoom,
+				min: MIN_STAGE_ZOOM,
+				max: 10
+			});
+		});
+	};
+	var screenPoint = (event) =&gt; ({
+		x: event.screenX - event.clientX + event.clientX * zoom,
+		y: event.screenY - event.clientY + event.clientY * zoom
+	});
+	// src/webview/frame/dragMove.ts
+	var START_DISTANCE = 4;
+	var uniqueNumber = (element) =&gt; {
+		const { sourceNumber, sharedNumber } = describeEditTarget(element);
+		return sourceNumber === null || sharedNumber ? void 0 : sourceNumber;
+	};
+	var installDragMove = ({ host, sendTrusted, dragged, isRendered, visibleRect, onDragStart, onDragEnd }) =&gt; {
+		let armed;
+		let drag;
+		let swallowClick = false;
+		let pendingIndicator;
+		let lastPoint;
+		let shown;
+		const options = { capture: true };
+		const postIndicator = (rect, refused) =&gt; {
+			postToChrome(host, {
+				type: FRAME_DROP_INDICATOR_MESSAGE,
+				rect,
+				refused
+			});
+		};
+		const candidateWindow = (target) =&gt; {
+			const nodes = Array.from(target.element.parentNode?.childNodes ?? [target.element]);
+			const index = nodes.indexOf(target.element);
+			const walk = (step) =&gt; {
+				const found = [];
+				for (let at = index + step; at &gt;= 0 &amp;&amp; at &lt; nodes.length; at += step) {
+					const node = nodes[at];
+					if (node?.nodeType === Node.COMMENT_NODE) continue;
+					if (node?.nodeType === Node.TEXT_NODE &amp;&amp; !NOT_ASCII_WHITESPACE.test(node.textContent ?? &quot;&quot;)) continue;
+					const sourceNumber = node instanceof Element ? uniqueNumber(node) : void 0;
+					if (!(node instanceof Element) || sourceNumber === void 0) break;
+					if (isRendered(node)) found.push({
+						element: node,
+						sourceNumber
+					});
+				}
+				return found;
+			};
+			return [
+				...walk(-1).reverse(),
+				target,
+				...walk(1)
+			];
+		};
+		const currentSlot = (current, point) =&gt; {
+			const candidates = current.candidates.map(({ element }) =&gt; ({
+				box: element.getBoundingClientRect(),
+				visible: visibleRect(element)
+			}));
+			const parentBox = current.dragged.element.parentElement?.getBoundingClientRect();
+			const left = Math.min(...candidates.map(({ box }) =&gt; box.x));
+			const top = Math.min(...candidates.map(({ box }) =&gt; box.y));
+			const zone = parentBox !== void 0 &amp;&amp; (parentBox.width &gt; 0 || parentBox.height &gt; 0) ? parentBox : {
+				x: left,
+				y: top,
+				width: Math.max(...candidates.map(({ box }) =&gt; box.x + box.width)) - left,
+				height: Math.max(...candidates.map(({ box }) =&gt; box.y + box.height)) - top
+			};
+			return dropSlot({
+				candidates,
+				draggedIndex: current.draggedIndex,
+				axis: current.axis,
+				point,
+				zone
+			});
+		};
+		const updateIndicator = () =&gt; {
+			pendingIndicator = void 0;
+			if (drag === void 0 || drag.dead || lastPoint === void 0) return;
+			const next = currentSlot(drag, lastPoint);
+			if (next === void 0 || shown === void 0 ? next === shown : next.targetIndex === shown.targetIndex &amp;&amp; next.position === shown.position &amp;&amp; sameRect(next.line, shown.line)) return;
+			shown = next;
+			postIndicator(next?.line ?? null, false);
+		};
+		const end = () =&gt; {
+			armed = void 0;
+			const current = drag;
+			if (current === void 0) return;
+			drag = void 0;
+			shown = void 0;
+			lastPoint = void 0;
+			if (pendingIndicator !== void 0) {
+				cancelAnimationFrame(pendingIndicator);
+				pendingIndicator = void 0;
+			}
+			postIndicator(null, false);
+			try {
+				document.documentElement.releasePointerCapture(current.pointerId);
+			} catch {}
+			onDragEnd();
+		};
+		const start = (event) =&gt; {
+			armed = void 0;
+			const target = dragged();
+			if (target === void 0) return;
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			window.focus();
+			swallowClick = true;
+			onDragStart();
+			const candidates = candidateWindow(target);
+			const draggedIndex = candidates.indexOf(target);
+			const parent = target.element.parentElement;
+			const next = {
+				pointerId: event.pointerId,
+				dragged: target,
+				candidates,
+				draggedIndex,
+				axis: &quot;y&quot;,
+				dead: candidates.length &lt; 2 || parent === null
+			};
+			drag = next;
+			if (parent === null || next.dead) return;
+			const parentComputed = window.getComputedStyle(parent);
+			const siblingComputed = candidates.map(({ element }) =&gt; window.getComputedStyle(element));
+			next.axis = dropAxis({
+				parentDisplay: parentComputed.display,
+				flexDirection: parentComputed.flexDirection,
+				elementDisplay: siblingComputed[draggedIndex]?.display ?? &quot;&quot;,
+				boxes: candidates.map(({ element }) =&gt; element.getBoundingClientRect())
+			});
+			next.dead = orderDecoupled({
+				parent: {
+					display: parentComputed.display,
+					flexDirection: parentComputed.flexDirection,
+					flexWrap: parentComputed.flexWrap,
+					gridAutoFlow: parentComputed.gridAutoFlow,
+					direction: parentComputed.direction
+				},
+				siblings: siblingComputed.map((computed) =&gt; ({
+					order: computed.order,
+					position: computed.position,
+					float: computed.getPropertyValue(&quot;float&quot;),
+					gridRowStart: computed.gridRowStart,
+					gridRowEnd: computed.gridRowEnd,
+					gridColumnStart: computed.gridColumnStart,
+					gridColumnEnd: computed.gridColumnEnd
+				})),
+				axis: next.axis
+			});
+			if (next.dead) {
+				postIndicator(null, true);
+				return;
+			}
+			lastPoint = {
+				x: event.clientX,
+				y: event.clientY
+			};
+			pendingIndicator = requestAnimationFrame(updateIndicator);
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			swallowClick = false;
+			armed = void 0;
+			const plain = !event.ctrlKey &amp;&amp; !event.metaKey &amp;&amp; !event.shiftKey &amp;&amp; !event.altKey;
+			if (!event.isTrusted || event.button !== 0 || !plain || drag !== void 0) return;
+			const target = dragged();
+			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
+				pointerId: event.pointerId,
+				start: screenPoint(event)
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 1) === 0) {
+				armed = void 0;
+				end();
+				return;
+			}
+			if (drag !== void 0) {
+				event.stopImmediatePropagation();
+				if (event.pointerId === drag.pointerId &amp;&amp; !drag.dead) {
+					lastPoint = {
+						x: event.clientX,
+						y: event.clientY
+					};
+					pendingIndicator ??= requestAnimationFrame(updateIndicator);
+				}
+				return;
+			}
+			const point = screenPoint(event);
+			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
+				event.stopImmediatePropagation();
+				start(event);
+			}
+		}, options);
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			armed = void 0;
+			if (!event.isTrusted || drag === void 0 || event.pointerId !== drag.pointerId) return;
+			const slot = drag.dead ? void 0 : currentSlot(drag, {
+				x: event.clientX,
+				y: event.clientY
+			});
+			const target = slot === void 0 ? void 0 : drag.candidates[slot.targetIndex];
+			if (slot !== void 0 &amp;&amp; target !== void 0) sendTrusted({
+				type: FRAME_DROP_MESSAGE,
+				sourceNumber: drag.dragged.sourceNumber,
+				targetNumber: target.sourceNumber,
+				position: slot.position
+			});
+			end();
+		}, options);
+		window.addEventListener(&quot;click&quot;, (event) =&gt; {
+			if (!event.isTrusted || !swallowClick || event.detail === 0) return;
+			swallowClick = false;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}, options);
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (!event.isTrusted || drag === void 0) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.key === &quot;Escape&quot;) end();
+		}, options);
+		window.addEventListener(&quot;pointercancel&quot;, end, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, end, options);
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			if (parseChromeFrameMessage(event.data)?.type === &quot;cd:drop-release&quot;) end();
+		});
+		return { cancel: () =&gt; {
+			swallowClick = false;
+			end();
+		} };
+	};
 	// src/webview/frame/forwardKeys.ts
 	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
 	var EVERY_MODE = [
@@ -2259,85 +3027,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const sibling = current === void 0 ? null : siblingOf(current, forward);
 		return sibling === null ? path : [sibling];
 	};
-	// src/webview/stageGeometry.ts
-	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
-	// src/webview/frame/pickTarget.ts
-	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
-		const resolved = stack.map(resolve);
-		for (const [index, candidate] of resolved.entries()) {
-			if (isRoot(candidate)) continue;
-			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
-		}
-	};
-	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
-	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
-	var clipRect = (rect, clips) =&gt; {
-		let left = rect.x;
-		let top = rect.y;
-		let right = rect.x + rect.width;
-		let bottom = rect.y + rect.height;
-		for (const clip of clips) {
-			left = Math.max(left, clip.x);
-			top = Math.max(top, clip.y);
-			right = Math.min(right, clip.x + clip.width);
-			bottom = Math.min(bottom, clip.y + clip.height);
-		}
-		if (left &gt;= right || top &gt;= bottom) return null;
-		return {
-			x: left,
-			y: top,
-			width: right - left,
-			height: bottom - top
-		};
-	};
-	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
-		x: clampNumber({
-			value: anchorBox.x + offset.x - targetBox.x,
-			min: 0,
-			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
-		}),
-		y: clampNumber({
-			value: anchorBox.y + offset.y - targetBox.y,
-			min: 0,
-			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
-		})
-	});
-	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
-	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
-	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
-	var isTransparentColor = (value) =&gt; {
-		const color = value.trim();
-		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
-	};
-	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
-		&quot;img&quot;,
-		&quot;svg&quot;,
-		&quot;video&quot;,
-		&quot;audio&quot;,
-		&quot;canvas&quot;,
-		&quot;iframe&quot;,
-		&quot;embed&quot;,
-		&quot;object&quot;,
-		&quot;picture&quot;,
-		&quot;input&quot;,
-		&quot;textarea&quot;,
-		&quot;select&quot;,
-		&quot;button&quot;,
-		&quot;progress&quot;,
-		&quot;meter&quot;,
-		&quot;hr&quot;
-	]);
-	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
-		if (width === 0 || height === 0) return false;
-		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
-		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
-		return [
-			[style.borderTopWidth, style.borderTopColor],
-			[style.borderRightWidth, style.borderRightColor],
-			[style.borderBottomWidth, style.borderBottomColor],
-			[style.borderLeftWidth, style.borderLeftColor]
-		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
-	};
 	// src/webview/frame/commentPicking.ts
 	var isEditableOrigin = (event) =&gt; {
 		const origin = event.composedPath()[0];
@@ -2367,6 +3056,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		clips.push(viewport);
 		return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 	};
+	var REENTRY_GAP_MS = 100;
 	var UNRENDERED_TAGS = /* @__PURE__ */ new Set([
 		&quot;script&quot;,
 		&quot;style&quot;,
@@ -2379,7 +3069,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host, initialMode) =&gt; {
+	var installCommentPicking = (host, initialMode, sendTrusted) =&gt; {
 		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
@@ -2390,6 +3080,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		let removed = /* @__PURE__ */ new WeakSet();
 		let hover;
 		let lastPointer;
+		let held = false;
+		let lastMoveAt = Number.NEGATIVE_INFINITY;
 		let pendingHover;
 		let lastPosted;
 		let pendingRepost;
@@ -2510,6 +3202,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		};
 		const setMode = (next) =&gt; {
+			drag.cancel();
 			mode = next;
 			path = [];
 			anchorOffset = {
@@ -2573,6 +3266,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const drag = installDragMove({
+			host,
+			sendTrusted,
+			dragged: () =&gt; {
+				const current = path.at(-1);
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				const element = editTargetOf(current);
+				const sourceNumber = uniqueNumber(element);
+				return sourceNumber === void 0 ? void 0 : {
+					element,
+					sourceNumber
+				};
+			},
+			isRendered: isRenderedElement,
+			visibleRect,
+			onDragStart: () =&gt; {
+				cancelPendingHover();
+				postHover(void 0);
+			},
+			onDragEnd: () =&gt; {
+				hover = void 0;
+				lastPointer = void 0;
+			}
+		});
 		const BLOCKED_KEYS = /* @__PURE__ */ new Set([
 			&quot;Enter&quot;,
 			&quot; &quot;,
@@ -2624,6 +3341,21 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 			}
 		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (mode === &quot;interact&quot; || !event.isTrusted || event.button !== 0) return;
+			held = true;
+			lastPointer = {
+				x: event.clientX,
+				y: event.clientY,
+				altKey: event.altKey
+			};
+			cancelPendingHover();
+			hover = void 0;
+			postHover(pathAt(lastPointer).at(-1));
+		}, { capture: true });
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.button === 0) held = false;
+		}, { capture: true });
 		for (const type of [
 			&quot;pointerdown&quot;,
 			&quot;pointerup&quot;,
@@ -2648,6 +3380,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				y: event.clientY,
 				altKey: event.altKey
 			};
+			held = (event.buttons &amp; 1) !== 0;
+			if (held &amp;&amp; event.timeStamp - lastMoveAt &gt; REENTRY_GAP_MS) hover = void 0;
+			lastMoveAt = event.timeStamp;
 			if (pendingHover === void 0) pendingHover = requestAnimationFrame(updateHover);
 		}, { capture: true });
 		window.addEventListener(&quot;mouseout&quot;, (event) =&gt; {
@@ -2659,7 +3394,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const repostFrame = () =&gt; {
 			pendingRepost = void 0;
 			if (mode === &quot;interact&quot;) return;
-			if (hover?.element !== void 0) postHover(hover.element);
+			if (hover?.element !== void 0 &amp;&amp; !held) postHover(hover.element);
 			if (path.length &gt; 0) postPick({
 				force: false,
 				repost: true
@@ -2723,14 +3458,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var installMiddlePan = (host) =&gt; {
 		let panning;
 		const options = { capture: true };
-		const panTo = (event) =&gt; {
+		const panTo = (point) =&gt; {
 			if (panning === void 0) return;
-			const deltaX = panning.lastScreenX - event.screenX;
-			const deltaY = panning.lastScreenY - event.screenY;
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			const deltaX = panning.x - point.x;
+			const deltaY = panning.y - point.y;
+			panning = point;
 			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
 				deltaX,
@@ -2743,10 +3475,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			panning = screenPoint(event);
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
@@ -2755,7 +3484,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(event);
+			panTo(screenPoint(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -2780,7 +3509,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(event);
+				panTo(screenPoint(event));
 				panning = void 0;
 			}
 			blockMiddle(event);
@@ -2797,7 +3526,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			if (event.source !== host) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo(message);
+				panTo({
+					x: message.screenX,
+					y: message.screenY
+				});
 				panning = void 0;
 			}
 		});
@@ -3016,10 +3748,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installStageZoom(host);
 	installMiddlePan(host);
-	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
-	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	var keyChannel = new MessageChannel();
+	var sendTrusted = (message) =&gt; {
+		keyChannel.port1.postMessage(message);
+	};
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -3029,7 +3765,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.stopImmediatePropagation();
 		}
 		if (PORT_ONLY_KEYS.has(id)) {
-			if (event.isTrusted) keyChannel.port1.postMessage({
+			if (event.isTrusted) sendTrusted({
 				type: FRAME_KEY_MESSAGE,
 				key: id
 			});
@@ -3097,10 +3833,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
+	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
+	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
 	var FRAME_KEY_MESSAGE = &quot;cd:key&quot;;
+	var FRAME_DROP_INDICATOR_MESSAGE = &quot;cd:drop-indicator&quot;;
+	var FRAME_DROP_MESSAGE = &quot;cd:drop&quot;;
 	var FRAME_MODE_MESSAGE = &quot;cd:mode&quot;;
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
@@ -3185,6 +3925,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
+			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: FRAME_ZOOM_MESSAGE,
+				zoom: data.zoom
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -3195,6 +3940,77 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 			default: return;
 		}
+	};
+	// src/webview/stageGeometry.ts
+	var MIN_STAGE_ZOOM = .05;
+	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
+	// src/webview/frame/dropTarget.ts
+	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
+	var isGrid = (display) =&gt; display === &quot;grid&quot; || display === &quot;inline-grid&quot;;
+	var shareRow = (left, right) =&gt; left.y &lt; right.y + right.height &amp;&amp; right.y &lt; left.y + left.height;
+	var dropAxis = ({ parentDisplay, flexDirection, elementDisplay, boxes }) =&gt; {
+		if (isFlex(parentDisplay) &amp;&amp; flexDirection === &quot;row&quot;) return &quot;x&quot;;
+		if (elementDisplay.startsWith(&quot;inline&quot;) || elementDisplay === &quot;table-cell&quot; || isGrid(parentDisplay)) return boxes.some((box, index) =&gt; boxes.slice(index + 1).some((other) =&gt; shareRow(box, other))) ? &quot;x&quot; : &quot;y&quot;;
+		return &quot;y&quot;;
+	};
+	var SPAN_ONLY = /^span \\d+$/;
+	var isExplicitPlacement = (value) =&gt; value !== &quot;auto&quot; &amp;&amp; !SPAN_ONLY.test(value);
+	var orderDecoupled = ({ parent, siblings, axis }) =&gt; {
+		if (isFlex(parent.display) &amp;&amp; (parent.flexDirection.endsWith(&quot;-reverse&quot;) || parent.flexWrap === &quot;wrap-reverse&quot;)) return true;
+		const grid = isGrid(parent.display);
+		if (grid &amp;&amp; /\\b(?:dense|column)\\b/.test(parent.gridAutoFlow)) return true;
+		if (axis === &quot;x&quot; &amp;&amp; parent.direction === &quot;rtl&quot;) return true;
+		const flexOrGrid = grid || isFlex(parent.display);
+		const contents = parent.display === &quot;contents&quot;;
+		return siblings.some((sibling) =&gt; (flexOrGrid || contents) &amp;&amp; sibling.order !== &quot;0&quot; || !flexOrGrid &amp;&amp; sibling.float !== &quot;none&quot; || sibling.position === &quot;absolute&quot; || sibling.position === &quot;fixed&quot; || grid &amp;&amp; [
+			sibling.gridRowStart,
+			sibling.gridRowEnd,
+			sibling.gridColumnStart,
+			sibling.gridColumnEnd
+		].some(isExplicitPlacement));
+	};
+	var distanceToRect = (point, box) =&gt; Math.hypot(Math.max(box.x - point.x, 0, point.x - (box.x + box.width)), Math.max(box.y - point.y, 0, point.y - (box.y + box.height)));
+	var isInside = (point, zone) =&gt; point.x &gt;= zone.x &amp;&amp; point.x &lt;= zone.x + zone.width &amp;&amp; point.y &gt;= zone.y &amp;&amp; point.y &lt;= zone.y + zone.height;
+	var clamp = (value) =&gt; clampNumber({
+		value,
+		min: -1e5,
+		max: MAX_FRAME_COORDINATE
+	});
+	var dropSlot = ({ candidates, draggedIndex, axis, point, zone }) =&gt; {
+		if (!isInside(point, zone)) return;
+		let targetIndex = -1;
+		let nearest = Number.POSITIVE_INFINITY;
+		for (const [index, candidate] of candidates.entries()) {
+			const distance = distanceToRect(point, candidate.box);
+			if (distance &lt; nearest) {
+				nearest = distance;
+				targetIndex = index;
+			}
+		}
+		const target = candidates[targetIndex];
+		if (target === void 0 || targetIndex === draggedIndex) return;
+		const { box, visible } = target;
+		const start = axis === &quot;x&quot; ? box.x : box.y;
+		const size = axis === &quot;x&quot; ? box.width : box.height;
+		const position = (axis === &quot;x&quot; ? point.x : point.y) &lt; start + size / 2 ? &quot;before&quot; : &quot;after&quot;;
+		if (position === &quot;before&quot; ? targetIndex === draggedIndex + 1 : targetIndex === draggedIndex - 1) return;
+		const edge = clamp(position === &quot;before&quot; ? start : start + size);
+		const line = visible === null ? null : axis === &quot;x&quot; ? {
+			x: edge,
+			y: clamp(visible.y),
+			width: 0,
+			height: clamp(visible.height)
+		} : {
+			x: clamp(visible.x),
+			y: edge,
+			width: clamp(visible.width),
+			height: 0
+		};
+		return {
+			targetIndex,
+			position,
+			line
+		};
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -3555,6 +4371,326 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/pickTarget.ts
+	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
+		const resolved = stack.map(resolve);
+		for (const [index, candidate] of resolved.entries()) {
+			if (isRoot(candidate)) continue;
+			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
+		}
+	};
+	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
+	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
+	var clipRect = (rect, clips) =&gt; {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.width;
+		let bottom = rect.y + rect.height;
+		for (const clip of clips) {
+			left = Math.max(left, clip.x);
+			top = Math.max(top, clip.y);
+			right = Math.min(right, clip.x + clip.width);
+			bottom = Math.min(bottom, clip.y + clip.height);
+		}
+		if (left &gt;= right || top &gt;= bottom) return null;
+		return {
+			x: left,
+			y: top,
+			width: right - left,
+			height: bottom - top
+		};
+	};
+	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
+		x: clampNumber({
+			value: anchorBox.x + offset.x - targetBox.x,
+			min: 0,
+			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
+		}),
+		y: clampNumber({
+			value: anchorBox.y + offset.y - targetBox.y,
+			min: 0,
+			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
+		})
+	});
+	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
+	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
+	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
+	var isTransparentColor = (value) =&gt; {
+		const color = value.trim();
+		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
+	};
+	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
+		&quot;img&quot;,
+		&quot;svg&quot;,
+		&quot;video&quot;,
+		&quot;audio&quot;,
+		&quot;canvas&quot;,
+		&quot;iframe&quot;,
+		&quot;embed&quot;,
+		&quot;object&quot;,
+		&quot;picture&quot;,
+		&quot;input&quot;,
+		&quot;textarea&quot;,
+		&quot;select&quot;,
+		&quot;button&quot;,
+		&quot;progress&quot;,
+		&quot;meter&quot;,
+		&quot;hr&quot;
+	]);
+	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
+		if (width === 0 || height === 0) return false;
+		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
+		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
+		return [
+			[style.borderTopWidth, style.borderTopColor],
+			[style.borderRightWidth, style.borderRightColor],
+			[style.borderBottomWidth, style.borderBottomColor],
+			[style.borderLeftWidth, style.borderLeftColor]
+		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
+	};
+	// src/webview/frame/stageZoom.ts
+	var zoom = 1;
+	var installStageZoom = (host) =&gt; {
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+				value: message.zoom,
+				min: MIN_STAGE_ZOOM,
+				max: 10
+			});
+		});
+	};
+	var screenPoint = (event) =&gt; ({
+		x: event.screenX - event.clientX + event.clientX * zoom,
+		y: event.screenY - event.clientY + event.clientY * zoom
+	});
+	// src/webview/frame/dragMove.ts
+	var START_DISTANCE = 4;
+	var uniqueNumber = (element) =&gt; {
+		const { sourceNumber, sharedNumber } = describeEditTarget(element);
+		return sourceNumber === null || sharedNumber ? void 0 : sourceNumber;
+	};
+	var installDragMove = ({ host, sendTrusted, dragged, isRendered, visibleRect, onDragStart, onDragEnd }) =&gt; {
+		let armed;
+		let drag;
+		let swallowClick = false;
+		let pendingIndicator;
+		let lastPoint;
+		let shown;
+		const options = { capture: true };
+		const postIndicator = (rect, refused) =&gt; {
+			postToChrome(host, {
+				type: FRAME_DROP_INDICATOR_MESSAGE,
+				rect,
+				refused
+			});
+		};
+		const candidateWindow = (target) =&gt; {
+			const nodes = Array.from(target.element.parentNode?.childNodes ?? [target.element]);
+			const index = nodes.indexOf(target.element);
+			const walk = (step) =&gt; {
+				const found = [];
+				for (let at = index + step; at &gt;= 0 &amp;&amp; at &lt; nodes.length; at += step) {
+					const node = nodes[at];
+					if (node?.nodeType === Node.COMMENT_NODE) continue;
+					if (node?.nodeType === Node.TEXT_NODE &amp;&amp; !NOT_ASCII_WHITESPACE.test(node.textContent ?? &quot;&quot;)) continue;
+					const sourceNumber = node instanceof Element ? uniqueNumber(node) : void 0;
+					if (!(node instanceof Element) || sourceNumber === void 0) break;
+					if (isRendered(node)) found.push({
+						element: node,
+						sourceNumber
+					});
+				}
+				return found;
+			};
+			return [
+				...walk(-1).reverse(),
+				target,
+				...walk(1)
+			];
+		};
+		const currentSlot = (current, point) =&gt; {
+			const candidates = current.candidates.map(({ element }) =&gt; ({
+				box: element.getBoundingClientRect(),
+				visible: visibleRect(element)
+			}));
+			const parentBox = current.dragged.element.parentElement?.getBoundingClientRect();
+			const left = Math.min(...candidates.map(({ box }) =&gt; box.x));
+			const top = Math.min(...candidates.map(({ box }) =&gt; box.y));
+			const zone = parentBox !== void 0 &amp;&amp; (parentBox.width &gt; 0 || parentBox.height &gt; 0) ? parentBox : {
+				x: left,
+				y: top,
+				width: Math.max(...candidates.map(({ box }) =&gt; box.x + box.width)) - left,
+				height: Math.max(...candidates.map(({ box }) =&gt; box.y + box.height)) - top
+			};
+			return dropSlot({
+				candidates,
+				draggedIndex: current.draggedIndex,
+				axis: current.axis,
+				point,
+				zone
+			});
+		};
+		const updateIndicator = () =&gt; {
+			pendingIndicator = void 0;
+			if (drag === void 0 || drag.dead || lastPoint === void 0) return;
+			const next = currentSlot(drag, lastPoint);
+			if (next === void 0 || shown === void 0 ? next === shown : next.targetIndex === shown.targetIndex &amp;&amp; next.position === shown.position &amp;&amp; sameRect(next.line, shown.line)) return;
+			shown = next;
+			postIndicator(next?.line ?? null, false);
+		};
+		const end = () =&gt; {
+			armed = void 0;
+			const current = drag;
+			if (current === void 0) return;
+			drag = void 0;
+			shown = void 0;
+			lastPoint = void 0;
+			if (pendingIndicator !== void 0) {
+				cancelAnimationFrame(pendingIndicator);
+				pendingIndicator = void 0;
+			}
+			postIndicator(null, false);
+			try {
+				document.documentElement.releasePointerCapture(current.pointerId);
+			} catch {}
+			onDragEnd();
+		};
+		const start = (event) =&gt; {
+			armed = void 0;
+			const target = dragged();
+			if (target === void 0) return;
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			window.focus();
+			swallowClick = true;
+			onDragStart();
+			const candidates = candidateWindow(target);
+			const draggedIndex = candidates.indexOf(target);
+			const parent = target.element.parentElement;
+			const next = {
+				pointerId: event.pointerId,
+				dragged: target,
+				candidates,
+				draggedIndex,
+				axis: &quot;y&quot;,
+				dead: candidates.length &lt; 2 || parent === null
+			};
+			drag = next;
+			if (parent === null || next.dead) return;
+			const parentComputed = window.getComputedStyle(parent);
+			const siblingComputed = candidates.map(({ element }) =&gt; window.getComputedStyle(element));
+			next.axis = dropAxis({
+				parentDisplay: parentComputed.display,
+				flexDirection: parentComputed.flexDirection,
+				elementDisplay: siblingComputed[draggedIndex]?.display ?? &quot;&quot;,
+				boxes: candidates.map(({ element }) =&gt; element.getBoundingClientRect())
+			});
+			next.dead = orderDecoupled({
+				parent: {
+					display: parentComputed.display,
+					flexDirection: parentComputed.flexDirection,
+					flexWrap: parentComputed.flexWrap,
+					gridAutoFlow: parentComputed.gridAutoFlow,
+					direction: parentComputed.direction
+				},
+				siblings: siblingComputed.map((computed) =&gt; ({
+					order: computed.order,
+					position: computed.position,
+					float: computed.getPropertyValue(&quot;float&quot;),
+					gridRowStart: computed.gridRowStart,
+					gridRowEnd: computed.gridRowEnd,
+					gridColumnStart: computed.gridColumnStart,
+					gridColumnEnd: computed.gridColumnEnd
+				})),
+				axis: next.axis
+			});
+			if (next.dead) {
+				postIndicator(null, true);
+				return;
+			}
+			lastPoint = {
+				x: event.clientX,
+				y: event.clientY
+			};
+			pendingIndicator = requestAnimationFrame(updateIndicator);
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			swallowClick = false;
+			armed = void 0;
+			const plain = !event.ctrlKey &amp;&amp; !event.metaKey &amp;&amp; !event.shiftKey &amp;&amp; !event.altKey;
+			if (!event.isTrusted || event.button !== 0 || !plain || drag !== void 0) return;
+			const target = dragged();
+			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
+				pointerId: event.pointerId,
+				start: screenPoint(event)
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 1) === 0) {
+				armed = void 0;
+				end();
+				return;
+			}
+			if (drag !== void 0) {
+				event.stopImmediatePropagation();
+				if (event.pointerId === drag.pointerId &amp;&amp; !drag.dead) {
+					lastPoint = {
+						x: event.clientX,
+						y: event.clientY
+					};
+					pendingIndicator ??= requestAnimationFrame(updateIndicator);
+				}
+				return;
+			}
+			const point = screenPoint(event);
+			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
+				event.stopImmediatePropagation();
+				start(event);
+			}
+		}, options);
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			armed = void 0;
+			if (!event.isTrusted || drag === void 0 || event.pointerId !== drag.pointerId) return;
+			const slot = drag.dead ? void 0 : currentSlot(drag, {
+				x: event.clientX,
+				y: event.clientY
+			});
+			const target = slot === void 0 ? void 0 : drag.candidates[slot.targetIndex];
+			if (slot !== void 0 &amp;&amp; target !== void 0) sendTrusted({
+				type: FRAME_DROP_MESSAGE,
+				sourceNumber: drag.dragged.sourceNumber,
+				targetNumber: target.sourceNumber,
+				position: slot.position
+			});
+			end();
+		}, options);
+		window.addEventListener(&quot;click&quot;, (event) =&gt; {
+			if (!event.isTrusted || !swallowClick || event.detail === 0) return;
+			swallowClick = false;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}, options);
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (!event.isTrusted || drag === void 0) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.key === &quot;Escape&quot;) end();
+		}, options);
+		window.addEventListener(&quot;pointercancel&quot;, end, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, end, options);
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			if (parseChromeFrameMessage(event.data)?.type === &quot;cd:drop-release&quot;) end();
+		});
+		return { cancel: () =&gt; {
+			swallowClick = false;
+			end();
+		} };
+	};
 	// src/webview/frame/forwardKeys.ts
 	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
 	var EVERY_MODE = [
@@ -3774,85 +4910,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const sibling = current === void 0 ? null : siblingOf(current, forward);
 		return sibling === null ? path : [sibling];
 	};
-	// src/webview/stageGeometry.ts
-	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
-	// src/webview/frame/pickTarget.ts
-	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
-		const resolved = stack.map(resolve);
-		for (const [index, candidate] of resolved.entries()) {
-			if (isRoot(candidate)) continue;
-			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
-		}
-	};
-	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
-	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
-	var clipRect = (rect, clips) =&gt; {
-		let left = rect.x;
-		let top = rect.y;
-		let right = rect.x + rect.width;
-		let bottom = rect.y + rect.height;
-		for (const clip of clips) {
-			left = Math.max(left, clip.x);
-			top = Math.max(top, clip.y);
-			right = Math.min(right, clip.x + clip.width);
-			bottom = Math.min(bottom, clip.y + clip.height);
-		}
-		if (left &gt;= right || top &gt;= bottom) return null;
-		return {
-			x: left,
-			y: top,
-			width: right - left,
-			height: bottom - top
-		};
-	};
-	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
-		x: clampNumber({
-			value: anchorBox.x + offset.x - targetBox.x,
-			min: 0,
-			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
-		}),
-		y: clampNumber({
-			value: anchorBox.y + offset.y - targetBox.y,
-			min: 0,
-			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
-		})
-	});
-	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
-	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
-	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
-	var isTransparentColor = (value) =&gt; {
-		const color = value.trim();
-		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
-	};
-	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
-		&quot;img&quot;,
-		&quot;svg&quot;,
-		&quot;video&quot;,
-		&quot;audio&quot;,
-		&quot;canvas&quot;,
-		&quot;iframe&quot;,
-		&quot;embed&quot;,
-		&quot;object&quot;,
-		&quot;picture&quot;,
-		&quot;input&quot;,
-		&quot;textarea&quot;,
-		&quot;select&quot;,
-		&quot;button&quot;,
-		&quot;progress&quot;,
-		&quot;meter&quot;,
-		&quot;hr&quot;
-	]);
-	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
-		if (width === 0 || height === 0) return false;
-		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
-		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
-		return [
-			[style.borderTopWidth, style.borderTopColor],
-			[style.borderRightWidth, style.borderRightColor],
-			[style.borderBottomWidth, style.borderBottomColor],
-			[style.borderLeftWidth, style.borderLeftColor]
-		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
-	};
 	// src/webview/frame/commentPicking.ts
 	var isEditableOrigin = (event) =&gt; {
 		const origin = event.composedPath()[0];
@@ -3882,6 +4939,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		clips.push(viewport);
 		return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 	};
+	var REENTRY_GAP_MS = 100;
 	var UNRENDERED_TAGS = /* @__PURE__ */ new Set([
 		&quot;script&quot;,
 		&quot;style&quot;,
@@ -3894,7 +4952,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host, initialMode) =&gt; {
+	var installCommentPicking = (host, initialMode, sendTrusted) =&gt; {
 		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
@@ -3905,6 +4963,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		let removed = /* @__PURE__ */ new WeakSet();
 		let hover;
 		let lastPointer;
+		let held = false;
+		let lastMoveAt = Number.NEGATIVE_INFINITY;
 		let pendingHover;
 		let lastPosted;
 		let pendingRepost;
@@ -4025,6 +5085,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		};
 		const setMode = (next) =&gt; {
+			drag.cancel();
 			mode = next;
 			path = [];
 			anchorOffset = {
@@ -4088,6 +5149,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const drag = installDragMove({
+			host,
+			sendTrusted,
+			dragged: () =&gt; {
+				const current = path.at(-1);
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				const element = editTargetOf(current);
+				const sourceNumber = uniqueNumber(element);
+				return sourceNumber === void 0 ? void 0 : {
+					element,
+					sourceNumber
+				};
+			},
+			isRendered: isRenderedElement,
+			visibleRect,
+			onDragStart: () =&gt; {
+				cancelPendingHover();
+				postHover(void 0);
+			},
+			onDragEnd: () =&gt; {
+				hover = void 0;
+				lastPointer = void 0;
+			}
+		});
 		const BLOCKED_KEYS = /* @__PURE__ */ new Set([
 			&quot;Enter&quot;,
 			&quot; &quot;,
@@ -4139,6 +5224,21 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 			}
 		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (mode === &quot;interact&quot; || !event.isTrusted || event.button !== 0) return;
+			held = true;
+			lastPointer = {
+				x: event.clientX,
+				y: event.clientY,
+				altKey: event.altKey
+			};
+			cancelPendingHover();
+			hover = void 0;
+			postHover(pathAt(lastPointer).at(-1));
+		}, { capture: true });
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.button === 0) held = false;
+		}, { capture: true });
 		for (const type of [
 			&quot;pointerdown&quot;,
 			&quot;pointerup&quot;,
@@ -4163,6 +5263,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				y: event.clientY,
 				altKey: event.altKey
 			};
+			held = (event.buttons &amp; 1) !== 0;
+			if (held &amp;&amp; event.timeStamp - lastMoveAt &gt; REENTRY_GAP_MS) hover = void 0;
+			lastMoveAt = event.timeStamp;
 			if (pendingHover === void 0) pendingHover = requestAnimationFrame(updateHover);
 		}, { capture: true });
 		window.addEventListener(&quot;mouseout&quot;, (event) =&gt; {
@@ -4174,7 +5277,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const repostFrame = () =&gt; {
 			pendingRepost = void 0;
 			if (mode === &quot;interact&quot;) return;
-			if (hover?.element !== void 0) postHover(hover.element);
+			if (hover?.element !== void 0 &amp;&amp; !held) postHover(hover.element);
 			if (path.length &gt; 0) postPick({
 				force: false,
 				repost: true
@@ -4238,14 +5341,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var installMiddlePan = (host) =&gt; {
 		let panning;
 		const options = { capture: true };
-		const panTo = (event) =&gt; {
+		const panTo = (point) =&gt; {
 			if (panning === void 0) return;
-			const deltaX = panning.lastScreenX - event.screenX;
-			const deltaY = panning.lastScreenY - event.screenY;
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			const deltaX = panning.x - point.x;
+			const deltaY = panning.y - point.y;
+			panning = point;
 			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
 				deltaX,
@@ -4258,10 +5358,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			panning = screenPoint(event);
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
@@ -4270,7 +5367,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(event);
+			panTo(screenPoint(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -4295,7 +5392,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(event);
+				panTo(screenPoint(event));
 				panning = void 0;
 			}
 			blockMiddle(event);
@@ -4312,7 +5409,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			if (event.source !== host) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo(message);
+				panTo({
+					x: message.screenX,
+					y: message.screenY
+				});
 				panning = void 0;
 			}
 		});
@@ -4531,10 +5631,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installStageZoom(host);
 	installMiddlePan(host);
-	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
-	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	var keyChannel = new MessageChannel();
+	var sendTrusted = (message) =&gt; {
+		keyChannel.port1.postMessage(message);
+	};
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -4544,7 +5648,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.stopImmediatePropagation();
 		}
 		if (PORT_ONLY_KEYS.has(id)) {
-			if (event.isTrusted) keyChannel.port1.postMessage({
+			if (event.isTrusted) sendTrusted({
 				type: FRAME_KEY_MESSAGE,
 				key: id
 			});
@@ -4612,10 +5716,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
+	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
+	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
 	var FRAME_READY_MESSAGE = &quot;cd:ready&quot;;
 	var FRAME_HOVER_MESSAGE = &quot;cd:hover&quot;;
 	var FRAME_PICK_MESSAGE = &quot;cd:pick&quot;;
 	var FRAME_KEY_MESSAGE = &quot;cd:key&quot;;
+	var FRAME_DROP_INDICATOR_MESSAGE = &quot;cd:drop-indicator&quot;;
+	var FRAME_DROP_MESSAGE = &quot;cd:drop&quot;;
 	var FRAME_MODE_MESSAGE = &quot;cd:mode&quot;;
 	var PICK_PARENT_MESSAGE = &quot;cd:pick-parent&quot;;
 	var PICK_CHILD_MESSAGE = &quot;cd:pick-child&quot;;
@@ -4700,6 +5808,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
+			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: FRAME_ZOOM_MESSAGE,
+				zoom: data.zoom
+			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
 				const anchors = parseAnchorList(data.anchors, parseAnchorRequest);
@@ -4710,6 +5823,77 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 			default: return;
 		}
+	};
+	// src/webview/stageGeometry.ts
+	var MIN_STAGE_ZOOM = .05;
+	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
+	// src/webview/frame/dropTarget.ts
+	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
+	var isGrid = (display) =&gt; display === &quot;grid&quot; || display === &quot;inline-grid&quot;;
+	var shareRow = (left, right) =&gt; left.y &lt; right.y + right.height &amp;&amp; right.y &lt; left.y + left.height;
+	var dropAxis = ({ parentDisplay, flexDirection, elementDisplay, boxes }) =&gt; {
+		if (isFlex(parentDisplay) &amp;&amp; flexDirection === &quot;row&quot;) return &quot;x&quot;;
+		if (elementDisplay.startsWith(&quot;inline&quot;) || elementDisplay === &quot;table-cell&quot; || isGrid(parentDisplay)) return boxes.some((box, index) =&gt; boxes.slice(index + 1).some((other) =&gt; shareRow(box, other))) ? &quot;x&quot; : &quot;y&quot;;
+		return &quot;y&quot;;
+	};
+	var SPAN_ONLY = /^span \\d+$/;
+	var isExplicitPlacement = (value) =&gt; value !== &quot;auto&quot; &amp;&amp; !SPAN_ONLY.test(value);
+	var orderDecoupled = ({ parent, siblings, axis }) =&gt; {
+		if (isFlex(parent.display) &amp;&amp; (parent.flexDirection.endsWith(&quot;-reverse&quot;) || parent.flexWrap === &quot;wrap-reverse&quot;)) return true;
+		const grid = isGrid(parent.display);
+		if (grid &amp;&amp; /\\b(?:dense|column)\\b/.test(parent.gridAutoFlow)) return true;
+		if (axis === &quot;x&quot; &amp;&amp; parent.direction === &quot;rtl&quot;) return true;
+		const flexOrGrid = grid || isFlex(parent.display);
+		const contents = parent.display === &quot;contents&quot;;
+		return siblings.some((sibling) =&gt; (flexOrGrid || contents) &amp;&amp; sibling.order !== &quot;0&quot; || !flexOrGrid &amp;&amp; sibling.float !== &quot;none&quot; || sibling.position === &quot;absolute&quot; || sibling.position === &quot;fixed&quot; || grid &amp;&amp; [
+			sibling.gridRowStart,
+			sibling.gridRowEnd,
+			sibling.gridColumnStart,
+			sibling.gridColumnEnd
+		].some(isExplicitPlacement));
+	};
+	var distanceToRect = (point, box) =&gt; Math.hypot(Math.max(box.x - point.x, 0, point.x - (box.x + box.width)), Math.max(box.y - point.y, 0, point.y - (box.y + box.height)));
+	var isInside = (point, zone) =&gt; point.x &gt;= zone.x &amp;&amp; point.x &lt;= zone.x + zone.width &amp;&amp; point.y &gt;= zone.y &amp;&amp; point.y &lt;= zone.y + zone.height;
+	var clamp = (value) =&gt; clampNumber({
+		value,
+		min: -1e5,
+		max: MAX_FRAME_COORDINATE
+	});
+	var dropSlot = ({ candidates, draggedIndex, axis, point, zone }) =&gt; {
+		if (!isInside(point, zone)) return;
+		let targetIndex = -1;
+		let nearest = Number.POSITIVE_INFINITY;
+		for (const [index, candidate] of candidates.entries()) {
+			const distance = distanceToRect(point, candidate.box);
+			if (distance &lt; nearest) {
+				nearest = distance;
+				targetIndex = index;
+			}
+		}
+		const target = candidates[targetIndex];
+		if (target === void 0 || targetIndex === draggedIndex) return;
+		const { box, visible } = target;
+		const start = axis === &quot;x&quot; ? box.x : box.y;
+		const size = axis === &quot;x&quot; ? box.width : box.height;
+		const position = (axis === &quot;x&quot; ? point.x : point.y) &lt; start + size / 2 ? &quot;before&quot; : &quot;after&quot;;
+		if (position === &quot;before&quot; ? targetIndex === draggedIndex + 1 : targetIndex === draggedIndex - 1) return;
+		const edge = clamp(position === &quot;before&quot; ? start : start + size);
+		const line = visible === null ? null : axis === &quot;x&quot; ? {
+			x: edge,
+			y: clamp(visible.y),
+			width: 0,
+			height: clamp(visible.height)
+		} : {
+			x: clamp(visible.x),
+			y: edge,
+			width: clamp(visible.width),
+			height: 0
+		};
+		return {
+			targetIndex,
+			position,
+			line
+		};
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -5070,6 +6254,326 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			computed: computedOf(element)
 		};
 	};
+	// src/webview/frame/pickTarget.ts
+	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
+		const resolved = stack.map(resolve);
+		for (const [index, candidate] of resolved.entries()) {
+			if (isRoot(candidate)) continue;
+			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
+		}
+	};
+	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
+	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
+	var clipRect = (rect, clips) =&gt; {
+		let left = rect.x;
+		let top = rect.y;
+		let right = rect.x + rect.width;
+		let bottom = rect.y + rect.height;
+		for (const clip of clips) {
+			left = Math.max(left, clip.x);
+			top = Math.max(top, clip.y);
+			right = Math.min(right, clip.x + clip.width);
+			bottom = Math.min(bottom, clip.y + clip.height);
+		}
+		if (left &gt;= right || top &gt;= bottom) return null;
+		return {
+			x: left,
+			y: top,
+			width: right - left,
+			height: bottom - top
+		};
+	};
+	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
+		x: clampNumber({
+			value: anchorBox.x + offset.x - targetBox.x,
+			min: 0,
+			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
+		}),
+		y: clampNumber({
+			value: anchorBox.y + offset.y - targetBox.y,
+			min: 0,
+			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
+		})
+	});
+	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
+	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
+	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
+	var isTransparentColor = (value) =&gt; {
+		const color = value.trim();
+		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
+	};
+	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
+		&quot;img&quot;,
+		&quot;svg&quot;,
+		&quot;video&quot;,
+		&quot;audio&quot;,
+		&quot;canvas&quot;,
+		&quot;iframe&quot;,
+		&quot;embed&quot;,
+		&quot;object&quot;,
+		&quot;picture&quot;,
+		&quot;input&quot;,
+		&quot;textarea&quot;,
+		&quot;select&quot;,
+		&quot;button&quot;,
+		&quot;progress&quot;,
+		&quot;meter&quot;,
+		&quot;hr&quot;
+	]);
+	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
+		if (width === 0 || height === 0) return false;
+		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
+		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
+		return [
+			[style.borderTopWidth, style.borderTopColor],
+			[style.borderRightWidth, style.borderRightColor],
+			[style.borderBottomWidth, style.borderBottomColor],
+			[style.borderLeftWidth, style.borderLeftColor]
+		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
+	};
+	// src/webview/frame/stageZoom.ts
+	var zoom = 1;
+	var installStageZoom = (host) =&gt; {
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+				value: message.zoom,
+				min: MIN_STAGE_ZOOM,
+				max: 10
+			});
+		});
+	};
+	var screenPoint = (event) =&gt; ({
+		x: event.screenX - event.clientX + event.clientX * zoom,
+		y: event.screenY - event.clientY + event.clientY * zoom
+	});
+	// src/webview/frame/dragMove.ts
+	var START_DISTANCE = 4;
+	var uniqueNumber = (element) =&gt; {
+		const { sourceNumber, sharedNumber } = describeEditTarget(element);
+		return sourceNumber === null || sharedNumber ? void 0 : sourceNumber;
+	};
+	var installDragMove = ({ host, sendTrusted, dragged, isRendered, visibleRect, onDragStart, onDragEnd }) =&gt; {
+		let armed;
+		let drag;
+		let swallowClick = false;
+		let pendingIndicator;
+		let lastPoint;
+		let shown;
+		const options = { capture: true };
+		const postIndicator = (rect, refused) =&gt; {
+			postToChrome(host, {
+				type: FRAME_DROP_INDICATOR_MESSAGE,
+				rect,
+				refused
+			});
+		};
+		const candidateWindow = (target) =&gt; {
+			const nodes = Array.from(target.element.parentNode?.childNodes ?? [target.element]);
+			const index = nodes.indexOf(target.element);
+			const walk = (step) =&gt; {
+				const found = [];
+				for (let at = index + step; at &gt;= 0 &amp;&amp; at &lt; nodes.length; at += step) {
+					const node = nodes[at];
+					if (node?.nodeType === Node.COMMENT_NODE) continue;
+					if (node?.nodeType === Node.TEXT_NODE &amp;&amp; !NOT_ASCII_WHITESPACE.test(node.textContent ?? &quot;&quot;)) continue;
+					const sourceNumber = node instanceof Element ? uniqueNumber(node) : void 0;
+					if (!(node instanceof Element) || sourceNumber === void 0) break;
+					if (isRendered(node)) found.push({
+						element: node,
+						sourceNumber
+					});
+				}
+				return found;
+			};
+			return [
+				...walk(-1).reverse(),
+				target,
+				...walk(1)
+			];
+		};
+		const currentSlot = (current, point) =&gt; {
+			const candidates = current.candidates.map(({ element }) =&gt; ({
+				box: element.getBoundingClientRect(),
+				visible: visibleRect(element)
+			}));
+			const parentBox = current.dragged.element.parentElement?.getBoundingClientRect();
+			const left = Math.min(...candidates.map(({ box }) =&gt; box.x));
+			const top = Math.min(...candidates.map(({ box }) =&gt; box.y));
+			const zone = parentBox !== void 0 &amp;&amp; (parentBox.width &gt; 0 || parentBox.height &gt; 0) ? parentBox : {
+				x: left,
+				y: top,
+				width: Math.max(...candidates.map(({ box }) =&gt; box.x + box.width)) - left,
+				height: Math.max(...candidates.map(({ box }) =&gt; box.y + box.height)) - top
+			};
+			return dropSlot({
+				candidates,
+				draggedIndex: current.draggedIndex,
+				axis: current.axis,
+				point,
+				zone
+			});
+		};
+		const updateIndicator = () =&gt; {
+			pendingIndicator = void 0;
+			if (drag === void 0 || drag.dead || lastPoint === void 0) return;
+			const next = currentSlot(drag, lastPoint);
+			if (next === void 0 || shown === void 0 ? next === shown : next.targetIndex === shown.targetIndex &amp;&amp; next.position === shown.position &amp;&amp; sameRect(next.line, shown.line)) return;
+			shown = next;
+			postIndicator(next?.line ?? null, false);
+		};
+		const end = () =&gt; {
+			armed = void 0;
+			const current = drag;
+			if (current === void 0) return;
+			drag = void 0;
+			shown = void 0;
+			lastPoint = void 0;
+			if (pendingIndicator !== void 0) {
+				cancelAnimationFrame(pendingIndicator);
+				pendingIndicator = void 0;
+			}
+			postIndicator(null, false);
+			try {
+				document.documentElement.releasePointerCapture(current.pointerId);
+			} catch {}
+			onDragEnd();
+		};
+		const start = (event) =&gt; {
+			armed = void 0;
+			const target = dragged();
+			if (target === void 0) return;
+			try {
+				document.documentElement.setPointerCapture(event.pointerId);
+			} catch {}
+			window.focus();
+			swallowClick = true;
+			onDragStart();
+			const candidates = candidateWindow(target);
+			const draggedIndex = candidates.indexOf(target);
+			const parent = target.element.parentElement;
+			const next = {
+				pointerId: event.pointerId,
+				dragged: target,
+				candidates,
+				draggedIndex,
+				axis: &quot;y&quot;,
+				dead: candidates.length &lt; 2 || parent === null
+			};
+			drag = next;
+			if (parent === null || next.dead) return;
+			const parentComputed = window.getComputedStyle(parent);
+			const siblingComputed = candidates.map(({ element }) =&gt; window.getComputedStyle(element));
+			next.axis = dropAxis({
+				parentDisplay: parentComputed.display,
+				flexDirection: parentComputed.flexDirection,
+				elementDisplay: siblingComputed[draggedIndex]?.display ?? &quot;&quot;,
+				boxes: candidates.map(({ element }) =&gt; element.getBoundingClientRect())
+			});
+			next.dead = orderDecoupled({
+				parent: {
+					display: parentComputed.display,
+					flexDirection: parentComputed.flexDirection,
+					flexWrap: parentComputed.flexWrap,
+					gridAutoFlow: parentComputed.gridAutoFlow,
+					direction: parentComputed.direction
+				},
+				siblings: siblingComputed.map((computed) =&gt; ({
+					order: computed.order,
+					position: computed.position,
+					float: computed.getPropertyValue(&quot;float&quot;),
+					gridRowStart: computed.gridRowStart,
+					gridRowEnd: computed.gridRowEnd,
+					gridColumnStart: computed.gridColumnStart,
+					gridColumnEnd: computed.gridColumnEnd
+				})),
+				axis: next.axis
+			});
+			if (next.dead) {
+				postIndicator(null, true);
+				return;
+			}
+			lastPoint = {
+				x: event.clientX,
+				y: event.clientY
+			};
+			pendingIndicator = requestAnimationFrame(updateIndicator);
+		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			swallowClick = false;
+			armed = void 0;
+			const plain = !event.ctrlKey &amp;&amp; !event.metaKey &amp;&amp; !event.shiftKey &amp;&amp; !event.altKey;
+			if (!event.isTrusted || event.button !== 0 || !plain || drag !== void 0) return;
+			const target = dragged();
+			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
+				pointerId: event.pointerId,
+				start: screenPoint(event)
+			};
+		}, options);
+		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
+			if (!event.isTrusted) return;
+			if ((event.buttons &amp; 1) === 0) {
+				armed = void 0;
+				end();
+				return;
+			}
+			if (drag !== void 0) {
+				event.stopImmediatePropagation();
+				if (event.pointerId === drag.pointerId &amp;&amp; !drag.dead) {
+					lastPoint = {
+						x: event.clientX,
+						y: event.clientY
+					};
+					pendingIndicator ??= requestAnimationFrame(updateIndicator);
+				}
+				return;
+			}
+			const point = screenPoint(event);
+			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
+				event.stopImmediatePropagation();
+				start(event);
+			}
+		}, options);
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			armed = void 0;
+			if (!event.isTrusted || drag === void 0 || event.pointerId !== drag.pointerId) return;
+			const slot = drag.dead ? void 0 : currentSlot(drag, {
+				x: event.clientX,
+				y: event.clientY
+			});
+			const target = slot === void 0 ? void 0 : drag.candidates[slot.targetIndex];
+			if (slot !== void 0 &amp;&amp; target !== void 0) sendTrusted({
+				type: FRAME_DROP_MESSAGE,
+				sourceNumber: drag.dragged.sourceNumber,
+				targetNumber: target.sourceNumber,
+				position: slot.position
+			});
+			end();
+		}, options);
+		window.addEventListener(&quot;click&quot;, (event) =&gt; {
+			if (!event.isTrusted || !swallowClick || event.detail === 0) return;
+			swallowClick = false;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+		}, options);
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (!event.isTrusted || drag === void 0) return;
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (event.key === &quot;Escape&quot;) end();
+		}, options);
+		window.addEventListener(&quot;pointercancel&quot;, end, options);
+		window.addEventListener(&quot;lostpointercapture&quot;, end, options);
+		window.addEventListener(&quot;message&quot;, (event) =&gt; {
+			if (event.source !== host || !event.isTrusted) return;
+			if (parseChromeFrameMessage(event.data)?.type === &quot;cd:drop-release&quot;) end();
+		});
+		return { cancel: () =&gt; {
+			swallowClick = false;
+			end();
+		} };
+	};
 	// src/webview/frame/forwardKeys.ts
 	var EDIT_COMMENT = [&quot;edit&quot;, &quot;comment&quot;];
 	var EVERY_MODE = [
@@ -5289,85 +6793,6 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const sibling = current === void 0 ? null : siblingOf(current, forward);
 		return sibling === null ? path : [sibling];
 	};
-	// src/webview/stageGeometry.ts
-	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
-	// src/webview/frame/pickTarget.ts
-	var pickTarget = ({ stack, resolve, isRoot, paints, contains }) =&gt; {
-		const resolved = stack.map(resolve);
-		for (const [index, candidate] of resolved.entries()) {
-			if (isRoot(candidate)) continue;
-			if (!(!paints(candidate) &amp;&amp; resolved.slice(index + 1).some((below) =&gt; !contains(below, candidate)))) return candidate;
-		}
-	};
-	var sameRect = (left, right) =&gt; left === null || right === null ? left === right : left.x === right.x &amp;&amp; left.y === right.y &amp;&amp; left.width === right.width &amp;&amp; left.height === right.height;
-	var isUnchangedPick = ({ last, next }) =&gt; last.element === next.element &amp;&amp; last.described === next.described &amp;&amp; sameRect(last.rect, next.rect) &amp;&amp; last.point.x === next.point.x &amp;&amp; last.point.y === next.point.y;
-	var clipRect = (rect, clips) =&gt; {
-		let left = rect.x;
-		let top = rect.y;
-		let right = rect.x + rect.width;
-		let bottom = rect.y + rect.height;
-		for (const clip of clips) {
-			left = Math.max(left, clip.x);
-			top = Math.max(top, clip.y);
-			right = Math.min(right, clip.x + clip.width);
-			bottom = Math.min(bottom, clip.y + clip.height);
-		}
-		if (left &gt;= right || top &gt;= bottom) return null;
-		return {
-			x: left,
-			y: top,
-			width: right - left,
-			height: bottom - top
-		};
-	};
-	var pointInTarget = ({ anchorBox, offset, targetBox }) =&gt; ({
-		x: clampNumber({
-			value: anchorBox.x + offset.x - targetBox.x,
-			min: 0,
-			max: Math.min(targetBox.width, MAX_FRAME_COORDINATE)
-		}),
-		y: clampNumber({
-			value: anchorBox.y + offset.y - targetBox.y,
-			min: 0,
-			max: Math.min(targetBox.height, MAX_FRAME_COORDINATE)
-		})
-	});
-	var ZERO_ALPHA = String.raw\`(?:0+(?:\\.0*)?|\\.0+)%?\\s*\\)$\`;
-	var LEGACY_ZERO_ALPHA = new RegExp(String.raw\`^(?:rgba|hsla)\\(.*,\\s*\${ZERO_ALPHA}\`, &quot;i&quot;);
-	var SLASH_ZERO_ALPHA = new RegExp(String.raw\`\\/\\s*\${ZERO_ALPHA}\`);
-	var isTransparentColor = (value) =&gt; {
-		const color = value.trim();
-		return color === &quot;transparent&quot; || LEGACY_ZERO_ALPHA.test(color) || SLASH_ZERO_ALPHA.test(color);
-	};
-	var REPLACED_OR_CONTROL = /* @__PURE__ */ new Set([
-		&quot;img&quot;,
-		&quot;svg&quot;,
-		&quot;video&quot;,
-		&quot;audio&quot;,
-		&quot;canvas&quot;,
-		&quot;iframe&quot;,
-		&quot;embed&quot;,
-		&quot;object&quot;,
-		&quot;picture&quot;,
-		&quot;input&quot;,
-		&quot;textarea&quot;,
-		&quot;select&quot;,
-		&quot;button&quot;,
-		&quot;progress&quot;,
-		&quot;meter&quot;,
-		&quot;hr&quot;
-	]);
-	var paintsFromStyle = ({ localName, width, height, hasOwnText, style }) =&gt; {
-		if (width === 0 || height === 0) return false;
-		if (REPLACED_OR_CONTROL.has(localName) || hasOwnText) return true;
-		if (!isTransparentColor(style.backgroundColor) || style.backgroundImage !== &quot;none&quot; || style.boxShadow !== &quot;none&quot;) return true;
-		return [
-			[style.borderTopWidth, style.borderTopColor],
-			[style.borderRightWidth, style.borderRightColor],
-			[style.borderBottomWidth, style.borderBottomColor],
-			[style.borderLeftWidth, style.borderLeftColor]
-		].some(([borderWidth, borderColor]) =&gt; Number.parseFloat(borderWidth) &gt; 0 &amp;&amp; !isTransparentColor(borderColor));
-	};
 	// src/webview/frame/commentPicking.ts
 	var isEditableOrigin = (event) =&gt; {
 		const origin = event.composedPath()[0];
@@ -5397,6 +6822,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		clips.push(viewport);
 		return clipRect(toFrameRect(element.getBoundingClientRect()), clips);
 	};
+	var REENTRY_GAP_MS = 100;
 	var UNRENDERED_TAGS = /* @__PURE__ */ new Set([
 		&quot;script&quot;,
 		&quot;style&quot;,
@@ -5409,7 +6835,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return box.width &gt; 0 || box.height &gt; 0 || Array.from(element.children).some(isRenderedElement);
 	};
 	var firstRenderedChild = (element) =&gt; Array.from(element.children).find(isRenderedElement) ?? null;
-	var installCommentPicking = (host, initialMode) =&gt; {
+	var installCommentPicking = (host, initialMode, sendTrusted) =&gt; {
 		let mode = initialMode;
 		let path = [];
 		let anchorOffset = {
@@ -5420,6 +6846,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		let removed = /* @__PURE__ */ new WeakSet();
 		let hover;
 		let lastPointer;
+		let held = false;
+		let lastMoveAt = Number.NEGATIVE_INFINITY;
 		let pendingHover;
 		let lastPosted;
 		let pendingRepost;
@@ -5540,6 +6968,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			}
 		};
 		const setMode = (next) =&gt; {
+			drag.cancel();
 			mode = next;
 			path = [];
 			anchorOffset = {
@@ -5603,6 +7032,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const drag = installDragMove({
+			host,
+			sendTrusted,
+			dragged: () =&gt; {
+				const current = path.at(-1);
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				const element = editTargetOf(current);
+				const sourceNumber = uniqueNumber(element);
+				return sourceNumber === void 0 ? void 0 : {
+					element,
+					sourceNumber
+				};
+			},
+			isRendered: isRenderedElement,
+			visibleRect,
+			onDragStart: () =&gt; {
+				cancelPendingHover();
+				postHover(void 0);
+			},
+			onDragEnd: () =&gt; {
+				hover = void 0;
+				lastPointer = void 0;
+			}
+		});
 		const BLOCKED_KEYS = /* @__PURE__ */ new Set([
 			&quot;Enter&quot;,
 			&quot; &quot;,
@@ -5654,6 +7107,21 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 			}
 		};
+		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+			if (mode === &quot;interact&quot; || !event.isTrusted || event.button !== 0) return;
+			held = true;
+			lastPointer = {
+				x: event.clientX,
+				y: event.clientY,
+				altKey: event.altKey
+			};
+			cancelPendingHover();
+			hover = void 0;
+			postHover(pathAt(lastPointer).at(-1));
+		}, { capture: true });
+		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+			if (event.button === 0) held = false;
+		}, { capture: true });
 		for (const type of [
 			&quot;pointerdown&quot;,
 			&quot;pointerup&quot;,
@@ -5678,6 +7146,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				y: event.clientY,
 				altKey: event.altKey
 			};
+			held = (event.buttons &amp; 1) !== 0;
+			if (held &amp;&amp; event.timeStamp - lastMoveAt &gt; REENTRY_GAP_MS) hover = void 0;
+			lastMoveAt = event.timeStamp;
 			if (pendingHover === void 0) pendingHover = requestAnimationFrame(updateHover);
 		}, { capture: true });
 		window.addEventListener(&quot;mouseout&quot;, (event) =&gt; {
@@ -5689,7 +7160,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const repostFrame = () =&gt; {
 			pendingRepost = void 0;
 			if (mode === &quot;interact&quot;) return;
-			if (hover?.element !== void 0) postHover(hover.element);
+			if (hover?.element !== void 0 &amp;&amp; !held) postHover(hover.element);
 			if (path.length &gt; 0) postPick({
 				force: false,
 				repost: true
@@ -5753,14 +7224,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var installMiddlePan = (host) =&gt; {
 		let panning;
 		const options = { capture: true };
-		const panTo = (event) =&gt; {
+		const panTo = (point) =&gt; {
 			if (panning === void 0) return;
-			const deltaX = panning.lastScreenX - event.screenX;
-			const deltaY = panning.lastScreenY - event.screenY;
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			const deltaX = panning.x - point.x;
+			const deltaY = panning.y - point.y;
+			panning = point;
 			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
 				deltaX,
@@ -5773,10 +7241,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = {
-				lastScreenX: event.screenX,
-				lastScreenY: event.screenY
-			};
+			panning = screenPoint(event);
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
@@ -5785,7 +7250,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(event);
+			panTo(screenPoint(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -5810,7 +7275,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(event);
+				panTo(screenPoint(event));
 				panning = void 0;
 			}
 			blockMiddle(event);
@@ -5827,7 +7292,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			if (event.source !== host) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo(message);
+				panTo({
+					x: message.screenX,
+					y: message.screenY
+				});
 				panning = void 0;
 			}
 		});
@@ -6046,10 +7514,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		passive: false,
 		capture: true
 	});
+	installStageZoom(host);
 	installMiddlePan(host);
-	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
-	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;);
 	var keyChannel = new MessageChannel();
+	var sendTrusted = (message) =&gt; {
+		keyChannel.port1.postMessage(message);
+	};
+	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
+	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
 		const mode = frameMode();
 		const id = frameForwardId(event, mode);
@@ -6059,7 +7531,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			event.stopImmediatePropagation();
 		}
 		if (PORT_ONLY_KEYS.has(id)) {
-			if (event.isTrusted) keyChannel.port1.postMessage({
+			if (event.isTrusted) sendTrusted({
 				type: FRAME_KEY_MESSAGE,
 				key: id
 			});

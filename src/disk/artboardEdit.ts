@@ -21,8 +21,8 @@ import { entryOffset, numberedElements, tagNameEnd } from './sourceTags';
 
 // One Edit-mode change to disk HTML, by source number: string splices at parse5 offsets change
 // only the element's text or its inline style properties, or remove the whole element (its range),
-// or moves the whole element past its adjacent element sibling (the two ranges swap); every other
-// byte stays. Pure.
+// or moves the whole element to before or after an element sibling (the run of sibling ranges
+// between them rotates; the gaps stay); every other byte stays. Pure.
 
 export type ArtboardEdit = { sourceNumber: number } & EditChange;
 
@@ -32,6 +32,11 @@ export type EditResult =
 	| { ok: false; refusal: EditRefusal };
 
 type MoveDirection = 'earlier' | 'later';
+
+type MovePosition = 'before' | 'after';
+
+// 13n1's one step, or 13n2's drop next to a named sibling.
+type MoveTo = { direction: MoveDirection } | { targetNumber: number; position: MovePosition };
 
 type TargetArgs = { html: string; element: ArtboardElement };
 
@@ -67,15 +72,26 @@ const checkedEdit = (
 	| { value: string; liveText: string }
 	| { styles: readonly StyleChange[] }
 	| { remove: { tagName: string } }
-	| { move: { tagName: string; direction: MoveDirection } }
+	| { move: { tagName: string } & MoveTo }
 	| undefined => {
-	const { field, value, liveText, styles, tagName, direction } = edit;
+	const { field, value, liveText, styles, tagName, direction, targetNumber, position } = edit;
 	if (field === 'delete') {
 		return typeof tagName === 'string' ? { remove: { tagName } } : undefined;
 	}
 	if (field === 'move') {
-		return typeof tagName === 'string' && (direction === 'earlier' || direction === 'later')
-			? { move: { tagName, direction } }
+		if (typeof tagName !== 'string') {
+			return undefined;
+		}
+		const targetForm = targetNumber !== undefined || position !== undefined;
+		if (direction === 'earlier' || direction === 'later') {
+			return targetForm ? undefined : { move: { tagName, direction } };
+		}
+		return direction === undefined &&
+			typeof targetNumber === 'number' &&
+			Number.isSafeInteger(targetNumber) &&
+			targetNumber >= 0 &&
+			(position === 'before' || position === 'after')
+			? { move: { tagName, targetNumber, position } }
 			: undefined;
 	}
 	if (field === 'text') {
@@ -364,13 +380,13 @@ const treeTokens = (
 	document: ArtboardDocument,
 	{
 		skip,
-		swap,
+		reorder,
 		offset,
 		text,
 	}: {
 		skip?: ArtboardElement;
-		// Two siblings emitted in each other's place (a move); their subtrees travel with them.
-		swap?: readonly [ArtboardElement, ArtboardElement];
+		// A move: the child at a slot -> the sibling emitted there; subtrees travel with them.
+		reorder?: ReadonlyMap<TreeNode, ArtboardElement>;
 		offset: (value: number) => number;
 		text: (node: TextNode) => string;
 	},
@@ -401,8 +417,8 @@ const treeTokens = (
 			}
 			const last = children.at(-1);
 			if (!defaultTreeAdapter.isTextNode(child)) {
-				// Siblings, so both sit in this one child list.
-				children.push(child === swap?.[0] ? swap[1] : child === swap?.[1] ? swap[0] : child);
+				// Siblings, so every reordered one sits in this one child list.
+				children.push(reorder?.get(child) ?? child);
 			} else if (typeof last === 'string') {
 				children[children.length - 1] = `${last}${text(child)}`;
 			} else {
@@ -571,17 +587,41 @@ const removeElement = ({
 		: refuse('not-removable');
 };
 
+// The one sibling rule of move: an element with its own range whose source number names exactly
+// it. undefined: no own range (implied tags), untagged, or a shared start.
+// ponytail: a linear scan of `entries` per sibling (O(siblings x elements) for a long run).
+// Upgrade path: index entries by start offset once per move.
+const qualifiedSibling = ({
+	html,
+	node,
+	entries,
+}: {
+	html: string;
+	node: ArtboardElement;
+	entries: ArtboardElement[][];
+}): SourceRange | undefined => {
+	const range = ownRange({ html, element: node });
+	const entry =
+		range === undefined
+			? undefined
+			: entries.find((candidate) => entryOffset(candidate) === range.start);
+	return range !== undefined && entry?.length === 1 && entry[0] === node ? range : undefined;
+};
+
+const isPassableGap = (node: TreeNode): boolean =>
+	defaultTreeAdapter.isCommentNode(node) ||
+	(defaultTreeAdapter.isTextNode(node) && ASCII_WHITESPACE_ONLY.test(node.value));
+
 // The adjacent element sibling in `direction` (comments and whitespace-only text skipped), when
-// it has its own range and its own source number. undefined: none in that direction; 'blocked':
-// visible text or an element without its own range or number (untagged, SVG text, implied,
-// shared start) sits there.
+// it qualifies. undefined: none in that direction; 'blocked': visible text or an element without
+// its own range or number (untagged, SVG text, implied, shared start) sits there.
 const adjacentSibling = ({
 	html,
 	element,
 	entries,
 	direction,
 }: TargetArgs & { entries: ArtboardElement[][]; direction: MoveDirection }):
-	| { neighbour: ArtboardElement; range: SourceRange }
+	| ArtboardElement
 	| 'blocked'
 	| undefined => {
 	const siblings = element.parentNode?.childNodes ?? [];
@@ -592,110 +632,170 @@ const adjacentSibling = ({
 		index += step
 	) {
 		const node = siblings[index];
-		if (
-			node === undefined ||
-			defaultTreeAdapter.isCommentNode(node) ||
-			(defaultTreeAdapter.isTextNode(node) && ASCII_WHITESPACE_ONLY.test(node.value))
-		) {
+		if (node === undefined || isPassableGap(node)) {
 			continue;
 		}
-		if (!defaultTreeAdapter.isElementNode(node)) {
-			return 'blocked';
-		}
-		const range = ownRange({ html, element: node });
-		const entry = entries.find((candidate) => entryOffset(candidate) === range?.start);
-		return range !== undefined && entry?.length === 1 && entry[0] === node
-			? { neighbour: node, range }
+		return defaultTreeAdapter.isElementNode(node) &&
+			qualifiedSibling({ html, node, entries }) !== undefined
+			? node
 			: 'blocked';
 	}
 	return undefined;
 };
 
-// The two ranges swap and the gap between them (whitespace, comments) stays: the re-parse must be
-// the old tree with the two siblings exchanged, every offset mapped to its new place, and the
-// text unchanged. Catches a swap that re-nests (an open formatting element rebuilt around the
-// other sibling).
+// The sibling the element goes next to, and on which side. A refusal: the target is missing,
+// shared, unqualified or in another parent, or is the element itself.
+const moveTarget = ({
+	html,
+	element,
+	entries,
+	to,
+}: TargetArgs & { entries: ArtboardElement[][]; to: MoveTo }):
+	| { target: ArtboardElement; position: MovePosition }
+	| EditRefusal => {
+	if ('direction' in to) {
+		const sibling = adjacentSibling({ html, element, entries, direction: to.direction });
+		if (sibling === undefined) {
+			return 'no-sibling';
+		}
+		if (sibling === 'blocked') {
+			return 'not-movable';
+		}
+		return { target: sibling, position: to.direction === 'earlier' ? 'before' : 'after' };
+	}
+	const entry = entries[to.targetNumber];
+	const [target] = entry ?? [];
+	if (entry === undefined || target === undefined || entry.length > 1) {
+		return 'not-movable';
+	}
+	if (target === element) {
+		return 'invalid-value';
+	}
+	return target.parentNode === element.parentNode &&
+		qualifiedSibling({ html, node: target, entries }) !== undefined
+		? { target, position: to.position }
+		: 'not-movable';
+};
+
+type MovePiece = { from: SourceRange; to: SourceRange };
+
+// The run's elements re-ordered and its gaps (whitespace, comments) kept in their slots: the
+// re-parse must be the old tree with each slot's child replaced by the element now there, every
+// offset in a piece mapped to its new place, and the text unchanged. Catches a move that re-nests
+// (an open formatting element rebuilt around the siblings after it).
 const keepsTreeAfterMove = ({
 	document,
-	swap,
-	first,
-	second,
+	reorder,
+	pieces,
 	nextDocument,
 }: {
 	document: ArtboardDocument;
-	swap: readonly [ArtboardElement, ArtboardElement];
-	first: SourceRange;
-	second: SourceRange;
+	reorder: ReadonlyMap<TreeNode, ArtboardElement>;
+	pieces: readonly MovePiece[];
 	nextDocument: ArtboardDocument;
 }): boolean => {
-	const { start: a1, end: a2 } = first;
-	const { start: b1, end: b2 } = second;
 	const offset = (value: number): number => {
-		if (value >= b1 && value < b2) {
-			return a1 + (value - b1);
-		}
-		if (value >= a2 && value < b1) {
-			return a1 + (b2 - b1) + (value - a2);
-		}
-		if (value >= a1 && value < a2) {
-			return b2 - (a2 - a1) + (value - a1);
-		}
-		return value;
+		const piece = pieces.find(({ from }) => value >= from.start && value < from.end);
+		return piece === undefined ? value : piece.to.start + (value - piece.from.start);
 	};
-	const before = treeTokens(document, { swap, offset, text: (node) => node.value });
+	const before = treeTokens(document, { reorder, offset, text: (node) => node.value });
 	return sameTokens(before, nextDocument);
 };
 
-// ponytail: an element hidden by CSS counts as a sibling, so a move past it changes nothing
-// visible (the frame's ← / → skip such elements), and a move reorders any <script> inside either
-// range, so design scripts run in the new order after the reload. Upgrade path: the pick reports
-// the rendered neighbour's number and the move names it (13n2's target variant).
+// ponytail: an element hidden by CSS counts as a sibling, so a one-step move past it changes
+// nothing visible (the frame's ← / → skip such elements; a drop names its rendered target), and a
+// move reorders any <script> inside the moved ranges, so design scripts run in the new order after
+// the reload.
 // ponytail: one full re-parse per move, as for delete and text; it also yields movedTo.
 const moveElement = ({
 	html,
 	document,
 	entries,
 	element,
+	sourceNumber,
 	tagName,
-	direction,
+	to,
 }: TargetArgs & {
 	document: ArtboardDocument;
 	entries: ArtboardElement[][];
+	sourceNumber: number;
 	tagName: string;
-	direction: MoveDirection;
+	to: MoveTo;
 }): EditResult => {
 	const own = targetRange({ html, element, tagName });
 	const parent = element.parentNode;
 	if (own === undefined || parent === null || !defaultTreeAdapter.isElementNode(parent)) {
 		return refuse('not-movable');
 	}
-	const sibling = adjacentSibling({ html, element, entries, direction });
-	if (sibling === undefined) {
-		return refuse('no-sibling');
+	const found = moveTarget({ html, element, entries, to });
+	if (typeof found === 'string') {
+		return refuse(found);
 	}
-	if (sibling === 'blocked') {
-		return refuse('not-movable');
+	const { target, position } = found;
+	// The run: the element, the target and every node between, in source order.
+	const siblings = parent.childNodes;
+	const ends = [siblings.indexOf(element), siblings.indexOf(target)];
+	const run: { node: ArtboardElement; range: SourceRange }[] = [];
+	for (const node of siblings.slice(Math.min(...ends), Math.max(...ends) + 1)) {
+		if (node === element) {
+			run.push({ node, range: own });
+			continue;
+		}
+		if (isPassableGap(node)) {
+			continue;
+		}
+		if (!defaultTreeAdapter.isElementNode(node)) {
+			return refuse('not-movable');
+		}
+		const range = qualifiedSibling({ html, node, entries });
+		if (range === undefined) {
+			return refuse('not-movable');
+		}
+		run.push({ node, range });
 	}
-	const [first, second] =
-		own.start < sibling.range.start ? [own, sibling.range] : [sibling.range, own];
 	// A foster-parented sibling sits inside its tree neighbour's range.
-	if (first.end > second.start) {
+	if (run.some((item, index) => index > 0 && (run[index - 1]?.range.end ?? 0) > item.range.start)) {
 		return refuse('not-movable');
 	}
-	const next = `${html.slice(0, first.start)}${html.slice(second.start, second.end)}${html.slice(first.end, second.start)}${html.slice(first.start, first.end)}${html.slice(second.end)}`;
+	const order = run.filter((item) => item.node !== element);
+	order.splice(
+		order.findIndex((item) => item.node === target) + (position === 'after' ? 1 : 0),
+		0,
+		{ node: element, range: own },
+	);
+	if (order.every((item, index) => item.node === run[index]?.node)) {
+		return { ok: true, html, movedTo: sourceNumber };
+	}
+	const first = run[0]?.range.start ?? 0;
+	const last = run.at(-1)?.range.end ?? 0;
+	// Each slot: the element now there, then the gap that followed the slot's old element.
+	const pieces: MovePiece[] = [];
+	let cursor = first;
+	let newStart = first;
+	order.forEach((item, index) => {
+		const gapEnd = run[index + 1]?.range.start;
+		const gap =
+			gapEnd === undefined ? [] : [{ start: run[index]?.range.end ?? gapEnd, end: gapEnd }];
+		if (item.node === element) {
+			newStart = cursor;
+		}
+		for (const from of [item.range, ...gap]) {
+			const length = from.end - from.start;
+			pieces.push({ from, to: { start: cursor, end: cursor + length } });
+			cursor += length;
+		}
+	});
+	const next = `${html.slice(0, first)}${pieces.map(({ from }) => html.slice(from.start, from.end)).join('')}${html.slice(last)}`;
 	const nextDocument = parseArtboardDocument(next);
-	if (
-		!keepsTreeAfterMove({
-			document,
-			swap: [element, sibling.neighbour],
-			first,
-			second,
-			nextDocument,
-		})
-	) {
+	const reorder = new Map(
+		run.flatMap((item, index) => {
+			const now = order[index]?.node;
+			return now === undefined ? [] : [[item.node, now] as const];
+		}),
+	);
+	if (!keepsTreeAfterMove({ document, reorder, pieces, nextDocument })) {
 		return refuse('not-movable');
 	}
-	const newStart = direction === 'earlier' ? first.start : second.end - (first.end - first.start);
 	const movedTo = numberedElements(nextDocument).findIndex(
 		(entry) => entryOffset(entry) === newStart,
 	);
@@ -742,7 +842,8 @@ export const editArtboardHtml = ({
 		return removeElement({ html, document, element, tagName: checked.remove.tagName });
 	}
 	if ('move' in checked) {
-		return moveElement({ html, document, entries, element, ...checked.move });
+		const { tagName, ...to } = checked.move;
+		return moveElement({ html, document, entries, element, sourceNumber, tagName, to });
 	}
 	return 'styles' in checked
 		? editStyle({ html, element, changes: checked.styles })

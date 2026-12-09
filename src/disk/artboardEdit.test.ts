@@ -472,3 +472,86 @@ test('moving the span earlier re-wraps the em in a rebuilt b', () => {
 		refused('not-movable'),
 	);
 });
+
+const moveTo = (
+	html: string,
+	sourceNumber: number,
+	tagName: string,
+	targetNumber: number,
+	position: 'before' | 'after',
+): EditResult => edited(html, { sourceNumber, field: 'move', tagName, targetNumber, position });
+
+test('a target move rotates the run: the elements shift, the gaps keep their slots', () => {
+	// div 0, h1 1, p 2, button 3.
+	const hero = '<div class="hero">\n  <h1>Hi</h1>\n  <p>Text</p>\n  <button>Go</button>\n</div>';
+	assert.deepEqual(
+		moveTo(hero, 3, 'button', 1, 'before'),
+		moved('<div class="hero">\n  <button>Go</button>\n  <h1>Hi</h1>\n  <p>Text</p>\n</div>', 1),
+	);
+	assert.deepEqual(
+		moveTo(hero, 1, 'h1', 3, 'after'),
+		moved('<div class="hero">\n  <p>Text</p>\n  <button>Go</button>\n  <h1>Hi</h1>\n</div>', 3),
+	);
+	assert.deepEqual(
+		moveTo(hero, 2, 'p', 3, 'after'),
+		moved('<div class="hero">\n  <h1>Hi</h1>\n  <button>Go</button>\n  <p>Text</p>\n</div>', 3),
+	);
+	// Unchanged order: before its own next, after its own previous.
+	assert.deepEqual(moveTo(hero, 1, 'h1', 2, 'before'), moved(hero, 1));
+	assert.deepEqual(moveTo(hero, 2, 'p', 1, 'after'), moved(hero, 2));
+	assert.deepEqual(
+		moveTo('<ul><li>a</li><!-- x --><li>b</li>\n<li>c</li></ul>', 3, 'li', 1, 'before'),
+		moved('<ul><li>c</li><!-- x --><li>a</li>\n<li>b</li></ul>', 1),
+	);
+	// div 0, p 1, section 2, h2 3, p 4, nav 5, a 6: the p lands after the nav's link.
+	assert.deepEqual(
+		moveTo(
+			'<div><p>x</p><section><h2>A</h2><p>a</p></section><nav><a>1</a></nav></div>',
+			1,
+			'p',
+			5,
+			'after',
+		),
+		moved('<div><section><h2>A</h2><p>a</p></section><nav><a>1</a></nav><p>x</p></div>', 6),
+	);
+});
+
+test('a target move refuses other parents, blocked runs, bad targets and malformed forms', () => {
+	const hero = '<div class="hero">\n  <h1>Hi</h1>\n  <p>Text</p>\n  <button>Go</button>\n</div>';
+	assert.deepEqual(
+		moveTo('<div><p>a</p><section><p>b</p></section></div>', 1, 'p', 3, 'before'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(
+		moveTo('<p><span>a</span> and <b>x</b><i>c</i></p>', 1, 'span', 3, 'after'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(
+		moveTo('<div><p>a</p><script>x()</script><p>b</p></div>', 1, 'p', 2, 'after'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(moveTo(hero, 1, 'h1', 9, 'after'), refused('not-movable'));
+	// div 0, p 1, em 2, b 3: b 3 is shared by the b the parser rebuilds in the div. The first sits in
+	// em's parent, so the parent rule passes it; the shared number (and its missing end tag) refuse.
+	assert.deepEqual(
+		moveTo('<div><p><em>e</em><b>x</p>y</div>', 2, 'em', 3, 'after'),
+		refused('not-movable'),
+	);
+	assert.deepEqual(moveTo(hero, 1, 'h1', 1, 'after'), refused('invalid-value'));
+	const base = { sourceNumber: 1, field: 'move', tagName: 'h1' };
+	for (const edit of [
+		{ ...base, direction: 'later', targetNumber: 3, position: 'after' },
+		{ ...base, targetNumber: 3, position: 'middle' },
+		{ ...base, targetNumber: -1, position: 'after' },
+	]) {
+		assert.deepEqual(edited(hero, edit as unknown as ArtboardEdit), refused('invalid-value'));
+	}
+});
+
+test('a target move whose rotation re-wraps the run in a rebuilt b is refused', () => {
+	// div 0, em 1, i 2, span 3: <span><b>bold</span> first leaves the b open over em and i.
+	assert.deepEqual(
+		moveTo('<div><em>e</em>\n<i>i</i>\n<span><b>bold</span></div>', 3, 'span', 1, 'before'),
+		refused('not-movable'),
+	);
+});

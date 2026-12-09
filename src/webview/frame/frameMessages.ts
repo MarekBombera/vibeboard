@@ -29,6 +29,16 @@ export const FRAME_PAN_MESSAGE = 'cd:pan';
 // pointerup to the chrome (over the iframe element) instead of into the frame (F-429).
 export const PAN_RELEASE_MESSAGE = 'cd:pan-release';
 
+// Chrome → frame (13n2, F-480, F-481): a primary release the chrome received in Edit mode, or an
+// Edit hover from another frame, sent to the pick's frame, whose element drag it ends with no drop
+// (the frame never sees that release, nor the pointer leaving it with the button down).
+export const DROP_RELEASE_MESSAGE = 'cd:drop-release';
+
+// Chrome → frame (13n2 Step 7): the committed stage zoom, on cd:ready and on every zoom change.
+// The frame takes it only as a trusted message from the host, clamped to the stage zoom range
+// (F-471), so a design script cannot change the drag threshold or the middle pan's speed.
+export const FRAME_ZOOM_MESSAGE = 'cd:zoom';
+
 export const FRAME_READY_MESSAGE = 'cd:ready';
 
 export const FRAME_HOVER_MESSAGE = 'cd:hover';
@@ -36,6 +46,12 @@ export const FRAME_HOVER_MESSAGE = 'cd:hover';
 export const FRAME_PICK_MESSAGE = 'cd:pick';
 
 export const FRAME_KEY_MESSAGE = 'cd:key';
+
+// Frame → chrome, Edit mode (13n2): the drag's drop line, geometry only (window postMessage).
+export const FRAME_DROP_INDICATOR_MESSAGE = 'cd:drop-indicator';
+
+// Frame → chrome (13n2): a trusted drag's release, only over the key port.
+export const FRAME_DROP_MESSAGE = 'cd:drop';
 
 export const FRAME_MODE_MESSAGE = 'cd:mode';
 
@@ -119,6 +135,8 @@ export type ChromeFrameMessage =
 	| { type: typeof PICK_SOURCE_MESSAGE; sourceNumber: number }
 	| { type: typeof PICK_REFRESH_MESSAGE }
 	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
+	| { type: typeof DROP_RELEASE_MESSAGE }
+	| { type: typeof FRAME_ZOOM_MESSAGE; zoom: number }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
 
@@ -256,6 +274,12 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 		case PAN_RELEASE_MESSAGE:
 			return isFiniteNumber(data.screenX) && isFiniteNumber(data.screenY)
 				? { type: PAN_RELEASE_MESSAGE, screenX: data.screenX, screenY: data.screenY }
+				: undefined;
+		case DROP_RELEASE_MESSAGE:
+			return { type: DROP_RELEASE_MESSAGE };
+		case FRAME_ZOOM_MESSAGE:
+			return isFiniteNumber(data.zoom) && data.zoom > 0 && Object.keys(data).length === 2
+				? { type: FRAME_ZOOM_MESSAGE, zoom: data.zoom }
 				: undefined;
 		case EDIT_APPLY_MESSAGE:
 			return parseEditApply(data);

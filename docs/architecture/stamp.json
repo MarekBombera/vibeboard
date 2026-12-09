@@ -4,7 +4,7 @@
 	"sourceSha256": "410c64533336eba8ab78d0c21024f9cc5f54d63bd3ec9d935885d6d8d2fe924f",
 	"htmlSha256": "91f689f4051478e5e0f20b159ba2b30982d0b1f7fe187bd9cee27a05569a6738",
 	"reviewed": {
-		"blueprint/context/system-map.md#runtime-map": "bdf68401d1b6a320e4513db44729683b8cbb305a82a6950f37941a8d7840d382",
-		"blueprint/context/system-map.md#message-contract-shipped": "7b85109b3931161b62e7e2db85e7850a7d321817688e3bacbbfd909664041503"
+		"blueprint/context/system-map.md#runtime-map": "8268c9269c87ecd110720831528d70e65f89b214e246ef735feb01c59954f634",
+		"blueprint/context/system-map.md#message-contract-shipped": "551c7097c7a59ecea8f9137342b7f87f90709e87611e465a95826d524c7822fd"
 	}
 }

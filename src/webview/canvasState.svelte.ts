@@ -20,6 +20,7 @@ import {
 	type FrameHeightMessage,
 	type FrameRect,
 	type FrameWheelMessage,
+	FRAME_ZOOM_MESSAGE,
 	PAN_RELEASE_MESSAGE,
 } from './frame/frameMessages';
 import {
@@ -156,6 +157,8 @@ export class CanvasState {
 					},
 				});
 	});
+	// A pan keeps it equal, so the cd:zoom effect below runs only on a zoom change.
+	readonly #zoom = $derived(this.committedView?.zoom ?? 1);
 	readonly transform = $derived(
 		this.committedView === undefined
 			? undefined
@@ -180,6 +183,14 @@ export class CanvasState {
 		// A pending heights post dies with this page's state; the next session's first post repairs it.
 		$effect(() => () => {
 			clearTimeout(this.#heightsTimer);
+		});
+
+		// 13n2 Step 7: every live frame learns the new zoom (a frame loaded later gets it on cd:ready).
+		$effect(() => {
+			const message: ChromeFrameMessage = { type: FRAME_ZOOM_MESSAGE, zoom: this.#zoom };
+			for (const frameId of this.iframes.keys()) {
+				this.sendToFrame(frameId, message);
+			}
 		});
 
 		// Each flash restarts the timer.
@@ -289,6 +300,11 @@ export class CanvasState {
 		if (iframe !== undefined) {
 			postToFrame(iframe, message);
 		}
+	};
+
+	// On the frame's cd:ready: the zoom its drag threshold and middle pan scale by (13n2 Step 7).
+	sendZoom = (frameId: string): void => {
+		this.sendToFrame(frameId, { type: FRAME_ZOOM_MESSAGE, zoom: this.#zoom });
 	};
 
 	// The frame that last posted cd:pan, so a release misrouted to the chrome reaches the frame

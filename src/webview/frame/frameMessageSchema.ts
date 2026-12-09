@@ -20,6 +20,8 @@ import {
 } from '../../disk/layout';
 import {
 	FRAME_ANCHOR_RECTS_MESSAGE,
+	FRAME_DROP_INDICATOR_MESSAGE,
+	FRAME_DROP_MESSAGE,
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
@@ -61,6 +63,9 @@ const pickFieldsShape = {
 
 export const pickFieldsSchema = z.strictObject(pickFieldsShape).check(z.refine(isPageLabelled));
 
+// A data-cd-src number: pickEdit.sourceNumber and the drop's numbers.
+const sourceNumber = z.int().check(z.gte(0));
+
 // `text` and `style` may hold control characters: both are the page's own text, shown only as
 // field values and never put in an Agent prompt.
 const pickEdit = z
@@ -68,7 +73,7 @@ const pickEdit = z
 		// The target's data-cd-src as a canonical non-negative integer (z.int() is safe-integer
 		// bounded); null when absent, malformed or the target is disconnected. The host's artboard:edit
 		// takes the same range.
-		sourceNumber: z.nullable(z.int().check(z.gte(0))),
+		sourceNumber: z.nullable(sourceNumber),
 		// Another element in the target's document carries the same number (a script cloned it).
 		sharedNumber: z.boolean(),
 		// 'plain': no child nodes or exactly one text node; 'too-long': plain, but over
@@ -139,6 +144,24 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 		type: z.literal(FRAME_KEY_MESSAGE),
 		key: z.enum(FRAME_FORWARD_IDS),
 	}),
+	// The drag's drop line: zero thickness on the drop axis, null for none. `refused` (the CSS
+	// decouples visual from source order) comes only with no line.
+	z
+		.strictObject({
+			type: z.literal(FRAME_DROP_INDICATOR_MESSAGE),
+			rect: z.nullable(frameRect),
+			refused: z.boolean(),
+		})
+		.check(z.refine((message) => !message.refused || message.rect === null)),
+	// Port only (13n2): move the element numbered sourceNumber before or after targetNumber.
+	z
+		.strictObject({
+			type: z.literal(FRAME_DROP_MESSAGE),
+			sourceNumber,
+			targetNumber: sourceNumber,
+			position: z.enum(['before', 'after']),
+		})
+		.check(z.refine((message) => message.targetNumber !== message.sourceNumber)),
 	// zod checks the maxLength cap before parsing any entry, so an oversized list costs nothing.
 	z.strictObject({
 		type: z.literal(FRAME_ANCHOR_RECTS_MESSAGE),

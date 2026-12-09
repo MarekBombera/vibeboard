@@ -1,10 +1,12 @@
-import type {
-	ChromeFrameMessage,
-	FrameHoverMessage,
-	FrameMode,
-	FramePickMessage,
-	FrameReadyMessage,
-	FrameRect,
+import {
+	type ChromeFrameMessage,
+	DROP_RELEASE_MESSAGE,
+	type FrameHoverMessage,
+	type FrameMessage,
+	type FrameMode,
+	type FramePickMessage,
+	type FrameReadyMessage,
+	type FrameRect,
 } from './frame/frameMessages';
 
 // Picking rules for both Comment and Edit mode.
@@ -17,6 +19,8 @@ export type CommentPickState = {
 	// Frame-local rects as the frame reported them.
 	hover: { frameId: string; rect: FrameRect } | undefined;
 	pick: ChromePick | undefined;
+	// 13n2: the drag's drop line (zero thickness on the drop axis), Edit mode only.
+	drop: { frameId: string; rect: FrameRect } | undefined;
 };
 
 type FrameSend = { frameId: string; message: ChromeFrameMessage };
@@ -29,6 +33,7 @@ export const INITIAL_COMMENT_PICK: CommentPickState = {
 	mode: 'interact',
 	hover: undefined,
 	pick: undefined,
+	drop: undefined,
 };
 
 const frameModeMessage = (mode: FrameMode): ChromeFrameMessage => ({ type: 'cd:mode', mode });
@@ -46,7 +51,7 @@ export const chooseMode = ({
 }): CommentPickStep => {
 	const message = frameModeMessage(mode);
 	return {
-		state: { mode, hover: undefined, pick: undefined },
+		state: { mode, hover: undefined, pick: undefined, drop: undefined },
 		sends: Array.from(frameIds, (frameId) => ({ frameId, message })),
 	};
 };
@@ -80,6 +85,7 @@ export const keepLiveFrames = ({
 	hover:
 		state.hover !== undefined && liveFrameIds.has(state.hover.frameId) ? state.hover : undefined,
 	pick: state.pick !== undefined && liveFrameIds.has(state.pick.frameId) ? state.pick : undefined,
+	drop: state.drop !== undefined && liveFrameIds.has(state.drop.frameId) ? state.drop : undefined,
 });
 
 export const applyPickMessage = ({
@@ -98,6 +104,7 @@ export const applyPickMessage = ({
 				mode: state.mode,
 				hover: state.hover?.frameId === frameId ? undefined : state.hover,
 				pick: state.pick?.frameId === frameId ? undefined : state.pick,
+				drop: state.drop?.frameId === frameId ? undefined : state.drop,
 			},
 			sends: [{ frameId, message: frameModeMessage(state.mode) }],
 		};
@@ -106,11 +113,22 @@ export const applyPickMessage = ({
 		return { state, sends: [] };
 	}
 	if (message.type === 'cd:hover') {
+		// F-481: a hover from another frame than the pick's means the pointer is over that frame, so
+		// a drag in the pick's frame was released (or is held) elsewhere: end it there, no drop. The
+		// pick's frame cannot tell itself: measured in Chromium (out-of-process frames), it gets no
+		// boundary, capture, focus or pointerup event when the pointer leaves for a sibling frame with
+		// the button down, and on return only button-down moves, as in its own drag. A forged hover
+		// only cancels a drag.
+		const sends: FrameSend[] =
+			state.mode === 'edit' && state.pick !== undefined && state.pick.frameId !== frameId
+				? [{ frameId: state.pick.frameId, message: { type: DROP_RELEASE_MESSAGE } }]
+				: [];
+		const drop = sends.length > 0 ? undefined : state.drop;
 		if (message.rect !== null) {
-			return { state: { ...state, hover: { frameId, rect: message.rect } }, sends: [] };
+			return { state: { ...state, hover: { frameId, rect: message.rect }, drop }, sends };
 		}
 		const hover = state.hover?.frameId === frameId ? undefined : state.hover;
-		return { state: { ...state, hover }, sends: [] };
+		return { state: { ...state, hover, drop }, sends };
 	}
 	// One pick across frames: the previous frame forgets its path (cd:mode resets it).
 	// ponytail: a cd:pick already in flight from that frame can still flip the pick back; after
@@ -142,3 +160,20 @@ export const clearPick = (state: CommentPickState): CommentPickStep => ({
 			? []
 			: [{ frameId: state.pick.frameId, message: frameModeMessage(state.mode) }],
 });
+
+// 13n2: a cd:drop-indicator with a rect draws the drop line in Edit mode; a null rect or that frame's
+// cd:drop clears that frame's line. Untrusted geometry: a forged one only draws a line.
+export const applyDropMessage = ({
+	state,
+	frameId,
+	message,
+}: {
+	state: CommentPickState;
+	frameId: string;
+	message: Extract<FrameMessage, { type: 'cd:drop-indicator' | 'cd:drop' }>;
+}): CommentPickState => {
+	if (message.type === 'cd:drop-indicator' && message.rect !== null) {
+		return state.mode === 'edit' ? { ...state, drop: { frameId, rect: message.rect } } : state;
+	}
+	return state.drop?.frameId === frameId ? { ...state, drop: undefined } : state;
+};
