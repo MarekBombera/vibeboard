@@ -189,6 +189,18 @@ test('the edit_artboard bullet and docs/limits.md state the edit cap', () => {
 	assert.ok(limitsLine?.includes(`at most ${MAX_PATCH_EDITS} edits`), 'the limits Edits line');
 });
 
+test('the set_artboard bullet lists every set_artboard argument but rootPath', () => {
+	const setBullet = skill.split('\n').find((line) => line.startsWith('- `set_artboard('));
+	assert.ok(setBullet, 'set_artboard bullet');
+	const args = /^- `set_artboard\(\{ ([^}]*) \}\)`/.exec(setBullet)?.[1] ?? '';
+	assert.deepEqual(
+		args.split(', ').sort(),
+		Object.keys(artboardToolInputSchemas.set_artboard.shape)
+			.filter((key) => key !== 'rootPath')
+			.sort(),
+	);
+});
+
 test('the skill states the frame sandbox the panel uses', () => {
 	const sandbox = /sandbox="[^"]*"/.exec(readRepoFile('src/webview/Frame.svelte'))?.[0];
 	assert.ok(sandbox);

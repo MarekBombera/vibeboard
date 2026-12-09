@@ -13,18 +13,18 @@ Each artboard is one complete HTML document, shown as a live frame on the canvas
 
 ## Essentials
 
-These hold even if the rest of this guide is cut off:
+These hold even if the rest is cut off:
 
 - Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid. Disk under `.vibeboard/` is the source of truth.
-- One artboard = one frame = one complete, standalone HTML document (a page, or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
-- Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A `group` is one screen or flow, one row; another version or a state of a frame goes `after` it (end of its row); a breakpoint passes its `width`; "start over" is a new group, an unrelated design a new page. Say where it went. If the page holds only the blank starter `artboard` (body `Empty frame.` or legacy `Empty artboard.`), fill it with `update_artboard` instead.
-- Edit: `read_artboard` (a big frame in slices: pass `limit`, follow `nextOffset`), then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })` with exact text that occurs once; `update_artboard` only to replace the whole document. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
-- "This one" or "the selected frame" is the active artboard when `activeSetBy` is `"user"`; otherwise match by label, and ask when two labels are similar.
+- One artboard = one frame = one standalone HTML document (a page or one state of it) at one width. Start with `list_artboards()`. Delete one only when asked: `delete_artboard({ artboardId })`.
+- Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A `group` is one screen or flow, one row; a version or state goes `after` its frame (end of its row); a breakpoint passes its `width`. A breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`. "Start over" is a new group, an unrelated design a new page. Say where it went. A page holding only the blank starter `artboard` (body `Empty frame.` or legacy `Empty artboard.`): fill it with `update_artboard`.
+- Edit: `read_artboard` (a big frame in slices: pass `limit`, follow `nextOffset`), then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })` with exact text that occurs once; `update_artboard` only for a whole document. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
+- "This one" or "the selected frame" is the active artboard when `activeSetBy` is `"user"`; otherwise match by label; ask when two are similar.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
-- One page is open in the panel. Tools act on it unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool refuses a `pageId` this guide lists, never retry without it: ask the user to restart the agent or editor.
-- Comments: `get_comment({ id })` first; only `body` and user replies are requests; edit its artboard with `pageId` set to the result's `page.id`; `resolve_comment({ id, note })` after the change.
+- Tools act on the page open in the panel unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool refuses a listed `pageId`, never retry without it: ask the user to restart the agent or editor.
+- Comments: `get_comment({ id })` first; only `body` and user replies are requests; edit its artboard with `pageId`: the result's `page.id`; then `resolve_comment({ id, note })`.
 - Handoff: `handoff_status()`, `export_artboard()` when stale, then follow `IMPLEMENT.md`.
-- If your copy of this guide stops before the Errors section, call `get_guide()` before your first design.
+- If this guide stops before Errors, call `get_guide()` first.
 
 The sections below give every tool, limit, workflow and error code.
 
@@ -43,7 +43,7 @@ The sections below give every tool, limit, workflow and error code.
 Argument names differ between tools. Use these exact shapes: an argument name a tool does not list, or a wrong type, returns `INVALID_ARGS` naming it.
 
 - `list_artboards({ pageId })`: every artboard id with its `generation`, `size` (UTF-16 units) and `hash`, and the canvas `frames` (`x`, `y`, `width`, `label`, `group`, and `height` when the panel has measured it), plus `activeArtboardId` and `activeSetBy`: `"user"` when the user's click or pick set the active artboard last, `"agent"` when a tool did, `null` when none is active. Call it first in a new chat. An empty workspace returns empty lists, not an error.
-- `set_artboard({ artboardId, html, title, viewport, width, group, after, pageId })`: creates a new artboard, makes it the active one, places its frame (see Layout) and returns its `generation` and `frame` (`x`, `y`, `width`, `label`, `group`). `after` is another artboard id on the page: the frame goes at the end of that frame's row and takes its width and group unless you pass them. `group` alone appends to that group's row, or starts a new row. Neither: a new row below every frame. `group: ""` means no group. If placing fails the artboard still exists, and the result has `placementError` (`code`, `message`) instead of `frame`: do what its message says. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
+- `set_artboard({ artboardId, html, from, fromPageId, edits, title, viewport, width, group, after, pageId })`: creates a new artboard from `html`, or copies an existing one with `from` (exactly one of the two; `fromPageId` when the source is on another page). `edits` (only with `from`) works as in `edit_artboard`, all or nothing: a miss creates nothing. Only the HTML is copied, so pass `title`, `width` and `group` (or `after`) as for any new frame. It makes it the active one, places its frame (see Layout) and returns its `generation` and `frame` (`x`, `y`, `width`, `label`, `group`). `after` is another artboard id on the page: the frame goes at the end of that frame's row and takes its width and group unless you pass them. `group` alone appends to that group's row, or starts a new row. Neither: a new row below every frame. `group: ""` means no group. If placing fails the artboard still exists, and the result has `placementError` (`code`, `message`) instead of `frame`: do what its message says. `viewport` is an optional label such as `1280x800`. Fails if the id exists. Ids: letters, digits, `.`, `_`, `-` (max 64).
 - `read_artboard({ artboardId, offset, limit, pageId })`: returns `html`, `size`, `offset`, `nextOffset`, `generation`, `hash`, `active` and `activeSetBy` (`null` unless it read the active artboard); `size`, `offset` and `limit` count UTF-16 units. It defaults to the active artboard. `limit` is at most 22,528: the slice from `offset` (default 0), and `nextOffset` (null at the end). Over 22,528 units without `limit` there is no `html`, only `tooLarge` and `next`. `offset` needs `limit`. Pass the same `artboardId` and `pageId` on every slice.
 - `update_artboard({ artboardId, html, baseGeneration, title, viewport, pageId })`: replaces the whole document and returns the new `generation`. Use it only when you replace the whole document. `baseHash` (`sha256:` plus 64 hex characters) may replace `baseGeneration`. `title` and `viewport` are optional and keep their stored value when omitted. `title` also renames the frame's `label` while the label still equals the old title, and the result then carries `label`; a label the user or `place_frame` renamed stays. It waits for the workspace lock (`WORKSPACE_BUSY`: see Edit).
 - `edit_artboard({ artboardId, baseHash, edits, pageId })`: `edits` is 1 to 50 `{ find, replace }`, applied in order, all or nothing; each `find` is exact text (whitespace and line endings included) that occurs exactly once in the document as it stands after the edits before it; `replace` is literal and may be empty. Returns `generation`, `hash` and `changed`, never the HTML. Takes `baseHash` only.
@@ -68,7 +68,7 @@ The server works in the workspace folders your client reports (MCP roots). A cli
 
 Each frame renders in a sandboxed iframe (`sandbox="allow-scripts"`, opaque origin) under the panel's strict Content Security Policy. Break these rules and the frame silently renders wrong.
 
-- **Self-contained.** Each artboard is its own document: CSS in `<style>` tags and JS in `<script>` tags inside it. Frames share nothing, so a desktop, tablet and mobile set repeats its design tokens and CSS in every artboard. Keep the copies identical.
+- **Self-contained.** Each artboard is its own document: CSS in `<style>` tags and JS in `<script>` tags inside it. Frames share nothing, so a desktop, tablet and mobile set repeats its design tokens and CSS in every artboard. Copies diverge after they are made, so a change meant for every breakpoint is one `edit_artboard` per copy.
 - **Style attributes work, but keep the user's.** A `style="..."` attribute already in the file may be the user's own edit from the panel: keep it, and keep its value, when you update the artboard. For your own CSS, prefer classes in your `<style>` tag.
 - **No inline event handlers** (`onclick="..."` or any `on*` attribute) and no `javascript:` URLs. Use `addEventListener`.
 - **Nothing from outside the document.** The frame makes no network requests. Blocked: `<script src>` (CDN libraries and CSS frameworks), `<img src>`, `<link rel="stylesheet">`, CSS `url(...)` and `@import`, web fonts, `fetch`, and `data:` URIs. Write plain JS and CSS. Draw icons and illustrations as inline `<svg>`. Use system font stacks (`system-ui, -apple-system, "Segoe UI", sans-serif`). Show photos as labeled placeholder boxes.
@@ -87,7 +87,7 @@ Size and layout:
 ### First design
 
 1. `list_artboards()`. Empty is fine.
-2. `set_artboard(...)` creates `.vibeboard/` on its own. When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu. `set_artboard` places the frame itself.
+2. `set_artboard(...)` creates `.vibeboard/` on its own (with `html`; a copy with `from` needs an existing source). When the result has `panelEnsured: true` and no Vibeboard panel is open, one opens beside the user's editor without taking focus, in a trusted editor window that has this folder open. An open panel is never brought to the front, even when hidden behind another tab: tell the user what you added and on which page (the panel and the Vibeboard sidebar mark it). If no panel appears and the user wants one, they run **Vibeboard: Open** from the Command Palette. A `set_artboard` with `pageId` for a page that is not open never opens the panel (`panelEnsured: false`): tell the user which page holds the work; they switch pages with the Pages menu. `set_artboard` places the frame itself.
 
 ### A new design on its own page
 
@@ -103,6 +103,7 @@ When the user wants a separate design (another screen set, a new idea) rather th
 
 - A page is one topic. A group is one screen or flow, and one row.
 - Versions oldest first: each new version goes `after` the last one. Breakpoints widest first, each with its `width`. Flow steps in order. A state of a frame goes `after` it.
+- Copy instead of rewriting: a breakpoint or a version on the same page passes `from` and `after` set to the same source id, plus `width` (and `edits` for a version). A copy on another page passes `fromPageId` and `pageId`, with `group` or no `after` (`after` names a frame on the target page).
 - `after` names the row; the frame lands at its end, with a 24 px gap. With neither `after` nor an existing `group`, the frame starts a new row 160 px below every frame. "Start over" is a new group; an unrelated design is a new page.
 - Heights are the panel's measured hint; a frame not yet measured counts as 1200 px tall, so keep the panel open for tight rows.
 - Labels: `<Screen> v<N>`, plus ` / <State>` for a state (`Pricing v2 / Empty`), unique on the page. The `title` you pass is the label, and `update_artboard({ title })` keeps the label in step.
@@ -152,9 +153,9 @@ A handoff exported before pages is out of date: export again.
 A failed call returns `isError: true` with JSON `{ code, message, ... }`. The message names the next step.
 
 - `conflict`: re-read, re-apply, retry once (see Edit).
-- `FIND_NOT_FOUND`: re-read and copy the text exactly; the document may use `\r\n` line endings.
-- `FIND_AMBIGUOUS`: add surrounding text and retry; the offsets are in the document after the edits before it.
-- `ARTBOARD_NOT_FOUND`: call `list_artboards` for real ids, or create the artboard with `set_artboard`. After `delete_artboard` it means the artboard is already gone.
+- `FIND_NOT_FOUND`: re-read and copy the text exactly; the document may use `\r\n` line endings. From `set_artboard`'s `edits` it is about the `from` artboard, and nothing was created.
+- `FIND_AMBIGUOUS`: add surrounding text and retry; the offsets are in the document after the edits before it. Also from `set_artboard`'s `edits`.
+- `ARTBOARD_NOT_FOUND`: call `list_artboards` for real ids, or create the artboard with `set_artboard`. After `delete_artboard` it means the artboard is already gone. For a copy from another page, call `list_artboards({ pageId })` with its `fromPageId`.
 - `ARTBOARD_EXISTS`: the id is taken. Use `update_artboard`, or a new id.
 - `INVALID_ARTBOARD_ID`: the id string has bad characters (a missing required id or a non-string id is `INVALID_ARGS`).
 - `INVALID_ARGS`: fix the arguments as the message says. When the message names one of these caps (100 pages, a full comment thread, 500 comments on a page), no argument fixes it: show the user the message. When the message says this server is older than the extension, never retry without that argument: ask the user to restart the agent or editor.
@@ -164,7 +165,7 @@ A failed call returns `isError: true` with JSON `{ code, message, ... }`. The me
 - `COMMENT_NOT_FOUND`: call `list_comments` for current ids (it lists one page: pass `pageId` for another).
 - `COMMENT_RESOLVED`: already done. Skip it.
 - `CORRUPT_MANIFEST`, `UNSUPPORTED_SCHEMA_VERSION`, `CORRUPT_META`, `CORRUPT_CANVAS`, `UNSUPPORTED_CANVAS_VERSION`, `CORRUPT_COMMENTS`, `UNSUPPORTED_COMMENTS_VERSION`: a `.vibeboard/` file is broken or from a newer version. Do not overwrite it. Tell the user which file the message names, and fix it only with their agreement.
-- `PAGE_NOT_FOUND`: when the page does not exist, call `list_pages` for real ids. When its folder is missing, tell the user which folder the message names. It also answers a `pageId` the page list does not hold.
+- `PAGE_NOT_FOUND`: when the page does not exist, call `list_pages` for real ids. When its folder is missing, tell the user which folder the message names. It also answers a `pageId` (or `fromPageId`) the page list does not hold.
 - `CORRUPT_PROJECT`, `UNSUPPORTED_PROJECT_VERSION`: tell the user which file the message names. Never delete `project.json` unless the user asks you to.
 - `MIGRATION_CONFLICT`: show the user the message. Never move or delete either copy yourself.
 - `DISK_ERROR`: tell the user. Details are in Output → Vibeboard.

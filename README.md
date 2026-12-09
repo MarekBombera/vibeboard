@@ -348,7 +348,7 @@ Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [
 | Tool                  | What it does                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
 | `list_artboards`      | List artboard ids and the canvas layout (`frames`, with measured `height`)                             |
-| `set_artboard`        | Create a new artboard from HTML and place its frame (`after`, `group`, `width`)                        |
+| `set_artboard`        | Create a new artboard from HTML, or copy one (`from`), and place its frame (`after`, `group`, `width`) |
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`) |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                   |
 | `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; needs `baseHash`         |

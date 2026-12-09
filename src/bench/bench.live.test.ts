@@ -528,6 +528,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 						toolErrors: parsed.toolErrors,
 						htmlCharsPosted: parsed.htmlCharsPosted,
 						toolResultChars: parsed.toolResultChars,
+						copyCalls: parsed.copyCalls,
 						nativeWriteSuspects: parsed.nativeWriteSuspects,
 						contamination: parsed.contamination,
 					});

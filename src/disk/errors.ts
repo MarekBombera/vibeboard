@@ -266,7 +266,7 @@ export class FindNotFoundError extends VibeboardError {
 		options?: { cause?: unknown },
 	) {
 		super(
-			`edit_artboard edits[${index}].find was not found in artboard "${artboardId}" (each find is matched against the document after the edits before it). Nothing was written. Read the artboard again and copy the text exactly: whitespace and line endings (\\r\\n or \\n) count.`,
+			`edits[${index}].find was not found in artboard "${artboardId}" (each find is matched against the document after the edits before it). Nothing was written. Read the artboard again and copy the text exactly: whitespace and line endings (\\r\\n or \\n) count.`,
 			options,
 		);
 		this.name = 'FindNotFoundError';
@@ -293,7 +293,7 @@ export class FindAmbiguousError extends VibeboardError {
 		options?: { cause?: unknown },
 	) {
 		super(
-			`edit_artboard edits[${index}].find occurs more than once in artboard "${artboardId}" (at offsets ${offsets[0]} and ${offsets[1]} of the document after the edits before it). Nothing was written. Add surrounding text so it occurs exactly once.`,
+			`edits[${index}].find occurs more than once in artboard "${artboardId}" (at offsets ${offsets[0]} and ${offsets[1]} of the document after the edits before it). Nothing was written. Add surrounding text so it occurs exactly once.`,
 			options,
 		);
 		this.name = 'FindAmbiguousError';

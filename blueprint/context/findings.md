@@ -439,3 +439,35 @@
 **Why it matters:** the message holds the instruction, credit, license and GitHub path. If VS Code truncates it, the credit or link could be hidden. The button still opens the repo, and the sidebar row shows the full credit.
 **Suggested fix:** check at the batched F5 that the whole text is readable (expanded), or shorten it.
 **Resolution:**
+
+### F-468 [P2] fixed - patchArtboard keeps its own copy of the find/replace refusal mapping
+
+**File:** src/disk/artboardEditFs.ts:223-233 (copy) vs :173-190 (`applyArtboardEdits`)
+**Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** the spec says the mapping is extracted, not copied, and `patchArtboard` calls the helper (rule 05: a twin is a bug). `edit_artboard` and `set_artboard`'s `edits` now map refusals in two places and can drift. (The Literalist reported this as matching; the code disproves that.)
+**Suggested fix:** `patchArtboard`'s rewrite becomes `({ html, artboardId: resolvedId }) => applyArtboardEdits({ artboardId: resolvedId, html, edits })`; delete the inline mapping.
+**Resolution:** 2026-12-09: `patchArtboard` (src/disk/artboardEditFs.ts:223-224) now calls the module-local `applyArtboardEdits`; the inline mapping is gone; Bombic declined a re-review audit.
+
+### F-469 [P2] fixed - A bad `from` charset is INVALID_ARTBOARD_ID, not the spec's INVALID_ARGS naming `from`
+
+**File:** src/mcp/artboardTools.ts:379-381; test row src/mcp/artboardTools.contract.test.ts:1299
+**Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: literalist)
+**Why it matters:** spec step 2 and Data / contracts: "`from` through `parseArtboardId` (bad charset: `INVALID_ARGS`, as `after` does today)". `checkAfterArg` wraps `InvalidArtboardIdError` into `InvalidArgsError`; `from` calls `parseArtboardId` raw, so the agent gets the generic artboard-id message and cannot tell whether `artboardId`, `after` or `from` is wrong. The new test pins the deviation.
+**Suggested fix:** wrap like `checkAfterArg`: catch `InvalidArtboardIdError` and throw `InvalidArgsError('from must be an artboard id (letters, digits, dot, underscore, hyphen). Fix args and retry.', { cause })`; the test row expects `INVALID_ARGS` and a message naming `from`.
+**Resolution:** 2026-12-09: `set_artboard`'s `beforeResolve` (src/mcp/artboardTools.ts:379-392) wraps `parseArtboardId(from)` like `checkAfterArg`: `InvalidArtboardIdError` becomes `INVALID_ARGS` "from must be an artboard id ..." with `cause`; the contract row (artboardTools.contract.test.ts:1300) expects `INVALID_ARGS` and `/^from must be an artboard id/`; Bombic declined a re-review audit.
+
+### F-470 [P2] fixed - The Essentials create line omits the cross-page copy and the copy call shape
+
+**File:** skills/vibeboard/SKILL.md:20
+**Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: literalist)
+**Why it matters:** spec step 3 asks that a breakpoint, version or copy on another page "starts from `set_artboard({ artboardId, from, edits, width, after, title })`". The shipped line says only "Breakpoints and versions copy it: `from` (and `edits`), not `html`." "it" has no clear referent and the cross-page copy is missing from the part some clients keep. The 3,520-unit budget has 7 units spare.
+**Suggested fix:** name the shape and the cross-page case, trimming elsewhere in Essentials (or in the new sentence) to fit; decide together with F-471.
+**Resolution:** 2026-12-09: skills/vibeboard/SKILL.md:20, the create bullet now says a breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`; Essentials tightened elsewhere to fit (end 3,513 of 3,520); Bombic declined a re-review audit.
+
+### F-479 [P3] unverified - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
+
+**File:** src/disk/layoutFs.ts (`readExactArtboardHtml`, between `requireArtboardHtml` and `requireExactHtmlFileName`)
+**Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** if `deletePage` moves the source folder between the read and the readdir, the agent sees `DISK_ERROR`. Nothing is written; `rewriteArtboard` had the same window before 14c.
+**Suggested fix:** none now; map an ENOENT readdir to `ArtboardNotFoundError` if it is ever seen.
+**Resolution:**

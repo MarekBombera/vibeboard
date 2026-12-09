@@ -8,7 +8,7 @@ import { createVibeboardMcpServer } from './vibeboardMcpServer';
 
 // The advertised contract every client sees, and proof that our parse (not the SDK's) answers.
 const REQUIRED: Record<string, readonly string[]> = {
-	set_artboard: ['artboardId', 'html'],
+	set_artboard: ['artboardId'],
 	update_artboard: ['artboardId', 'html'],
 	edit_artboard: ['artboardId', 'baseHash', 'edits'],
 	read_artboard: [],
@@ -109,6 +109,9 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 	set_artboard: {
 		artboardId: 'hero',
 		html: '',
+		from: 'start',
+		fromPageId: 'page-2',
+		edits: [{ find: 'a', replace: 'b' }],
 		title: 'Hero',
 		viewport: '1280x800',
 		width: 390,

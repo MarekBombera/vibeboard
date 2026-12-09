@@ -160,6 +160,36 @@ Success counts are equal in every cell (Claude and Grok 3 of 3, Codex 2 of 2), s
 
 Grok's tool-result characters fell where it read natively: `fix-comment` 34701 to 10828, `changelog` 32440 to 3391, `obchod` 53688 to 9021 (medians). Codex `catalog` went from 6.5 to 3 Vibeboard calls and 106715.5 to 25447 result characters, but it read through `read_artboard` in both arms (§ Findings), so that is run-to-run spread, not the skill edit.
 
+### 14c rerun
+
+2026-12-09, label `run`, benchmark version 1, `baseline` arm, flows `breakpoint` and `new-version`, Claude Code (`claude-opus-5-5`, medium) and Grok Build (`grok-4.6`, high), 3 runs each, prompts unchanged. Commit `c691c44` plus the uncommitted 14c tree on `feature/frame-copies` (the report shows `dirty`; mcp `fa80d8b10117`, skill `c118157bfbe8`). 14b had not landed, so the delta is 14c alone.
+
+Sessions: 2026-12-09T20-24-10.224Z (all 12 planned runs), 2026-12-09T20-30-02.587Z and 2026-12-09T20-31-51.230Z (Grok retries). Four Grok runs in the first session (`breakpoint` run 2, `new-version` runs 1 to 3) failed before any model turn with the provider error `High Load: [resource_exhausted]` (stderr; three CLI retries, no tool call, no usage). They are infrastructure failures, not results: each was rerun once (`new-version` 3 runs, `breakpoint` 1 run) and every retry succeeded. `report` mode merges the sessions into one group per cell, so the Grok rows below count those failed records in `Runs` (4 and 6) with `null` metrics (`3 of 4 reported`, `3 of 6 reported`); the judgement uses the 3 completed runs of each cell. The two Grok verdicts below are therefore a hand judgement over those 3 runs, an exception to § Win threshold's `null` rule: `report` mode labels both Grok cells "not judged" because of the `null` records the provider failures left.
+
+| Group (commit, mcp, skill, model, effort, arm, agent, flow, variant) | Runs | Successes | Contaminated | inputUncached | cacheRead | cacheWrite | output | turns | vibeboardCalls | htmlCharsPosted | toolResultChars | wallMs | First run (input / output) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| c691c44, fa80d8b10117, c118157bfbe8, claude-opus-5-5, medium, baseline, claude, breakpoint, - | 3 | 3 | 0 | 1208 (1208-1208) | 83688 (70774-83932) | 23861 (23851-37041) | 2494 (2301-2524) | 5 (5-5) | 4 (4-4) | 1194 (1149-1409) | 36936 (36420-36936) | 23310 (23295-23424) | 1208 / 2494 |
+| c691c44, fa80d8b10117, c118157bfbe8, claude-opus-5-5, medium, baseline, claude, new-version, - | 3 | 3 | 0 | 1215 (1213-1215) | 113633 (83949-113641) | 23243 (22933-23303) | 1592 (1575-1950) | 5 (5-5) | 4 (4-4) | 1029 (988-1077) | 36413 (36397-36924) | 16413 (16396-19236) | 1213 / 1592 |
+| c691c44, fa80d8b10117, c118157bfbe8, grok-4.6, high, baseline, grok, breakpoint, - | 4 | 3 | 0 | 42532 (40270-42944), 3 of 4 reported | 187136 (171264-190336), 3 of 4 reported | 0 (0-0), 3 of 4 reported | 5114 (2435-6071), 3 of 4 reported | n/a | 6 (0-7) | 405 (0-2235) | 41413.5 (0-54301) | 43435.5 (28056-49068) | 42532 / 6071 |
+| c691c44, fa80d8b10117, c118157bfbe8, grok-4.6, high, baseline, grok, new-version, - | 6 | 3 | 0 | 40847 (37923-72554), 3 of 6 reported | 146176 (115072-190208), 3 of 6 reported | 0 (0-0), 3 of 6 reported | 3559 (3400-3635), 3 of 6 reported | n/a | 2.5 (0-6) | 424 (0-1207) | 23438 (0-63127) | 28000.5 (26784-47688) | n/a / n/a |
+| 8f4deb6, dccccb0c26e8, 5c863eb4dd9a, claude-opus-5-5, medium, baseline, claude, breakpoint, - | 3 | 3 | 0 | 1208 (1208-1208) | 82042 (82033-82045) | 36920 (36633-37255) | 15510 (15273-15825) | 5 (5-5) | 4 (4-4) | 33250 (33028-34207) | 36936 (36932-36936) | 105244 (103547-109876) | 1208 / 15273 |
+| 8f4deb6, dccccb0c26e8, 5c863eb4dd9a, claude-opus-5-5, medium, baseline, claude, new-version, - | 3 | 3 | 0 | 1213 (1213-1213) | 82042 (82042-82057) | 37212 (35934-37257) | 15656 (14412-15876) | 5 (5-5) | 4 (4-4) | 33605 (29821-33748) | 36927 (36922-36927) | 106918 (100658-106923) | 1213 / 14412 |
+| 8f4deb6, dccccb0c26e8, 5c863eb4dd9a, grok-4.6, high, baseline, grok, breakpoint, - | 3 | 1 | 0 | 57825 (52745-114008) | 328448 (279168-602752) | 0 (0-0) | 16810 (7420-17365) | n/a | 5 (5-6) | 105 (30-116) | 62412 (46578-62434) | 128519 (123875-141822) | 57825 / 17365 |
+| 8f4deb6, dccccb0c26e8, 5c863eb4dd9a, grok-4.6, high, baseline, grok, new-version, - | 3 | 3 | 0 | 43514 (41483-43600) | 500224 (383488-569600) | 0 (0-0) | 4829 (4822-5083) | n/a | 7 (6-7) | 112 (112-116) | 62517 (48010-63874) | 92594 (88707-97674) | 43600 / 5083 |
+
+`copyCalls` per run (`set_artboard` with `from`): 1 in every completed run (Claude 6 of 6, Grok 6 of 6); every agent made each frame with one copy and no tool error. The four provider failures have 0.
+
+Verdicts by § Win threshold, 14c against the 14a baseline (completed runs; success counts raw, Grok `breakpoint` baseline 1 of 3 raw and 3 of 3 hand-corrected, see § Failed checks):
+
+| Agent | Flow | Verdict | Output (median) | Fresh input (median) | Successes |
+| --- | --- | --- | --- | --- | --- |
+| Claude | breakpoint | win (output) | 15510 → 2494, −84% | 38128 → 25069, −34% (ranges overlap) | 3/3 vs 3/3 |
+| Claude | new-version | win (output and fresh input) | 15656 → 1592, −90% | 38425 → 24458, −36% | 3/3 vs 3/3 |
+| Grok | breakpoint | win (output and fresh input) | 16810 → 5114, −70% | 57825 → 42532, −26% | 3/3 vs 1/3 raw (3/3 corrected) |
+| Grok | new-version | win (output) | 4829 → 3559, −26% | 43514 → 40847, −6% (ranges overlap) | 3/3 vs 3/3 |
+
+Every check passed in every completed run (no native-write suspect, no contamination). Wall time fell with output: Claude `breakpoint` 105 s → 23 s median, `new-version` 107 s → 16 s.
+
 ## Findings
 
 - **Claude Code** searched the gitignored folder with `Grep` by exact path in both arms (one call in most edit runs) and never used `Read` on an artboard file. In native-read it found the line with `Grep` and edited through `edit_artboard` without `read_artboard` in every `small-change` run; in `fix-comment` it still called `read_artboard` once. Native search on `.vibeboard/` works when the path is named.

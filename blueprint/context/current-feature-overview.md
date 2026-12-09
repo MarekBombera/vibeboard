@@ -1,82 +1,71 @@
-# 14a Benchmark harness and 0.5.2 baseline - Overview for review
+# 14c Frame copies - Overview for review
 
-Source of truth: `blueprint/history/features/14a-benchmark-harness-and-0-5-2-baseline.md`. This file is the steering summary, not the build spec. Results: `blueprint/reference/0.5.3/benchmark.md`.
+Source of truth: `blueprint/history/features/14c-frame-copies.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-A local benchmark runs real agents (Claude Code, Grok Build, Codex) headless on five design tasks against shipped Vibeboard, checks the result on disk, and records what each run cost in tokens. 74 measured runs give the 0.5.2 baseline every 0.5.3 item is judged against. A skill-only "native-read" arm (agents read frame files with their own tools) won 3 of 10 cells: Claude catalog output -8%, Grok obchod fresh input -49%, Grok fix-comment fresh input -25%. Codex never read files natively, so that arm did not move it.
-
-## Flow
-
-| Flow | Asks the agent to |
-| --- | --- |
-| First design | design a Quill pricing page as one frame |
-| Mobile breakpoint | add a 390 px version of the 34 KB Landing frame |
-| New version | make a dark version of Landing, keep the original |
-| One small change | change one quoted text in the 90 KB, Czech, or long-line frame |
-| Fix a comment | fix the one open comment ("Get started" to "Start free trial") |
+An agent now makes a breakpoint, a new version or a copy on another page by copying an existing frame on disk, with optional find/replace edits, instead of writing the whole HTML again. No new tool: `set_artboard` gained `from`. Measured against 0.5.2, output tokens fell 84% (Claude breakpoint), 90% (Claude new version), 70% (Grok breakpoint) and 26% (Grok new version).
 
 ## Key loop
 
 ```mermaid
 sequenceDiagram
-    autonumber
-    participant Runner as bench.live.test.ts
-    participant Disk as temp workspace (git repo, .vibeboard/ ignored)
-    participant CLI as Agent CLI (claude, codex, grok)
-    participant Server as dist/mcp.js (shipped)
-
-    Runner->>Disk: git init, seed frames via real set_artboard (and addComment)
-    Runner->>CLI: spawn with prompt, isolated config, MCP config
-    CLI->>Server: Vibeboard tool calls
-    Server->>Disk: reads and writes under the lock
-    opt native-read arm, or agent choice
-        CLI->>Disk: native read or search of a frame file
-    end
-    CLI-->>Runner: stdout events (usage, tool calls), exit
-    Runner->>Disk: checks (exact change, other frames byte-equal, meta hash)
-    Runner->>Runner: scan for native writes, contamination; append record, write report
+  participant A as Agent
+  participant M as MCP
+  participant D as Disk
+  participant H as Host
+  A->>M: set_artboard {artboardId, from, fromPageId?, edits?, width, after, title}
+  M->>M: html or from, edits / fromPageId only with from (else INVALID_ARGS)
+  M->>D: resolve target page (a copy never creates a project)
+  M->>D: resolve fromPageId page when it differs (outside any lock)
+  M->>D: read the source exactly (owned dirs, file, exact-case name), apply edits
+  alt source missing, wrong case, or an edit misses or repeats
+    M-->>A: ARTBOARD_NOT_FOUND / FIND_NOT_FOUND / FIND_AMBIGUOUS, nothing written
+  end
+  M->>D: createArtboard (new id, generation 1), then placeNewFrame
+  M-->>A: same result as any set_artboard (frame or placementError, page)
+  D-->>H: watcher shows the new frame (shipped path)
 ```
 
 ## What you will see
 
-- `VIBEBOARD_BENCH=1 pnpm exec vp test src/bench/bench.live.test.ts` (filters and modes in `AGENTS.md` § Commands). Records and transcripts go to gitignored `.bench/`.
-- `.bench/report.md`: one row per (commit, server, skill, model, arm, agent, flow) group with token classes, calls, turns, wall time and HTML characters.
-- `benchmark.md`: method, CLI facts, the pre-registered win threshold, results, findings.
+- "Make a 390 px mobile version of Landing": a new frame right of Landing, same design, phone width, in one short call.
+- "Make a dark version": the same call with `edits` swapping colours; the original is untouched.
+- A copy onto another page: `fromPageId` names the source, `pageId` the target; the panel stays where it is.
+- A typo in an edit or a missing source: an error, and nothing appears.
 
 ## Architecture decisions
 
-- A gated Vitest file in `src/bench/`, not Verify or CI; it reuses the server factory, disk lib and skill reader. No product code changed.
-- Arms swap only the skill text beside a copy of the same server bundle; the records carry both hashes.
-- Each CLI is isolated from user-level config (flags, temp `CODEX_HOME`, temp `HOME` and `GROK_HOME`); what still loads is marked contamination and not judged.
+- **`set_artboard({ from })`, not a `duplicate_frame` tool:** same placement, result and panel behaviour; no extra tool for agents to learn, which suits 14e's slimmer surface.
+- **One checked read:** the copy reads its source through `readExactArtboardHtml`, the same read `edit_artboard` and the panel's Edit mode use (extracted from `rewriteArtboard`).
+- **One edit mapping:** `applyArtboardEdits` serves both `edit_artboard` and copy `edits`; find errors no longer name a tool.
+- **All or nothing** up to the write; after it, a placement failure still returns `placementError`.
 
 ## Decisions locked
 
-- Grok Build CLI replaced Cursor CLI (Cursor CLI always loaded the user skill copy and hooks).
-- Models: Claude Opus 5.5 medium for design flows, Sonnet 5.5 high for edits; Grok 4.6 high; Codex default at medium.
-- Win threshold (any real win counts): the candidate's worst run beats the baseline's best on output or fresh input, the other metric is not worse, success not lower.
-- Benchmark version 2: the write check also covers Grok's `Execute` and `Delete` tools (found after the runs; no recorded result changed).
-- The manual Cursor IDE pass is deferred to after a later 0.5.3 item.
+- Only the HTML is copied: title, width, group, comments and generation come from the call or defaults.
+- `move_frame_to_page` not built: a move is a copy plus `delete_artboard` (Bombic, 2026-12-09).
+- "A frame is a view of one document" not built (canvas schema bump, comments, Edit mode, export); revisit in 0.6.
+- Skill Essentials stay within the 3,520-unit cut budget: some wording was tightened to fit the copy line.
 
 ## Out of scope
 
-Product changes, Verify and CI, design-quality scoring, money cost, arms for 14b-14f.
+Batch copy, file-path writes, a posted-HTML cap, any panel, chrome, CSP or export change, 14b's absolute result paths.
 
 ## Glossary
 
 | Term | Why it exists |
 | --- | --- |
-| Arm | One variant under test: `baseline` (as shipped) or `native-read` (skill edit only) |
-| Cell | One agent, flow and variant; the unit a verdict is given for |
-| Fresh input | Uncached input plus cache writes: the input the agent pays for in full |
-| Contamination | User-level config that leaked into a run; such runs are not judged |
-| Native-write suspect | A file write under `.vibeboard/` outside the Vibeboard tools; fails the run |
+| Frame / artboard | One standalone HTML design on the canvas; a copy is a new one |
+| `from` | The id of the frame to copy, instead of sending its HTML |
+| `edits` | Exact find/replace pairs applied to the copy before it is written |
+| Essentials | The first part of the agent guide, kept even when a client cuts the rest |
 
 ## Your actions
 
-- Run the deferred Cursor IDE pass after a later 0.5.3 item (`seed` and `check` modes).
-- Optional: remove the Notion server from your Cursor account; Grok calls it in some runs (denied).
+- Optional: try it in Cursor (F5) with an agent, see Done means.
+- F-468 to F-470 (P2) are `fixed` without a re-review audit, by your call; F-479 stays an unverified lead.
 
 ## Done means
 
-The harness, 4 fixtures and tests are in `src/bench/` and `fixtures/bench/`; `benchmark.md` holds the dated threshold, all 74 runs' results with verdicts, and findings; `pnpm verify` passes.
+Ask your agent in Vibeboard for "a 390 px mobile version of this frame": it calls `set_artboard` with `from`, a new frame appears right of the original, and the original is unchanged. The 14c rerun in `blueprint/reference/0.5.3/benchmark.md` holds the numbers.

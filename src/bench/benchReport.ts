@@ -34,6 +34,8 @@ export type BenchRecord = {
 	toolErrors: { tool: string; code: string | null }[];
 	htmlCharsPosted: number | null;
 	toolResultChars: number | null;
+	// Absent in records written before 14c.
+	copyCalls?: number;
 	nativeWriteSuspects: string[];
 	contamination: string[];
 };

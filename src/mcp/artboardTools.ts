@@ -15,7 +15,9 @@ import { defaultLabel } from '../disk/canvasLayout';
 import { listArtboards, scanArtboardTitles } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
-import { patchArtboard } from '../disk/artboardEditFs';
+import { patchArtboard, readCopySource } from '../disk/artboardEditFs';
+import { InvalidArgsError, InvalidArtboardIdError } from '../disk/errors';
+import { resolveRequestedPage } from '../disk/openPage';
 import {
 	DEFAULT_FRAME_WIDTH,
 	FRAME_GAP,
@@ -33,6 +35,7 @@ import {
 	READ_ONLY_ANNOTATIONS,
 	mcpErrorBody,
 	pageIdArg,
+	pageIdArgWith,
 	rootPathArg,
 	runOnPage,
 	zodToolInput,
@@ -77,14 +80,74 @@ const viewportArg = (description: string) =>
 			.check(z.minLength(1), z.describe(description)),
 	);
 
+// A refine advertises no `pattern`, and \p{Cs} runs on every Node the stdio server may meet (unlike
+// isWellFormed).
+const hasNoLoneSurrogate = (value: string): boolean => !/\p{Cs}/u.test(value);
+
+const findError = `edits[].find must be 1 to ${MAX_READ_TEXT} UTF-16 units of exact text with no lone surrogate. Fix args and retry.`;
+
+const replaceError = `edits[].replace must be at most ${MAX_READ_TEXT} UTF-16 units with no lone surrogate. Fix args and retry.`;
+
+const editsError = `edits must be an array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects. Fix args and retry.`;
+
+const findReplaceEditSchema = z.strictObject(
+	{
+		find: z
+			.string({ error: findError })
+			.check(
+				z.minLength(1, { error: findError }),
+				z.maxLength(MAX_READ_UNITS, { error: findError }),
+				z.refine(hasNoLoneSurrogate, { error: findError }),
+				z.describe(
+					'Exact text that occurs once in the document as it stands after the edits before it.',
+				),
+			),
+		replace: z
+			.string({ error: replaceError })
+			.check(
+				z.maxLength(MAX_READ_UNITS, { error: replaceError }),
+				z.refine(hasNoLoneSurrogate, { error: replaceError }),
+				z.describe('Literal replacement text; may be empty.'),
+			),
+	},
+	{ error: 'Each edits entry must be an object { find, replace }. Fix args and retry.' },
+);
+
+// One edits schema for edit_artboard and set_artboard's copy, so caps and copy match.
+const editsArg = (description: string) =>
+	z
+		.array(findReplaceEditSchema, { error: editsError })
+		.check(
+			z.minLength(1, { error: editsError }),
+			z.maxLength(MAX_PATCH_EDITS, { error: editsError }),
+			z.describe(description),
+		);
+
 const setArtboardInputSchema = z.strictObject({
 	artboardId: stringArg(
 		'artboardId',
 		'Required string. New artboard id (letters, digits, dot, underscore, hyphen).',
 	),
-	html: stringArg(
-		'html',
-		`Required string. Full standalone HTML document. Empty string allowed. ${ARTBOARD_HTML_RULES}`,
+	html: z.optional(
+		stringArg(
+			'html',
+			`Optional string. Full standalone HTML document for a new artboard. Empty string allowed. Pass exactly one of html or from. ${ARTBOARD_HTML_RULES}`,
+		),
+	),
+	from: z.optional(
+		stringArg(
+			'from',
+			'Optional string. Id of an existing artboard to copy instead of posting html (on fromPageId, or this page). Only its HTML is copied.',
+		),
+	),
+	fromPageId: pageIdArgWith(
+		'fromPageId must be a page id such as page-2. Call list_pages for the page ids.',
+		'Optional string. Page that holds the from artboard; default: the page the copy goes to. Only with from.',
+	),
+	edits: z.optional(
+		editsArg(
+			`Optional array. Only with from: 1 to ${MAX_PATCH_EDITS} { find, replace } edits applied to the copy, as in edit_artboard; all or nothing.`,
+		),
 	),
 	title: z.optional(stringArg('title', 'Optional string title.')),
 	viewport: viewportArg('Optional string viewport label, e.g. 1280x800.'),
@@ -164,39 +227,6 @@ const updateArtboardInputSchema = z.strictObject({
 	rootPath: rootPathArg,
 });
 
-// A refine advertises no `pattern`, and \p{Cs} runs on every Node the stdio server may meet (unlike
-// isWellFormed).
-const hasNoLoneSurrogate = (value: string): boolean => !/\p{Cs}/u.test(value);
-
-const findError = `edits[].find must be 1 to ${MAX_READ_TEXT} UTF-16 units of exact text with no lone surrogate. Fix args and retry.`;
-
-const replaceError = `edits[].replace must be at most ${MAX_READ_TEXT} UTF-16 units with no lone surrogate. Fix args and retry.`;
-
-const editsError = `edits must be an array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects. Fix args and retry.`;
-
-const findReplaceEditSchema = z.strictObject(
-	{
-		find: z
-			.string({ error: findError })
-			.check(
-				z.minLength(1, { error: findError }),
-				z.maxLength(MAX_READ_UNITS, { error: findError }),
-				z.refine(hasNoLoneSurrogate, { error: findError }),
-				z.describe(
-					'Exact text that occurs once in the document as it stands after the edits before it.',
-				),
-			),
-		replace: z
-			.string({ error: replaceError })
-			.check(
-				z.maxLength(MAX_READ_UNITS, { error: replaceError }),
-				z.refine(hasNoLoneSurrogate, { error: replaceError }),
-				z.describe('Literal replacement text; may be empty.'),
-			),
-	},
-	{ error: 'Each edits entry must be an object { find, replace }. Fix args and retry.' },
-);
-
 const editArtboardInputSchema = z.strictObject({
 	artboardId: stringArg('artboardId', 'Required string. Existing artboard id.'),
 	baseHash: z
@@ -209,15 +239,9 @@ const editArtboardInputSchema = z.strictObject({
 				'Required string. The hash from read_artboard, list_artboards, set_artboard, update_artboard or a previous edit_artboard.',
 			),
 		),
-	edits: z
-		.array(findReplaceEditSchema, { error: editsError })
-		.check(
-			z.minLength(1, { error: editsError }),
-			z.maxLength(MAX_PATCH_EDITS, { error: editsError }),
-			z.describe(
-				`Required array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects, applied in order; all or nothing.`,
-			),
-		),
+	edits: editsArg(
+		`Required array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects, applied in order; all or nothing.`,
+	),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
@@ -324,7 +348,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		SET_ARTBOARD_TOOL,
 		{
 			title: 'Set artboard',
-			description: `Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk. html is required (empty string allowed). Does not overwrite an existing id. Pass rootPath when more than one folder is open. ${LAYOUT_RULES}`,
+			description: `Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk: pass html (empty string allowed) or from, not both. To make a breakpoint, a version or a copy on another page, copy an existing artboard with from (and fromPageId for another page) plus optional edits instead of posting its HTML again; only the HTML is copied, so pass title, width and group as for any new frame. Does not overwrite an existing id. Pass rootPath when more than one folder is open. ${LAYOUT_RULES}`,
 			inputSchema: zodToolInput(setArtboardInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
@@ -334,25 +358,63 @@ export const registerArtboardTools = (server: McpServer): void => {
 				tool: SET_ARTBOARD_TOOL,
 				schema: setArtboardInputSchema,
 				args,
-				createIfFresh: true,
-				// A bad-character id or after refuses before the resolver, so it never creates a fresh
-				// project.
-				beforeResolve: ({ artboardId, after }) => {
+				// A copy never creates a project: in a fresh folder it fails on its source.
+				createIfFresh: (parsed) => parsed.from === undefined,
+				// A bad-character id or after, or a bad html / from mix, refuses before the resolver, so
+				// it never creates a fresh project.
+				beforeResolve: ({ artboardId, after, html, from, fromPageId, edits }) => {
 					parseArtboardId(artboardId);
 					checkAfterArg({ after, id: artboardId });
+					if ((html === undefined) === (from === undefined)) {
+						throw new InvalidArgsError(
+							'set_artboard needs html or from, not both. Fix args and retry.',
+						);
+					}
+					if (from === undefined && edits !== undefined) {
+						throw new InvalidArgsError('set_artboard edits needs from. Fix args and retry.');
+					}
+					if (from === undefined && fromPageId !== undefined) {
+						throw new InvalidArgsError('set_artboard fromPageId needs from. Fix args and retry.');
+					}
+					if (from !== undefined) {
+						try {
+							parseArtboardId(from);
+						} catch (error: unknown) {
+							if (error instanceof InvalidArtboardIdError) {
+								throw new InvalidArgsError(
+									'from must be an artboard id (letters, digits, dot, underscore, hyphen). Fix args and retry.',
+									{ cause: error },
+								);
+							}
+							throw error;
+						}
+					}
 				},
 				operation: async (
-					{ artboardId, html, title, viewport, width, group, after },
+					{ artboardId, html, from, fromPageId, edits, title, viewport, width, group, after },
 					page,
 					ensurePanel,
 				) => {
+					// Nothing is written before createArtboard: the source read, its edits and the after
+					// check all refuse first. The source page is a documented second resolve, outside any lock.
+					const sourcePage =
+						from === undefined || fromPageId === undefined || fromPageId === page.pageId
+							? page
+							: await resolveRequestedPage({
+									workspaceRoot: page.workspaceRoot,
+									pageId: fromPageId,
+								});
+					const documentHtml =
+						html !== undefined
+							? html
+							: await readCopySource({ page: sourcePage, artboardId: from, edits });
 					if (after !== undefined) {
 						requireAfterListed({ after, listed: await scanArtboardTitles(page) });
 					}
 					const created = await createArtboard({
 						page,
 						artboardId,
-						html,
+						html: documentHtml,
 						title,
 						viewport,
 						writeEnsurePanelMarker: ensurePanel,

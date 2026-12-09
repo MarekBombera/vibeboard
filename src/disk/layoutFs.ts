@@ -37,6 +37,7 @@ import {
 	type Project,
 	isArtboardId,
 	isJsonRecord,
+	parseArtboardId,
 	parseManifest,
 	parseMeta,
 	parseProject,
@@ -430,6 +431,20 @@ export const requireArtboardHtml = async (
 		throw new ArtboardNotFoundError(artboardId);
 	}
 	return html;
+};
+
+/** The one checked read of an artboard's HTML: owned dirs, the file, then its exact-case name. */
+export const readExactArtboardHtml = async (
+	page: PageLocation,
+	artboardId: unknown,
+): Promise<{ artboardId: string; html: string }> => {
+	const resolvedId = parseArtboardId(artboardId);
+	await assertLayoutDirsOwned(page);
+	// Read first: a missing file (or artboards dir) is ArtboardNotFoundError, never a readdir
+	// DiskError. Then the name: on a case-insensitive disk `HERO` reads hero.html.
+	const html = await requireArtboardHtml(page, resolvedId);
+	await requireExactHtmlFileName(page, resolvedId);
+	return { artboardId: resolvedId, html };
 };
 
 export const requireActiveManifest = (manifest: ArtboardManifest | undefined): ArtboardManifest => {

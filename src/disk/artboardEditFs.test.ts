@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import type { ArtboardEdit } from './artboardEdit';
-import { editArtboard, patchArtboard } from './artboardEditFs';
+import { editArtboard, patchArtboard, readCopySource } from './artboardEditFs';
 import { createArtboard, readArtboard } from './artboardFs';
 import {
 	ArtboardNotFoundError,
@@ -458,4 +458,70 @@ test('edit: a stale base on an over-cap artboard is a conflict before too-large'
 		}),
 		ConflictError,
 	);
+});
+
+const pageFiles = async (workspaceRoot: string): Promise<Record<string, string>> => {
+	const pageDir = join(workspaceRoot, '.vibeboard', 'pages', FIRST_PAGE_ID);
+	const entries = await readdir(pageDir, { recursive: true, withFileTypes: true });
+	const files: Record<string, string> = {};
+	for (const entry of entries.filter((item) => item.isFile())) {
+		const path = join(entry.parentPath, entry.name);
+		files[path] = await readFile(path, 'utf8');
+	}
+	return files;
+};
+
+test('copy source: no edits returns the source string as is, CRLF and non-ASCII included', async () => {
+	const html = '<!doctype html>\r\n<p>Žluťoučký kůň 🐴</p>\r\n';
+	const { workspaceRoot } = await seed(html);
+	const before = await pageFiles(workspaceRoot);
+	assert.equal(await readCopySource({ page: page(workspaceRoot), artboardId: 'hero' }), html);
+	assert.deepEqual(await pageFiles(workspaceRoot), before);
+});
+
+test('copy source: edits apply in order against the document the edits before left', async () => {
+	const { workspaceRoot } = await seed('<p>a</p><i>b</i>');
+	const copy = await readCopySource({
+		page: page(workspaceRoot),
+		artboardId: 'hero',
+		edits: [
+			{ find: '<p>a</p>', replace: '<p>c</p>' },
+			{ find: 'c</p><i>', replace: 'd</p><i>' },
+		],
+	});
+	assert.equal(copy, '<p>d</p><i>b</i>');
+});
+
+test('copy source: a refused edit, a missing or case-variant source write nothing', async () => {
+	const { workspaceRoot } = await seed('<p>a</p><p>a</p>');
+	const before = await pageFiles(workspaceRoot);
+	await assert.rejects(
+		readCopySource({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			edits: [{ find: '<b>', replace: '' }],
+		}),
+		(error: unknown) =>
+			error instanceof FindNotFoundError &&
+			error.index === 0 &&
+			error.message.startsWith('edits[0].find was not found in artboard "hero"'),
+	);
+	await assert.rejects(
+		readCopySource({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			edits: [{ find: '<p>a</p>', replace: '' }],
+		}),
+		(error: unknown) => error instanceof FindAmbiguousError && error.code === 'FIND_AMBIGUOUS',
+	);
+	await assert.rejects(
+		readCopySource({ page: page(workspaceRoot), artboardId: 'gone' }),
+		ArtboardNotFoundError,
+	);
+	// Through the readdir name check, so this holds on a case-sensitive disk too.
+	await assert.rejects(
+		readCopySource({ page: page(workspaceRoot), artboardId: 'HERO' }),
+		ArtboardNotFoundError,
+	);
+	assert.deepEqual(await pageFiles(workspaceRoot), before);
 });

@@ -1193,3 +1193,150 @@ test('edit_artboard with pageId edits that page and leaves the open page and the
 		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel')));
 	});
 });
+
+const SOURCE_HTML = '<!doctype html>\r\n<p class="a">Žluť 🐴</p>\r\n';
+
+test('set_artboard from: a same-page copy is byte-equal, placed after its source, active; edits apply', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', SOURCE_HTML);
+		const htmlPath = (id: string): string =>
+			join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, id));
+		const copy = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'hero-mobile',
+				from: 'hero',
+				after: 'hero',
+				width: 390,
+			}),
+		);
+		assert.equal(await readFile(htmlPath('hero-mobile'), 'utf8'), SOURCE_HTML);
+		assert.equal(copy.hash, hashHtml(SOURCE_HTML));
+		assert.equal(copy.generation, 1);
+		assert.equal(copy.active, true);
+		const frame = copy.frame as { width: number; y: number; x: number };
+		assert.equal(frame.width, 390);
+		assert.equal(await readFile(htmlPath('hero'), 'utf8'), SOURCE_HTML);
+		const list = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
+		const frames = list.frames as { id: string; x: number; y: number }[];
+		const source = frames.find(({ id }) => id === 'hero');
+		assert.ok(source);
+		assert.equal(frame.y, source.y);
+		assert.ok(frame.x > source.x);
+		assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'hero-dark',
+				from: 'hero',
+				edits: [{ find: 'class="a"', replace: 'class="dark"' }],
+			}),
+		);
+		assert.equal(
+			await readFile(htmlPath('hero-dark'), 'utf8'),
+			SOURCE_HTML.replace('class="a"', 'class="dark"'),
+		);
+	});
+});
+
+test('set_artboard from another page lands on the target page and writes no panel marker', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: SOURCE_HTML,
+				pageId: 'page-2',
+			}),
+		);
+		const page1Dir = join(workspaceRoot, VIBEBOARD_DIR, 'pages', 'page-1');
+		const page1Before = await readFiles(page1Dir);
+		const copy = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side-copy',
+				from: 'side',
+				fromPageId: 'page-2',
+				pageId: 'page-3',
+			}),
+		);
+		assert.deepEqual(copy.page, { id: 'page-3', title: 'Page 3' });
+		assert.equal(copy.panelEnsured, false);
+		assert.equal(
+			await readFile(
+				join(workspaceRoot, ...artboardHtmlPathSegments('page-3', 'side-copy')),
+				'utf8',
+			),
+			SOURCE_HTML,
+		);
+		assert.deepEqual(await readFiles(page1Dir), page1Before);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel')));
+	});
+});
+
+test('set_artboard from: every refusal returns its code and leaves the folder as it was', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		await seedArtboard(client, 'side', '<p>side</p>');
+		await rm(join(workspaceRoot, VIBEBOARD_DIR, '.ensure-panel'), { force: true });
+		const vibeboardDir = join(workspaceRoot, VIBEBOARD_DIR);
+		const before = await readFiles(vibeboardDir);
+		const refusals: [Record<string, unknown>, string, RegExp?][] = [
+			[
+				{ from: 'hero', edits: [{ find: '<b>', replace: '' }] },
+				'FIND_NOT_FOUND',
+				/^edits\[0\]\.find/,
+			],
+			[{ from: 'gone' }, 'ARTBOARD_NOT_FOUND'],
+			[{ from: 'HERO' }, 'ARTBOARD_NOT_FOUND'],
+			[{ from: 'hero', fromPageId: 'page-9' }, 'PAGE_NOT_FOUND'],
+			[{ from: 'hero', fromPageId: 'nope' }, 'INVALID_ARGS', /^fromPageId must be a page id/],
+			[{ from: 'hero', html: '' }, 'INVALID_ARGS', /needs html or from, not both/],
+			[{}, 'INVALID_ARGS', /needs html or from, not both/],
+			[{ html: '', edits: [{ find: 'a', replace: 'b' }] }, 'INVALID_ARGS', /edits needs from/],
+			[{ html: '', fromPageId: 'page-2' }, 'INVALID_ARGS', /fromPageId needs from/],
+			[{ from: 'has space!' }, 'INVALID_ARGS', /^from must be an artboard id/],
+			[{ artboardId: 'side', from: 'hero' }, 'ARTBOARD_EXISTS'],
+			[{ from: 'hero', after: 'nope' }, 'INVALID_ARGS', /^after names no artboard/],
+		];
+		for (const [args, code, message] of refusals) {
+			const body = requireErrorCode(
+				await callArtboardTool(client, SET_ARTBOARD_TOOL, { artboardId: 'copy', ...args }),
+				code,
+			);
+			if (message !== undefined) {
+				assert.match(String(body.message), message);
+			}
+		}
+		requireErrorCode(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, { artboardId: 'hero', from: 'hero' }),
+			'ARTBOARD_EXISTS',
+		);
+		assert.deepEqual(await readFiles(vibeboardDir), before);
+	});
+});
+
+test('set_artboard from in a fresh folder creates no .vibeboard', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const cases: [Record<string, unknown>, string][] = [
+			[{}, 'ARTBOARD_NOT_FOUND'],
+			[{ pageId: 'page-1' }, 'ARTBOARD_NOT_FOUND'],
+			[{ pageId: 'page-2' }, 'PAGE_NOT_FOUND'],
+		];
+		for (const [args, code] of cases) {
+			requireErrorCode(
+				await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+					artboardId: 'copy',
+					from: 'hero',
+					...args,
+				}),
+				code,
+			);
+		}
+		assert.deepEqual(await readdir(workspaceRoot), []);
+	});
+});

@@ -34,6 +34,8 @@ export type BenchParsed = {
 	toolErrors: { tool: string; code: string | null }[];
 	htmlCharsPosted: number | null;
 	toolResultChars: number | null;
+	// set_artboard calls that copied a frame (`from`), 14c.
+	copyCalls: number;
 	nativeWriteSuspects: string[];
 	contamination: string[];
 };
@@ -700,8 +702,12 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 	const contamination = [...scan.contamination];
 	let htmlCharsPosted = 0;
 	let toolResultChars = 0;
+	let copyCalls = 0;
 	for (const tool of scan.tools) {
 		toolCalls[tool.tool] = (toolCalls[tool.tool] ?? 0) + 1;
+		if (tool.tool === 'vibeboard.set_artboard' && typeof tool.args.from === 'string') {
+			copyCalls += 1;
+		}
 		// Vibeboard errors only: a native command's non-zero exit (rg finding nothing) is not one.
 		if (tool.isError && tool.tool.startsWith('vibeboard.')) {
 			toolErrors.push({ tool: tool.tool, code: errorCode(tool.resultText) });
@@ -728,6 +734,7 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 		// No parsed event at all (a crash, a CLI that printed nothing): nothing was observed.
 		htmlCharsPosted: events.length === 0 ? null : htmlCharsPosted,
 		toolResultChars: events.length === 0 ? null : toolResultChars,
+		copyCalls,
 		nativeWriteSuspects,
 		contamination,
 	};

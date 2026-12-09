@@ -408,3 +408,24 @@ test('shell suspects: quoted tags and /dev/null are reads; perl -pi and sed -E -
 	assert.equal(benchParseEvents('grok', []).finished, false);
 	assert.equal(parsed.finished, false);
 });
+
+test('copyCalls counts set_artboard calls with from, not html creates', () => {
+	const setArtboard = (id: string, input: Record<string, unknown>): string =>
+		json({
+			type: 'assistant',
+			message: {
+				content: [{ type: 'tool_use', id, name: 'mcp__vibeboard__set_artboard', input }],
+			},
+		});
+	const parsed = benchParseEvents('claude', [
+		setArtboard('c1', { artboardId: 'hero', html: '<p>a</p>' }),
+		setArtboard('c2', { artboardId: 'hero-mobile', from: 'hero', width: 390 }),
+		setArtboard('c3', {
+			artboardId: 'hero-dark',
+			from: 'hero',
+			edits: [{ find: 'a', replace: 'b' }],
+		}),
+	]);
+	assert.equal(parsed.copyCalls, 2);
+	assert.equal(parsed.toolCalls['vibeboard.set_artboard'], 3);
+});

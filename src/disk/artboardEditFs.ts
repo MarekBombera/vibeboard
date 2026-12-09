@@ -11,13 +11,7 @@ import {
 } from './errors';
 import { hashHtml, normalizeHash } from './hash';
 import { MAX_POSTED_ARTBOARD_HTML_CHARS, isArtboardHash } from './layout';
-import {
-	type PageLocation,
-	assertLayoutDirsOwned,
-	readStoredMeta,
-	requireArtboardHtml,
-	requireExactHtmlFileName,
-} from './layoutFs';
+import { type PageLocation, readExactArtboardHtml, readStoredMeta } from './layoutFs';
 import { parseArtboardId } from './parse';
 import { type FindReplaceEdit, applyFindReplaceEdits } from './patchEdits';
 
@@ -84,12 +78,8 @@ const rewriteArtboard = async ({
 	if (typeof baseHash !== 'string' || !isArtboardHash(baseHash)) {
 		throw new InvalidArgsError('baseHash must be sha256: plus 64 hex characters.');
 	}
-	await assertLayoutDirsOwned(page);
-	// Read first: a missing file (or artboards dir) is ArtboardNotFoundError, never a readdir
-	// DiskError. Then the same refusal as updateArtboard: on a case-insensitive disk `HERO` reads
-	// hero.html, and the same-bytes path below never reaches updateArtboard's own check.
-	const html = await requireArtboardHtml(page, resolvedId);
-	await requireExactHtmlFileName(page, resolvedId);
+	// The exact-case check matters here: the same-bytes path below never reaches updateArtboard's.
+	const { html } = await readExactArtboardHtml(page, resolvedId);
 	const actualHash = hashHtml(html);
 	const expectedHash = normalizeHash(baseHash);
 	if (actualHash !== expectedHash) {
@@ -178,6 +168,47 @@ export const editArtboard = async ({
 	};
 };
 
+// patchEdits.ts stays node-free (the chrome imports it), so the typed disk errors are mapped here.
+/** Applies find/replace edits to one artboard's HTML, or throws FIND_NOT_FOUND / FIND_AMBIGUOUS. */
+const applyArtboardEdits = ({
+	artboardId,
+	html,
+	edits,
+}: {
+	artboardId: string;
+	html: string;
+	edits: readonly FindReplaceEdit[];
+}): string => {
+	const patched = applyFindReplaceEdits(html, edits);
+	if (patched.ok) {
+		return patched.html;
+	}
+	if (patched.refusal === 'not-found') {
+		throw new FindNotFoundError({ artboardId, index: patched.index });
+	}
+	throw new FindAmbiguousError({ artboardId, index: patched.index, offsets: patched.offsets });
+};
+
+/**
+ * set_artboard's `from`: the source artboard's HTML with `edits` applied. Lock-free, like
+ * readArtboard (updateArtboard writes through temp-plus-rename, so a read is never torn); writes
+ * nothing.
+ */
+export const readCopySource = async ({
+	page,
+	artboardId,
+	edits,
+}: {
+	page: PageLocation;
+	artboardId: unknown;
+	edits?: readonly FindReplaceEdit[] | undefined;
+}): Promise<string> => {
+	const source = await readExactArtboardHtml(page, artboardId);
+	return edits === undefined
+		? source.html
+		: applyArtboardEdits({ artboardId: source.artboardId, html: source.html, edits });
+};
+
 /** edit_artboard: exact find-and-replace edits, all or nothing, one write at most. */
 export const patchArtboard = async ({
 	page,
@@ -189,20 +220,8 @@ export const patchArtboard = async ({
 		page,
 		artboardId,
 		baseHash,
-		rewrite: ({ html, artboardId: resolvedId }) => {
-			const patched = applyFindReplaceEdits(html, edits);
-			if (patched.ok) {
-				return patched.html;
-			}
-			if (patched.refusal === 'not-found') {
-				throw new FindNotFoundError({ artboardId: resolvedId, index: patched.index });
-			}
-			throw new FindAmbiguousError({
-				artboardId: resolvedId,
-				index: patched.index,
-				offsets: patched.offsets,
-			});
-		},
+		rewrite: ({ html, artboardId: resolvedId }) =>
+			applyArtboardEdits({ artboardId: resolvedId, html, edits }),
 	});
 	return {
 		artboardId: result.artboardId,

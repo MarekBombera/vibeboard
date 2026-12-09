@@ -44,11 +44,17 @@ const PAGE_ID_DESCRIPTION =
 
 // Malformed is INVALID_ARGS here, before roots or disk; an unknown id is PAGE_NOT_FOUND from the
 // resolver (open_page's codes for the same inputs). The message never echoes the value.
-export const pageIdArg = z.optional(
-	z
-		.string({ error: PAGE_ID_MESSAGE })
-		.check(z.regex(PAGE_ID_PATTERN, { error: PAGE_ID_MESSAGE }), z.describe(PAGE_ID_DESCRIPTION)),
-);
+export const pageIdArgWith = (
+	message: string,
+	description: string,
+): z.ZodMiniOptional<z.ZodMiniString<string>> =>
+	z.optional(
+		z
+			.string({ error: message })
+			.check(z.regex(PAGE_ID_PATTERN, { error: message }), z.describe(description)),
+	);
+
+export const pageIdArg = pageIdArgWith(PAGE_ID_MESSAGE, PAGE_ID_DESCRIPTION);
 
 type ToolArgsSchema = z.ZodMiniType<{ rootPath?: string | undefined }, unknown>;
 
@@ -240,7 +246,8 @@ export const runOnPage = async <Schema extends PageToolArgsSchema>({
 	tool: string;
 	schema: Schema;
 	args: unknown;
-	createIfFresh: boolean;
+	// A predicate when one tool creates a project for some args only (set_artboard: not a copy).
+	createIfFresh: boolean | ((parsed: z.output<Schema>) => boolean);
 	beforeResolve?: (parsed: z.output<Schema>) => void;
 	operation: (
 		parsed: z.output<Schema>,
@@ -250,10 +257,16 @@ export const runOnPage = async <Schema extends PageToolArgsSchema>({
 }): Promise<CallToolResult> =>
 	runQueued({ server, tool, schema, args }, async (parsed, workspaceRoot, isFirstRoot) => {
 		beforeResolve?.(parsed);
+		const createsProject =
+			typeof createIfFresh === 'function' ? createIfFresh(parsed) : createIfFresh;
 		const page =
 			parsed.pageId === undefined
-				? await resolveOpenPage({ workspaceRoot, createIfFresh })
-				: await resolveRequestedPage({ workspaceRoot, pageId: parsed.pageId, createIfFresh });
+				? await resolveOpenPage({ workspaceRoot, createIfFresh: createsProject })
+				: await resolveRequestedPage({
+						workspaceRoot,
+						pageId: parsed.pageId,
+						createIfFresh: createsProject,
+					});
 		const project = await readProjectFile(workspaceRoot);
 		const summary = pageSummary(project, page.pageId);
 		const isOpenPage = project === undefined || project.openPageId === page.pageId;
