@@ -156,22 +156,26 @@ test('negative coordinates shift every box past the padding', () => {
 	assert.equal(styleNumber(first, 'top'), 48 + 24 + 32);
 });
 
-test('one heading per distinct non-empty group, none for ungrouped frames', () => {
-	const html = buildCanvasPreviewHtml({
-		exportId: 'canvas-1',
-		frames: [
-			frame({ id: 'a', group: 'Desktop', folder: 'desktop' }),
-			frame({ id: 'b', group: 'Desktop', folder: 'desktop', x: 500 }),
-			frame({ id: 'c', group: 'Mobile', folder: 'mobile', y: 1000 }),
-			frame({ id: 'd', y: 2000 }),
-		],
-	});
-	assert.deepEqual(
-		[...html.matchAll(/class="cd-heading"[^>]*>([^<]*)</g)].map((match) => match[1]),
-		['Desktop', 'Mobile'],
-	);
-	expect(scrubHandoffSnapshot({ text: html, exportId: 'canvas-1' })).toMatchSnapshot();
-});
+// Skipped under Stryker: the snapshot embeds the bundled frame runtime, which instrumentation changes.
+test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+	'one heading per distinct non-empty group, none for ungrouped frames',
+	() => {
+		const html = buildCanvasPreviewHtml({
+			exportId: 'canvas-1',
+			frames: [
+				frame({ id: 'a', group: 'Desktop', folder: 'desktop' }),
+				frame({ id: 'b', group: 'Desktop', folder: 'desktop', x: 500 }),
+				frame({ id: 'c', group: 'Mobile', folder: 'mobile', y: 1000 }),
+				frame({ id: 'd', y: 2000 }),
+			],
+		});
+		assert.deepEqual(
+			[...html.matchAll(/class="cd-heading"[^>]*>([^<]*)</g)].map((match) => match[1]),
+			['Desktop', 'Mobile'],
+		);
+		expect(scrubHandoffSnapshot({ text: html, exportId: 'canvas-1' })).toMatchSnapshot();
+	},
+);
 
 test('parent document has exactly one script and it is free of closing-tag sequences', () => {
 	const html = buildCanvasPreviewHtml({

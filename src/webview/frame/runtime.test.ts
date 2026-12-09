@@ -21,9 +21,13 @@ import {
 // Re-baseline when a toolchain bump changes the unminified output.
 const RUNTIME_SIZE_BUDGET = 61_860;
 
-test('canvas runtime stays within its size budget', () => {
-	assert.ok(runtimeSource.length < RUNTIME_SIZE_BUDGET, String(runtimeSource.length));
-});
+// Skipped under Stryker: instrumentation grows the bundle.
+test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+	'canvas runtime stays within its size budget',
+	() => {
+		assert.ok(runtimeSource.length < RUNTIME_SIZE_BUDGET, String(runtimeSource.length));
+	},
+);
 
 // zod would ride into every artboard copy and exported canvas.html, with a writable global the
 // design's script controls: the runtime only ever `import type`s the frame schema.

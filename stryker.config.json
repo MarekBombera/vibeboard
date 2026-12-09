@@ -1,0 +1,21 @@
+{
+	"$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+	"testRunner": "vitest",
+	"plugins": ["@stryker-mutator/vitest-runner"],
+	"ignorePatterns": [".claude", ".agents", ".remember", "test-results", "dist"],
+	"mutate": [
+		"src/disk/**/*.ts",
+		"src/mcp/**/*.ts",
+		"!src/**/*.test.ts",
+		"!src/mcp/registerVibeboardMcp.ts"
+	],
+	"coverageAnalysis": "perTest",
+	"incremental": true,
+	"incrementalFile": ".stryker/incremental.json",
+	"tempDirName": ".stryker/tmp",
+	"concurrency": 4,
+	"timeoutMS": 10000,
+	"reporters": ["clear-text", "progress", "html"],
+	"htmlReporter": { "fileName": ".stryker/report.html" },
+	"thresholds": { "high": 90, "low": 80, "break": null }
+}

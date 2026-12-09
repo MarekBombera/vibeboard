@@ -58,15 +58,16 @@ Approval boundaries:
 
 **Dashboard activity:** tracked commands (plus `feature-review`, `feature-review-fix`) write `blueprint/.state/run.json` only via `node .cursor/skills/blueprint-doctor/scripts/run-state.mjs`, never by hand (contract: `blueprint/workflow.md`).
 
-**Automatic verification:** `.github/workflows/verify.yml` runs `pnpm verify` on pull requests and pushes to `main` (`contents: read`); `/ci` owns it. `.github/workflows/agent-connect.yml` runs the live agent connect test on Ubuntu, macOS and Windows when an agent-connect file changes (push to `main`, pull requests), by hand, and weekly with the newest CLIs; a red weekly run is a `/fix` finding.
+**Automatic verification:** `.github/workflows/verify.yml` runs `pnpm verify` and, as a separate `browser` job, `pnpm test:browser` on pull requests and pushes to `main` (`contents: read`); `/ci` owns it. `.github/workflows/agent-connect.yml` runs the live agent connect test on Ubuntu, macOS and Windows when an agent-connect file changes (push to `main`, pull requests), by hand, and weekly with the newest CLIs; a red weekly run is a `/fix` finding.
 
 ## Commands
 
 `package.json` scripts are the command list. Not obvious from it:
 
 - `pnpm verify` is the gate (CI runs it); `pnpm run check` is its lint, agent-rules and architecture part; `pnpm exec vp check --fix` fixes lint.
-- `pnpm test:browser` (Playwright Chromium over `tests/browser/`: chrome, sidebar and frame behavior) is local only, not Verify or CI; first run needs `pnpm exec playwright install chromium`. Projects `parallel` (5 workers, `CD_BROWSER_WORKERS=n`) then `serial` (`@serial` tests, skipped when a parallel test fails). `pnpm gallery` (every chrome state, both themes, WCAG contrast) and `pnpm showcase` are local only.
+- `pnpm test:browser` (Playwright Chromium over `tests/browser/`: chrome, sidebar and frame behavior) is not in Verify; CI runs it as the `browser` job in `verify.yml`; first local run needs `pnpm exec playwright install chromium`. Projects `parallel` (5 workers, `CD_BROWSER_WORKERS=n`) then `serial` (`@serial` tests, skipped when a parallel test fails). `pnpm gallery` (every chrome state, both themes, WCAG contrast) and `pnpm showcase` are local only.
 - No Electron suite (plain VS Code lacks the Cursor API). **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, webview hide/show, focus); it runs `compile` first, so check `dist/mcp.js` only if compile failed.
+- `pnpm mutation`: incremental Stryker over `src/disk` and `src/mcp` (local only; the first run takes about an hour, later runs only retest changed code and tests; report in `.stryker/report.html`). A test that instrumentation breaks (time or size budget, embedded runtime bytes) uses `test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)`.
 - Live agent connect test: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts` (`VIBEBOARD_LIVE_REQUIRE_ALL=1` fails on a missing CLI).
 - `pnpm publish:openvsx`: Bombic only, a separate yes each time (`CONTRIBUTING.md`).
 

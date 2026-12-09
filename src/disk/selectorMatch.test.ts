@@ -180,34 +180,44 @@ const deepDivs = (depth: number): TreeDocument =>
 
 const LONG_SELECTOR = `${'div '.repeat(249)}div`;
 
-test('scale: deep, wide and long inputs stay linear', HEAVY, () => {
-	assert.equal(LONG_SELECTOR.length, 999);
-	const deep = deepDivs(10_000);
-	const wide = parse(`<ul>${'<li>x</li>'.repeat(50_000)}</ul>`);
-	const fiveThousand = deepDivs(5000);
-	const nearCeiling = deepDivs(39_000);
-	for (const [document, selector, count] of [
-		[deep, 'p div div div', 0],
-		[deep, 'div div div', 9998],
-		[wide, 'li:nth-child(3)', 1],
-		[wide, 'li:nth-of-type(49999)', 1],
-		[fiveThousand, LONG_SELECTOR, 4751],
-		[nearCeiling, LONG_SELECTOR, 38_751],
-	] as const) {
-		const { result, ms } = timed(() => selectMatches(document, selector));
-		assert.equal(result?.length, count, `${selector.slice(0, 20)}…`);
-		assert.ok(ms < LINEAR_BOUND_MS, `${selector.slice(0, 20)}… took ${ms} ms`);
-	}
-});
+// Skipped under Stryker: a time budget instrumentation breaks.
+test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+	'scale: deep, wide and long inputs stay linear',
+	HEAVY,
+	() => {
+		assert.equal(LONG_SELECTOR.length, 999);
+		const deep = deepDivs(10_000);
+		const wide = parse(`<ul>${'<li>x</li>'.repeat(50_000)}</ul>`);
+		const fiveThousand = deepDivs(5000);
+		const nearCeiling = deepDivs(39_000);
+		for (const [document, selector, count] of [
+			[deep, 'p div div div', 0],
+			[deep, 'div div div', 9998],
+			[wide, 'li:nth-child(3)', 1],
+			[wide, 'li:nth-of-type(49999)', 1],
+			[fiveThousand, LONG_SELECTOR, 4751],
+			[nearCeiling, LONG_SELECTOR, 38_751],
+		] as const) {
+			const { result, ms } = timed(() => selectMatches(document, selector));
+			assert.equal(result?.length, count, `${selector.slice(0, 20)}…`);
+			assert.ok(ms < LINEAR_BOUND_MS, `${selector.slice(0, 20)}… took ${ms} ms`);
+		}
+	},
+);
 
-test('scale: past MAX_MATCH_WORK the match gives up as null', HEAVY, () => {
-	const document = deepDivs(100_000);
-	assert.ok(100_000 * 250 > MAX_MATCH_WORK);
-	const { result, ms } = timed(() => selectMatches(document, LONG_SELECTOR));
-	assert.equal(result, null);
-	assert.ok(ms < LINEAR_BOUND_MS, `took ${ms} ms`);
-	assert.equal(selectMatches(document, 'div div div')?.length, 99_998);
-});
+// Skipped under Stryker: a time budget instrumentation breaks.
+test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+	'scale: past MAX_MATCH_WORK the match gives up as null',
+	HEAVY,
+	() => {
+		const document = deepDivs(100_000);
+		assert.ok(100_000 * 250 > MAX_MATCH_WORK);
+		const { result, ms } = timed(() => selectMatches(document, LONG_SELECTOR));
+		assert.equal(result, null);
+		assert.ok(ms < LINEAR_BOUND_MS, `took ${ms} ms`);
+		assert.equal(selectMatches(document, 'div div div')?.length, 99_998);
+	},
+);
 
 // A case-insensitive value is folded only at equal length; folding 200 KB values per check took
 // 7 s here (35 s at 1 MB).

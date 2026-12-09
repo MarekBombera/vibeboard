@@ -24,3 +24,20 @@ jobs:
       - name: Prove Vite+
         run: pnpm exec vp --version
       - run: pnpm verify
+
+  # Chrome, sidebar and frame behavior in Chromium; Cursor-only checks stay on F5.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:browser
+        env:
+          CD_BROWSER_WORKERS: 3

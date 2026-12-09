@@ -1110,59 +1110,63 @@ const readHandoffBytes = async (leafDir: string): Promise<Record<string, string>
 	return bytes;
 };
 
-test('comments.json does not change export files or bytes', async () => {
-	const marker = 'UNIQUE_COMMENT_MARKER_not_in_design';
-	const withoutComments = await makeTempRoot();
-	const withComments = await makeTempRoot();
-	await createFourFrameCanvas(withoutComments);
-	await createFourFrameCanvas(withComments);
-	await writeFile(
-		join(withComments, ...commentsPathSegments(FIRST_PAGE_ID)),
-		`${JSON.stringify({
-			version: 1,
-			comments: [
-				{
-					id: 'c1',
-					frameId: 'a',
-					artboard: 'a',
-					version: 1,
-					selector: 'body',
-					tagName: 'body',
-					text: '',
-					rect: null,
-					pin: { x: 0, y: 0 },
-					styles: {},
-					body: marker,
-					isPage: true,
-					status: 'open',
-					createdAt: '2026-10-26T10:00:00.000Z',
-					replies: [],
-				},
-			],
-		})}\n`,
-		'utf8',
-	);
-	const exportedWithout = await exportArtboard({
-		page: { workspaceRoot: withoutComments, pageId: FIRST_PAGE_ID },
-		now: FIXED_NOW,
-	});
-	const exportedWith = await exportArtboard({
-		page: { workspaceRoot: withComments, pageId: FIRST_PAGE_ID },
-		now: FIXED_NOW,
-	});
-	const withoutDir = join(withoutComments, ...handoffDirSegments(exportedWithout.exportId));
-	const withDir = join(withComments, ...handoffDirSegments(exportedWith.exportId));
-	assert.deepEqual(await listTree(withDir), await listTree(withoutDir));
-	const withoutBytes = await readHandoffBytes(withoutDir);
-	const withBytes = await readHandoffBytes(withDir);
-	assert.deepEqual(withBytes, withoutBytes);
-	for (const contents of Object.values(withBytes)) {
-		assert.equal(contents.includes(marker), false);
-		// The embedded frame runtime names one key table row `comments-panel` (13g1); nothing else
-		// may mention comments.
-		assert.equal(
-			contents.toLowerCase().replaceAll('comments-panel', '').includes('comments'),
-			false,
+// Skipped under Stryker: the export embeds the bundled frame runtime, which instrumentation changes.
+test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+	'comments.json does not change export files or bytes',
+	async () => {
+		const marker = 'UNIQUE_COMMENT_MARKER_not_in_design';
+		const withoutComments = await makeTempRoot();
+		const withComments = await makeTempRoot();
+		await createFourFrameCanvas(withoutComments);
+		await createFourFrameCanvas(withComments);
+		await writeFile(
+			join(withComments, ...commentsPathSegments(FIRST_PAGE_ID)),
+			`${JSON.stringify({
+				version: 1,
+				comments: [
+					{
+						id: 'c1',
+						frameId: 'a',
+						artboard: 'a',
+						version: 1,
+						selector: 'body',
+						tagName: 'body',
+						text: '',
+						rect: null,
+						pin: { x: 0, y: 0 },
+						styles: {},
+						body: marker,
+						isPage: true,
+						status: 'open',
+						createdAt: '2026-10-26T10:00:00.000Z',
+						replies: [],
+					},
+				],
+			})}\n`,
+			'utf8',
 		);
-	}
-});
+		const exportedWithout = await exportArtboard({
+			page: { workspaceRoot: withoutComments, pageId: FIRST_PAGE_ID },
+			now: FIXED_NOW,
+		});
+		const exportedWith = await exportArtboard({
+			page: { workspaceRoot: withComments, pageId: FIRST_PAGE_ID },
+			now: FIXED_NOW,
+		});
+		const withoutDir = join(withoutComments, ...handoffDirSegments(exportedWithout.exportId));
+		const withDir = join(withComments, ...handoffDirSegments(exportedWith.exportId));
+		assert.deepEqual(await listTree(withDir), await listTree(withoutDir));
+		const withoutBytes = await readHandoffBytes(withoutDir);
+		const withBytes = await readHandoffBytes(withDir);
+		assert.deepEqual(withBytes, withoutBytes);
+		for (const contents of Object.values(withBytes)) {
+			assert.equal(contents.includes(marker), false);
+			// The embedded frame runtime names one key table row `comments-panel` (13g1); nothing else
+			// may mention comments.
+			assert.equal(
+				contents.toLowerCase().replaceAll('comments-panel', '').includes('comments'),
+				false,
+			);
+		}
+	},
+);
