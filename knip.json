@@ -16,6 +16,7 @@
 		"src/webview/**/*.{ts,svelte}!",
 		"!src/**/*.cases.ts!",
 		"!src/testing/**!",
+		"!src/bench/**!",
 		"scripts/iifeStringPlugin.ts",
 		"tests/browser/**/*.ts"
 	],

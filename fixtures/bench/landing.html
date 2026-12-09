@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tessera: plan together, ship sooner</title>
+<style>
+:root { --ink: #16181d; --muted: #5b6270; --line: #e4e7ec; --bg: #ffffff; --soft: #f6f7f9; --accent: #3b5bdb; --radius: 14px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+.nav { display: flex; align-items: center; justify-content: space-between; height: 72px; border-bottom: 1px solid var(--line); }
+.nav ul { display: flex; gap: 28px; list-style: none; font-size: 15px; color: var(--muted); }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; border: 1px solid var(--line); }
+.btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+.eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+h1 { font-size: 56px; line-height: 1.05; letter-spacing: -0.03em; }
+h2 { font-size: 36px; line-height: 1.15; letter-spacing: -0.02em; }
+h3 { font-size: 18px; line-height: 1.3; }
+p.lead { font-size: 19px; color: var(--muted); max-width: 620px; }
+section { padding: 96px 0; }
+.grid { display: grid; gap: 24px; }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; background: #fff; }
+.card p { color: var(--muted); font-size: 15px; margin-top: 8px; }
+.icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--accent); margin-bottom: 18px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.price { font-size: 22px; font-weight: 700; }
+.muted { color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding: 56px 0; font-size: 14px; color: var(--muted); }
+footer .cols { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 32px; }
+footer h4 { color: var(--ink); font-size: 14px; margin-bottom: 12px; }
+footer li { list-style: none; margin: 6px 0; }
+@media (max-width: 860px) { .grid-3, .grid-4 { grid-template-columns: 1fr; } h1 { font-size: 40px; } .nav ul { display: none; } footer .cols { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="logo" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg> Tessera</a>
+  <ul><li><a href="#features">Features</a></li><li><a href="#customers">Customers</a></li><li><a href="#pricing">Pricing</a></li><li><a href="#faq">FAQ</a></li></ul>
+  <a class="btn" href="#">Sign in</a>
+</header>
+<main>
+  <section class="wrap hero">
+    <span class="eyebrow">Planning for teams that ship</span>
+    <h1 style="margin-top:16px;max-width:820px">Plan together, ship sooner</h1>
+    <p class="lead" style="margin-top:20px">Tessera is the shared board where product, design and engineering plan the work, track it and talk about it, without another meeting.</p>
+    <div style="display:flex;gap:12px;margin-top:32px">
+      <a class="btn btn-primary" href="#signup">Get started</a>
+      <a class="btn" href="#tour">Watch the two-minute tour</a>
+    </div>
+    <p class="muted" style="margin-top:16px;font-size:14px">Free for up to five people. No card needed.</p>
+  </section>
+  <section class="wrap" style="padding-top:0">
+    <p class="muted" style="font-size:14px">Trusted by teams at</p>
+    <div class="grid grid-4" style="margin-top:20px">
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Northwind</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Brightline</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Harbor Labs</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Fieldstone</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Orbit Studio</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Kinetic</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Lumen</div>
+      <div class="card" style="text-align:center;font-weight:700;color:#8a909c">Parcel &amp; Co</div>
+    </div>
+  </section>
+  <section class="wrap" id="features">
+    <span class="eyebrow">Features</span>
+    <h2 style="margin-top:12px">Everything a planning board should do</h2>
+    <div class="grid grid-3" style="margin-top:40px">
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Real-time boards</h3><p>Every change shows up for the whole team within a second, with presence cursors and a calm activity feed.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Offline first</h3><p>Keep working on a plane or a train. Edits queue locally and merge cleanly once you are back online.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Granular sharing</h3><p>Share a single board, a folder or the whole space, with view, comment and edit roles per person.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Version history</h3><p>Scroll back through every saved state, compare two versions side by side and restore with one click.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Templates that adapt</h3><p>Start from sprint plans, research boards or launch checklists that reshape themselves to your team size.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Fast search</h3><p>Find any card, comment or attachment across thousands of boards in well under a hundred milliseconds.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Automations</h3><p>Move cards, assign owners and post updates to your chat tool when due dates, labels or fields change.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Audit trail</h3><p>A tamper-evident log of who changed what and when, exportable for your compliance reviews.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Single sign-on</h3><p>SAML and OIDC with automatic provisioning, so access follows your directory without manual cleanup.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Custom fields</h3><p>Add numbers, dates, people and dropdowns to cards, then filter, sort and chart any of them.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Calendar view</h3><p>See due dates and milestones on a month or week grid and drag cards to reschedule them in place.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Open API</h3><p>A documented REST and webhook API with typed SDKs, generous rate limits and a sandbox workspace.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Timeline view</h3><p>Lay cycles and milestones out on a timeline, see dependencies and spot conflicts before they slip.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Workload view</h3><p>See who has too much on their plate this week and rebalance cards with a drag.</p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Guest access</h3><p>Invite clients and contractors to the boards they need, free of charge and walled off from the rest.</p></article>
+    </div>
+  </section>
+  <section class="wrap" id="how">
+    <span class="eyebrow">How it works</span>
+    <h2 style="margin-top:12px">From sign-up to your first plan in an afternoon</h2>
+    <ol class="grid grid-4" style="margin-top:40px;list-style:none">
+      <li class="card"><span class="tag">Step 1</span><h3 style="margin-top:14px">Create a workspace</h3><p>Sign up with your work email and name your workspace. It takes less than a minute and needs no card.</p></li>
+      <li class="card"><span class="tag">Step 2</span><h3 style="margin-top:14px">Import or start fresh</h3><p>Bring boards from the tools you use today, or start from one of forty templates built with real teams.</p></li>
+      <li class="card"><span class="tag">Step 3</span><h3 style="margin-top:14px">Invite your team</h3><p>Add people by email or let anyone with your company domain join. Guests can comment for free.</p></li>
+      <li class="card"><span class="tag">Step 4</span><h3 style="margin-top:14px">Plan the next cycle</h3><p>Drag cards into the cycle, set owners and dates, and let automations keep everyone in the loop.</p></li>
+    </ol>
+  </section>
+  <section style="background:var(--soft)" id="integrations">
+    <div class="wrap">
+      <span class="eyebrow">Integrations</span>
+      <h2 style="margin-top:12px">Works with the tools you already use</h2>
+      <div class="grid grid-4" style="margin-top:40px">
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Slack</h3><p>Post board updates and due-date reminders to any channel.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Microsoft Teams</h3><p>Get a card digest in Teams and open cards without leaving the chat.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>GitHub</h3><p>Link pull requests to cards and move them when a pull request merges.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>GitLab</h3><p>Sync merge requests and pipelines with the cards they belong to.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Figma</h3><p>Embed live frames on cards and see the latest version in every review.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Google Drive</h3><p>Attach documents and keep their titles and previews current.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Zendesk</h3><p>Turn support tickets into cards with the customer context attached.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Salesforce</h3><p>See which deals wait on a feature and notify the account owner when it ships.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Jira</h3><p>Two-way sync for teams that keep engineering tickets in Jira.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Linear</h3><p>Mirror issues between Linear and Tessera with status kept in step.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Notion</h3><p>Link pages to cards and show the summary inline.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Zapier</h3><p>Connect Tessera to thousands of other apps without writing code.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Google Calendar</h3><p>Show milestones on the team calendar and keep both sides updated.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Outlook</h3><p>Send cards to Outlook tasks and get reminders where you already work.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Intercom</h3><p>Collect feature requests from conversations straight into a board.</p></div>
+        <div class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Sentry</h3><p>Create a card from an error and link it back to the incident.</p></div>
+      </div>
+    </div>
+  </section>
+  <section class="wrap" id="compare">
+    <span class="eyebrow">Compare plans</span>
+    <h2 style="margin-top:12px">What each plan includes</h2>
+    <table style="width:100%;margin-top:32px;border-collapse:collapse;font-size:15px">
+      <thead><tr><th style="text-align:left;padding:12px;border-bottom:1px solid var(--line)">Feature</th><th style="padding:12px;border-bottom:1px solid var(--line)">Free</th><th style="padding:12px;border-bottom:1px solid var(--line)">Team</th><th style="padding:12px;border-bottom:1px solid var(--line)">Enterprise</th></tr></thead>
+      <tbody>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Unlimited boards</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Members</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Up to 5</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Version history</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">30 days</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Guests</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Automations per month</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">100</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">10,000</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Calendar and timeline views</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Custom fields</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">3 per board</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Unlimited</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Single sign-on</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Audit trail export</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Data residency</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">no</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">yes</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Support</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Email</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Email, 24 hours</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">Named manager</td></tr>
+        <tr><td style="padding:12px;border-bottom:1px solid var(--line)">Uptime commitment</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">none</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">99.9%</td><td style="padding:12px;text-align:center;border-bottom:1px solid var(--line)">99.99%</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section style="background:var(--soft)" id="customers">
+    <div class="wrap">
+      <span class="eyebrow">Customers</span>
+      <h2 style="margin-top:12px">Teams that moved their planning to Tessera</h2>
+      <div class="grid grid-3" style="margin-top:40px">
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;We replaced three tools with Tessera in a week. Planning meetings are half as long because everyone already sees the same board.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Lena Vogt</strong><br><span class="muted" style="font-size:14px">Head of Product, Northwind</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;The offline mode is the first one that has never lost an edit for us, and we have tried hard to break it.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Marcus Bell</strong><br><span class="muted" style="font-size:14px">Engineering Manager, Brightline</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Templates got our research team going on day one. The version history saved a launch review more than once.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Priya Raman</strong><br><span class="muted" style="font-size:14px">Design Lead, Harbor Labs</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Audit exports used to take a day of spreadsheet work. Now compliance pulls them on their own.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Tomás Ortega</strong><br><span class="muted" style="font-size:14px">COO, Fieldstone</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Small team, big client list. Sharing a single board with a client and nothing else is exactly what we needed.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Hannah Kim</strong><br><span class="muted" style="font-size:14px">Founder, Orbit Studio</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;The API is boring in the best way: typed, predictable and fast. Our integrations took an afternoon.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Daniel Osei</strong><br><span class="muted" style="font-size:14px">Platform Lead, Kinetic</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Calendar view made our quarterly roadmap readable for sales and support for the first time.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Sofia Lindqvist</strong><br><span class="muted" style="font-size:14px">Program Manager, Lumen</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Single sign-on and provisioning were live in an hour, and offboarding finally happens on its own.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Ravi Shah</strong><br><span class="muted" style="font-size:14px">CTO, Parcel and Co</span></figcaption></figure>
+        <figure class="card"><blockquote style="font-size:16px">&ldquo;Custom fields let us track interview status without a separate spreadsheet. Everyone stopped asking where things were.&rdquo;</blockquote><figcaption style="margin-top:18px"><strong>Grace Moreau</strong><br><span class="muted" style="font-size:14px">Research Lead, Harbor Labs</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="wrap" id="pricing">
+    <span class="eyebrow">Pricing</span>
+    <h2 style="margin-top:12px">Simple plans that grow with you</h2>
+    <div class="grid grid-3" style="margin-top:40px">
+      <div class="card"><span class="tag">Free</span><p class="price" style="margin-top:12px;color:var(--ink)">$0</p><p>Up to five people, unlimited boards, thirty days of history.</p></div>
+      <div class="card" style="border-color:var(--accent)"><span class="tag">Team</span><p class="price" style="margin-top:12px;color:var(--ink)">$9 per member / month</p><p>Unlimited history, automations, guests and calendar view.</p></div>
+      <div class="card"><span class="tag">Enterprise</span><p class="price" style="margin-top:12px;color:var(--ink)">Talk to us</p><p>Single sign-on, audit trail, data residency and a success manager.</p></div>
+    </div>
+  </section>
+  <section style="background:var(--soft)" id="faq">
+    <div class="wrap">
+      <span class="eyebrow">FAQ</span>
+      <h2 style="margin-top:12px">Questions teams ask before switching</h2>
+      <div class="grid" style="margin-top:32px;grid-template-columns:1fr 1fr">
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Is there a free plan?</summary><p>Yes. Teams of up to five people can use Tessera free forever with unlimited boards and thirty days of history.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Can I import from other tools?</summary><p>We import boards, cards, comments and attachments from the most common task and whiteboard tools in a few clicks.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Where is my data stored?</summary><p>In the region you pick when you create the workspace: the EU, the United States or Australia. It never leaves that region.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Do you offer discounts for nonprofits?</summary><p>Registered nonprofits and schools get the Team plan at half price. Write to us with your registration number.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">How does billing work?</summary><p>Monthly or yearly, per active member. Guests who only view or comment are free and never count as seats.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Can I cancel at any time?</summary><p>Yes. Your workspace drops to the free plan at the end of the billing period and nothing is deleted.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Is Tessera accessible?</summary><p>We test every release with screen readers and keyboard-only use and publish a current conformance report.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">What support do you offer?</summary><p>Email support for every plan, plus a named success manager and a shared channel on Enterprise.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Can guests see everything?</summary><p>No. Guests only see the boards you share with them, and you can turn off comments for guests on any board.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Does Tessera work on phones?</summary><p>Yes. The iOS and Android apps support offline edits, comments and notifications, and sync with the desktop app.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">How long does an import take?</summary><p>Most imports of a few hundred boards finish in under ten minutes. We email you when the import is done.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Can we run a pilot first?</summary><p>Yes. Enterprise trials last thirty days with single sign-on enabled and a success manager to help set things up.</p></details>
+      </div>
+    </div>
+  </section>
+  <section class="wrap" id="signup" style="text-align:center">
+    <h2>Bring your next plan to Tessera</h2>
+    <p class="lead" style="margin:16px auto 0">Set up a workspace in a minute and invite your team when you are ready.</p>
+    <form style="display:flex;gap:12px;justify-content:center;margin-top:28px" onsubmit="return false">
+      <label for="email" style="position:absolute;left:-9999px">Work email</label>
+      <input id="email" type="email" placeholder="you@company.com" style="padding:12px 16px;border:1px solid var(--line);border-radius:999px;width:320px;font:inherit">
+      <button class="btn btn-primary" type="submit">Create workspace</button>
+    </form>
+  </section>
+</main>
+<footer>
+  <div class="wrap cols">
+    <div><div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg> Tessera</div><p style="margin-top:12px;max-width:280px">The shared planning board for product, design and engineering teams.</p></div>
+    <div><h4>Product</h4><ul><li><a href="#">Features</a></li><li><a href="#">Templates</a></li><li><a href="#">Integrations</a></li><li><a href="#">Changelog</a></li><li><a href="#">Status</a></li></ul></div>
+    <div><h4>Company</h4><ul><li><a href="#">About</a></li><li><a href="#">Careers</a></li><li><a href="#">Press</a></li><li><a href="#">Contact</a></li></ul></div>
+    <div><h4>Resources</h4><ul><li><a href="#">Guides</a></li><li><a href="#">API reference</a></li><li><a href="#">Community</a></li><li><a href="#">Webinars</a></li></ul></div>
+    <div><h4>Legal</h4><ul><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li><li><a href="#">Security</a></li><li><a href="#">Accessibility</a></li></ul></div>
+  </div>
+  <div class="wrap" style="margin-top:40px">© 2026 Tessera Labs. All rights reserved.</div>
+</footer>
+</body>
+</html>

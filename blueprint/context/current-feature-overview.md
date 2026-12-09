@@ -1,54 +1,82 @@
-# Keyboard-only audit (13o) - Overview for review
+# 14a Benchmark harness and 0.5.2 baseline - Overview for review
 
-Source of truth: `blueprint/history/features/13o-keyboard-only-audit.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/14a-benchmark-harness-and-0-5-2-baseline.md`. This file is the steering summary, not the build spec. Results: `blueprint/reference/0.5.3/benchmark.md`.
 
 ## TL;DR
 
-Every 0.5.2 panel and sidebar flow now has a browser test that does it with the keyboard alone. The audit found no gap: every control is reachable and runs, and no step drops focus to the page body. The one missing keyboard path, **Copy Frame Reference** (right-click only), is now in the Command Palette.
+A local benchmark runs real agents (Claude Code, Grok Build, Codex) headless on five design tasks against shipped Vibeboard, checks the result on disk, and records what each run cost in tokens. 74 measured runs give the 0.5.2 baseline every 0.5.3 item is judged against. A skill-only "native-read" arm (agents read frame files with their own tools) won 3 of 10 cells: Claude catalog output -8%, Grok obchod fresh input -49%, Grok fix-comment fresh input -25%. Codex never read files natively, so that arm did not move it.
 
 ## Flow
 
+| Flow | Asks the agent to |
+| --- | --- |
+| First design | design a Quill pricing page as one frame |
+| Mobile breakpoint | add a 390 px version of the 34 KB Landing frame |
+| New version | make a dark version of Landing, keep the original |
+| One small change | change one quoted text in the 90 KB, Czech, or long-line frame |
+| Fix a comment | fix the one open comment ("Get started" to "Start free trial") |
+
+## Key loop
+
 ```mermaid
-flowchart LR
-  J["8 journeys<br/>(keys only)"] --> G{"gap?"}
-  G -->|"no (all 8)"| R["Gap log: none"]
-  G -->|"would need a new key"| Q["ask Bombic (none arose)"]
-  P["Palette: Copy Frame Reference"] --> S{"user-selected frame<br/>on the open page?"}
-  S -->|yes| C["copy + name it"]
-  S -->|no| I["'Select a frame first'"]
+sequenceDiagram
+    autonumber
+    participant Runner as bench.live.test.ts
+    participant Disk as temp workspace (git repo, .vibeboard/ ignored)
+    participant CLI as Agent CLI (claude, codex, grok)
+    participant Server as dist/mcp.js (shipped)
+
+    Runner->>Disk: git init, seed frames via real set_artboard (and addComment)
+    Runner->>CLI: spawn with prompt, isolated config, MCP config
+    CLI->>Server: Vibeboard tool calls
+    Server->>Disk: reads and writes under the lock
+    opt native-read arm, or agent choice
+        CLI->>Disk: native read or search of a frame file
+    end
+    CLI-->>Runner: stdout events (usage, tool calls), exit
+    Runner->>Disk: checks (exact change, other frames byte-equal, meta hash)
+    Runner->>Runner: scan for native writes, contamination; append record, write report
 ```
 
 ## What you will see
 
-- **Command Palette, panel active:** `Vibeboard: Copy Frame Reference` copies the frame you last selected (Enter or a click on its title): `Copied reference to frame "Pricing v3".` The right-click menu now says the same.
-- With nothing selected, or a frame the Agent chose: "Select a frame first: press Enter on its title, then run Copy Frame Reference again."
-- Nothing else on screen changed.
+- `VIBEBOARD_BENCH=1 pnpm exec vp test src/bench/bench.live.test.ts` (filters and modes in `AGENTS.md` § Commands). Records and transcripts go to gitignored `.bench/`.
+- `.bench/report.md`: one row per (commit, server, skill, model, arm, agent, flow) group with token classes, calls, turns, wall time and HTML characters.
+- `benchmark.md`: method, CLI facts, the pre-registered win threshold, results, findings.
+
+## Architecture decisions
+
+- A gated Vitest file in `src/bench/`, not Verify or CI; it reuses the server factory, disk lib and skill reader. No product code changed.
+- Arms swap only the skill text beside a copy of the same server bundle; the records carry both hashes.
+- Each CLI is isolated from user-level config (flags, temp `CODEX_HOME`, temp `HOME` and `GROK_HOME`); what still loads is marked contamination and not judged.
 
 ## Decisions locked
 
-- **No new keys.** A gap that needed one would have gone to Bombic; none did.
-- **Pages menu rows use arrows, not Tab** (13g1's roving stop). The audit counts that as reachable.
-- **The guard is a tripwire.** The journeys fail if a pointer, direct-focus or locator-action call is added, or the harness is imported another way.
-- **The palette copies only a user-set frame.** An Agent-set active frame never counts as "selected".
+- Grok Build CLI replaced Cursor CLI (Cursor CLI always loaded the user skill copy and hooks).
+- Models: Claude Opus 5.5 medium for design flows, Sonnet 5.5 high for edits; Grok 4.6 high; Codex default at medium.
+- Win threshold (any real win counts): the candidate's worst run beats the baseline's best on output or fresh input, the other metric is not worse, success not lower.
+- Benchmark version 2: the write check also covers Grok's `Execute` and `Delete` tools (found after the runs; no recorded result changed).
+- The manual Cursor IDE pass is deferred to after a later 0.5.3 item.
 
 ## Out of scope
 
-- Screen readers (no VoiceOver or NVDA pass), visuals and copy, and the design's own keyboard inside an Interact frame.
-- Re-testing key-table rows (`keyboard.spec.ts` owns them).
+Product changes, Verify and CI, design-quality scoring, money cost, arms for 14b-14f.
 
 ## Glossary
 
 | Term | Why it exists |
-| ---- | ------------- |
-| Journey | One surface walked end to end with keys only (J1-J8). |
-| Stop | The stage's one Tab stop: the focused frame's title. |
-| Guard | A test that reads the journey file and fails on any mouse or focus shortcut. |
-| User-set frame | The active frame when you picked it, not when the Agent did. |
+| --- | --- |
+| Arm | One variant under test: `baseline` (as shipped) or `native-read` (skill edit only) |
+| Cell | One agent, flow and variant; the unit a verdict is given for |
+| Fresh input | Uncached input plus cache writes: the input the agent pays for in full |
+| Contamination | User-level config that leaked into a run; such runs are not judged |
+| Native-write suspect | A file write under `.vibeboard/` outside the Vibeboard tools; fails the run |
 
 ## Your actions
 
-- The spec's F5 checklist (8 checks in Cursor), mainly: Copy Frame Reference from the palette after Enter on a title; Shift+F10 on a title on Windows or Linux; the zoom select, Pages tree, Go to and walkthrough by keyboard.
+- Run the deferred Cursor IDE pass after a later 0.5.3 item (`seed` and `check` modes).
+- Optional: remove the Notion server from your Cursor account; Grok calls it in some runs (denied).
 
 ## Done means
 
-J1-J8 and the guard pass in `pnpm test:browser`. The seven Copy Frame Reference cases pass in Vitest. `pnpm verify` is green. Audit findings F-497..F-500 are closed.
+The harness, 4 fixtures and tests are in `src/bench/` and `fixtures/bench/`; `benchmark.md` holds the dated threshold, all 74 runs' results with verdicts, and findings; `pnpm verify` passes.

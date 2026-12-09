@@ -23,3 +23,6 @@ fixtures/dev-workspace/sample-app/pnpm-lock.yaml
 
 notes.md
 .stryker/
+
+# 14a benchmark records and transcripts (local only)
+.bench/

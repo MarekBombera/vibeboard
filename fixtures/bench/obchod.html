@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Domácí řemeslo: poctivé věci pro domácnost</title>
+<style>
+:root { --ink: #16181d; --muted: #5b6270; --line: #e4e7ec; --bg: #ffffff; --soft: #f6f7f9; --accent: #2f6b4f; --radius: 14px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+.nav { display: flex; align-items: center; justify-content: space-between; height: 72px; border-bottom: 1px solid var(--line); }
+.nav ul { display: flex; gap: 28px; list-style: none; font-size: 15px; color: var(--muted); }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; border: 1px solid var(--line); }
+.btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+.eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+h1 { font-size: 56px; line-height: 1.05; letter-spacing: -0.03em; }
+h2 { font-size: 36px; line-height: 1.15; letter-spacing: -0.02em; }
+h3 { font-size: 18px; line-height: 1.3; }
+p.lead { font-size: 19px; color: var(--muted); max-width: 620px; }
+section { padding: 96px 0; }
+.grid { display: grid; gap: 24px; }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; background: #fff; }
+.card p { color: var(--muted); font-size: 15px; margin-top: 8px; }
+.icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--accent); margin-bottom: 18px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.price { font-size: 22px; font-weight: 700; }
+.muted { color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding: 56px 0; font-size: 14px; color: var(--muted); }
+footer .cols { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 32px; }
+footer h4 { color: var(--ink); font-size: 14px; margin-bottom: 12px; }
+footer li { list-style: none; margin: 6px 0; }
+@media (max-width: 860px) { .grid-3, .grid-4 { grid-template-columns: 1fr; } h1 { font-size: 40px; } .nav ul { display: none; } footer .cols { grid-template-columns: 1fr 1fr; } }
+
+.banner { background: var(--accent); color: #fff; text-align: center; font-size: 14px; padding: 10px; }
+.products { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.product { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; }
+.product .thumb { aspect-ratio: 1; background: linear-gradient(160deg, #eef3ee, #d6e4da); display: grid; place-items: center; color: var(--accent); }
+.product .body { padding: 14px 16px 18px; }
+.product h3 { font-size: 15px; }
+.product p { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.product .row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="banner">Doprava zdarma nad 1 500 Kč · Vrácení do třiceti dnů · Platba i na dobírku</div>
+<header class="wrap nav">
+  <a class="logo" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg> Domácí řemeslo</a>
+  <ul><li><a href="#">Kuchyně</a></li><li><a href="#">Bydlení</a></li><li><a href="#">Zahrada</a></li><li><a href="#">Kosmetika</a></li><li><a href="#">Dárky</a></li></ul>
+  <a class="btn" href="#">Košík (0)</a>
+</header>
+<main>
+  <section class="wrap">
+    <span class="eyebrow">Jarní nabídka</span>
+    <h1 style="margin-top:12px;font-size:48px">Poctivé věci pro každodenní domácnost</h1>
+    <p class="lead" style="margin-top:16px">Vybíráme výrobky od malých českých a moravských dílen. Každý kus jsme osobně vyzkoušeli, než se dostal do naší nabídky.</p>
+    <div style="display:flex;gap:12px;margin-top:28px"><a class="btn btn-primary" href="#nabidka">Prohlédnout nabídku</a><a class="btn" href="#pribehy">Příběhy výrobců</a></div>
+  </section>
+  <section class="wrap" id="nabidka" style="padding-top:0">
+    <h2>Oblíbené výrobky</h2>
+    <div class="products" style="margin-top:28px">
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Keramický hrnek Ráno</h3><p>Ručně točený hrnek z glazované kameniny, objem 350 ml, vhodný do myčky.</p><div class="row"><span class="price">390 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Lněná utěrka Švestka</h3><p>Předepraný len z české tkalcovny, měkký hned po prvním použití.</p><div class="row"><span class="price">249 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Dřevěné prkénko Buk</h3><p>Masivní bukové dřevo ošetřené potravinářským olejem, délka 40 cm.</p><div class="row"><span class="price">520 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Sójová svíčka Les</h3><p>Vůně jehličí a mechu, hoří přibližně čtyřicet hodin, bavlněný knot.</p><div class="row"><span class="price">310 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Vlněná deka Šumava</h3><p>Teplá deka ze stoprocentní ovčí vlny, rozměr 130 × 180 cm.</p><div class="row"><span class="price">2 190 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Skleněná karafa Čirá</h3><p>Foukané sklo z Vysočiny, objem jeden litr, se skleněnou zátkou.</p><div class="row"><span class="price">890 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Bylinkový čaj Louka</h3><p>Směs máty, meduňky a heřmánku z ekologického pěstování, 80 g.</p><div class="row"><span class="price">159 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Mýdlo Levandule</h3><p>Ručně vařené mýdlo s olivovým olejem a levandulovou silicí, 110 g.</p><div class="row"><span class="price">129 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Smaltovaný kastrol Žlutý</h3><p>Klasický smaltovaný kastrol s poklicí, objem dva litry, i na indukci.</p><div class="row"><span class="price">1 190 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Proutěný košík Úroda</h3><p>Pletený z vrbového proutí, vhodný na zeleninu, houby i hračky.</p><div class="row"><span class="price">690 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Porcelánový talíř Bílý</h3><p>Mělký talíř z karlovarského porcelánu, průměr 27 cm, sada šesti kusů.</p><div class="row"><span class="price">1 490 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Kartáč na nádobí Žíně</h3><p>Bukové držadlo a přírodní žíně, vyměnitelná hlavice.</p><div class="row"><span class="price">149 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Hliněný květináč Terakota</h3><p>Pálená hlína bez glazury, s podmiskou, průměr 18 cm.</p><div class="row"><span class="price">279 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Měděná konvička Zahrádka</h3><p>Konvička na pokojové rostliny s dlouhou hubičkou, objem 1,2 litru.</p><div class="row"><span class="price">990 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Bavlněná taška Tržnice</h3><p>Silná režná bavlna, dlouhá ucha, unese až patnáct kilogramů.</p><div class="row"><span class="price">199 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Medovina Včelín</h3><p>Tradiční medovina z rodinného včelařství, 0,5 litru, 12 % alkoholu.</p><div class="row"><span class="price">289 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Kameninová mísa Žito</h3><p>Hluboká mísa na saláty i těsto, glazura v barvě obilí, průměr 26 cm.</p><div class="row"><span class="price">640 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Lněný ubrus Pole</h3><p>Ubrus z praného lnu s ručně obšitým lemem, rozměr 140 × 220 cm.</p><div class="row"><span class="price">1 290 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Vosková utěrka Včelka</h3><p>Náhrada potravinové fólie z bavlny a včelího vosku, sada tří velikostí.</p><div class="row"><span class="price">279 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Dřevěná lžíce Třešeň</h3><p>Vyřezávaná z třešňového dřeva, ideální na míchání omáček a polévek.</p><div class="row"><span class="price">189 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Ručně tkaný koberec Mlýn</h3><p>Tkaný na dřevěném stavu z recyklované bavlny, rozměr 70 × 140 cm.</p><div class="row"><span class="price">1 890 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Kořenky Bylinková zahrádka</h3><p>Šest skleněných kořenek s korkovým uzávěrem a štítky k popsání.</p><div class="row"><span class="price">459 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Nůž na chléb Pekař</h3><p>Vroubkovaná čepel z nerezové oceli a rukojeť z ořechového dřeva.</p><div class="row"><span class="price">790 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Bambusový kartáček Úsměv</h3><p>Zubní kartáček s bambusovou rukojetí a středně tvrdými štětinami.</p><div class="row"><span class="price">79 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Zahradní nůžky Štěpař</h3><p>Kované nůžky na růže a ovocné stromy s pružinou a pojistkou.</p><div class="row"><span class="price">549 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Polštář s pohankou Klid</h3><p>Plněný pohankovými slupkami, povlak z bio bavlny lze prát na 40 °C.</p><div class="row"><span class="price">690 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Sirup Bezový květ</h3><p>Domácí sirup z květů černého bezu a citronu, láhev 0,5 litru.</p><div class="row"><span class="price">179 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Krmítko pro ptáky Sýkorka</h3><p>Dřevěné krmítko se střechou z šindele, snadno se plní i čistí.</p><div class="row"><span class="price">420 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Svíčka ve skle Jablečný sad</h3><p>Vůně pečených jablek a skořice, hoří přibližně třicet hodin.</p><div class="row"><span class="price">290 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Ručně šitá zástěra Kuchtík</h3><p>Zástěra z pevného plátna s kapsou a nastavitelným páskem kolem krku.</p><div class="row"><span class="price">520 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Pletený šátek Jaro</h3><p>Jemný šátek z merino vlny pletený v malé dílně na Valašsku, délka 180 cm.</p><div class="row"><span class="price">890 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Dřevěné hračky Statek</h3><p>Sada osmi ručně vyřezaných zvířátek z lipového dřeva, natřená včelím voskem.</p><div class="row"><span class="price">760 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Konvice na čaj Mlha</h3><p>Kameninová konvice se sítkem, objem 0,8 litru, matná šedá glazura.</p><div class="row"><span class="price">980 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body"><h3>Přírodní šampon Kopřiva</h3><p>Tuhý šampon s kopřivou a řepkovým olejem, vydrží až osmdesát mytí.</p><div class="row"><span class="price">219 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body"><h3>Lněné povlečení Oblak</h3><p>Povlečení z praného lnu, které je v létě chladivé a v zimě příjemně teplé.</p><div class="row"><span class="price">2 490 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body"><h3>Keramická váza Potok</h3><p>Vysoká váza s modrou glazurou, která připomíná vodu v potoce, výška 30 cm.</p><div class="row"><span class="price">790 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body"><h3>Sušené houby Les</h3><p>Ručně sbírané a sušené hřiby z jihočeských lesů, balení 50 g.</p><div class="row"><span class="price">249 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body"><h3>Košík na pečivo Ráno</h3><p>Malý košík z pedigu s lněnou vložkou, kterou lze vyprat v pračce.</p><div class="row"><span class="price">390 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body"><h3>Kamenný hmoždíř Koření</h3><p>Hmoždíř z leštěné žuly s tloučkem, ideální na drcení koření a bylinek.</p><div class="row"><span class="price">690 Kč</span><a class="btn" href="#" style="padding:7px 12px;font-size:13px">Do košíku</a></div></div>
+      </article>
+    </div>
+  </section>
+  <section style="background:var(--soft)">
+    <div class="wrap">
+      <h2>Co o nás říkají zákazníci</h2>
+      <div class="grid grid-4" style="margin-top:28px">
+        <figure class="card"><blockquote style="font-size:15px">„Hrnek je krásně těžký a dobře drží teplo. Objednávka dorazila za dva dny, pečlivě zabalená.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Jana Nováková</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Deka hřeje i bez topení na chalupě. Trochu kouše, ale to u pravé vlny čekám.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Petr Dvořák</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Svíčka voní přesně jako les po dešti. Koupila jsem rovnou další dvě jako dárek.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Lucie Černá</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Prkénko je pevné a hezky zpracované, po měsíci používání vypadá pořád jako nové.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Tomáš Procházka</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Mýdlo nevysušuje ruce a levandule je jemná, ne přeslazená. Určitě objednám znovu.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Kateřina Veselá</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Karafa je opravdu ručně foukaná, každá bublinka ve skle je jiná. Krásný kus.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Martin Horák</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Košík je větší, než jsem čekala, a perfektně se hodí na brambory ve spíži.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Eva Marešová</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Kastrol vaří rovnoměrně a smalt zatím drží bez jediného odštípnutí.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Jiří Pokorný</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Ubrus je těžký, krásně se řasí a po vyprání se nesrazil. Přesně takový jsem hledala.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Veronika Šťastná</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Nůž na chléb krájí i čerstvý kváskový chléb bez drolení. Rukojeť je příjemná do ruky.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Ondřej Kučera</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Voskové utěrky používám už půl roku a pořád drží. Konečně méně fólie v koši.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Barbora Němcová</figcaption></figure>
+        <figure class="card"><blockquote style="font-size:15px">„Krmítko jsem pověsil na jabloň a sýkorky ho objevily ještě týž den. Kvalitní práce.“</blockquote><figcaption class="muted" style="margin-top:14px;font-size:14px">Michal Růžička</figcaption></figure>
+      </div>
+    </div>
+  </section>
+  <section class="wrap" id="pribehy">
+    <h2>Příběhy výrobců a tipy</h2>
+    <div class="grid grid-3" style="margin-top:28px">
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Návštěva v hrnčířské dílně</h3><p>Strávili jsme den v dílně u Tábora, kde se točí naše hrnky. Každý kus projde rukama dvou lidí a dvěma výpaly v peci.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Proč nepoužíváme plast</h3><p>Plastové obaly jsme opustili před třemi lety. Ukazujeme, kolik odpadu jsme tím ušetřili a co nás to naučilo.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Jak vybrat dobrou vlněnou deku</h3><p>Hustota tkaní, původ vlny a způsob praní rozhodují o tom, jestli vám deka vydrží desítky let.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Medovina podle starého receptu</h3><p>Včelař z Vysočiny nám prozradil, proč jeho medovina zraje celý rok a čím se liší od té z obchodu.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div><h3>Péče o měď a smalt</h3><p>Měděné a smaltované nádobí vydrží generace, pokud víte, čemu se vyhnout. Sepsali jsme pět jednoduchých pravidel.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div><h3>Jak poznat ručně tkaný len</h3><p>Strojově tkaný len je pravidelný, ruční má drobné nerovnosti. Ukazujeme, podle čeho je rozeznáte a proč na tom záleží.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div><h3>Zahrada bez chemie</h3><p>Naše zahradnice radí, jak se zbavit mšic, slimáků a plísní jen s pomocí rostlin, ptáků a trpělivosti.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div><h3>Kváskový chléb doma</h3><p>Recept na chléb s kváskem, který zvládne i úplný začátečník. Stačí mouka, voda, sůl a trocha času.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div><h3>Dárky, které nezestárnou</h3><p>Vybrali jsme dvanáct výrobků, které potěší babičku i vnuka a vydrží déle než jednu sezónu.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+      <article class="card"><div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div><h3>Sezónní kytice z naší zahrady</h3><p>Na jaře do obchodu nosíme kytice z vlastní zahrady. Ukážeme, které květiny vydrží ve váze nejdéle.</p><p style="margin-top:12px"><a href="#" style="color:var(--accent);font-weight:600">Číst celý článek →</a></p></article>
+    </div>
+  </section>
+  <section class="wrap" id="o-nas">
+    <h2>Náš příběh</h2>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:24px;gap:40px">
+      <p class="muted">Domácí řemeslo jsme založili v roce 2016 v malé dílně na brněnském Zelném trhu. Začínali jsme s několika hrnky od kamarádky keramičky a dřevěnými prkénky od souseda truhláře. Dnes spolupracujeme s více než šedesáti dílnami z Čech a Moravy, ale princip zůstává stejný: každý výrobek osobně vyzkoušíme a známe člověka, který ho vyrobil.</p>
+      <p class="muted">Věříme, že poctivě udělaná věc vydrží roky a že se vyplatí za ni zaplatit o něco víc. Proto u každého výrobku uvádíme, kdo ho vyrobil, z čeho a jak se o něj starat. Když se něco pokazí, opravíme to nebo vyměníme. Zásilky balíme bez plastu a na dopravu používáme dopravce, kteří kompenzují uhlíkovou stopu.</p>
+      <p class="muted">Kromě e-shopu provozujeme prodejnu v Brně, kde si můžete výrobky prohlédnout, osahat a poradit se s námi. Každou první sobotu v měsíci pořádáme ukázky řemesel: točení na hrnčířském kruhu, tkaní na stavu nebo vyřezávání lžic. Vstup je zdarma a děti jsou vítány.</p>
+      <p class="muted">Pokud jste řemeslník a líbí se vám, jak pracujeme, napište nám. Hledáme dílny, které dělají věci pečlivě, z místních materiálů a s ohledem na přírodu. Rádi se přijedeme podívat, jak pracujete, a domluvíme se na férových podmínkách spolupráce.</p>
+    </div>
+  </section>
+  <section style="background:var(--soft)">
+    <div class="wrap">
+      <h2>Časté otázky</h2>
+      <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:28px">
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Jak dlouho trvá doručení?</summary><p>Zboží skladem odesíláme do druhého pracovního dne. Zásilkovna doručuje obvykle do dvou dnů, Česká pošta do tří.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Mohu zboží vrátit?</summary><p>Ano, do třiceti dnů od převzetí bez udání důvodu. Stačí vyplnit formulář a zboží poslat zpět nepoužité.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Jak se starat o dřevěné výrobky?</summary><p>Myjte je ručně vlažnou vodou, nenechávejte je namočené a jednou za měsíc je přetřete olejem.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Balíte zboží ekologicky?</summary><p>Používáme recyklovaný karton, papírovou výplň a papírovou lepicí pásku. Žádný polystyren ani bublinková fólie.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Nabízíte dárkové poukazy?</summary><p>Ano, elektronické poukazy v hodnotě od 500 do 5 000 Kč pošleme e-mailem během pár minut.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Odkud pochází vaše zboží?</summary><p>Většinu výrobků vyrábějí malé dílny a řemeslníci z Čech a Moravy, se kterými spolupracujeme roky.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Mohu si zboží vyzvednout osobně?</summary><p>Ano, v naší prodejně v Brně na Zelném trhu, každý všední den od devíti do sedmnácti hodin.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Mohu změnit objednávku?</summary><p>Dokud objednávku neodešleme, napište nám a rádi ji upravíme. Po odeslání ji můžete po převzetí vrátit.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Posíláte i na Slovensko?</summary><p>Ano, na Slovensko doručujeme Zásilkovnou i Slovenskou poštou, obvykle do tří pracovních dnů.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Co když dorazí rozbité zboží?</summary><p>Vyfoťte zásilku i obsah a pošlete nám fotografie. Nové zboží odešleme hned, rozbité nemusíte vracet.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Děláte firemní dárky?</summary><p>Ano, připravíme dárkové balíčky na míru s vlastním přáníčkem. Napište nám počet kusů a rozpočet.</p></details>
+        <details class="card"><summary style="font-weight:600;cursor:pointer">Jaké jsou možnosti platby?</summary><p>Kartou online, bankovním převodem, přes Apple Pay a Google Pay nebo dobírkou při převzetí.</p></details>
+      </div>
+    </div>
+  </section>
+  <section class="wrap" style="text-align:center">
+    <h2>Novinky e-mailem</h2>
+    <p class="lead" style="margin:12px auto 0">Jednou měsíčně pošleme tipy, příběhy výrobců a slevu pět procent na první nákup. Odhlásit se můžete kdykoli.</p>
+    <form style="display:flex;gap:12px;justify-content:center;margin-top:24px" onsubmit="return false">
+      <label for="email" style="position:absolute;left:-9999px">E-mailová adresa</label>
+      <input id="email" type="email" placeholder="vas@email.cz" style="padding:12px 16px;border:1px solid var(--line);border-radius:999px;width:300px;font:inherit">
+      <button class="btn btn-primary" type="submit">Přihlásit k odběru</button>
+    </form>
+  </section>
+</main>
+<footer>
+  <div class="wrap cols">
+    <div><div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg> Domácí řemeslo</div><p style="margin-top:12px;max-width:280px">Poctivé výrobky od malých českých a moravských dílen, balené bez plastu.</p></div>
+    <div><h4>Nákup</h4><ul><li><a href="#">Kuchyně</a></li><li><a href="#">Bydlení</a></li><li><a href="#">Zahrada</a></li><li><a href="#">Dárkové poukazy</a></li></ul></div>
+    <div><h4>Pomoc</h4><ul><li><a href="#">Doprava a platba</a></li><li><a href="#">Vrácení zboží</a></li><li><a href="#">Reklamace</a></li><li><a href="#">Kontakt</a></li></ul></div>
+    <div><h4>O nás</h4><ul><li><a href="#">Náš příběh</a></li><li><a href="#">Výrobci</a></li><li><a href="#">Prodejna v Brně</a></li><li><a href="#">Kariéra</a></li></ul></div>
+    <div><h4>Právní</h4><ul><li><a href="#">Obchodní podmínky</a></li><li><a href="#">Ochrana osobních údajů</a></li><li><a href="#">Cookies</a></li></ul></div>
+  </div>
+  <div class="wrap" style="margin-top:40px">© 2026 Domácí řemeslo s.r.o., Zelný trh 12, Brno. Všechny ceny jsou včetně DPH.</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timberwell: wood pieces made to last</title>
+<style>
+:root { --ink: #16181d; --muted: #5b6270; --line: #e4e7ec; --bg: #ffffff; --soft: #f6f7f9; --accent: #7a4b22; --radius: 14px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; }
+a { color: inherit; text-decoration: none; }
+img, svg { display: block; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
+.nav { display: flex; align-items: center; justify-content: space-between; height: 72px; border-bottom: 1px solid var(--line); }
+.nav ul { display: flex; gap: 28px; list-style: none; font-size: 15px; color: var(--muted); }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -0.01em; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; font-weight: 600; font-size: 15px; border: 1px solid var(--line); }
+.btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+.eyebrow { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+h1 { font-size: 56px; line-height: 1.05; letter-spacing: -0.03em; }
+h2 { font-size: 36px; line-height: 1.15; letter-spacing: -0.02em; }
+h3 { font-size: 18px; line-height: 1.3; }
+p.lead { font-size: 19px; color: var(--muted); max-width: 620px; }
+section { padding: 96px 0; }
+.grid { display: grid; gap: 24px; }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; background: #fff; }
+.card p { color: var(--muted); font-size: 15px; margin-top: 8px; }
+.icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--soft); color: var(--accent); margin-bottom: 18px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+.price { font-size: 22px; font-weight: 700; }
+.muted { color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding: 56px 0; font-size: 14px; color: var(--muted); }
+footer .cols { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 32px; }
+footer h4 { color: var(--ink); font-size: 14px; margin-bottom: 12px; }
+footer li { list-style: none; margin: 6px 0; }
+@media (max-width: 860px) { .grid-3, .grid-4 { grid-template-columns: 1fr; } h1 { font-size: 40px; } .nav ul { display: none; } footer .cols { grid-template-columns: 1fr 1fr; } }
+
+.layout { display: grid; grid-template-columns: 240px 1fr; gap: 40px; padding: 40px 0 80px; }
+.filters h4 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 24px 0 10px; }
+.filters label { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.products { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.product { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #fff; }
+.product .thumb { aspect-ratio: 4 / 3; background: linear-gradient(135deg, #efe6dc, #d9c6b0); display: grid; place-items: center; color: #7a4b22; }
+.product .body { padding: 16px 18px 20px; }
+.product h3 { font-size: 16px; }
+.product .meta { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.product .row { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+.stars { color: #c98a2b; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="wrap nav">
+  <a class="logo" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg> Timberwell</a>
+  <ul><li><a href="#">Furniture</a></li><li><a href="#">Lighting</a></li><li><a href="#">Storage</a></li><li><a href="#">Kitchen</a></li><li><a href="#">Decor</a></li></ul>
+  <a class="btn" href="#">Basket (0)</a>
+</header>
+<main class="wrap">
+  <section style="padding:48px 0 0">
+    <span class="eyebrow">Spring collection</span>
+    <h1 style="margin-top:12px;font-size:44px">Wood pieces made to last</h1>
+    <p class="lead" style="margin-top:12px">91 pieces in solid wood, built in small batches and shipped flat with free returns for sixty days.</p>
+  </section>
+  <div class="layout">
+    <aside class="filters" aria-label="Filters">
+      <h4>Category</h4>
+      <label><input type="checkbox"> Furniture</label>
+      <label><input type="checkbox"> Lighting</label>
+      <label><input type="checkbox"> Storage</label>
+      <label><input type="checkbox"> Kitchen</label>
+      <label><input type="checkbox"> Decor</label>
+      <h4>Wood</h4>
+      <label><input type="checkbox"> Oak</label>
+      <label><input type="checkbox"> Ash</label>
+      <label><input type="checkbox"> Beech</label>
+      <label><input type="checkbox"> Cherry</label>
+      <label><input type="checkbox"> Maple</label>
+      <label><input type="checkbox"> Birch</label>
+      <h4>Finish</h4>
+      <label><input type="checkbox"> Natural oil</label>
+      <label><input type="checkbox"> Matte lacquer</label>
+      <label><input type="checkbox"> Smoked stain</label>
+      <label><input type="checkbox"> White wax</label>
+      <label><input type="checkbox"> Raw finish</label>
+      <h4>Price</h4>
+      <label><input type="radio" name="price"> Under $100</label>
+      <label><input type="radio" name="price"> $100 to $250</label>
+      <label><input type="radio" name="price"> Over $250</label>
+    </aside>
+    <div class="products">
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Oak dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>natural oil · TW-1000</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$189</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Oak side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>matte lacquer · TW-1001</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$156</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Oak bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>smoked stain · TW-1002</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$443</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Oak floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>white wax · TW-1003</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$240</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Oak pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>raw finish · TW-1004</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$207</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Oak coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>natural oil · TW-1005</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$134</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Oak bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>matte lacquer · TW-1006</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$261</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Oak serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>smoked stain · TW-1007</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$58</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Oak cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>white wax · TW-1008</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$55</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Oak wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>raw finish · TW-1009</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$102</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Oak stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>natural oil · TW-1010</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$149</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Oak picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>matte lacquer · TW-1011</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$66</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Oak plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>smoked stain · TW-1012</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$73</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Oak nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>white wax · TW-1013</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$250</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Oak mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>raw finish · TW-1014</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$177</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Ash dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>natural oil · TW-1015</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$214</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Ash side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>matte lacquer · TW-1016</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$181</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Walnut desk lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">A turned wooden stem with a linen shade and a warm dimmable bulb.</p>
+          <div class="meta"><span>natural oil · TW-0999</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$189</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Ash bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>smoked stain · TW-1017</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$468</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Ash floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>white wax · TW-1018</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$225</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Ash pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>raw finish · TW-1019</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$192</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Ash coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>natural oil · TW-1020</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$119</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Ash bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>matte lacquer · TW-1021</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$286</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Ash serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>smoked stain · TW-1022</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$83</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Ash cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>white wax · TW-1023</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$40</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Ash wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>raw finish · TW-1024</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$87</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Ash stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>natural oil · TW-1025</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$134</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Ash picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>matte lacquer · TW-1026</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$51</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Ash plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>smoked stain · TW-1027</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$98</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Ash nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>white wax · TW-1028</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$275</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Ash mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>raw finish · TW-1029</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$162</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Beech dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>natural oil · TW-1030</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$199</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Beech side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>matte lacquer · TW-1031</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$166</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Beech bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>smoked stain · TW-1032</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$453</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Beech floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>white wax · TW-1033</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$250</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Beech pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>raw finish · TW-1034</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$217</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Beech coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>natural oil · TW-1035</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$104</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Beech bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>matte lacquer · TW-1036</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$271</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Beech serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>smoked stain · TW-1037</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$68</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Beech cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>white wax · TW-1038</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$65</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Beech wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>raw finish · TW-1039</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$112</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Beech stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>natural oil · TW-1040</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$119</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Beech picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>matte lacquer · TW-1041</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$36</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Beech plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>smoked stain · TW-1042</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$83</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Beech nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>white wax · TW-1043</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$260</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Beech mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>raw finish · TW-1044</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$187</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Cherry dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>natural oil · TW-1045</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$224</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Cherry side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>matte lacquer · TW-1046</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$151</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Cherry bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>smoked stain · TW-1047</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$438</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Cherry floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>white wax · TW-1048</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$235</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Cherry pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>raw finish · TW-1049</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$202</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Cherry coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>natural oil · TW-1050</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$129</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Cherry bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>matte lacquer · TW-1051</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$296</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Cherry serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>smoked stain · TW-1052</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$53</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Cherry cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>white wax · TW-1053</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$50</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Cherry wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>raw finish · TW-1054</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$97</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Cherry stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>natural oil · TW-1055</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$144</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Cherry picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>matte lacquer · TW-1056</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$61</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Cherry plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>smoked stain · TW-1057</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$108</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Cherry nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>white wax · TW-1058</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$245</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Cherry mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>raw finish · TW-1059</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$172</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Maple dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>natural oil · TW-1060</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$209</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Maple side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>matte lacquer · TW-1061</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$176</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Maple bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>smoked stain · TW-1062</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$463</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Maple floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>white wax · TW-1063</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$220</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Maple pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>raw finish · TW-1064</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$187</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Maple coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>natural oil · TW-1065</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$114</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Maple bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>matte lacquer · TW-1066</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$281</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Maple serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>smoked stain · TW-1067</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$78</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Maple cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>white wax · TW-1068</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$75</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Maple wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>raw finish · TW-1069</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$82</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Maple stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>natural oil · TW-1070</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$129</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Maple picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>matte lacquer · TW-1071</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$46</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Maple plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>smoked stain · TW-1072</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$93</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Maple nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>white wax · TW-1073</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$270</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Maple mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>raw finish · TW-1074</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$197</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Birch dining chair</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>natural oil · TW-1075</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$194</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Birch side table</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>matte lacquer · TW-1076</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$161</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Birch bookshelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>smoked stain · TW-1077</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$448</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Birch floor lamp</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>white wax · TW-1078</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$245</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Lighting</span>
+          <h3 style="margin-top:10px">Birch pendant light</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>raw finish · TW-1079</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$212</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Birch coat rack</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>natural oil · TW-1080</span><span class="stars">★ 4.0</span></div>
+          <div class="row"><span class="price">$99</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Birch bench</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>matte lacquer · TW-1081</span><span class="stars">★ 4.3</span></div>
+          <div class="row"><span class="price">$266</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Birch serving tray</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>smoked stain · TW-1082</span><span class="stars">★ 4.6</span></div>
+          <div class="row"><span class="price">$63</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Kitchen</span>
+          <h3 style="margin-top:10px">Birch cutting board</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Designed in our studio and built by a family workshop two towns over.</p>
+          <div class="meta"><span>white wax · TW-1083</span><span class="stars">★ 4.9</span></div>
+          <div class="row"><span class="price">$60</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></div>
+        <div class="body">
+          <span class="tag">Storage</span>
+          <h3 style="margin-top:10px">Birch wall shelf</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Solid wood joined with traditional pegs, finished by hand in our workshop.</p>
+          <div class="meta"><span>raw finish · TW-1084</span><span class="stars">★ 4.2</span></div>
+          <div class="row"><span class="price">$107</span><span class="muted" style="font-size:13px">Low stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h18"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Birch stool</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Sustainably sourced timber, sanded smooth and sealed for everyday use.</p>
+          <div class="meta"><span>natural oil · TW-1085</span><span class="stars">★ 4.5</span></div>
+          <div class="row"><span class="price">$154</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Birch picture frame</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Slim profile that fits small rooms without giving up a sturdy build.</p>
+          <div class="meta"><span>matte lacquer · TW-1086</span><span class="stars">★ 4.8</span></div>
+          <div class="row"><span class="price">$31</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Birch plant stand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Made to order in small batches; every grain pattern is a little different.</p>
+          <div class="meta"><span>smoked stain · TW-1087</span><span class="stars">★ 4.1</span></div>
+          <div class="row"><span class="price">$78</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10l3 5-8 11L4 9z"/></svg></div>
+        <div class="body">
+          <span class="tag">Furniture</span>
+          <h3 style="margin-top:10px">Birch nightstand</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Flat-packed with two screws and a hex key; assembly takes ten minutes.</p>
+          <div class="meta"><span>white wax · TW-1088</span><span class="stars">★ 4.4</span></div>
+          <div class="row"><span class="price">$255</span><span class="muted" style="font-size:13px">Back in March</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+      <article class="product">
+        <div class="thumb"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M2 12h20"/></svg></div>
+        <div class="body">
+          <span class="tag">Decor</span>
+          <h3 style="margin-top:10px">Birch mirror</h3>
+          <p class="muted" style="font-size:14px;margin-top:6px">Rounded edges and a soft finish that ages into a warm patina.</p>
+          <div class="meta"><span>raw finish · TW-1089</span><span class="stars">★ 4.7</span></div>
+          <div class="row"><span class="price">$182</span><span class="muted" style="font-size:13px">In stock</span><a class="btn" href="#" style="padding:8px 14px;font-size:14px">Add</a></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</main>
+<footer>
+  <div class="wrap cols">
+    <div><div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9z"/></svg> Timberwell</div><p style="margin-top:12px;max-width:280px">Solid wood furniture and objects, made in small batches.</p></div>
+    <div><h4>Shop</h4><ul><li><a href="#">Furniture</a></li><li><a href="#">Lighting</a></li><li><a href="#">Storage</a></li><li><a href="#">Gift cards</a></li></ul></div>
+    <div><h4>Help</h4><ul><li><a href="#">Delivery</a></li><li><a href="#">Returns</a></li><li><a href="#">Care guide</a></li><li><a href="#">Contact</a></li></ul></div>
+    <div><h4>About</h4><ul><li><a href="#">Our workshop</a></li><li><a href="#">Wood sourcing</a></li><li><a href="#">Journal</a></li></ul></div>
+    <div><h4>Legal</h4><ul><li><a href="#">Privacy</a></li><li><a href="#">Terms</a></li><li><a href="#">Cookies</a></li></ul></div>
+  </div>
+  <div class="wrap" style="margin-top:40px">© 2026 Timberwell. Prices include VAT.</div>
+</footer>
+</body>
+</html>
