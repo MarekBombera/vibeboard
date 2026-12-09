@@ -397,7 +397,7 @@ The server also offers two prompts, which clients that support MCP prompts show 
 | **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                                                                 |
 | **Vibeboard: Design Skills**                   | Pick a design skill (Impeccable, Frontend Design, Web Design Guidelines) and type its install command in a terminal |
 
-While the panel is the active editor, the palette also lists its toolbar actions: **Fit All**, **Interact Mode**, **Edit Mode**, **Comment Mode**, **Toggle Comments Panel**, **Copy Open Comments for Agent** and **Keyboard Shortcuts** (the shortcut sheet, also `?` in the panel). Each runs what its key runs.
+While the panel is the active editor, the palette also lists its toolbar actions: **Fit All**, **Interact Mode**, **Edit Mode**, **Comment Mode**, **Toggle Comments Panel**, **Copy Open Comments for Agent**, **Keyboard Shortcuts** (the shortcut sheet, also `?` in the panel) and **Copy Frame Reference**, which copies the frame last selected (Enter or a click on its title). Each of the others runs what its key runs.
 
 Logs: **View → Output → Vibeboard**.
 

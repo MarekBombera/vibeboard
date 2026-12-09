@@ -1,4 +1,4 @@
-import { readCanvasView } from '../disk/canvasView';
+import { listArtboards, readCanvasView } from '../disk/canvasView';
 import {
 	ArtboardNotFoundError,
 	InvalidArgsError,
@@ -19,6 +19,9 @@ import type { FrameActionMessage } from '../webview/hostMessages';
 // Reference reads disk itself, so it works with no panel.
 
 const COPY_FAILED_MESSAGE = 'Could not copy the frame reference. Reload from disk and try again.';
+
+const SELECT_FRAME_FIRST_MESSAGE =
+	'Select a frame first: press Enter on its title, then run Copy Frame Reference again.';
 
 const menuTarget = (context: unknown): { pageId: string; frameId: string } | undefined => {
 	const frameId = isRecord(context) ? context.frameId : undefined;
@@ -50,6 +53,24 @@ export const runFrameTitleAction = ({
 	post({ type: 'frame:action', ...target, action });
 };
 
+// 13o: the palette passes no context. Its target is the open page's frame the user selected last
+// (a title click or Enter, a pick); an Agent-set or missing active frame is no target. The palette
+// `when` already requires the panel, so there is no panel check here.
+const selectedFrame = async (
+	workspaceRoot: string,
+): Promise<{ pageId: string; frameId: string } | undefined> => {
+	const { openPageId } = await listPages({ workspaceRoot });
+	if (openPageId === null) {
+		return undefined;
+	}
+	const { activeArtboardId, activeSetBy, frames } = await listArtboards({
+		page: { workspaceRoot, pageId: openPageId },
+	});
+	return activeSetBy === 'user' && frames.some(({ id }) => id === activeArtboardId)
+		? { pageId: openPageId, frameId: activeArtboardId }
+		: undefined;
+};
+
 // Writes `frame "<label>" (id <id>, page "<page title>")`, both JSON-quoted. Never changes the active artboard.
 export const copyFrameReference = async ({
 	context,
@@ -64,11 +85,6 @@ export const copyFrameReference = async ({
 		ports.log('frameTitleMenu.copyReference', error);
 		notify.error(COPY_FAILED_MESSAGE);
 	};
-	const target = menuTarget(context);
-	if (target === undefined) {
-		fail(new InvalidArgsError('The copy frame reference item got no valid frameId and pageId.'));
-		return;
-	}
 	if (!ports.isTrusted()) {
 		fail(new Error('Copy frame reference refused in an untrusted workspace.'));
 		return;
@@ -78,7 +94,16 @@ export const copyFrameReference = async ({
 		fail(new NoWorkspaceError());
 		return;
 	}
+	let label = '';
 	try {
+		const target = context === undefined ? await selectedFrame(workspaceRoot) : menuTarget(context);
+		if (target === undefined) {
+			if (context === undefined) {
+				notify.info(SELECT_FRAME_FIRST_MESSAGE);
+				return;
+			}
+			throw new InvalidArgsError('The copy frame reference item got no valid frameId and pageId.');
+		}
 		const page = await resolveRequestedPage({ workspaceRoot, pageId: target.pageId });
 		const frame = (await readCanvasView({ page })).frames.find(({ id }) => id === target.frameId);
 		if (frame === undefined) {
@@ -91,9 +116,10 @@ export const copyFrameReference = async ({
 		await ports.writeClipboard(
 			`frame ${JSON.stringify(frame.label)} (id ${frame.id}, page ${JSON.stringify(listed.title)})`,
 		);
+		({ label } = frame);
 	} catch (error: unknown) {
 		fail(error);
 		return;
 	}
-	notify.info('Copied frame reference.');
+	notify.info(`Copied reference to frame "${label}".`);
 };

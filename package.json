@@ -265,7 +265,7 @@
 				},
 				{
 					"command": "vibeboard.copyFrameReference",
-					"when": "false"
+					"when": "activeWebviewPanelId == 'vibeboard.artboard'"
 				},
 				{
 					"command": "vibeboard.installDesignSkill",
