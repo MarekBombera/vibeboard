@@ -33,8 +33,8 @@ for the loop, each skill, configuration, and the automation modes; read it when
 the work needs workflow detail.
 
 In this project, every spec from `/feature` or `/fix` also goes through
-`/feature-review` (two isolated reviews: Breaker on Opus 5.5, Literalist on
-Sonnet 5.5, both high effort) and `/feature-review-fix` (the judge rewrites the
+`/feature-review` (two isolated reviews: Breaker on Opus 5.5 at medium effort,
+Literalist on Sonnet 5.5 at high effort) and `/feature-review-fix` (the judge rewrites the
 spec) before `/implement`.
 
 The skills are the structured path, not a requirement. You can also just describe

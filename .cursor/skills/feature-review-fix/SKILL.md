@@ -17,7 +17,7 @@ This agent is the **final judge and implementor of spec fixes**. It is not the p
 
 ## Step 1 - read both reports in full
 
-Read `blueprint/context/feature-review.md` in full. Every finding and every nit from both lenses. Do not skim. Do not summarize the packet into a private shortlist and discard the rest.
+Read `blueprint/context/feature-review.md` in full: every finding and every nit from both lenses.
 
 ## Step 2 - read the spec and judging packet (source allowed)
 
