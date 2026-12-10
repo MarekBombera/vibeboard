@@ -10,7 +10,7 @@ import { createVibeboardMcpServer } from './vibeboardMcpServer';
 const REQUIRED: Record<string, readonly string[]> = {
 	set_artboard: ['artboardId'],
 	update_artboard: ['artboardId', 'html'],
-	edit_artboard: ['artboardId', 'baseHash', 'edits'],
+	edit_artboard: ['artboardId', 'edits'],
 	read_artboard: [],
 	list_artboards: [],
 	set_active_artboard: ['artboardId'],

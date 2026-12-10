@@ -2,6 +2,7 @@ import { type McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/mini';
 
 import { MAX_PAGE_TITLE_CHARS } from '../disk/layout';
+import { artboardFilePath } from '../disk/layoutFs';
 import { resolveOpenPage } from '../disk/openPage';
 import { PAGE_ID_MESSAGE, createPage, listPages, openPage, requirePageId } from '../disk/pageOps';
 import { PAGE_TITLE_MESSAGE, parsePageTitle } from '../disk/parse';
@@ -71,21 +72,26 @@ export const registerPageTools = (server: McpServer): void => {
 		{
 			title: 'Create page',
 			description:
-				'Create a page with one blank artboard "artboard" and open it (this moves the user\'s panel; tools called without pageId then act on it). With open: false the page is created but not opened and the panel does not move: pass the returned page.id as pageId to work on it. Returns page, artboardId, generation and hash. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; a retry uses a new page id. Pass rootPath when more than one folder is open.',
+				'Create a page with one blank artboard "artboard" and open it (this moves the user\'s panel; tools called without pageId then act on it). With open: false the page is created but not opened and the panel does not move: pass the returned page.id as pageId to work on it. Returns page, artboardId, generation, hash and path (the absolute path of the artboard file, for your own read and search tools). WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; a retry uses a new page id. Pass rootPath when more than one folder is open.',
 			inputSchema: zodToolInput(createPageInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
 		async (args) =>
 			runQueued(
 				{ server, tool: CREATE_PAGE_TOOL, schema: createPageInputSchema, args },
-				async ({ title, open }, workspaceRoot, isFirstRoot) =>
-					createPage({
+				async ({ title, open }, workspaceRoot, isFirstRoot) => {
+					const created = await createPage({
 						workspaceRoot,
 						// Required here; createPage's omitted-title default is the 10d New blank page.
 						title: parsePageTitle(title),
 						open: open ?? true,
 						writeEnsurePanelMarker: isFirstRoot,
-					}),
+					});
+					return {
+						...created,
+						path: artboardFilePath({ workspaceRoot, pageId: created.page.id }, created.artboardId),
+					};
+				},
 			),
 	);
 

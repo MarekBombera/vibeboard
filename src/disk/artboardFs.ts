@@ -55,6 +55,7 @@ import {
 	requireActiveManifest,
 	requireArtboardHtml,
 	requireExactHtmlFileName,
+	readExactArtboardHtml,
 	requireHtmlFile,
 	workspaceJoin,
 	workspaceLayoutFile,
@@ -467,8 +468,15 @@ export const readArtboardWithStoredMeta = async ({
 	};
 };
 
-export const readArtboard = async (args: ReadArtboardArgs): Promise<ReadArtboardResult> =>
-	(await readArtboardWithStoredMeta(args)).read;
+// read_artboard only: an explicit id gets the exact-case name check first (the active id is exact
+// already), so a case variant never returns a path to a file name that does not exist (14b F-486).
+// ponytail: that check reads the HTML once more. Upgrade path: return it from the checked read.
+export const readArtboard = async (args: ReadArtboardArgs): Promise<ReadArtboardResult> => {
+	if (args.artboardId !== undefined) {
+		await readExactArtboardHtml(args.page, args.artboardId);
+	}
+	return (await readArtboardWithStoredMeta(args)).read;
+};
 
 // Backs place_frame and the panel drag commit; writes this frame's canvas.json entry and pins
 // every frame never placed where it stands. With after, the position comes from computePlacement.

@@ -372,7 +372,7 @@ export const VIBEBOARD_README_TEXT = `# Vibeboard designs
 
 This folder belongs to Vibeboard, the design canvas in this editor (the Vibeboard panel). It holds the designs, their layout and comments.
 
-Agents: read and change these designs through the \`vibeboard\` MCP tools; start with \`list_artboards\`. Do not create, edit or delete files here by hand unless the user asks you to repair one, and never answer a design request with a scratch HTML file instead. To implement a design, follow \`handoff/<exportId>/IMPLEMENT.md\`; it works without the tools. If you were asked for a design and the \`vibeboard\` tools are not available to you, tell the user Vibeboard is not connected to this agent and stop.
+Agents: read and search the artboard HTML in \`pages/<page id>/artboards/\` with your own tools if you like; change designs only through the \`vibeboard\` MCP tools; start with \`list_artboards\`. Do not create, edit or delete files here by hand unless the user asks you to repair one, and never answer a design request with a scratch HTML file instead. To implement a design, follow \`handoff/<exportId>/IMPLEMENT.md\`; it works without the tools. If you were asked for a design and the \`vibeboard\` tools are not available to you, tell the user Vibeboard is not connected to this agent and stop.
 
 People: open it with Vibeboard: Open. Vibeboard writes this file; deleting it brings it back.
 `;

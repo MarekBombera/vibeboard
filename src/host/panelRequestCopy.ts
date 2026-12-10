@@ -138,7 +138,7 @@ export const MALFORMED_HISTORY_MESSAGE = 'Could not undo or redo. Try again.';
 const HISTORY_FALLBACK_MESSAGE = 'Could not undo or redo. Check the Output panel: Vibeboard.';
 
 // Panel copy for a failed artboard:edit or artboard:history, an allowlist in this order: every
-// other domain error's own message is Agent copy (ConflictError says to call read_artboard,
+// other domain error's own message is Agent copy (ConflictError says to read it again,
 // CorruptMetaError to set_artboard), so it gets the fallback. Conflict, malformed and fallback
 // copy differ by kind; not found, busy and disk copy are shared.
 export const editRequestErrorMessage = (error: unknown, kind: 'edit' | 'history'): string => {

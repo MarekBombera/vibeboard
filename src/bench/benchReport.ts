@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { BenchArm, BenchTokens } from './benchAgents';
+import type { BenchTokens } from './benchAgents';
 import type { BenchCheck, BenchFlowId, BenchVariant } from './benchFlows';
 
 // 14a benchmark: run records (one JSON line per run in .bench/results/<sessionId>.jsonl) and the
@@ -16,7 +16,8 @@ export type BenchRecord = {
 	dirty: boolean;
 	mcpSha256: string | null;
 	skillSha256: string | null;
-	arm: BenchArm;
+	// A string, not BenchArm: records from the retired native-read arm still load and group.
+	arm: string;
 	agent: 'claude' | 'codex' | 'grok' | 'cursor-ide';
 	cliVersion: string | null;
 	model: string | null;
@@ -34,6 +35,8 @@ export type BenchRecord = {
 	toolErrors: { tool: string; code: string | null }[];
 	htmlCharsPosted: number | null;
 	toolResultChars: number | null;
+	// Absent in records written before the 14b follow-up.
+	nativeResultChars?: number | null;
 	// Absent in records written before 14c.
 	copyCalls?: number;
 	nativeWriteSuspects: string[];
@@ -99,6 +102,7 @@ const METRICS: readonly [string, (record: BenchRecord) => number | null][] = [
 	['vibeboardCalls', vibeboardCalls],
 	['htmlCharsPosted', (record) => record.htmlCharsPosted],
 	['toolResultChars', (record) => record.toolResultChars],
+	['nativeResultChars', (record) => record.nativeResultChars ?? null],
 	['wallMs', (record) => record.wallMs],
 ];
 

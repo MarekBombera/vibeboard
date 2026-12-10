@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { isJsonRecord } from '../disk/parse';
-import { applyFindReplaceEdits, type FindReplaceEdit } from '../disk/patchEdits';
 import { readAgentInstructions } from '../mcp/agentInstructions';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
 import type { BenchFlowId } from './benchFlows';
@@ -34,6 +33,9 @@ export type BenchParsed = {
 	toolErrors: { tool: string; code: string | null }[];
 	htmlCharsPosted: number | null;
 	toolResultChars: number | null;
+	// Result chars of the agent's own tools (reads, searches, shell), 14b follow-up: toolResultChars
+	// counts Vibeboard tools only, so a native whole-file read was invisible.
+	nativeResultChars: number | null;
 	// set_artboard calls that copied a frame (`from`), 14c.
 	copyCalls: number;
 	nativeWriteSuspects: string[];
@@ -230,80 +232,24 @@ export const benchAgentLaunch = ({
 
 // ---------- arms ----------
 
-export type BenchArm = 'baseline' | 'native-read';
+// One arm since 14b: the shipped skill now carries native reads, so the native-read arm retired
+// (14b D6). Old records keep arm "native-read" and still report (BenchRecord.arm is a string).
+export type BenchArm = 'baseline';
 
-export const BENCH_ARMS: readonly BenchArm[] = ['baseline', 'native-read'];
-
-// Applied in order to skills/vibeboard/SKILL.md for the native-read arm (spec § Native-read skill
-// edits). Changing one is a new benchmark version.
-export const BENCH_NATIVE_READ_EDITS: readonly FindReplaceEdit[] = [
-	{
-		find: '- Use the tools, not file edits: they check conflicts, take the workspace lock and keep the layout valid.',
-		replace:
-			'- Write with the tools, never file edits: they check conflicts, take the workspace lock and keep the layout valid. To read or search an artboard, open `.vibeboard/pages/<pageId>/artboards/<artboardId>.html` in the workspace folder with your own read and search tools, by that exact path, never a glob; `pageId` is `page.id` from any result.',
-	},
-	{
-		find: '- Edit: `read_artboard` (a big frame in slices: pass `limit`, follow `nextOffset`), then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })`',
-		replace:
-			'- Edit: read the artboard file (above), or `read_artboard` when your reader cuts long lines (a big frame in slices: pass `limit`, follow `nextOffset`); skip the read when you just wrote it and still have its `hash`. Then `edit_artboard({ artboardId, baseHash, edits: [{ find, replace }] })` with `baseHash` from `list_artboards` or your last write,',
-	},
-	{
-		find: '1. `read_artboard({ artboardId })` (skip the read when you just wrote this artboard and still have the `hash` that `set_artboard`, `update_artboard` or `edit_artboard` returned). If its `size`',
-		replace:
-			'1. Read the artboard file at its exact path with your own tools, or `read_artboard({ artboardId })` (skip the read when you just wrote this artboard and still have the `hash` that `set_artboard`, `update_artboard` or `edit_artboard` returned); take `baseHash` from `list_artboards` or that write. With `read_artboard`, if its `size`',
-	},
-];
-
-// The Essentials passages must land in the first 4,096 characters of the instructions, the part
-// every client is known to keep (agent-cost research).
-const ESSENTIALS_BUDGET = 4_096;
+export const BENCH_ARMS: readonly BenchArm[] = ['baseline'];
 
 const sha256 = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex');
 
 export type BenchArmSetup = { mcpPath: string; mcpSha256: string; skillSha256: string };
 
-// baseline runs the repo's dist/mcp.js; native-read a copy beside an edited skill, which the
-// server reads from <bundleDir>/../skills/vibeboard/SKILL.md, so no server code changes.
-export const benchArmSetup = ({
-	arm,
-	repoRoot,
-	tmpDir,
-}: {
-	arm: BenchArm;
-	repoRoot: string;
-	tmpDir: string;
-}): BenchArmSetup => {
+// baseline runs the repo's dist/mcp.js with the shipped skill.
+export const benchArmSetup = ({ repoRoot }: { repoRoot: string }): BenchArmSetup => {
 	const repoMcp = join(repoRoot, 'dist', 'mcp.js');
-	const mcpSha256 = sha256(readFileSync(repoMcp));
-	if (arm === 'baseline') {
-		return {
-			mcpPath: repoMcp,
-			mcpSha256,
-			skillSha256: sha256(readAgentInstructions(repoRoot) ?? ''),
-		};
-	}
-	const extRoot = join(tmpDir, 'ext');
-	const skillDir = join(extRoot, 'skills', 'vibeboard');
-	mkdirSync(join(extRoot, 'dist'), { recursive: true });
-	mkdirSync(skillDir, { recursive: true });
-	const mcpPath = join(extRoot, 'dist', 'mcp.js');
-	copyFileSync(repoMcp, mcpPath);
-	const edited = applyFindReplaceEdits(
-		readFileSync(join(repoRoot, 'skills', 'vibeboard', 'SKILL.md'), 'utf8'),
-		BENCH_NATIVE_READ_EDITS,
-	);
-	if (!edited.ok) {
-		throw new Error(`native-read skill edit ${edited.index + 1} is ${edited.refusal}`);
-	}
-	writeFileSync(join(skillDir, 'SKILL.md'), edited.html);
-	const instructions = readAgentInstructions(extRoot) ?? '';
-	for (const { replace } of BENCH_NATIVE_READ_EDITS.slice(0, 2)) {
-		const at = instructions.indexOf(replace);
-		if (at === -1 || at + replace.length > ESSENTIALS_BUDGET) {
-			throw new Error(`native-read Essentials passage ends past ${ESSENTIALS_BUDGET} (at ${at})`);
-		}
-	}
-	return { mcpPath, mcpSha256, skillSha256: sha256(instructions) };
+	return {
+		mcpPath: repoMcp,
+		mcpSha256: sha256(readFileSync(repoMcp)),
+		skillSha256: sha256(readAgentInstructions(repoRoot) ?? ''),
+	};
 };
 
 // ---------- parsing ----------
@@ -702,6 +648,7 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 	const contamination = [...scan.contamination];
 	let htmlCharsPosted = 0;
 	let toolResultChars = 0;
+	let nativeResultChars = 0;
 	let copyCalls = 0;
 	for (const tool of scan.tools) {
 		toolCalls[tool.tool] = (toolCalls[tool.tool] ?? 0) + 1;
@@ -722,6 +669,8 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 		if (tool.tool.startsWith('vibeboard.')) {
 			htmlCharsPosted += postedChars(tool.args);
 			toolResultChars += (tool.resultText ?? '').length;
+		} else {
+			nativeResultChars += (tool.resultText ?? '').length;
 		}
 	}
 	return {
@@ -734,6 +683,7 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 		// No parsed event at all (a crash, a CLI that printed nothing): nothing was observed.
 		htmlCharsPosted: events.length === 0 ? null : htmlCharsPosted,
 		toolResultChars: events.length === 0 ? null : toolResultChars,
+		nativeResultChars: events.length === 0 ? null : nativeResultChars,
 		copyCalls,
 		nativeWriteSuspects,
 		contamination,

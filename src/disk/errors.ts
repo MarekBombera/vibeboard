@@ -246,7 +246,7 @@ export class ConflictError extends VibeboardError {
 		options?: { cause?: unknown },
 	) {
 		super(
-			`Artboard "${artboardId}" changed since your base. Call read_artboard, then redo your change against the new version.`,
+			`Artboard "${artboardId}" changed since your base or while this edit ran. Read it again (read_artboard; for edit_artboard also the file at path), then redo your change against the new version.`,
 			options,
 		);
 		this.name = 'ConflictError';

@@ -1,6 +1,6 @@
 import { type Stats } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { type CanvasLayout, parseCanvasLayout } from './canvasLayout';
 import {
@@ -56,6 +56,18 @@ export const workspaceLayoutFile = (
 	filePath: workspaceJoin(workspaceRoot, segments),
 	relativePath: segments.join('/'),
 });
+
+// D1 (14b): the artboard's HTML file as an absolute path, for the agent's own read and search tools.
+// resolve: a relative VIBEBOARD_WORKSPACE_ROOT(S) reaches here unresolved.
+// list_artboards gives the folder once, not a path per entry (14b audit follow-up: result size).
+export const artboardsDirPath = (page: PageLocation): string =>
+	resolve(workspaceJoin(page.workspaceRoot, artboardsDirSegments(page.pageId)));
+
+export const artboardFilePath = (page: PageLocation, artboardId: string): string =>
+	resolve(
+		workspaceLayoutFile(page.workspaceRoot, artboardHtmlPathSegments(page.pageId, artboardId))
+			.filePath,
+	);
 
 export const regularFileRequiredMessage = (relativePath: string): string =>
 	`${relativePath} must be a regular file (symlinks rejected).`;

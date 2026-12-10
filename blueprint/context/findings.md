@@ -471,3 +471,27 @@
 **Why it matters:** if `deletePage` moves the source folder between the read and the readdir, the agent sees `DISK_ERROR`. Nothing is written; `rewriteArtboard` had the same window before 14c.
 **Suggested fix:** none now; map an ENOENT readdir to `ArtboardNotFoundError` if it is ever seen.
 **Resolution:**
+
+### F-480 [P2] fixed - The shared conflict message sends update_artboard to the agent's own read
+
+**File:** src/disk/errors.ts:249 (thrown by `rewriteArtboard` and `updateArtboard`, src/disk/artboardFs.ts:347)
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: both)
+**Why it matters:** an `update_artboard` conflict now says "while this edit ran. Read it again (the file at path, or read_artboard)". D3 and the Essentials forbid basing `update_artboard` on the agent's own read (a natively read copy can be cut), so the error steers into that risk; "while this edit ran" is also wrong for a whole-document update. The text is D2's verbatim wording, so the fix changes the spec.
+**Suggested fix:** word it for both tools, e.g. `... Read it again (read_artboard; for edit_artboard also the file at path), then redo your change against the new version.` Update D2 in the spec with it.
+**Resolution:** 2026-12-10: src/disk/errors.ts and spec D2 now say `Read it again (read_artboard; for edit_artboard also the file at path)`; the skill's Errors `conflict` line matches; the contract test pins the message. Bombic declined a re-review.
+
+### F-481 [P2] fixed - Runtime map Tools node still says edit_artboard takes baseHash only
+
+**File:** blueprint/context/system-map.md:53
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: literalist)
+**Why it matters:** the node reads `edit_artboard (13e: exact find/replace, baseHash only)`, contradicting shipped behavior, the updated sequence chart and the "Last verified" line ("The Runtime map is unchanged"). `check-architecture.mjs` passes, so it will not catch the stale label.
+**Suggested fix:** change it to `baseHash optional`, regenerate the diagram and record the review through `docs/architecture/README.md`; correct the "Last verified" sentence.
+**Resolution:** 2026-12-10: system-map.md:53 says `14b: baseHash optional`; the Last verified line corrected; diagram.json makes no baseHash claim, so no render; `pnpm architecture:reviewed` recorded. Bombic declined a re-review.
+
+### F-482 [P2] fixed - set_artboard's placementError branch has no path assertion
+
+**File:** src/mcp/artboardTools.test.ts:408 (code: src/mcp/artboardTools.ts, the `placementError` return)
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: literalist)
+**Why it matters:** D1 requires `path` on `set_artboard` "also with `placementError` (the file exists)". Only the `frame` branch is tested; dropping `path` from the catch branch would pass.
+**Suggested fix:** in the corrupt-canvas test, assert `body.path` equals the new artboard's file path and that file holds the posted HTML.
+**Resolution:** 2026-12-10: src/mcp/artboardTools.test.ts corrupt-canvas test asserts `body.path` is the new artboard's file. Bombic declined a re-review.

@@ -428,6 +428,55 @@ test('patch: a change bumps the generation once and returns the hash of the file
 	});
 });
 
+test('patch without baseHash applies to the bytes on disk now (14b D2)', async () => {
+	const { workspaceRoot, htmlPath } = await seed('<p>a</p>');
+	const result = await patchArtboard({
+		page: page(workspaceRoot),
+		artboardId: 'hero',
+		baseHash: undefined,
+		edits: [{ find: 'a', replace: 'b' }],
+	});
+	const onDisk = await readFile(htmlPath, 'utf8');
+	assert.equal(onDisk, '<p>b</p>');
+	assert.deepEqual(result, {
+		artboardId: 'hero',
+		generation: 2,
+		hash: hashHtml(onDisk),
+		changed: true,
+	});
+});
+
+test('patch without baseHash: a write between its read and the lock is a conflict, never lost', async () => {
+	const { workspaceRoot, htmlPath } = await seed('<p>a</p>');
+	seam.rewrite = () => {
+		writeFileSync(htmlPath, '<p>outside a</p>', 'utf8');
+	};
+	await assert.rejects(
+		patchArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: undefined,
+			edits: [{ find: '<p>a', replace: '<p>b' }],
+		}),
+		ConflictError,
+	);
+	assert.equal(await readFile(htmlPath, 'utf8'), '<p>outside a</p>');
+});
+
+test('the panel edit without baseHash is InvalidArgsError and writes nothing', async () => {
+	const { workspaceRoot, htmlPath } = await seed('<p>a</p>');
+	await assert.rejects(
+		editArtboard({
+			page: page(workspaceRoot),
+			artboardId: 'hero',
+			baseHash: undefined,
+			edit: fontSize(0, '12'),
+		}),
+		InvalidArgsError,
+	);
+	assert.equal(await readFile(htmlPath, 'utf8'), '<p>a</p>');
+});
+
 test('patch: an artboard over the preview cap patches (no too-large)', async () => {
 	const over = `<p>a</p>${'x'.repeat(MAX_POSTED_ARTBOARD_HTML_CHARS)}`;
 	const { workspaceRoot, htmlPath } = await seed(over);

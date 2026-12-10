@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import {
@@ -13,6 +13,7 @@ import {
 } from './layout';
 import {
 	LEGACY_DESIGN_DIR,
+	artboardFilePath,
 	migrateLegacyDesignDir,
 	readFrameHeightsFile,
 	writeFrameHeightsFile,
@@ -164,4 +165,13 @@ test('writeFrameHeightsFile never creates a missing page folder', async () => {
 		stderr.mockRestore();
 	}
 	assert.deepEqual(await readdir(workspaceRoot), []);
+});
+
+test('artboardFilePath resolves a relative workspace root against the cwd', () => {
+	const path = artboardFilePath({ workspaceRoot: 'some/root', pageId: 'page-2' }, 'hero');
+	assert.ok(isAbsolute(path));
+	assert.equal(
+		path,
+		resolve(process.cwd(), 'some/root', '.vibeboard', 'pages', 'page-2', 'artboards', 'hero.html'),
+	);
 });

@@ -351,7 +351,7 @@ Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [
 | `set_artboard`        | Create a new artboard from HTML, or copy one (`from`), and place its frame (`after`, `group`, `width`) |
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`) |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                   |
-| `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; needs `baseHash`         |
+| `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; `baseHash` optional      |
 | `set_active_artboard` | Switch the active artboard                                                                             |
 | `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                    |
 | `place_frame`         | Move one frame (`x` / `y` or `after`, `width`, `label`, `group`); returns `overlaps`                   |
@@ -372,7 +372,7 @@ The server also offers two prompts, which clients that support MCP prompts show 
 - `design`: start designing in Vibeboard.
 - `handoff`: export the open page (or the page you name) and implement it from `IMPLEMENT.md`.
 
-> **Tip:** agents should use the tools, not edit `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied or not connected, allowlist or connect the server; the agent tells you instead of editing `.vibeboard/` by hand.
+> **Tip:** agents may read and search artboard files with their own tools (results give each file's `path`), but they write only through the tools, never by editing `.vibeboard/` files. The tools check conflicts, take the workspace lock and keep the page and canvas layout valid. If MCP is denied or not connected, allowlist or connect the server; the agent tells you instead of editing `.vibeboard/` by hand.
 
 ## Commands
 

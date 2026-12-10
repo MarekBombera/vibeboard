@@ -58,11 +58,11 @@ const ALL_CELLS: Cell[] = [
 ];
 const CODEX_CELLS = SMALL_CHANGES.slice(0, 2);
 
-// The approved matrix (spec § Approved matrix, Bombic 2026-12-09): 74 runs.
+// The approved matrix (14a spec § Approved matrix, Bombic 2026-12-09), baseline arm only since 14b.
 const MATRIX: Record<BenchAgent, { cells: Record<BenchArm, Cell[]>; runs: number }> = {
-	claude: { cells: { baseline: ALL_CELLS, 'native-read': EDIT_CELLS }, runs: 3 },
-	grok: { cells: { baseline: ALL_CELLS, 'native-read': EDIT_CELLS }, runs: 3 },
-	codex: { cells: { baseline: CODEX_CELLS, 'native-read': CODEX_CELLS }, runs: 2 },
+	claude: { cells: { baseline: ALL_CELLS }, runs: 3 },
+	grok: { cells: { baseline: ALL_CELLS }, runs: 3 },
+	codex: { cells: { baseline: CODEX_CELLS }, runs: 2 },
 };
 
 const FLOW_IDS: readonly BenchFlowId[] = [
@@ -139,12 +139,7 @@ const plan = (): {
 } => {
 	const mode = oneOf<Mode>('VIBEBOARD_BENCH_MODE', ['run', 'seed', 'check', 'report'], 'run');
 	const label = oneOf<Label>('VIBEBOARD_BENCH_LABEL', ['smoke', 'dry', 'run'], 'run');
-	const armChoice = oneOf(
-		'VIBEBOARD_BENCH_ARM',
-		['baseline', 'native-read', 'both'] as const,
-		'both',
-	);
-	const arms = armChoice === 'both' ? BENCH_ARMS : [armChoice];
+	const arms = [oneOf<BenchArm>('VIBEBOARD_BENCH_ARM', BENCH_ARMS, 'baseline')];
 	const agents = listOf<BenchAgent>('VIBEBOARD_BENCH_AGENTS', BENCH_AGENTS) ?? BENCH_AGENTS;
 	const flows = parseFlows();
 	const runsOverride = parseRuns();
@@ -313,7 +308,6 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 		dirty: false,
 		arms: new Map<BenchArm, BenchArmSetup>(),
 		versions: new Map<BenchAgent, string>(),
-		armDir: '',
 		wroteRecord: false,
 	};
 
@@ -339,12 +333,8 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 			statSync(mcp).mtimeMs >= newestSourceMtime(join(BENCH_REPO_ROOT, 'src')),
 			'dist/mcp.js is older than src/: run pnpm compile',
 		);
-		context.armDir = mkdtempSync(join(tmpdir(), 'vibeboard-bench-arms-'));
 		for (const arm of new Set(runs.map((planned) => planned.arm))) {
-			context.arms.set(
-				arm,
-				benchArmSetup({ arm, repoRoot: BENCH_REPO_ROOT, tmpDir: join(context.armDir, arm) }),
-			);
+			context.arms.set(arm, benchArmSetup({ repoRoot: BENCH_REPO_ROOT }));
 		}
 		if (mode === 'run') {
 			for (const agent of new Set(runs.map((planned) => planned.agent))) {
@@ -354,9 +344,6 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 	});
 
 	afterAll(async () => {
-		if (context.armDir !== '') {
-			await rm(context.armDir, { recursive: true, force: true });
-		}
 		if (mode === 'run' && context.wroteRecord) {
 			await writeReport([sessionId]);
 		}
@@ -450,6 +437,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 				toolErrors: [],
 				htmlCharsPosted: null,
 				toolResultChars: null,
+				nativeResultChars: null,
 				nativeWriteSuspects: [],
 				contamination: [],
 			});
@@ -528,6 +516,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 						toolErrors: parsed.toolErrors,
 						htmlCharsPosted: parsed.htmlCharsPosted,
 						toolResultChars: parsed.toolResultChars,
+						nativeResultChars: parsed.nativeResultChars,
 						copyCalls: parsed.copyCalls,
 						nativeWriteSuspects: parsed.nativeWriteSuspects,
 						contamination: parsed.contamination,

@@ -60,6 +60,9 @@ type RewriteArtboardArgs = {
 	baseHash: unknown;
 	// Gets the read HTML and the resolved id; may throw a VibeboardError (nothing is written then).
 	rewrite: (read: { html: string; artboardId: string }) => string;
+	// edit_artboard only (14b D2): a missing baseHash takes the hash of the bytes read here, so the
+	// under-lock re-check still catches a write that lands between this read and the lock.
+	baseHashOptional?: boolean;
 };
 
 type RewriteArtboardResult = EditArtboardResult & { changed: boolean };
@@ -73,15 +76,17 @@ const rewriteArtboard = async ({
 	artboardId,
 	baseHash,
 	rewrite,
+	baseHashOptional = false,
 }: RewriteArtboardArgs): Promise<RewriteArtboardResult> => {
 	const resolvedId = parseArtboardId(artboardId);
-	if (typeof baseHash !== 'string' || !isArtboardHash(baseHash)) {
+	const hashOmitted = baseHashOptional && baseHash === undefined;
+	if (!hashOmitted && (typeof baseHash !== 'string' || !isArtboardHash(baseHash))) {
 		throw new InvalidArgsError('baseHash must be sha256: plus 64 hex characters.');
 	}
 	// The exact-case check matters here: the same-bytes path below never reaches updateArtboard's.
 	const { html } = await readExactArtboardHtml(page, resolvedId);
 	const actualHash = hashHtml(html);
-	const expectedHash = normalizeHash(baseHash);
+	const expectedHash = typeof baseHash === 'string' ? normalizeHash(baseHash) : actualHash;
 	if (actualHash !== expectedHash) {
 		throw new ConflictError(resolvedId, { expectedHash, actualHash });
 	}
@@ -222,6 +227,7 @@ export const patchArtboard = async ({
 		baseHash,
 		rewrite: ({ html, artboardId: resolvedId }) =>
 			applyArtboardEdits({ artboardId: resolvedId, html, edits }),
+		baseHashOptional: true,
 	});
 	return {
 		artboardId: result.artboardId,

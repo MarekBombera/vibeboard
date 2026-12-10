@@ -14,7 +14,9 @@ Benchmark version 2 (2026-12-09, after Step 5): `noNativeWriteCalls` also counts
 - **Tools.** Each agent gets its own read, search, edit and write tools plus the Vibeboard MCP tools; no subagents, no web, no unsandboxed shell (Codex's file tools are its sandboxed shell). Native writes stay possible on purpose, so the benchmark sees them. Real sessions also read through a shell; this benchmark does not measure that.
 - **Child env.** Each CLI inherits the real environment, logins included, on purpose (unlike the agent-connect test's allowlist), minus every `VIBEBOARD_*` key and `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `CURSOR_API_KEY`, `XAI_API_KEY`, so each runs on its subscription.
 - **User-level config.** Shut out per CLI as § CLI facts records (Claude Code flags, a temp `CODEX_HOME`, a temp `HOME` and `GROK_HOME` for Grok). `contamination` lists what still loaded: a user skill or extra tool or MCP server in Claude Code's init event, or any agent reading a `skills/vibeboard/SKILL.md` copy. A contaminated record is reported and marked, and the threshold does not judge it. Grok's account-level "TLDR" instruction is the same in both arms and not marked.
-- **Arms.** `baseline` runs `dist/mcp.js` at the recorded commit. `native-read` runs a copy of the same bundle beside the shipped skill with three edits (spec § Native-read skill edits) that tell the agent to read and search artboard files with its own tools by exact path; writes stay on the tools. Records carry `mcpSha256` and `skillSha256`.
+- **Arms.** `baseline` runs `dist/mcp.js` at the recorded commit. Until 14b, `native-read` ran a copy of the same bundle beside the shipped skill with three edits (spec § Native-read skill edits) that tell the agent to read and search artboard files with its own tools by exact path; writes stay on the tools. Records carry `mcpSha256` and `skillSha256`.
+- **14b: one arm, still version 2.** 14b shipped native reads in the skill, so the `native-read` arm retired: the harness runs `baseline` only (`VIBEBOARD_BENCH_ARM` accepts `baseline`), and old records keep `arm: "native-read"` and still report. The harness stays at benchmark version 2: a candidate's own skill and tool change is what a rerun measures, not a new version (as § 14c rerun measured 14c's skill change), and removing an arm changes no prompt, fixture, check or model.
+- **`nativeResultChars` (14b follow-up, 2026-12-10).** Result characters of the agent's own tools (read, search, shell), next to `toolResultChars` (Vibeboard tools only). Records written before it have none and report `null`. A new metric changes no prompt, fixture, check or model, so the version stays 2.
 - **Tokens.** Reported by class, never priced: `inputUncached`, `cacheRead`, `cacheWrite`, `output` (normalization per agent in § CLI facts). `cacheRead` is reported, not judged. A class a CLI does not report is `null`, never estimated. `toolErrors` lists Vibeboard tool errors only (with their `code`); a native command's non-zero exit, such as `rg` finding nothing, is not one.
 
 ## Win threshold
@@ -189,6 +191,73 @@ Verdicts by § Win threshold, 14c against the 14a baseline (completed runs; succ
 | Grok | new-version | win (output) | 4829 → 3559, −26% | 43514 → 40847, −6% (ranges overlap) | 3/3 vs 3/3 |
 
 Every check passed in every completed run (no native-write suspect, no contamination). Wall time fell with output: Claude `breakpoint` 105 s → 23 s median, `new-version` 107 s → 16 s.
+
+### 14b rerun
+
+2026-12-10, label `run`, benchmark version 2, `baseline` arm (the only arm since 14b), the edit cells, prompts unchanged: Claude Code (`claude-sonnet-5-5`, high) and Grok Build (`grok-4.6`, high) `small-change:catalog`, `small-change:obchod`, `small-change:changelog`, `fix-comment`, 3 runs each; Codex (`gpt-6-luna`, medium) `small-change:catalog` and `small-change:obchod`, 2 runs each. Commit `e57f308` plus the uncommitted 14b tree on `feature/native-reads`, after the 14b audit fixes (the report shows `dirty`; mcp `41929b8a56f9`, skill `687d88502fb6`). 14c is already on `main`, so the delta against the 14a baseline is 14b plus 14c's skill and description changes.
+
+Sessions: 2026-12-10T09-59-41.672Z (Claude Code and Grok, 24 runs), 2026-12-10T10-08-08.259Z (Codex, 4 runs). All 28 planned runs have a record; no provider failure, nothing rerun.
+
+| Group (commit, mcp, skill, model, effort, arm, agent, flow, variant) | Runs | Successes | Contaminated | inputUncached | cacheRead | cacheWrite | output | turns | vibeboardCalls | htmlCharsPosted | toolResultChars | wallMs | First run (input / output) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e57f308, 41929b8a56f9, 687d88502fb6, claude-sonnet-5-5, high, baseline, claude, fix-comment, - | 3 | 3 | 0 | 1198 (1198-1198) | 133660 (133629-133716) | 20565 (20551-20572) | 743 (668-748) | 6 (6-6) | 4 (4-4) | 119 (119-119) | 2261 (2253-2261) | 7531 (7144-8348) | 1198 / 748 |
+| e57f308, 41929b8a56f9, 687d88502fb6, claude-sonnet-5-5, high, baseline, claude, small-change, catalog | 3 | 3 | 0 | 1215 (1215-1215) | 68482 (37423-68518) | 5998 (5994-36885) | 490 (488-504) | 4 (4-4) | 2 (2-2) | 29 (29-29) | 1895 (1895-1895) | 5662 (5393-6085) | 1215 / 488 |
+| e57f308, 41929b8a56f9, 687d88502fb6, claude-sonnet-5-5, high, baseline, claude, small-change, changelog | 3 | 3 | 0 | 1221 (1221-1221) | 87566 (87553-87574) | 6226 (6180-6227) | 670 (644-675) | 5 (5-5) | 2 (2-2) | 60 (60-60) | 1899 (1899-1899) | 6819 (6723-7320) | 1221 / 675 |
+| e57f308, 41929b8a56f9, 687d88502fb6, claude-sonnet-5-5, high, baseline, claude, small-change, obchod | 3 | 3 | 0 | 1234 (1234-1234) | 68540 (68531-68569) | 5969 (5966-6056) | 881 (849-1020) | 4 (4-4) | 2 (2-2) | 54 (54-54) | 1893 (1893-1893) | 5054 (4820-5864) | 1234 / 881 |
+| e57f308, 41929b8a56f9, 687d88502fb6, gpt-6-luna, medium, baseline, codex, small-change, catalog | 2 | 2 | 0 | 22364 (18246-26482) | 136448 (118272-154624) | 0 (0-0) | 415.5 (412-419) | 1 (1-1) | 2 (2-2) | 95 (95-95) | 1895 (1895-1895) | 17309.5 (16190-18429) | 26482 / 419 |
+| e57f308, 41929b8a56f9, 687d88502fb6, gpt-6-luna, medium, baseline, codex, small-change, obchod | 2 | 2 | 0 | 28974 (28476-29472) | 117248 (85248-149248) | 0 (0-0) | 391 (374-408) | 1 (1-1) | 2 (2-2) | 54 (54-54) | 1893 (1893-1893) | 29322.5 (24600-34045) | 29472 / 374 |
+| e57f308, 41929b8a56f9, 687d88502fb6, grok-4.6, high, baseline, grok, fix-comment, - | 3 | 3 | 0 | 59281 (29238-64371) | 216064 (198912-230784) | 0 (0-0) | 1186 (1035-1267) | n/a | 6 (5-7) | 119 (119-119) | 31948 (10529-32115) | 32976 (30182-38927) | 59281 / 1186 |
+| e57f308, 41929b8a56f9, 687d88502fb6, grok-4.6, high, baseline, grok, small-change, catalog | 3 | 3 | 0 | 22871 (21558-25531) | 156416 (102528-163456) | 0 (0-0) | 1074 (665-1121) | n/a | 2 (2-4) | 29 (29-95) | 1895 (1895-10221) | 45046 (34472-69989) | 25531 / 1121 |
+| e57f308, 41929b8a56f9, 687d88502fb6, grok-4.6, high, baseline, grok, small-change, changelog | 3 | 3 | 0 | 30636 (27037-49772) | 254336 (217344-273280) | 0 (0-0) | 1336 (1242-1719) | n/a | 3 (3-4) | 60 (60-60) | 10275 (10170-30002) | 26243 (26075-46073) | 49772 / 1242 |
+| e57f308, 41929b8a56f9, 687d88502fb6, grok-4.6, high, baseline, grok, small-change, obchod | 3 | 3 | 0 | 73117 (25482-77445) | 143872 (137472-163840) | 0 (0-0) | 1120 (1082-1274) | n/a | 3 (3-4) | 54 (54-54) | 10164 (1998-10219) | 26615 (22230-28263) | 25482 / 1120 |
+
+Verdicts by § Win threshold against the 14a `baseline` rows (fresh input = `inputUncached + cacheWrite`; Codex and Grok report no cache writes):
+
+| Agent | Cell | Verdict | Output (median) | Fresh input (median) | Successes |
+| --- | --- | --- | --- | --- | --- |
+| Claude | small-change catalog | win (output) | 655 → 490, −25% | 7159 → 7213, +1% | 3/3 vs 3/3 |
+| Claude | small-change obchod | no clear win | 903 → 881, −2% | 7589 → 7203, −5% | 3/3 vs 3/3 |
+| Claude | small-change changelog | loss (output and fresh input) | 346 → 670, +94% | 6591 → 7447, +13% | 3/3 vs 3/3 |
+| Claude | fix-comment | no clear win | 992 → 743, −25% | 7921 → 21763, +175% | 3/3 vs 3/3 |
+| Grok | small-change catalog | win (output) | 1483 → 1074, −28% | 24048 → 22871, −5% | 3/3 vs 3/3 |
+| Grok | small-change obchod | no clear win | 1214 → 1120, −8% | 45773 → 73117, +60% | 3/3 vs 3/3 |
+| Grok | small-change changelog | no clear win | 916 → 1336, +46% | 30805 → 30636, −1% | 3/3 vs 3/3 |
+| Grok | fix-comment | no clear win | 1580 → 1186, −25% | 32694 → 59281, +81% | 3/3 vs 3/3 |
+| Codex | small-change catalog | no clear win | 503 → 416, −17% | 33269 → 22364, −33% | 2/2 vs 2/2 |
+| Codex | small-change obchod | no clear win | 379 → 391, +3% | 29786 → 28974, −3% | 2/2 vs 2/2 |
+
+Checks: every check passed in every run, `noNativeWriteCalls` and `metaMatchesHtml` included; no native-write suspect, no contamination, no Vibeboard tool error, no `update_artboard` call in any run (so no suspect `update_artboard` after a native read). Grok made a `Notion__notion-get-context` call in `small-change:catalog` run 2 and `obchod` run 2: the account-synced server § CLI facts records, not marked.
+
+`toolResultChars` fell where the agent stopped reading the frame through the tools: Codex catalog 106716 → 1895 and obchod 35648 → 1893 median, Grok changelog 32440 → 10275, obchod 53688 → 10164, fix-comment 34701 → 31948. That metric counts Vibeboard tool results only, so it overstates the saving: the native reads that replaced them are not in it (Claude's whole `Read` of `landing.html` in `fix-comment` returned 33,606 characters; Grok `fix-comment` run 1's 34,599). § 14b follow-up adds `nativeResultChars`.
+
+Transcript notes (by hand, no harness metric):
+
+- **Native reads.** Every run of every agent read the artboard natively, at the exact `path`, never by glob over `.vibeboard/`. Claude Code: `Grep` on the frame file in every small change (changelog with a second `.{0,80}…` context pattern, which keeps the match short of its 2,000-character line cut), `Read` of `landing.html` in each `fix-comment`. Grok Build: its `grep` tool on the frame file in every run, plus `readToolCall` of `landing.html` in `fix-comment` and, in `changelog` run 2, an `Execute` `host.read` of `changelog.html` (a read; `noNativeWriteCalls` passed). One Grok `changelog` grep was rooted at the workspace folder with a `**/*` glob, not at the frame file. No agent called `read_artboard`.
+- **Codex on the large and non-ASCII frames.** Codex never read either file whole: one `rg -n -C 2 'Walnut desk lamp'` on `catalog.html` (90 KB; 387 characters back) and one `rg -n -F 'Doprava zdarma nad 1 500 Kč'` on `obchod.html` (104 characters back, the Czech text matched exactly), so nothing arrived cut. Its fresh input fell (catalog −33% median) but the two-run ranges overlap, so the threshold does not count it.
+- **`baseHash`.** 28 `edit_artboard` calls, one per run: 18 omitted `baseHash` (Claude 12 of 12; Grok 6 of 12: `fix-comment` runs 1-3, `changelog` run 1, `obchod` runs 1 and 3) and 10 sent it (Codex 4 of 4 and Grok 6 of 12, from `list_artboards`). None conflicted.
+- **Why Claude's `changelog` lost and `fix-comment` fresh input rose.** `changelog`: each run spent a second `Grep` (the context pattern) where the baseline read one tool result, so output doubled on a cell that was already the cheapest. `fix-comment`: `cacheWrite` went from about 6.7k to 20.6k in all three runs, the whole `landing.html` read into context plus the longer skill; output fell 25%. The ranges overlap on the metric that improved, so neither is a win.
+
+### 14b follow-up
+
+2026-12-10, after an analysis of § 14b rerun (Bombic chose the fixes): the skill now says to edit at once when the request quotes the exact text, otherwise to search the file with context and not read it whole, and not to re-read after `changed: true` (comment step 5 searches for the comment's `text` or `selector`); `list_artboards` returns one `artboardsDir` instead of a `path` per entry; records gain `nativeResultChars`. Label `run`, benchmark version 2, `baseline` arm, `small-change:changelog` and `fix-comment`, Claude Code (`claude-sonnet-5-5`, high) and Grok Build (`grok-4.6`, high), 3 runs each. Commit `e57f308` plus the uncommitted tree (`dirty`; mcp `3f841c0f7910`, skill `056f8ae2342e`). Session 2026-12-10T10-46-21.391Z; all 12 runs have a record, every check passed, no native-write suspect, no contamination.
+
+| Group (commit, mcp, skill, model, effort, arm, agent, flow, variant) | Runs | Successes | Contaminated | inputUncached | cacheRead | cacheWrite | output | turns | vibeboardCalls | htmlCharsPosted | toolResultChars | nativeResultChars | wallMs | First run (input / output) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| e57f308, 3f841c0f7910, 056f8ae2342e, claude-sonnet-5-5, high, baseline, claude, fix-comment, - | 3 | 3 | 0 | 1198 (1198-1198) | 105485 (105429-105513) | 6378 (6349-6402) | 675 (661-686) | 6 (6-6) | 4 (4-4) | 119 (119-119) | 2256 (2248-2256) | 235 (235-235) | 7758 (7727-7762) | 1198 / 686 |
+| e57f308, 3f841c0f7910, 056f8ae2342e, claude-sonnet-5-5, high, baseline, claude, small-change, changelog | 3 | 3 | 0 | 1217 (1217-1217) | 49430 (36081-49435) | 5449 (5448-18689) | 239 (239-240) | 3 (3-3) | 2 (2-2) | 60 (60-60) | 1485 (1485-1485) | 0 (0-0) | 3727 (3701-4019) | 1217 / 240 |
+| e57f308, 3f841c0f7910, 056f8ae2342e, grok-4.6, high, baseline, grok, fix-comment, - | 3 | 3 | 0 | 27147 (26447-30516) | 194048 (161280-197888) | 0 (0-0) | 1160 (1125-1247) | n/a | 6 (6-7) | 119 (119-119) | 12089 (12088-32332) | 18279 (10902-21735) | 28988 (23294-49182) | 30516 / 1125 |
+| e57f308, 3f841c0f7910, 056f8ae2342e, grok-4.6, high, baseline, grok, small-change, changelog | 3 | 3 | 0 | 50071 (27852-64297) | 144128 (91136-179456) | 0 (0-0) | 1033 (433-1090) | n/a | 3 (2-3) | 60 (60-60) | 1590 (1485-30215) | 13779 (7238-18420) | 25023 (20512-27474) | 27852 / 433 |
+
+Against the 14a baseline (§ Win threshold), with § 14b rerun's medians for reference:
+
+| Agent | Cell | Verdict vs 14a | Output: 14a → 14b → now | Fresh input: 14a → 14b → now | Total input (uncached + cache), median |
+| --- | --- | --- | --- | --- | --- |
+| Claude | fix-comment | win (output and fresh input) | 992 → 743 → 675, −32% | 7921 → 21763 → 7576, −4% | 110k → 155k → 113k |
+| Claude | small-change changelog | no clear win | 346 → 670 → 239, −31% (ranges apart; fresh median 75 above the baseline's highest) | 6591 → 7447 → 6666, +1% | 54k → 95k → 56k |
+| Grok | fix-comment | win (output and fresh input) | 1580 → 1186 → 1160, −27% | 32694 → 59281 → 27147, −17% | 245k → 263k → 220k |
+| Grok | small-change changelog | no clear win | 916 → 1336 → 1033, +13% | 30805 → 30636 → 50071, +63% (27.9k–64.3k: cache luck, § 14b rerun analysis) | 169k → 281k → 208k |
+
+What changed in the transcripts: Claude `fix-comment` now runs one `Grep` of the comment's text (235 characters back, `nativeResultChars`) instead of a whole `Read` of `landing.html` (33,606), and `changelog` edits straight after `list_artboards` with no read at all, as 14a did. Grok `fix-comment` greps once or twice; Grok `changelog` run 1 edited with no read, runs 2 and 3 still searched 4 to 5 times (with a whole-guide or Notion call), so that cell stays noisy. Claude's `changelog` fresh input sits about 75 tokens over the baseline: the instructions are about 2.4k characters longer than 14a's (14b and 14c), paid once per run.
 
 ## Findings
 

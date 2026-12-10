@@ -189,7 +189,12 @@ test('create_page, list_pages and open_page success shapes', async () => {
 				artboardId: 'artboard',
 				generation: 1,
 				hash: hashHtml(DEFAULT_ARTBOARD_HTML),
+				path: join(root, ...artboardHtmlPathSegments('page-2', 'artboard')),
 			},
+		);
+		assert.equal(
+			await readFile(join(root, ...artboardHtmlPathSegments('page-2', 'artboard')), 'utf8'),
+			DEFAULT_ARTBOARD_HTML,
 		);
 		const listed = assertSuccess(await callTool(client, LIST_PAGES_TOOL));
 		assert.equal(listed.openPageId, 'page-2');

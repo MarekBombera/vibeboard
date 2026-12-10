@@ -16,6 +16,7 @@ import {
 	FRAME_GAP,
 	ROW_GAP,
 	UNMEASURED_FRAME_HEIGHT,
+	artboardHtmlPathSegments,
 	artboardsDirSegments,
 	canvasPathSegments,
 	frameHeightsPathSegments,
@@ -415,6 +416,8 @@ test('set_artboard on a corrupt canvas.json creates the artboard and returns pla
 		assert.equal('frame' in body, false);
 		const placementError = body.placementError as { code: string; message: string };
 		assert.equal(placementError.code, 'CORRUPT_CANVAS');
+		// D1: the artboard exists, so path names it.
+		assert.equal(body.path, join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'new')));
 		assert.match(
 			placementError.message,
 			/ The artboard was created but not placed: tell the user canvas\.json needs repair\.$/,

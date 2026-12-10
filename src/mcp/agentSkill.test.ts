@@ -166,7 +166,9 @@ test('the skill and docs/limits.md state the read cap and the read_artboard slic
 	assert.ok(readBullet?.includes('offset') && readBullet.includes('limit'), 'read_artboard bullet');
 	assertStatesReadCap(readBullet, 'the read_artboard bullet');
 	assertStatesReadCap(
-		lines.find((line) => line.startsWith('1. `read_artboard(')),
+		lines.find(
+			(line) => line.startsWith('1. ') && line.includes('`read_artboard({ artboardId, offset'),
+		),
 		'Edit an artboard step 1',
 	);
 	assertStatesReadCap(

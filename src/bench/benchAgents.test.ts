@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'vite-plus/test';
 
-import { readAgentInstructions } from '../mcp/agentInstructions';
-import { BENCH_NATIVE_READ_EDITS, benchArmSetup, benchParseEvents } from './benchAgents';
-import { BENCH_REPO_ROOT } from './benchFlows';
+import { benchParseEvents } from './benchAgents';
 
 // Event lines copied from the Step 2 probe output (benchmark.md § CLI facts), trimmed to the
 // fields the parsers read. The workspace path is shortened to /ws; the native-write lines point
@@ -63,6 +58,7 @@ test('claude: tokens from modelUsage summed, a coded error, a suspect write, a p
 						content:
 							'{"code":"ARTBOARD_NOT_FOUND","message":"Artboard \\"nope\\" not found.","artboardId":"nope"}',
 					},
+					{ type: 'tool_result', tool_use_id: 't2', content: '<p>catalog</p>' },
 				],
 			},
 		}),
@@ -104,6 +100,7 @@ test('claude: tokens from modelUsage summed, a coded error, a suspect write, a p
 	]);
 	assert.deepEqual(parsed.contamination, []);
 	assert.ok((parsed.toolResultChars ?? 0) > 0);
+	assert.ok((parsed.nativeResultChars ?? 0) > 0, 'the Read result counts as native');
 });
 
 test('claude: a user skill or a second server in init marks contamination', () => {
@@ -340,35 +337,6 @@ test('grok: Execute writing under .vibeboard/ and Delete of a frame are suspects
 		"Execute await host.write('.vibeboard/pages/page-1/artboards/a.html', 'x');",
 		'Delete /ws/.vibeboard/pages/page-1/artboards/a.html',
 	]);
-});
-
-test('native-read edits apply to the shipped skill and land inside the first 4,096 characters', () => {
-	const tmpDir = mkdtempSync(join(tmpdir(), 'vibeboard-bench-arm-'));
-	try {
-		// Verify runs the tests before vp pack: a stand-in repo root with the shipped skill and a stub bundle.
-		const repoRoot = join(tmpDir, 'repo');
-		mkdirSync(join(repoRoot, 'dist'), { recursive: true });
-		mkdirSync(join(repoRoot, 'skills', 'vibeboard'), { recursive: true });
-		writeFileSync(join(repoRoot, 'dist', 'mcp.js'), '// stub');
-		copyFileSync(
-			join(BENCH_REPO_ROOT, 'skills', 'vibeboard', 'SKILL.md'),
-			join(repoRoot, 'skills', 'vibeboard', 'SKILL.md'),
-		);
-		const setup = benchArmSetup({ arm: 'native-read', repoRoot, tmpDir });
-		const instructions = readAgentInstructions(join(tmpDir, 'ext')) ?? '';
-		for (const { replace } of BENCH_NATIVE_READ_EDITS) {
-			assert.equal(instructions.split(replace).length, 2, replace.slice(0, 40));
-		}
-		for (const { replace } of BENCH_NATIVE_READ_EDITS.slice(0, 2)) {
-			assert.ok(instructions.indexOf(replace) + replace.length <= 4_096);
-		}
-		assert.equal(readFileSync(setup.mcpPath, 'utf8'), '// stub');
-		const baseline = benchArmSetup({ arm: 'baseline', repoRoot, tmpDir });
-		assert.equal(baseline.mcpSha256, setup.mcpSha256);
-		assert.notEqual(baseline.skillSha256, setup.skillSha256);
-	} finally {
-		rmSync(tmpDir, { recursive: true, force: true });
-	}
 });
 
 test('shell suspects: quoted tags and /dev/null are reads; perl -pi and sed -E -i are writes', () => {

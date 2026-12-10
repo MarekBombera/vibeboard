@@ -6,6 +6,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+- Native reads: tool results carry the artboard file's absolute `path`, and agents read and search that file with their own tools instead of paying for the whole document through `read_artboard` (still the fallback when a reader cuts long lines). `edit_artboard`'s `baseHash` is optional: without it the edits apply to the bytes on disk now, and a write that lands meanwhile is a `conflict`, never lost. Writes stay on the tools.
 - Design skills: the sidebar's **Design skills** card and **Vibeboard: Design Skills** list Impeccable (Paul Bakaus, Apache-2.0), Frontend Design (Anthropic, Apache-2.0) and Web Design Guidelines (Vercel, MIT), each with its creators, maintainers, license and GitHub link. **Install** types the skill's own install command into a terminal for you to review and run; Vibeboard never downloads or bundles a skill.
 - Drag to reorder: in Edit mode, drag the selected element among its siblings; a line shows where it lands, release moves it, Undo puts it back. It is refused, pointing at **Move earlier** / **Move later**, where the page's CSS decouples the visual order from the file's.
 - Move element: in Edit mode, Alt+↑ / Alt+↓ (in the frame or on its title) or the Inspector's **Move earlier** / **Move later** swaps the selected element with the element next to it in the same parent. It stays selected, so you can press again; Undo puts it back.

@@ -273,10 +273,19 @@ test('happy paths: list, get, stale after update, resolve', async () => {
 		);
 		assert.equal(resolved.status, 'resolved');
 		assert.deepEqual(resolved.page, PAGE_ONE);
+		// D1 (14b): get_comment's path is the one workspace path a result carries on purpose.
+		const heroPath = join(workspaceRoot, ...artboardHtmlPathSegments('page-1', 'hero'));
+		const { path: gotPath, ...gotRest } = got;
+		const { path: stalePath, ...staleRest } = stale;
+		assert.equal(gotPath, heroPath);
+		assert.equal(stalePath, heroPath);
+		assert.equal(await readFile(heroPath, 'utf8'), HERO_HTML.replace('Hello', 'Hi'));
 		assertNoLeak(listed, workspaceRoot);
-		assertNoLeak(got, workspaceRoot);
-		assertNoLeak(stale, workspaceRoot);
+		assertNoLeak(gotRest, workspaceRoot);
+		assertNoLeak(staleRest, workspaceRoot);
 		assertNoLeak(resolved, workspaceRoot);
+		assert.equal('path' in listed, false);
+		assert.equal('path' in resolved, false);
 	});
 });
 
@@ -504,6 +513,7 @@ test('get_comment and resolve_comment act on the page holding a comment missing 
 		const got = assertSuccess(await callTool(client, GET_COMMENT_TOOL, { id: commentId }));
 		assert.equal(got.id, commentId);
 		assert.deepEqual(got.page, { id: 'page-2', title: 'Page 2' });
+		assert.equal(got.path, join(workspaceRoot, ...artboardHtmlPathSegments('page-2', 'hero')));
 		const resolved = assertSuccess(
 			await callTool(client, RESOLVE_COMMENT_TOOL, { id: commentId, note: 'done' }),
 		);

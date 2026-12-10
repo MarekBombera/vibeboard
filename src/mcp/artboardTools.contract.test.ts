@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, parse } from 'node:path';
+import { isAbsolute, join, parse } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import { hashHtml } from '../disk/hash';
@@ -1053,6 +1053,7 @@ test('edit_artboard splices one value into a big artboard and returns generation
 			generation: Number(created.generation) + 1,
 			hash: hashHtml(onDisk),
 			changed: true,
+			path: pageOneHtmlPath(workspaceRoot, 'big'),
 			page: PAGE_ONE,
 		});
 	});
@@ -1065,13 +1066,17 @@ test('edit_artboard: a stale base is conflict, an ambiguous find writes nothing,
 		const html = '<p>a</p><p>a</p><i>b</i>';
 		const created = assertToolSuccess(await seedArtboard(client, 'hero', html));
 		const htmlPath = pageOneHtmlPath(workspaceRoot, 'hero');
-		requireErrorCode(
+		const conflict = requireErrorCode(
 			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
 				artboardId: 'hero',
 				baseHash: hashHtml('<p>older</p>'),
 				edits: [{ find: '<i>b</i>', replace: '' }],
 			}),
 			'conflict',
+		);
+		assert.equal(
+			conflict.message,
+			'Artboard "hero" changed since your base or while this edit ran. Read it again (read_artboard; for edit_artboard also the file at path), then redo your change against the new version.',
 		);
 		const ambiguous = requireErrorCode(
 			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
@@ -1338,5 +1343,151 @@ test('set_artboard from in a fresh folder creates no .vibeboard', async () => {
 			);
 		}
 		assert.deepEqual(await readdir(workspaceRoot), []);
+	});
+});
+
+test('D1: every listed result carries the absolute path of the file it wrote or read', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		const pathOf = (pageId: string, id: string): string =>
+			join(workspaceRoot, VIBEBOARD_DIR, 'pages', pageId, 'artboards', `${id}.html`);
+		const assertPath = async (
+			body: Record<string, unknown>,
+			expected: string,
+			html?: string,
+		): Promise<void> => {
+			assert.equal(typeof body.path, 'string');
+			assert.ok(isAbsolute(body.path as string));
+			assert.equal(body.path, expected);
+			if (html !== undefined) {
+				assert.equal(await readFile(expected, 'utf8'), html);
+			}
+		};
+		const heroPath = pathOf('page-1', 'hero');
+		// read_artboard without artboardId: the active artboard's path.
+		const whole = assertToolSuccess(await callArtboardTool(client, READ_ARTBOARD_TOOL));
+		assert.equal(whole.artboardId, 'hero');
+		await assertPath(whole, heroPath, whole.html as string);
+		const updated = assertToolSuccess(
+			await callArtboardTool(client, UPDATE_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				html: '<p>two</p>',
+				baseHash: whole.hash,
+			}),
+		);
+		await assertPath(updated, heroPath, '<p>two</p>');
+		const edited = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: updated.hash,
+				edits: [{ find: 'two', replace: 'three' }],
+			}),
+		);
+		await assertPath(edited, heroPath, '<p>three</p>');
+		const same = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: edited.hash,
+				edits: [{ find: 'three', replace: 'three' }],
+			}),
+		);
+		assert.equal(same.changed, false);
+		await assertPath(same, heroPath, '<p>three</p>');
+		const slice = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'hero', limit: 3 }),
+		);
+		await assertPath(slice, heroPath);
+		// A page that is not open: that page's file.
+		const big = `<p>${'x'.repeat(MAX_READ_UNITS)}</p>`;
+		const created = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'big',
+				html: big,
+				pageId: 'page-2',
+			}),
+		);
+		await assertPath(created, pathOf('page-2', 'big'), big);
+		const tooLarge = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'big', pageId: 'page-2' }),
+		);
+		assert.equal(tooLarge.tooLarge, true);
+		await assertPath(tooLarge, pathOf('page-2', 'big'));
+		assert.equal((await readFile(tooLarge.path as string, 'utf8')).length, tooLarge.size);
+		// An empty page: the list stays as it was.
+		const empty = assertToolSuccess(
+			await callArtboardTool(client, LIST_ARTBOARDS_TOOL, { pageId: 'page-3' }),
+		);
+		assert.deepEqual(empty.artboards, []);
+		// A copy names the new artboard on the target page, never the source.
+		const copy = assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'big-copy',
+				from: 'big',
+				fromPageId: 'page-2',
+				pageId: 'page-3',
+			}),
+		);
+		await assertPath(copy, pathOf('page-3', 'big-copy'), big);
+		// list_artboards: one artboardsDir, no path per entry; <artboardsDir>/<id>.html is the file.
+		const listed = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
+		const entries = listed.artboards as Record<string, unknown>[];
+		assert.ok(entries.length > 0);
+		assert.equal(
+			listed.artboardsDir,
+			join(workspaceRoot, VIBEBOARD_DIR, 'pages', 'page-1', 'artboards'),
+		);
+		for (const entry of entries) {
+			assert.equal('path' in entry, false);
+			await readFile(join(listed.artboardsDir, `${entry.artboardId as string}.html`), 'utf8');
+		}
+		assert.ok((listed.frames as Record<string, unknown>[]).every((frame) => !('path' in frame)));
+		assert.equal('path' in listed, false);
+	});
+});
+
+test('edit_artboard without baseHash edits the bytes on disk and returns path; a malformed one is refused', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', '<p>a</p>');
+		const malformed = requireErrorCode(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				baseHash: 'sha256:xyz',
+				edits: [{ find: 'a', replace: 'b' }],
+			}),
+			'INVALID_ARGS',
+		);
+		assert.equal(
+			malformed.message,
+			'baseHash must be sha256: plus 64 hex characters. Fix args and retry.',
+		);
+		const body = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				edits: [{ find: 'a', replace: 'b' }],
+			}),
+		);
+		const htmlPath = pageOneHtmlPath(workspaceRoot, 'hero');
+		assert.equal(await readFile(htmlPath, 'utf8'), '<p>b</p>');
+		assert.equal(body.path, htmlPath);
+		assert.equal(body.hash, hashHtml('<p>b</p>'));
+		assert.equal(body.changed, true);
+	});
+});
+
+test('read_artboard with a case-variant id is ARTBOARD_NOT_FOUND, never a path to a missing name', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', '<p>a</p>');
+		// Without meta the case variant used to read hero.html and name HERO.html in path.
+		await rm(join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero')));
+		requireErrorCode(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'HERO' }),
+			'ARTBOARD_NOT_FOUND',
+		);
 	});
 });
