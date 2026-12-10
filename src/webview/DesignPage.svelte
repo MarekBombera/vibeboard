@@ -444,6 +444,7 @@
 			frameLabel={pick === undefined ? '' : frameLabel(canvas.frames, pick.frameId)}
 			drafts={edit.drafts}
 			drafted={edit.drafted}
+			recentColors={edit.recentColors}
 			requestError={edit.requestError}
 			fieldError={edit.fieldError}
 			onParent={() => picker.stepPick('cd:pick-parent')}
@@ -451,6 +452,7 @@
 			onFieldFocus={edit.handleFieldFocus}
 			onFieldInput={edit.handleFieldInput}
 			onFieldCommit={edit.handleFieldCommit}
+			onFieldRevert={edit.revertField}
 			onStyleChanges={edit.handleStyleChanges}
 			history={edit.history}
 			announcement={edit.announcement}

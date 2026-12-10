@@ -32,6 +32,8 @@
 		drafts: Partial<Record<EditField, EditDraft>>;
 		// The style fields with an open draft for this pick; they stay rendered (D8).
 		drafted: ReadonlySet<StyleField>;
+		// Newest first, for every colour field's picker.
+		recentColors: readonly string[];
 		// The last save's refusal or "Not saved" copy; shown in every view.
 		requestError: string | undefined;
 		fieldError: (field: EditField) => string | undefined;
@@ -41,6 +43,8 @@
 		onFieldFocus: () => void;
 		onFieldInput: (field: EditField, value: string) => void;
 		onFieldCommit: (field: EditField) => void;
+		// Ends a field's open draft unsaved and reverts its preview.
+		onFieldRevert: (field: EditField) => void;
 		// A choice, Reset or Add border: one save; true when it was enqueued.
 		onStyleChanges: (changes: readonly StyleChange[], announcement?: string) => boolean;
 		// The frame Undo / Redo act on; undefined disables both.
@@ -65,6 +69,7 @@
 		frameLabel,
 		drafts,
 		drafted,
+		recentColors,
 		requestError,
 		fieldError,
 		onParent,
@@ -72,6 +77,7 @@
 		onFieldFocus,
 		onFieldInput,
 		onFieldCommit,
+		onFieldRevert,
 		onStyleChanges,
 		history,
 		announcement,
@@ -87,6 +93,10 @@
 	const fieldId = $props.id();
 
 	const view = $derived(inspectorView(pick, drafted));
+	// The picked element, for the colour pickers: a new one closes an open picker.
+	const pickKey = $derived(
+		pick === undefined ? '' : `${pick.frameId}:${pick.edit?.sourceNumber ?? ''}`,
+	);
 	// The header's context line; an empty view has none.
 	const targetName = $derived(view.kind === 'empty' ? undefined : view.target);
 
@@ -366,6 +376,14 @@
 								{:else}
 									{const error = $derived(fieldError(field.field))}
 									{#if field.control === 'color'}
+										{const painted = $derived(
+											swatchValue({
+												draft: drafts[field.field],
+												pick,
+												swatch: field.swatch,
+												none: field.none,
+											}),
+										)}
 										<Field
 											{...entryProps(field.field, error)}
 											control="color"
@@ -375,9 +393,12 @@
 											wide={field.wide}
 											value={shown(field.field, field.value)}
 											placeholder={field.placeholder}
-											swatch={swatchValue({ draft: drafts[field.field], pick, swatch: field.swatch })}
-											none={field.none}
+											swatch={painted.swatch}
+											none={painted.none}
 											pickerName={field.pickerName}
+											{recentColors}
+											{pickKey}
+											onrevert={() => onFieldRevert(field.field)}
 										/>
 									{:else}
 										<Field

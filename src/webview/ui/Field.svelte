@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 
+	import ColorPicker from './ColorPicker.svelte';
 	import Icon from './Icon.svelte';
 	import type { IconName } from './icons';
 	import { ignoreKeyRepeat } from './keyRepeat';
@@ -12,7 +13,7 @@
 		invalid: boolean;
 		describedBy: string | undefined;
 		oninput: (value: string) => void;
-		// Enter (Shift+Enter too, never while an IME composes) or blur; the swatch commits on change.
+		// Enter (Shift+Enter too, never while an IME composes) or blur; the picker commits on close.
 		oncommit: () => void;
 	};
 
@@ -47,10 +48,15 @@
 				TextEntry & {
 					control: 'color';
 					placeholder: string;
-					// Always #rrggbb: the native colour input has no other value.
+					// A CSS colour to paint, or empty.
 					swatch: string;
 					none: boolean;
 					pickerName: string;
+					recentColors: readonly string[];
+					// The picked element: a new one closes the picker.
+					pickKey: string;
+					// Undo / redo in the picker: end the draft unsaved.
+					onrevert: () => void;
 				})
 		| (Labelled & {
 				control: 'select';
@@ -263,17 +269,17 @@
 				onblur={(event) => restoreOnBlur(event.currentTarget)}
 			/>
 			{#if props.control === 'color'}
-				<!-- The native picker: input previews into the same draft, change (release) commits; no
-				     blur commit, opening the picker may blur it.
-				     ponytail: the picker has no alpha, so a #rrggbbaa draft drops it. Upgrade: an alpha
-				     control. -->
-				<input
-					class={['swatch', { none: props.none }]}
-					type="color"
-					value={props.swatch}
-					aria-label={props.pickerName}
-					oninput={(event) => props.oninput(event.currentTarget.value)}
-					onchange={props.oncommit}
+				<ColorPicker
+					id={props.id}
+					swatch={props.swatch}
+					none={props.none}
+					value={props.value}
+					pickerName={props.pickerName}
+					recentColors={props.recentColors}
+					pickKey={props.pickKey}
+					oninput={props.oninput}
+					oncommit={props.oncommit}
+					onrevert={props.onrevert}
 				/>
 			{/if}
 		{/if}
@@ -319,8 +325,11 @@
 	.invalid:hover {
 		border-color: var(--cd-error);
 	}
-	/* One ring at a time: a focused swatch or segment button draws its own. */
-	.field:not(.control-segments):focus-within:not(:has(.swatch:focus-visible)) {
+	/* One ring at a time: a focused swatch or segment button draws its own, and focus inside the
+	   colour picker (a DOM child in the top layer) is not the field's. */
+	.field:not(.control-segments):focus-within:not(
+			:has(:global([data-cd-color-swatch]:focus-visible), :global([data-cd-color-picker]:focus-within))
+		) {
 		outline: 1px solid var(--cd-focus);
 		outline-offset: -1px;
 	}
@@ -454,40 +463,5 @@
 	}
 	.glyph-S {
 		text-decoration: line-through;
-	}
-	/* The swatch is the native colour input: keyboard, picker and eyedropper for free. */
-	.field input.swatch {
-		flex: none;
-		width: var(--cd-swatch);
-		height: var(--cd-swatch);
-		margin-inline-start: var(--cd-space-2);
-		border-radius: var(--cd-kbd-radius);
-		overflow: hidden;
-		appearance: none;
-		cursor: pointer;
-	}
-	.swatch::-webkit-color-swatch-wrapper {
-		padding: 0;
-	}
-	.swatch::-webkit-color-swatch {
-		border: 0;
-		border-radius: var(--cd-kbd-radius);
-		/* Drawn over the colour, so a swatch the colour of the field still has a shape. */
-		box-shadow: inset 0 0 0 1px var(--cd-frame-edge);
-	}
-	.field input.swatch:focus-visible {
-		outline: var(--cd-focus-ring);
-		outline-offset: 1px;
-	}
-	/* No colour: an empty well with a slash in the secondary text colour, not the error red. The
-	   browser paints the swatch colour inline, so only !important covers it. */
-	.swatch.none::-webkit-color-swatch {
-		background: linear-gradient(
-			to top right,
-			transparent calc(50% - 0.5px),
-			var(--cd-fg-2) calc(50% - 0.5px),
-			var(--cd-fg-2) calc(50% + 0.5px),
-			transparent calc(50% + 0.5px)
-		) !important;
 	}
 </style>

@@ -17,9 +17,6 @@ type InspectorView =
 	| { kind: 'not-editable'; reason: Exclude<Editability, 'editable'>; target: string }
 	| EditableView;
 
-// Shown when the computed colour gives no hex (the native colour input needs one).
-const FALLBACK_HEX = '#000000';
-
 export const editability = (edit: PickEditFields): Editability => {
 	if (edit.sourceNumber === null) {
 		return 'no-number';
@@ -42,8 +39,7 @@ export const inlineValue = (style: string | null, property: string): string => {
 // Chromium's computed colour serialization only: `rgb(r, g, b)` or `rgba(r, g, b, a)`.
 const COMPUTED_RGB = /^rgba?\((\d{1,3}), (\d{1,3}), (\d{1,3})(?:, ([0-9.]+))?\)$/;
 
-// ponytail: a computed colour in a modern colour space (oklch(), color()) has no hex here and the
-// swatch falls back to black; upgrade: a canvas-based normalizer in the chrome.
+// The text only: the swatch paints the computed string itself, whatever its colour space.
 const toHexColor = (value: string): string | undefined => {
 	const match = COMPUTED_RGB.exec(value);
 	if (match === null) {
@@ -56,23 +52,23 @@ const toHexColor = (value: string): string | undefined => {
 	return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 };
 
-// What a colour field shows for a computed colour: the text (placeholder), the native swatch's
-// #rrggbb, and whether it is no colour at all.
+// What a colour field shows for a computed colour: the text (placeholder), the CSS colour the
+// swatch paints, and whether it is no colour at all.
 const colorDisplay = (
 	computed: string | undefined,
 ): { text: string; swatch: string; none: boolean } => {
 	if (computed === undefined) {
-		return { text: '', swatch: FALLBACK_HEX, none: false };
+		return { text: '', swatch: '', none: false };
 	}
 	const hex = toHexColor(computed);
 	if (hex === undefined) {
-		return { text: computed, swatch: FALLBACK_HEX, none: false };
+		return { text: computed, swatch: computed, none: false };
 	}
 	const alpha = Number(COMPUTED_RGB.exec(computed)?.[4] ?? '1');
 	if (alpha === 0) {
-		return { text: 'None', swatch: FALLBACK_HEX, none: true };
+		return { text: 'None', swatch: '', none: true };
 	}
-	return { text: alpha >= 1 ? hex : computed, swatch: hex, none: false };
+	return { text: alpha >= 1 ? hex : computed, swatch: computed, none: false };
 };
 
 type Selection = 'text' | 'mixed' | 'container' | 'no-text';
@@ -111,6 +107,7 @@ export type FieldView =
 			control: 'color';
 			value: string;
 			placeholder: string;
+			// A CSS colour to paint, or empty.
 			swatch: string;
 			none: boolean;
 			pickerName: string;

@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-10, themed colour picker: chrome only. The inspector's colour fields open `ColorPicker` (a `popover`, drawn in the panel theme) instead of the native input; it previews through the shipped `cd:edit-apply` path (at most one per animation frame while dragging) and saves once per open through the shipped `artboard:edit` (Edit fields + save (9e) updated: the picker closing commits). Recent colours live in webview state (`recentColors`). No message, MCP, disk, lock or CSP change.
+
 **Last verified against code:** 2026-12-10, 14e slimmer surface: MCP `list_artboards` returns one `frames` list plus `openPageId` and `pages` (`list_pages` removed; disk `listPages` stays for host and sidebar); `export_artboard` returns the last export (`reused: true`, nothing written) while its leaf holds byte for byte what `buildLeafFiles` would write now, else writes as before (`handoff_status` removed); `viewport` leaves tool args and results (disk meta keeps it). No message, panel, CSP, lock or disk-schema change.
 
 **Last verified against code:** 2026-12-10, 14d2c guide sections and shorter descriptions: no cross-process or disk flow changed. MCP `get_guide` takes sections `edit` and `comments` (`### ` subsections of Workflows; `guideSection` ends a section at the next heading of its level or higher), the shipped skill ends with `End of guide.`, and `resolve_comment`'s result is only `id`, `status` and `page` (disk `resolveComment` unchanged).
@@ -873,7 +875,7 @@ sequenceDiagram
   U->>C: focus any inspector control (.body focusin → handleFieldFocus, 9i)
   C->>F: cd:pick-refresh
   F->>C: cd:pick {..., edit, repost: true} (describeContent, selector reused, sequence kept)
-  U->>C: first input in a text box or swatch
+  U->>C: first input in a text box or the colour picker
   opt the element has other open drafts (9i)
     C->>C: #endOtherDrafts: a valid one saves first (enqueueEdit, as below), any other ends silently
     C->>F: cd:edit-apply {baseline} (only a silently ended draft that previewed)
@@ -882,7 +884,7 @@ sequenceDiagram
   C->>F: cd:edit-apply {sourceNumber, text | style} (draftPreview: previewText / setStyleProperty)
   F->>F: Edit mode, exactly one [data-cd-src=N]: textContent (plain only) or setAttribute style
   F->>C: cd:pick (rAF re-post, refreshed edit, repost: true)
-  U->>C: Enter / blur (text box), change (swatch), or a new pick of another element
+  U->>C: Enter / blur (text box), the colour picker closing (once per open), or a new pick of another element
   alt unchanged
     C->>F: cd:edit-apply {baseline} (only if a preview was sent)
   else invalid (applyStyleChanges refusal, over-cap style, control characters)

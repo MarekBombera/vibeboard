@@ -8,6 +8,7 @@ import {
 	parseSavedCommentUi,
 	parseSavedFrameHeights,
 	parseSavedPanelWidths,
+	parseSavedRecentColors,
 	parseSavedSeenPages,
 	parseSavedStageView,
 } from './savedState';
@@ -369,4 +370,18 @@ test('saved panel widths: each field an integer within its limits, else its defa
 	for (const state of [undefined, null, 'x', {}, { panelWidths: null }, { panelWidths: [500] }]) {
 		assert.deepEqual(parseSavedPanelWidths(state), { comments: 320, inspector: 296 });
 	}
+});
+
+test('parseSavedRecentColors: a canonical list, else []', () => {
+	const list = ['#ff0000', '#11223380'];
+	assert.deepEqual(parseSavedRecentColors({ recentColors: list }), list);
+	assert.deepEqual(
+		parseSavedRecentColors({ recentColors: Array.from({ length: 9 }, () => '#000000') }),
+		[],
+	);
+	assert.deepEqual(parseSavedRecentColors({ recentColors: ['#ABC'] }), []);
+	assert.deepEqual(parseSavedRecentColors({ recentColors: ['#ff0000', 5] }), []);
+	assert.deepEqual(parseSavedRecentColors({ recentColors: '#ff0000' }), []);
+	assert.deepEqual(parseSavedRecentColors({}), []);
+	assert.deepEqual(parseSavedRecentColors(undefined), []);
 });

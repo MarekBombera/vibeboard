@@ -154,6 +154,33 @@ body {
 	--cd-dot-size: 6px;
 	--cd-widget-w: 340px;
 	--cd-widget-max-h: 440px;
+	/* The inspector's colour picker: its width, the saturation / brightness square's height, the
+	   hue and opacity tracks, and a control thumb. */
+	--cd-picker-width: 224px;
+	--cd-picker-area-height: 144px;
+	--cd-picker-track-height: 12px;
+	--cd-picker-thumb: 14px;
+	/* Behind a translucent colour (swatches, the opacity track): the same in both themes, since it
+	   stands for "see-through", not for the panel. */
+	--cd-checker-a: #ffffff;
+	--cd-checker-b: #cccccc;
+	--cd-checker: repeating-conic-gradient(var(--cd-checker-b) 0 25%, var(--cd-checker-a) 0 50%);
+	--cd-checker-size: 6px;
+	/* The picker's fixed colour ramps: they describe colour itself, not the theme. */
+	--cd-picker-hue: linear-gradient(
+		to right,
+		#ff0000 0%,
+		#ffff00 16.67%,
+		#00ff00 33.33%,
+		#00ffff 50%,
+		#0000ff 66.67%,
+		#ff00ff 83.33%,
+		#ff0000 100%
+	);
+	--cd-picker-saturation: linear-gradient(to right, #ffffff, rgb(255 255 255 / 0));
+	--cd-picker-brightness: linear-gradient(to top, #000000, rgb(0 0 0 / 0));
+	--cd-picker-thumb-edge: #ffffff;
+	--cd-picker-thumb-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), inset 0 0 0 1px rgb(0 0 0 / 0.6);
 
 	/* Stage sets it on its scaled layer, so anything drawn inside divides by it to stay a fixed
 	   number of screen px. */

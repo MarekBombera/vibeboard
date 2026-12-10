@@ -13,6 +13,7 @@ import {
 	posted,
 	postToChrome,
 } from '../../harness';
+import { unionOf } from '../interact';
 import { type Session, settle, type StateDefinition } from '../scene';
 
 export const inspectorStates: StateDefinition[] = [];
@@ -210,5 +211,30 @@ inspectorState(
 		await expect(page.locator('.overlay .drop')).toBeAttached();
 		await settle(page);
 		await session.shoot({ closeup: await boxOf(page.locator('[data-cd-frame-id="edit"]')) });
+	},
+);
+inspectorState(
+	'colour-picker-open',
+	'Edit mode, picked the h1, one colour saved (#ff8000, now a recent colour), then the Color picker opened again: the swatch painted, the square, Hue, Colour opacity, the recent row.',
+	async (session) => {
+		const { page } = session;
+		await openEditMode(session);
+		await pickToEdit(page, '#title');
+		const swatch = inspector(page).getByRole('button', { name: 'Color picker', exact: true });
+		const dialog = inspector(page).getByRole('dialog', { name: 'Color picker', exact: true });
+		await swatch.click();
+		const hue = page.getByRole('slider', { name: 'Hue', exact: true });
+		await hue.focus();
+		await hue.press('PageUp');
+		await hue.press('PageUp');
+		await hue.press('PageUp');
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await swatch.click();
+		await expect(dialog.getByRole('button', { name: 'Use #ff8000' })).toBeVisible();
+		await settle(page);
+		await session.shoot({
+			closeup: unionOf([await boxOf(inspector(page)), await boxOf(dialog)]),
+		});
 	},
 );

@@ -24,7 +24,8 @@ import { stepZoom } from './zoomChoices';
 const OVERLAYS =
 	'[data-cd-pages-menu], [data-cd-comment-thread], [data-cd-comment-popover], [data-cd-shortcut-sheet]';
 
-// An inspector field's wrapper: its text input carries data-cd-field, its colour swatch does not.
+// An inspector field's wrapper: its text input carries data-cd-field, its colour swatch button does
+// not.
 const INSPECTOR_FIELD = '[data-cd-inspector] .field';
 
 type ActionId = Exclude<FrameForwardId, 'undo' | 'redo'>;

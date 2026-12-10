@@ -309,28 +309,20 @@ test('stylesCommit: none, unchanged, invalid, and one save whose preview is the 
 	assert.equal(applied.styleText, 'color: #ff0000');
 });
 
-test('swatchValue: a #rrggbb draft of the picked element, else the computed swatch', () => {
+test('swatchValue: a valid draft of the picked element shows and clears None, else the pick', () => {
 	const pick = pickWith({});
-	assert.equal(
-		swatchValue({ draft: draftOf('color', '#00FF00'), pick, swatch: '#ff0000' }),
-		'#00ff00',
-	);
-	assert.equal(
-		swatchValue({ draft: draftOf('color', '#abc'), pick, swatch: '#ff0000' }),
-		'#ff0000',
-	);
-	assert.equal(
-		swatchValue({
-			draft: draftOf('color', '#00ff00'),
-			pick: pickWith({ sourceNumber: 5 }),
-			swatch: '#ff0000',
-		}),
-		'#ff0000',
-	);
-	assert.equal(swatchValue({ draft: undefined, pick, swatch: '#ff0000' }), '#ff0000');
-	// The native swatch takes no alpha.
-	assert.equal(
-		swatchValue({ draft: draftOf('color', '#aabbcc80'), pick, swatch: '#ff0000' }),
-		'#ff0000',
-	);
+	const painted = (draft: EditDraft | undefined, at = pick) =>
+		swatchValue({ draft, pick: at, swatch: 'rgb(255, 0, 0)', none: true });
+	const computed = { swatch: 'rgb(255, 0, 0)', none: true };
+	assert.deepEqual(painted(draftOf('color', '#00FF00')), { swatch: '#00FF00', none: false });
+	assert.deepEqual(painted(draftOf('color', '#11223380')), { swatch: '#11223380', none: false });
+	assert.deepEqual(painted(draftOf('color', '#abc')), { swatch: '#abc', none: false });
+	assert.deepEqual(painted(draftOf('color', 'transparent')), {
+		swatch: 'transparent',
+		none: false,
+	});
+	assert.deepEqual(painted(draftOf('color', 'red')), computed);
+	assert.deepEqual(painted(draftOf('color', '')), computed);
+	assert.deepEqual(painted(draftOf('color', '#00ff00'), pickWith({ sourceNumber: 5 })), computed);
+	assert.deepEqual(painted(undefined), computed);
 });

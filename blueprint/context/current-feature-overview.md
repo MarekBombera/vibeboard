@@ -1,68 +1,66 @@
-# 14e Slimmer surface - Overview for review
+# Themed colour picker - Overview for review
 
-> **Generated file.** Human-facing steering summary of the active work item:
-> same content as `current-feature.md`, trimmed. Written at `/feature` when the
-> spec is created, and kept current if the spec is revised. `/complete` may
-> polish this into the archive-ready one-pager; it is not the first write.
-> Open in Markdown preview to render the diagrams.
+Source of truth: `blueprint/history/features/themed-colour-picker.md`. This file is the steering summary, not the build spec.
 
-Source of truth: `blueprint/history/features/14e-slimmer-surface.md`. This file is the steering summary, not the build spec.
+## TL;DR
 
-## Goal
+The Edit-mode inspector's colour fields (Color, Background, Border color) open a picker drawn in the panel's theme instead of the white OS colour sheet. It adds alpha, paints `oklch()` and other modern colours correctly instead of black, and keeps the last 8 saved colours one click away. Saved values stay hex (`#rrggbb` or `#rrggbbaa`); disk, messages, MCP and CSP are unchanged. Ad-hoc feature (no build-plan entry), part A of two; part B (page palette, `var(--token)` writes) is a later spec. Other value formats (RGB, HSL, OKLCH fields) were discussed and deferred (Bombic, 2026-12-10).
 
-Fewer tools and smaller results for every agent session. `list_artboards` becomes the one listing call (one frame list plus the pages), `export_artboard` reuses a fresh handoff, and `list_pages`, `handoff_status` and `viewport` go. The write tools stay as they are.
+## Key loop
 
-Gate passed (Bombic, 2026-12-10): Grok called `list_pages` beside `list_artboards` in 7 of 22 runs in the 14d2b + 14d2c rerun.
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant P as ColorPicker (chrome)
+  participant E as EditState
+  participant F as Frame runtime
+  participant H as Host
+  U->>P: click the swatch (popover opens, focus on the square)
+  loop drag or key step
+    U->>P: change
+    P->>E: oninput(#rrggbb[aa]) (one per animation frame while dragging)
+    E->>F: cd:edit-apply (preview)
+  end
+  U->>P: Escape, click outside, swatch, focus out, or a new pick
+  P->>E: oncommit (at most once per open)
+  E->>H: artboard:edit (one save, one undo step)
+  E->>E: recentColors (newest first, max 8, webview state)
+```
 
 ## What you will see
 
 | Before | After |
 | --- | --- |
-| 17 tools | 15 tools |
-| `list_artboards`: `artboards` + `frames` (each frame twice) | `frames` only, each entry with layout and file facts, plus `openPageId` and `pages` |
-| `list_pages()` to find page ids | `list_artboards()` already has them |
-| `handoff_status()` then `export_artboard()` | `export_artboard()` alone: returns the last export (`reused: true`) when nothing changed |
-| `viewport` arg and result field | gone (disk meta keeps it) |
+| A white macOS colour sheet | A themed popover under the swatch |
+| No alpha | A Colour opacity slider, saved as `#rrggbbaa` |
+| `oklch()` colours show a black swatch | The swatch shows the real colour, alpha over a checkerboard |
+| No history | Up to 8 recent colours |
+| OS eyedropper | An eyedropper button where the platform has `EyeDropper` |
 
-## Scope at a glance
+## Architecture decisions
 
-- **In:** the four surface changes, the skill, prompts and `IMPLEMENT.md` text, error messages that named `list_pages`, docs and system map, the free static bench report.
-- **Out:** merging the write tools, the panel's Export Handoff button (still always writes), disk schemas, layout-aware staleness, 14f.
+- **One save per open:** previews go through the field's draft; closing commits once. Escape in the picker commits (Undo reverts it), unlike Escape in the text box, which reverts.
+- **`beforetoggle`, not `toggle`:** Chromium fires `toggle` late, so open setup and the close commit run on `beforetoggle`; only the focus move waits for `toggle`.
+- **Undo / redo inside the picker** closes it; a draft the page could not step is reverted through the shipped `revertField` (audit F-485).
+- **Any colour paints:** the swatch paints the computed CSS string; a 1×1 canvas reads it into sRGB to seed the controls (wide gamut clips, a `ponytail:` ceiling).
+- **Anchor positioning** sits behind `@supports`; without it the popover stays browser-centred.
 
-## Data flow (14e)
+## Out of scope
 
-```mermaid
-sequenceDiagram
-    participant A as Agent
-    participant S as MCP server (dist/mcp.js)
-    participant D as .vibeboard/ on disk
-    A->>S: list_artboards({ pageId? })
-    S->>D: read project.json, manifest, canvas.json, frame-heights.json, artboards/*.html + meta
-    S-->>A: frames (one list), artboardsDir, openPageId, pages, page
-    Note over A: page checked with list_artboards' page / pages before any write
-    A->>S: export_artboard({ pageId })
-    S->>D: scan artboards, canvas.json, tokens.json, manifest lastExport, read handoff/<exportId>/ files
-    alt lastExport with frames, id shape ok, not stale, leaf holds byte for byte what a new export would write (14e, F-485)
-        S-->>A: last export, reused: true (nothing written)
-    else stale, never exported, legacy lastExport, bad id, or leaf gone
-        S->>D: write handoff/<newId>/, refresh meta, manifest lastExport (under lock)
-        S-->>A: new export, reused: false
-    end
-```
+Page palette and `var(--name)` writes (part B), format fields or switching, gradients, swatch libraries, any disk validation change.
 
-## Locked decisions
+## Glossary
 
-- Remove `list_pages` and `handoff_status`; no aliases for old agents (the skill's stale-server line covers old servers).
-- Reuse needs the handoff folder to hold, byte for byte, every file a new export would write now, so a layout, `tokens.json` or page-title change writes a new export (audit F-485); the `ponytail:` names only the lock-free race.
-- A legacy export (no `frames`), a malformed export id or a missing or symlinked handoff folder always writes a new export.
-- Handoff checks the page with `list_artboards` first, then exports once with `pageId`; `IMPLEMENT.md` names its own `pageId`.
-- The skill names neither removed tool, so its tool-name guards stay as they are.
-- Page `updatedAt` leaves the Agent surface.
-- Disk `listPages` stays for the host and sidebar.
-- Paid 34-run benchmark ran with Bombic's yes (see Done means).
+| Term | Why it exists |
+| --- | --- |
+| Draft | The unsaved value a field previews in the frame until it commits |
+| Preview | `cd:edit-apply`: the frame shows the value without writing disk |
+| Recent colours | Last 8 saved colours, kept in the panel's webview state only |
+
+## Your actions
+
+- F5 in Cursor: confirm the popover sits under the swatch (anchor positioning), the eyedropper picks from a frame, and the popover stays inside the panel near the bottom and right edges.
 
 ## Done means
 
-- `pnpm verify` green (1,558 tests); audit F-485..F-491 closed.
-- 15 tools; `tools/list` 17,527 characters (−911 against `418d716`).
-- Paid run (2026-12-10): 34 of 34 runs passed. Median input against the previous run: Claude `fix-comment` 74k → 62k, `catalog` 56k → 47k, Opus `breakpoint` 109k → 95k; Grok mostly flat, `breakpoint` 212k → 364k (3 runs, to re-check). Grok made no `list_pages` call. Details: `benchmark.md` § 14e.
+`pnpm verify` green, full `pnpm test:browser` green (14 picker tests), `pnpm gallery` contrast green in both themes, audit F-485 to F-487 closed after a fresh re-audit; F-488 and F-489 (P3) open and F-490 (unverified) stay in the ledger.

@@ -511,3 +511,27 @@
 **Why it matters:** Deleting `otherOk` leaves every test green, yet this clause is what flipped the 14b follow-up Claude `fix-comment` verdict that benchmark.md explains.
 **Suggested fix:** One case: output 500-530 wholly below, totalInput 11,000-11,200 (median above the reference's highest), expect `no clear win`.
 **Resolution:** 2026-12-10: benchReport.test.ts "the other metric blocks a win" case (output wholly below, totalInput median above); probe dropping `otherOk` fails it. No re-review (Bombic: no new audit).
+
+### F-488 [P3] open - Picker small edges: teardown after a page discard, right-button drags, bound-key quantization, hand-built key context
+
+**File:** src/webview/ui/ColorPicker.svelte:159
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: reviewer, Sonnet 5.5 high)
+**Why it matters:** (1) Teardown after `discardDrafts` (a host-driven page switch while open) saves a new draft only when a drag preview is pending, else nothing: inconsistent with "page leaves, drafts end unsaved". (2) `drag` ignores `event.button`, so a right-click sets the colour. (3) A no-op key at a bound (ArrowUp at 100%) rounds a dragged fractional value and can nudge the hex. (4) `handleWindowKeydown` hand-builds a `MatchContext` that twins `PageKeys.#context`; it can drift. (5) Undo with focus on the swatch while open leaves the picker showing stale state (no double save).
+**Suggested fix:** (1) drop `pending` at teardown when the draft is gone (or skip teardown commit after discard); (2) return unless `event.button === 0` on pointerdown; (3) skip `update` when the stepped display value equals the current one; (4) fold into the F-485 fix (key off the page's step result instead of re-matching); (5) also close on undo when focus is on the swatch.
+**Resolution:**
+
+### F-489 [P3] open - Test gaps: picker close paths and the green-max hue branch
+
+**File:** tests/browser/editMode.spec.ts:1787
+**Found:** 2026-12-10 by /audit (scope: current; lens: tests) (found by: reviewer, Sonnet 5.5 high)
+**Why it matters:** No browser test covers close by undo / redo (F-485), outside click, swatch toggle, Tab focus-out or teardown; `colorMath.test.ts` never takes `rgbaToHsva`'s green-max branch, so a mutation there passes.
+**Suggested fix:** Add `#00aa55` to the round-trip; add browser tests for undo in the picker (F-485) and an outside click closing with one save.
+**Resolution:**
+
+### F-490 [P3] unverified - A pick-change close may leave a draft open when `draftFate` keeps it
+
+**File:** src/webview/ui/ColorPicker.svelte:154
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: re-audit reviewer, Sonnet 5.5 high)
+**Why it matters:** The F-487 repair clears `changed` before the pick-change `hide()`, assuming `#settleDrafts` committed the old element's draft. `draftFate` returns `keep` for an undefined pick or another element's repost; then the picker closes without a commit and the draft waits for the next blur, pick or input. No reachable trigger found (Escape and focus-out commit first; a reload drops the draft).
+**Suggested fix:** If a trigger is found: in the effect, call `oncommit()` when `changed` instead of clearing it (`handleFieldCommit` is a no-op without a draft).
+**Resolution:**

@@ -232,46 +232,32 @@ const colorDisplay = (computed: string | undefined) => {
 	return { text: field.placeholder, swatch: field.swatch, none: field.none };
 };
 
-// Only Chromium's computed rgb() / rgba() parse: a parsed colour fills the swatch, an unparsed one
-// is echoed as text over the black fallback.
-test('the colour field reads only Chromium computed rgb() and rgba()', () => {
-	assert.equal(colorDisplay('rgb(255, 0, 0)').swatch, '#ff0000');
-	assert.equal(colorDisplay('rgba(0, 0, 255, 0.5)').swatch, '#0000ff');
-	assert.equal(colorDisplay('rgb(10, 20, 30)').swatch, '#0a141e');
-	for (const value of [
-		'rgb(256, 0, 0)',
-		'rgb(255 0 0)',
-		'#ff0000',
-		'red',
-		'oklch(0.7 0.1 200)',
-		'',
-	]) {
-		assert.deepEqual(colorDisplay(value), { text: value, swatch: '#000000', none: false }, value);
+// The swatch paints the computed string as posted; only Chromium's rgb() / rgba() become hex text.
+test('the colour field paints any computed colour and hexes only Chromium rgb()', () => {
+	assert.deepEqual(colorDisplay('rgb(10, 20, 30)'), {
+		text: '#0a141e',
+		swatch: 'rgb(10, 20, 30)',
+		none: false,
+	});
+	for (const value of ['rgb(256, 0, 0)', 'rgb(255 0 0)', '#ff0000', 'red', '']) {
+		assert.deepEqual(colorDisplay(value), { text: value, swatch: value, none: false }, value);
 	}
 });
 
 test('colorDisplay: lowercase hex, None for no colour, translucent and other spaces as given', () => {
-	assert.deepEqual(colorDisplay('rgb(255, 0, 170)'), {
-		text: '#ff00aa',
-		swatch: '#ff00aa',
-		none: false,
-	});
-	assert.deepEqual(colorDisplay('rgba(0, 0, 0, 0)'), {
-		text: 'None',
-		swatch: '#000000',
-		none: true,
-	});
+	assert.deepEqual(colorDisplay('rgba(0, 0, 0, 0)'), { text: 'None', swatch: '', none: true });
 	assert.deepEqual(colorDisplay('rgba(16, 32, 48, 0.5)'), {
 		text: 'rgba(16, 32, 48, 0.5)',
-		swatch: '#102030',
+		swatch: 'rgba(16, 32, 48, 0.5)',
 		none: false,
 	});
-	assert.deepEqual(colorDisplay('oklch(0.7 0.1 200)'), {
-		text: 'oklch(0.7 0.1 200)',
-		swatch: '#000000',
+	// Not the black fallback it used to be.
+	assert.deepEqual(colorDisplay('oklch(0.6 0.15 250)'), {
+		text: 'oklch(0.6 0.15 250)',
+		swatch: 'oklch(0.6 0.15 250)',
 		none: false,
 	});
-	assert.deepEqual(colorDisplay(undefined), { text: '', swatch: '#000000', none: false });
+	assert.deepEqual(colorDisplay(undefined), { text: '', swatch: '', none: false });
 	// The colour field: the inline value as typed, the computed display as placeholder.
 	const view = sectionsOf({ style: 'color: red', computed: { color: 'rgb(255, 0, 0)' } });
 	assert.deepEqual(fieldOf(view, 'color'), {
@@ -283,7 +269,7 @@ test('colorDisplay: lowercase hex, None for no colour, translucent and other spa
 		control: 'color',
 		value: 'red',
 		placeholder: '#ff0000',
-		swatch: '#ff0000',
+		swatch: 'rgb(255, 0, 0)',
 		none: false,
 		pickerName: 'Color picker',
 	});

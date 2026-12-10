@@ -13,6 +13,7 @@ import {
 	type PageWork,
 	type SeenPages,
 } from './agentWork';
+import { canonicalHex, MAX_RECENT_COLORS } from './colorMath';
 import type { CommentDraft, CommentDraftSlot } from './commentPopover';
 import {
 	type FrameMode,
@@ -241,4 +242,18 @@ export const parseSavedPanelWidths = (state: unknown): PanelWidths => {
 		comments: parsePanelWidth(saved.comments, 'comments'),
 		inspector: parsePanelWidth(saved.inspector, 'inspector'),
 	};
+};
+
+// The `recentColors` key: at most MAX_RECENT_COLORS canonical hex strings, newest first. A
+// convenience: anything else reads as [], never an error or a partial list.
+export const parseSavedRecentColors = (state: unknown): readonly string[] => {
+	const saved = isRecord(state) ? state.recentColors : undefined;
+	return Array.isArray(saved) &&
+		saved.length <= MAX_RECENT_COLORS &&
+		saved.every(
+			(entry: unknown): entry is string =>
+				typeof entry === 'string' && canonicalHex(entry) === entry,
+		)
+		? saved
+		: [];
 };

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { hashHtml } from '../../src/disk/hash';
 import { parseArtboardDocument } from '../../src/disk/commentTarget';
@@ -8,6 +8,7 @@ import {
 	SOURCE_TAG_ATTRIBUTE,
 } from '../../src/disk/layout';
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
+import { formatHex, hsvaToRgba } from '../../src/webview/colorMath';
 import { FIELD_ERROR_COPY } from '../../src/webview/editDrafts';
 import { NOT_SAVED_COPY } from '../../src/webview/editRequests';
 import { FRAME_PICK_MESSAGE } from '../../src/webview/frame/frameMessages';
@@ -71,6 +72,26 @@ const sourceNumberOf = async (page: Page, selector: string): Promise<number> =>
 
 // By data-cd-field: a field's accessible name changes when it becomes set.
 const field = (page: Page, name: string) => inspector(page).locator(`[data-cd-field="${name}"]`);
+
+// The colour picker: its swatch button, its popover (a dialog named as the swatch), its sliders.
+const swatchButton = (page: Page, name: string) =>
+	inspector(page).getByRole('button', { name, exact: true });
+const pickerDialog = (page: Page, name: string) =>
+	inspector(page).getByRole('dialog', { name, exact: true });
+// Only the open picker's sliders are in the accessibility tree.
+const slider = (page: Page, name: string) => page.getByRole('slider', { name, exact: true });
+
+const openPicker = async (page: Page, name: string): Promise<void> => {
+	await swatchButton(page, name).click();
+	await expect(pickerDialog(page, name)).toBeVisible();
+};
+
+const pressTimes = async (target: Locator, key: string, times: number): Promise<void> => {
+	await target.focus();
+	for (let index = 0; index < times; index += 1) {
+		await target.press(key);
+	}
+};
 
 const selectParent = (page: Page) =>
 	inspector(page).getByRole('button', { name: 'Select parent element' });
@@ -574,7 +595,7 @@ test('an edit answered after a reload post rebuilt its frame from the base reloa
 	await expect(await inFrame(page, '#title')).toHaveText('New');
 });
 
-test('Enter commits font size and keeps focus; colour commits on change as #rrggbb', async ({
+test('Enter commits font size and keeps focus; colour commits on picker close as #rrggbb', async ({
 	page,
 }) => {
 	await openEditStage(page);
@@ -599,7 +620,9 @@ test('Enter commits font size and keeps focus; colour commits on change as #rrgg
 		}),
 	);
 	await expect(field(page, 'font-size')).toHaveValue('16px');
-	await inspector(page).getByLabel('Color picker', { exact: true }).fill('#00ff00');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'PageUp', 12);
+	await page.keyboard.press('Escape');
 	await expect
 		.poll(async () => firstStyle((await editsPosted(page)).at(-1))?.value)
 		.toBe('#00ff00');
@@ -1494,13 +1517,9 @@ test('a choice saves a valid open draft first, then itself on top of it', async 
 	await openEditStage(page);
 	await enterEditMode(page);
 	await clickElement(page, '#title');
-	// The swatch's input previews with no blur commit, so the colour draft stays open.
-	await inspector(page)
-		.getByLabel('Color picker', { exact: true })
-		.evaluate((swatch: HTMLInputElement) => {
-			swatch.value = '#00ff00';
-			swatch.dispatchEvent(new Event('input', { bubbles: true }));
-		});
+	// The picker previews into the draft and commits only on close, so the colour draft stays open.
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'PageUp', 12);
 	await expect
 		.poll(async () => (await lastPick(page, 'a'))?.edit?.style)
 		.toBe('font-size: 32px; color: #00ff00');
@@ -1759,4 +1778,240 @@ test('Reset Spacing ends an invalid draft silently and posts one edit', async ({
 	]);
 	await nextAnimationFrame(page);
 	expect(await editsPosted(page)).toHaveLength(1);
+});
+
+// The colour picker (themed, in the chrome): previews into the draft, one save per open.
+const colourEdits = async (page: Page): Promise<string[]> =>
+	(await editsPosted(page)).map((request) => String(firstStyle(request)?.value));
+
+test('the colour picker opens with its three sliders and focus on the square', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	expect(
+		await pickerDialog(page, 'Color picker').evaluate((node) => node.matches(':popover-open')),
+	).toBe(true);
+	for (const name of ['Saturation and brightness', 'Hue', 'Colour opacity']) {
+		await expect(slider(page, name)).toBeVisible();
+	}
+	await expect(slider(page, 'Saturation and brightness')).toBeFocused();
+});
+
+test('picker keys preview while open; Escape closes, keeps the draft and saves once', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
+	await expect
+		.poll(async () => (await lastPick(page, 'a'))?.edit?.style)
+		.toBe('font-size: 32px; color: #ff8000');
+	expect(await editsPosted(page)).toHaveLength(0);
+	await page.keyboard.press('Escape');
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await expect(swatchButton(page, 'Color picker')).toBeFocused();
+	await expect(field(page, 'color')).toBeVisible();
+	await expect(await inFrame(page, '#title')).toHaveAttribute(
+		'style',
+		'font-size: 32px; color: #ff8000',
+	);
+	await expect.poll(() => colourEdits(page)).toEqual(['#ff8000']);
+});
+
+test('closing mid-drag saves the last pointer position', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	const square = slider(page, 'Saturation and brightness');
+	const box = await boxOf(square);
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	// One more move and Escape in the same task: the move's preview is still waiting for its frame.
+	await square.evaluate(
+		(node, target) => {
+			node.dispatchEvent(
+				new PointerEvent('pointermove', {
+					bubbles: true,
+					pointerId: 1,
+					pointerType: 'mouse',
+					clientX: target.x,
+					clientY: target.y,
+				}),
+			);
+			node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		},
+		{ x: box.x + box.width * 0.25, y: box.y + box.height * 0.75 },
+	);
+	await page.mouse.up();
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	const expected = formatHex(hsvaToRgba({ hue: 0, saturation: 0.25, value: 0.25, alpha: 1 }));
+	await expect.poll(() => colourEdits(page)).toEqual([expected]);
+});
+
+test('lowering the colour opacity saves #rrggbbaa and paints a translucent swatch', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Colour opacity'), 'ArrowDown', 20);
+	await page.keyboard.press('Escape');
+	await expect.poll(() => colourEdits(page)).toEqual(['#ff0000cc']);
+	const paint = swatchButton(page, 'Color picker').locator('span');
+	await expect
+		.poll(() => paint.evaluate((node) => getComputedStyle(node).backgroundColor))
+		.toMatch(/^rgba\(255, 0, 0, 0\.\d+\)$/);
+});
+
+test('a modern colour space paints its swatch and opens on its hue', async ({ page }) => {
+	const html = readEditFixture().replace(
+		'color: #ff0000">Title',
+		'color: oklch(0.6 0.15 250)">Title',
+	);
+	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
+	await postToChrome(
+		page,
+		canvasUpdated([
+			{ ...EDIT_FRAME, html: sourceTaggedHtml({ html, document: parseArtboardDocument(html) }) },
+		]),
+	);
+	await untilHeightReported(page, 'a');
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	const paint = swatchButton(page, 'Color picker').locator('span');
+	expect(await paint.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe(
+		'rgb(0, 0, 0)',
+	);
+	await openPicker(page, 'Color picker');
+	const hue = Number(await slider(page, 'Hue').getAttribute('aria-valuenow'));
+	expect(hue).toBeGreaterThan(180);
+	expect(hue).toBeLessThan(300);
+});
+
+test('a saved colour is the first recent colour in every picker, and a click uses it', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
+	await page.keyboard.press('Escape');
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
+	const [colour] = await editsPosted(page);
+	await answerFromFrame({ page, selector: '#title', request: colour, generation: 2 });
+	expect((await savedRecord(page)).recentColors).toEqual(['#ff8000']);
+	await openPicker(page, 'Background picker');
+	const recent = pickerDialog(page, 'Background picker').getByRole('button', { name: /^Use #/ });
+	await expect(recent.first()).toHaveAccessibleName('Use #ff8000');
+	await recent.first().click();
+	await page.keyboard.press('Escape');
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(2);
+	expect(firstStyle((await editsPosted(page))[1])).toEqual({
+		field: 'background-color',
+		value: '#ff8000',
+	});
+});
+
+test('a picker closed unchanged, or changed only in hue on a grey, saves nothing', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await page.keyboard.press('Escape');
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await clickElement(page, '#picture');
+	await openPicker(page, 'Background picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 5);
+	await page.keyboard.press('Escape');
+	await expect(pickerDialog(page, 'Background picker')).toBeHidden();
+	await nextAnimationFrame(page);
+	expect(await editsPosted(page)).toHaveLength(0);
+});
+
+test('picking another element closes the picker; the first element saves once', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	const title = await sourceNumberOf(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 1);
+	await clickElement(page, '#padded');
+	await expect(inspector(page).getByRole('dialog')).toHaveCount(0);
+	await expect.poll(async () => (await editsPosted(page)).length).toBe(1);
+	expect((await editsPosted(page))[0]?.sourceNumber).toBe(title);
+	await nextAnimationFrame(page);
+	expect(await editsPosted(page)).toHaveLength(1);
+});
+
+test('a mode letter inside the picker does not switch modes', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await slider(page, 'Hue').focus();
+	await page.keyboard.press('v');
+	await page.keyboard.press('c');
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'true');
+	await expect(pickerDialog(page, 'Color picker')).toBeVisible();
+});
+
+test('the eyedropper shows only where the browser has one', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	const has = await page.evaluate(() => 'EyeDropper' in window);
+	await expect(
+		pickerDialog(page, 'Color picker').getByRole('button', {
+			name: 'Pick a colour from the screen',
+		}),
+	).toHaveCount(has ? 1 : 0);
+});
+
+test('without EyeDropper the eyedropper button is absent', async ({ page }) => {
+	await page.addInitScript(() => {
+		Reflect.deleteProperty(window, 'EyeDropper');
+	});
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await expect(
+		pickerDialog(page, 'Color picker').getByRole('button', {
+			name: 'Pick a colour from the screen',
+		}),
+	).toHaveCount(0);
+});
+
+test('undo in the picker with nothing to step reverts the colour and saves nothing (F-485)', async ({
+	page,
+}) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
+	await expect(await inFrame(page, '#title')).toHaveAttribute(
+		'style',
+		'font-size: 32px; color: #ff8000',
+	);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await expect(await inFrame(page, '#title')).toHaveAttribute(
+		'style',
+		'font-size: 32px; color: #ff0000',
+	);
+	await clickElement(page, '#padded');
+	await nextAnimationFrame(page);
+	expect(await editsPosted(page)).toHaveLength(0);
 });

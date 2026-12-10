@@ -1,7 +1,8 @@
 import { untrack } from 'svelte';
 
 import type { CanvasState } from './canvasState.svelte';
-import type { StyleChange, StyleField } from '../disk/editValues';
+import { COLOR_FIELDS, type StyleChange, type StyleField } from '../disk/editValues';
+import { canonicalHex, pushRecent } from './colorMath';
 import type { ChromePick } from './commentPick';
 import type { CommentPicker } from './commentPicker.svelte';
 import { frameLabel, liveRegionText } from './commentsPanel';
@@ -43,6 +44,7 @@ import {
 	moveRefusal,
 } from './elementMove';
 import { FRAME_TOAST_MS } from './frameActions';
+import { readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
 	ArtboardEditedMessage,
@@ -65,6 +67,8 @@ export class EditState {
 	// pick (a step's reload drops it) and mode switches; it clears when the frame leaves, and a
 	// webview reload loses it.
 	historyFrameId: string | undefined = $state(undefined);
+	// Newest first, panel-wide, kept in webview state.
+	recentColors: readonly string[] = $state.raw(readSavedRecentColors());
 	#announcement = $state.raw({ text: '', sequence: 0 });
 	// 13m: the element-delete toast and its hover / focus holds (FrameActions' toast rules).
 	deleteToast: DeleteToast | undefined = $state.raw();
@@ -470,6 +474,15 @@ export class EditState {
 		if (verdict.kind === 'save') {
 			this.requests = enqueueEdit(this.requests, verdict.commit);
 			this.#pump();
+			// Recorded at enqueue: a save the host later refuses still counts (a convenience).
+			const hex =
+				draft.field !== 'text' && COLOR_FIELDS.has(draft.field)
+					? canonicalHex(draft.value)
+					: undefined;
+			if (hex !== undefined) {
+				this.recentColors = pushRecent(this.recentColors, hex);
+				saveRecentColors(this.recentColors);
+			}
 		}
 	};
 

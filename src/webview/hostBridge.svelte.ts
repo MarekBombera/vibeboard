@@ -28,6 +28,7 @@ import {
 	parseSavedCommentUi,
 	parseSavedFrameHeights,
 	parseSavedPanelWidths,
+	parseSavedRecentColors,
 	parseSavedSeenPages,
 	parseSavedStageView,
 	type SavedCommentUi,
@@ -125,6 +126,14 @@ export const readSavedCommentsPanelOpen = (): boolean => savedRecord().commentsP
 
 export const saveCommentsPanelOpen = (open: boolean): void => {
 	vscodeApi.setState({ ...savedRecord(), commentsPanelOpen: open });
+};
+
+export const readSavedRecentColors = (): readonly string[] =>
+	parseSavedRecentColors(vscodeApi.getState());
+
+// A plain snapshot, never the $state proxy.
+export const saveRecentColors = (recentColors: readonly string[]): void => {
+	vscodeApi.setState({ ...savedRecord(), recentColors: [...recentColors] });
 };
 
 export const readSavedPanelWidths = (): PanelWidths => parseSavedPanelWidths(vscodeApi.getState());

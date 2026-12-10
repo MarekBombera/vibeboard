@@ -251,21 +251,27 @@ export const stylesCommit = ({
 	};
 };
 
-const SWATCH_HEX = /^#[0-9a-f]{6}$/i;
-
-// The native swatch needs #rrggbb: a draft of the picked element shows while it is one.
+// A valid draft of the picked element (any hex form or transparent) shows over the computed swatch,
+// and clears None: the slash never paints over a picked colour.
 export const swatchValue = ({
 	draft,
 	pick,
 	swatch,
+	none,
 }: {
 	draft: EditDraft | undefined;
 	pick: ChromePick | undefined;
 	swatch: string;
-}): string =>
-	draft !== undefined && sameElement(draft.key, pick) && SWATCH_HEX.test(draft.value)
-		? draft.value.toLowerCase()
-		: swatch;
+	none: boolean;
+}): { swatch: string; none: boolean } => {
+	if (draft === undefined || draft.field === 'text' || !sameElement(draft.key, pick)) {
+		return { swatch, none };
+	}
+	const normalized = normalizeStyleValue(draft.field, draft.value);
+	return normalized === undefined || normalized === ''
+		? { swatch, none }
+		: { swatch: normalized, none: false };
+};
 
 export type DraftFate = 'keep' | 'commit' | 'drop';
 

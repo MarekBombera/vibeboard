@@ -48,6 +48,13 @@ export const ICONS = {
 		{ kind: 'circle', cx: 8, cy: 8, radius: 6 },
 		{ kind: 'path', path: 'M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2' },
 	],
+	// A pipette: the colour picker's "pick a colour from the screen".
+	eyedropper: [
+		{
+			kind: 'path',
+			path: 'M9.5 4l2.5 2.5M11 2.6a1.5 1.5 0 0 1 2.4 2.4l-1.4 1.4-2.4-2.4zM10.3 5.2L4 11.5V13h1.5l6.3-6.3',
+		},
+	],
 	fit: [{ kind: 'path', path: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10' }],
 	gripper: [
 		{ kind: 'circle', cx: 6, cy: 4, radius: 1, fill: true },
