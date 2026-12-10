@@ -84,6 +84,14 @@ test('every tool advertises a strict, typed, described input schema', async () =
 			assert.equal(editItem.properties[key]?.type, 'string', key);
 			assert.equal('pattern' in (editItem.properties[key] ?? {}), false, key);
 		}
+		const resolve = property('edit_artboard', 'resolve') as {
+			properties: Record<string, Record<string, unknown>>;
+			required: string[];
+		};
+		assert.deepEqual([...resolve.required].sort(), ['commentId', 'note']);
+		for (const key of ['commentId', 'note']) {
+			assert.equal(typeof resolve.properties[key]?.description, 'string', key);
+		}
 	} finally {
 		await close();
 	}
@@ -134,6 +142,7 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 		artboardId: 'hero',
 		baseHash: `sha256:${'0'.repeat(64)}`,
 		edits: [{ find: 'a', replace: '' }],
+		resolve: { commentId: 'c1', note: 'done' },
 		pageId: 'page-1',
 		rootPath: '/x',
 	},

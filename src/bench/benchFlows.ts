@@ -26,7 +26,6 @@ import {
 	GET_COMMENT_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	LIST_COMMENTS_TOOL,
-	RESOLVE_COMMENT_TOOL,
 	SET_ARTBOARD_TOOL,
 } from '../mcp/toolNames';
 import { createVibeboardMcpServer } from '../mcp/vibeboardMcpServer';
@@ -598,7 +597,8 @@ export const benchStaticPrefix = async (): Promise<BenchStaticPrefix> => {
 export type BenchIdealCell = 'small-change:catalog' | 'fix-comment' | 'fix-comment:copy';
 
 // The shortest correct call sequence for a cell on a fresh seed, then the cell's checks. A
-// candidate that changes the shortest path (14d2b) updates this script in its own item.
+// candidate that changes the shortest path updates this script in its own item (14d2b: resolve on
+// edit_artboard replaced the resolve_comment call).
 export const benchIdealPath = async (cell: BenchIdealCell): Promise<BenchIdealPath> => {
 	const flow = cell === 'small-change:catalog' ? 'small-change' : 'fix-comment';
 	const variant =
@@ -634,8 +634,8 @@ export const benchIdealPath = async (cell: BenchIdealCell): Promise<BenchIdealPa
 			await call(EDIT_ARTBOARD_TOOL, {
 				artboardId: edit.artboardId,
 				edits: [{ find: source, replace: source.replace(edit.find, edit.replace) }],
+				resolve: { commentId: id, note: `Changed the label to "${edit.replace}".` },
 			});
-			await call(RESOLVE_COMMENT_TOOL, { id, note: `Changed the label to "${edit.replace}".` });
 		});
 		const checks = await benchRunChecks({ seed, flow, variant, nativeWriteSuspects: [] });
 		return { cell, calls, checks };

@@ -32,7 +32,7 @@ export const singleCommentPrompt = (comment: Comment): string =>
 		`Target: ${toOneLine(comment.selector, MAX_SELECTOR_CHARS)} "${toOneLine(comment.text.replaceAll('"', ''), MAX_PICK_TEXT_CHARS)}"`,
 		`Current styles: ${promptStyles(comment.styles)}`,
 		`Comment: ${comment.body.replace(BODY_CONTROL_CHARS, ' ')}`,
-		`Make the change with edit_artboard, then call resolve_comment("${comment.id}", note) with a one-line note of what you changed.`,
+		`Make the change with edit_artboard and pass resolve: { commentId: "${comment.id}", note } with a one-line note of what you changed.`,
 	].join('\n');
 
 // Callers never pass []: the host answers "no open comments" first. The `{id}` in the last two
@@ -43,5 +43,5 @@ export const openCommentsPrompt = (ids: readonly string[]): string =>
 		'Handle these vibeboard comments, in this order:',
 		...ids.map((id) => `- ${id}`),
 		'For each id: first call get_comment("{id}"). If it is resolved, stale or the target is missing, skip it and tell me at the end.',
-		'Otherwise make the change with edit_artboard, then call resolve_comment("{id}", note) with a one-line note of what you changed.',
+		'Otherwise make the change with edit_artboard and pass resolve: { commentId: "{id}", note } with a one-line note of what you changed; if an edit you already made fixed it, call resolve_comment("{id}", note) instead.',
 	].join('\n');

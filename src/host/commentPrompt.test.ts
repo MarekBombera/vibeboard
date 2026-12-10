@@ -39,8 +39,9 @@ Artboard: Landing page (frame hero, version 3)
 Target: main > h1 "Welcome back"
 Current styles: font-size: 32px; color: rgb(0, 0, 0)
 Comment: Make the heading larger
-Make the change with edit_artboard, then call resolve_comment("c-1", note) with a one-line note of what you changed.`,
+Make the change with edit_artboard and pass resolve: { commentId: "c-1", note } with a one-line note of what you changed.`,
 	);
+	assert.doesNotMatch(singleCommentPrompt(comment()), /resolve_comment/);
 });
 
 test('batch prompt is the locked ids-only template, for three ids and for one', () => {
@@ -52,7 +53,7 @@ Handle these vibeboard comments, in this order:
 - c-2
 - c-3
 For each id: first call get_comment("{id}"). If it is resolved, stale or the target is missing, skip it and tell me at the end.
-Otherwise make the change with edit_artboard, then call resolve_comment("{id}", note) with a one-line note of what you changed.`,
+Otherwise make the change with edit_artboard and pass resolve: { commentId: "{id}", note } with a one-line note of what you changed; if an edit you already made fixed it, call resolve_comment("{id}", note) instead.`,
 	);
 	assert.equal(
 		openCommentsPrompt(['c-9']),
@@ -60,7 +61,7 @@ Otherwise make the change with edit_artboard, then call resolve_comment("{id}", 
 Handle these vibeboard comments, in this order:
 - c-9
 For each id: first call get_comment("{id}"). If it is resolved, stale or the target is missing, skip it and tell me at the end.
-Otherwise make the change with edit_artboard, then call resolve_comment("{id}", note) with a one-line note of what you changed.`,
+Otherwise make the change with edit_artboard and pass resolve: { commentId: "{id}", note } with a one-line note of what you changed; if an edit you already made fixed it, call resolve_comment("{id}", note) instead.`,
 	);
 });
 

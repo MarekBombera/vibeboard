@@ -16,7 +16,8 @@ import { listArtboards, scanArtboardTitles } from '../disk/canvasView';
 import { exportArtboard, readHandoffStatus } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
 import { patchArtboard, readCopySource } from '../disk/artboardEditFs';
-import { InvalidArgsError, InvalidArtboardIdError } from '../disk/errors';
+import { NOTE_MESSAGE, checkResolvable, findCommentPage, resolveComment } from '../disk/comments';
+import { CommentNotFoundError, InvalidArgsError, InvalidArtboardIdError } from '../disk/errors';
 import { resolveRequestedPage } from '../disk/openPage';
 import {
 	DEFAULT_FRAME_WIDTH,
@@ -29,7 +30,7 @@ import {
 	UNMEASURED_FRAME_HEIGHT,
 	isArtboardHash,
 } from '../disk/layout';
-import { artboardFilePath, artboardsDirPath } from '../disk/layoutFs';
+import { type PageLocation, artboardFilePath, artboardsDirPath } from '../disk/layoutFs';
 import { parseArtboardId } from '../disk/parse';
 import { MAX_READ_TEXT, pageArtboardRead } from '../disk/readSlice';
 import {
@@ -245,9 +246,122 @@ const editArtboardInputSchema = z.strictObject({
 	edits: editsArg(
 		`Required array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects, applied in order; all or nothing.`,
 	),
+	resolve: z.optional(
+		z
+			.strictObject({
+				commentId: z
+					.string({
+						error:
+							'resolve.commentId must be a comment id string from get_comment. Fix args and retry.',
+					})
+					.check(
+						z.describe('Required string. The id of the comment this edit fixes, from get_comment.'),
+					),
+				note: z
+					.string({ error: NOTE_MESSAGE })
+					.check(
+						z.describe(
+							'Required string. One line saying what you changed (stored as an agent reply).',
+						),
+					),
+			})
+			.check(
+				z.describe(
+					'Optional object. After this edit writes, resolves that comment of this frame, as the resolve_comment tool does.',
+				),
+			),
+	),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
+
+type ResolveArg = { commentId: string; note: string };
+type ResolveOutcome = { resolved: true } | { resolveError: { code: string; message: string } };
+
+// Every check resolveComment would make, before edit_artboard writes anything (D2). A comment on
+// another page is named so the agent can retry there; its frameId is never echoed.
+const checkEditResolve = async ({
+	page,
+	artboardId,
+	resolve,
+}: {
+	page: PageLocation;
+	artboardId: string;
+	resolve: ResolveArg;
+}): Promise<void> => {
+	const frameId = parseArtboardId(artboardId);
+	const comment = await checkResolvable({
+		page,
+		id: resolve.commentId,
+		note: resolve.note,
+	}).catch(async (error: unknown) => {
+		if (!(error instanceof CommentNotFoundError)) {
+			throw error;
+		}
+		const pageId = await findCommentPage({
+			workspaceRoot: page.workspaceRoot,
+			id: resolve.commentId,
+			exceptPageId: page.pageId,
+		});
+		if (pageId === undefined) {
+			throw error;
+		}
+		throw new InvalidArgsError(
+			`This comment is on page "${pageId}", not the page this edit acts on. Pass pageId "${pageId}" (get_comment's page.id) and retry.`,
+		);
+	});
+	if (comment.frameId !== frameId) {
+		throw new InvalidArgsError(
+			`This comment is on another frame, not "${frameId}". Edit that frame, or edit without resolve and then call resolve_comment.`,
+		);
+	}
+};
+
+// edit_artboard's resolveError: the code and message toMcpToolError would give, plus the next step
+// now that the edit is saved (never "retry edit_artboard": its edits already landed).
+/** @internal */
+export const resolveErrorOf = (error: unknown): { code: string; message: string } => {
+	const { code, message } = mcpErrorBody(error);
+	const next =
+		code === 'COMMENT_RESOLVED'
+			? 'Nothing to do: it is already resolved.'
+			: code === 'COMMENT_NOT_FOUND'
+				? 'The edit is saved; the comment was deleted, so there is nothing to resolve.'
+				: code === 'INVALID_ARGS'
+					? 'The edit is saved; tell the user, who can resolve it in the panel.'
+					: code === 'WORKSPACE_BUSY' || code === 'DISK_ERROR'
+						? 'The edit is saved; call resolve_comment with the same commentId as id and the same note.'
+						: 'The edit is saved; tell the user the comment could not be resolved.';
+	return { code, message: `${message} ${next}` };
+};
+
+// After patchArtboard released its lock: resolves only when the edit wrote, and never throws.
+/** @internal */
+export const resolveAfterEdit = async ({
+	page,
+	changed,
+	resolve,
+}: {
+	page: PageLocation;
+	changed: boolean;
+	resolve: ResolveArg;
+}): Promise<ResolveOutcome> => {
+	if (!changed) {
+		return {
+			resolveError: {
+				code: 'NOTHING_CHANGED',
+				message:
+					'The edits left the frame unchanged, so the comment stays open. Check your replace text and edit again; if the change was already made, call resolve_comment.',
+			},
+		};
+	}
+	try {
+		await resolveComment({ page, id: resolve.commentId, note: resolve.note });
+		return { resolved: true };
+	} catch (error: unknown) {
+		return { resolveError: resolveErrorOf(error) };
+	}
+};
 
 const readArtboardInputSchema = z.strictObject({
 	artboardId: z.optional(
@@ -478,7 +592,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		EDIT_ARTBOARD_TOOL,
 		{
 			title: 'Edit artboard',
-			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees the change live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order; each find is exact text (whitespace and line endings count) that must occur exactly once in the document as it stands after the edits before it (overlaps count). Any miss (FIND_NOT_FOUND) or repeat (FIND_AMBIGUOUS) writes nothing. replace is literal ($ has no meaning). baseHash optional: when sent, a mismatch returns conflict without writing; when omitted, the edits apply to the bytes on disk now. Returns generation, hash and path (the artboard file's absolute path, for your own read and search tools), never the HTML. Copy exact text first from the file at path with your own tools, or read_artboard (slices for a big frame). WORKSPACE_BUSY: retry.`,
+			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees the change live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order; each find is exact text (whitespace and line endings count) that must occur exactly once in the document as it stands after the edits before it (overlaps count). Any miss (FIND_NOT_FOUND) or repeat (FIND_AMBIGUOUS) writes nothing. replace is literal ($ has no meaning). baseHash optional: when sent, a mismatch returns conflict without writing; when omitted, the edits apply to the bytes on disk now. Returns generation, hash and path (the artboard file's absolute path, for your own read and search tools), never the HTML. Copy exact text first from the file at path with your own tools, or read_artboard (slices for a big frame). resolve: { commentId, note } optional: after the edit writes, resolves that comment of this frame, like the resolve_comment tool; the result then has resolved: true, or resolveError { code, message } saying what to do. WORKSPACE_BUSY: retry.`,
 			inputSchema: zodToolInput(editArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
@@ -489,9 +603,21 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: editArtboardInputSchema,
 				args,
 				createIfFresh: false,
-				operation: async ({ artboardId, baseHash, edits }, page) => {
+				operation: async ({ artboardId, baseHash, edits, resolve }, page) => {
+					if (resolve !== undefined) {
+						await checkEditResolve({ page, artboardId, resolve });
+					}
 					const edited = await patchArtboard({ page, artboardId, baseHash, edits });
-					return { ...edited, path: artboardFilePath(page, edited.artboardId) };
+					const result = { ...edited, path: artboardFilePath(page, edited.artboardId) };
+					if (resolve === undefined) {
+						return result;
+					}
+					// ponytail: two lock holds (edit, then resolve), not one atomic write; a crash between
+					// them leaves the comment open. Upgrade path: one lock hold covering HTML and comments.
+					return {
+						...result,
+						...(await resolveAfterEdit({ page, changed: edited.changed, resolve })),
+					};
 				},
 			}),
 	);

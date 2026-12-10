@@ -80,6 +80,9 @@ const TRIGGER_WORDS = [
 // Panel-only codes: no MCP tool returns them.
 const HOST_ONLY_CODES = new Set(['FRAME_MOVED', 'PICK_OUTDATED', 'EDIT_REFUSED']);
 
+// Result-only codes: carried in a success result (edit_artboard's resolveError), never thrown.
+const RESULT_ONLY_CODES = new Set(['NOTHING_CHANGED']);
+
 test('frontmatter names the skill and says when to use it', () => {
 	const frontmatter = /^---\nname: vibeboard\ndescription: (.+)\n---\n/.exec(skill);
 	assert.ok(frontmatter, 'frontmatter must start the file with name: vibeboard');
@@ -156,7 +159,10 @@ test('every Agent-visible error code is documented in the skill', () => {
 
 test('every error code in the skill exists', () => {
 	for (const [, word] of skill.matchAll(/`([A-Z]+(?:_[A-Z]+)+)`/g)) {
-		assert.ok(ERROR_CODES.has(word ?? ''), `skill mentions unknown error code \`${word}\``);
+		assert.ok(
+			ERROR_CODES.has(word ?? '') || RESULT_ONLY_CODES.has(word ?? ''),
+			`skill mentions unknown error code \`${word}\``,
+		);
 	}
 });
 
@@ -204,7 +210,7 @@ test('the edit_artboard bullet and docs/limits.md state the edit cap', () => {
 	const editBullet = skill.split('\n').find((line) => line.startsWith('- `edit_artboard('));
 	assert.ok(editBullet, 'edit_artboard bullet');
 	const args = /^- `edit_artboard\(\{ ([^}]*) \}\)`/.exec(editBullet)?.[1] ?? '';
-	assert.deepEqual(args.split(', '), ['artboardId', 'baseHash', 'edits', 'pageId']);
+	assert.deepEqual(args.split(', '), ['artboardId', 'baseHash', 'edits', 'resolve', 'pageId']);
 	assert.ok(editBullet.includes(`1 to ${MAX_PATCH_EDITS} `), 'the bullet states MAX_PATCH_EDITS');
 	const limitsLine = readRepoFile('docs/limits.md')
 		.split('\n')

@@ -15,9 +15,13 @@ import {
 	LOCK_FILE,
 	MAX_PATCH_EDITS,
 	MAX_READ_UNITS,
+	COMMENTS_SCHEMA_VERSION,
+	MAX_COMMENT_REPLIES,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
+	commentsPathSegments,
 } from '../disk/layout';
+import { NOTE_MESSAGE } from '../disk/comments';
 import {
 	VIBEBOARD_MCP_SERVER_NAME,
 	VIBEBOARD_VERSION,
@@ -1164,6 +1168,163 @@ test('edit_artboard refuses malformed args with the authored message and writes 
 			assert.equal(body.message, message, JSON.stringify(args).slice(0, 120));
 		}
 		assert.equal(await readFile(pageOneHtmlPath(workspaceRoot, 'hero'), 'utf8'), '<p>a</p>');
+	});
+});
+
+const storedComment = (
+	id: string,
+	overrides: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+	id,
+	frameId: 'hero',
+	artboard: 'Hero',
+	version: 1,
+	selector: 'p',
+	tagName: 'p',
+	text: 'hero',
+	rect: { x: 0, y: 0, width: 10, height: 10 },
+	pin: { x: 0.5, y: 0.5 },
+	styles: {},
+	body: 'Change the copy',
+	isPage: false,
+	status: 'open',
+	createdAt: '2026-12-10T10:00:00.000Z',
+	replies: [],
+	...overrides,
+});
+
+const writePageComments = async (
+	workspaceRoot: string,
+	pageId: string,
+	comments: Record<string, unknown>[],
+): Promise<string> => {
+	const filePath = join(workspaceRoot, ...commentsPathSegments(pageId));
+	await writeFile(filePath, JSON.stringify({ version: COMMENTS_SCHEMA_VERSION, comments }), 'utf8');
+	return filePath;
+};
+
+const readStoredComment = async (
+	filePath: string,
+	id: string,
+): Promise<Record<string, unknown> & { replies: Record<string, unknown>[] }> => {
+	const file = JSON.parse(await readFile(filePath, 'utf8')) as {
+		comments: (Record<string, unknown> & { replies: Record<string, unknown>[] })[];
+	};
+	const comment = file.comments.find((entry) => entry.id === id);
+	assert.ok(comment !== undefined, id);
+	return comment;
+};
+
+test('edit_artboard with resolve checks the comment before writing, then resolves it after', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		const fullReplies = Array.from({ length: MAX_COMMENT_REPLIES }, (_, index) => ({
+			id: `r${index}`,
+			author: 'user',
+			body: 'note',
+			createdAt: '2026-12-10T10:00:00.000Z',
+		}));
+		const commentsPath = await writePageComments(workspaceRoot, FIRST_PAGE_ID, [
+			storedComment('open'),
+			storedComment('done', { status: 'resolved' }),
+			storedComment('full', { replies: fullReplies }),
+			storedComment('elsewhere', { frameId: 'other' }),
+		]);
+		await writePageComments(workspaceRoot, 'page-2', [storedComment('away')]);
+		const htmlPath = pageOneHtmlPath(workspaceRoot, 'hero');
+		const metaPath = join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'hero'));
+		const snapshot = async (): Promise<string[]> => [
+			await readFile(htmlPath, 'utf8'),
+			await readFile(metaPath, 'utf8'),
+			await readFile(commentsPath, 'utf8'),
+		];
+		const before = await snapshot();
+		const edit = (resolve: unknown): Promise<CallToolResult> =>
+			callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				edits: [{ find: 'hero', replace: 'fixed' }],
+				resolve,
+			});
+		const refusals: [unknown, string, RegExp | string][] = [
+			[{ commentId: 'open', note: '   ' }, 'INVALID_ARGS', NOTE_MESSAGE],
+			[{ commentId: 'nope', note: 'done' }, 'COMMENT_NOT_FOUND', /./],
+			[{ commentId: 'away', note: 'done' }, 'INVALID_ARGS', /on page "page-2".*pageId "page-2"/],
+			[{ commentId: 'done', note: 'done' }, 'COMMENT_RESOLVED', /./],
+			[{ commentId: 'full', note: 'done' }, 'INVALID_ARGS', /thread is full/],
+			[{ commentId: 'elsewhere', note: 'done' }, 'INVALID_ARGS', /another frame, not "hero"/],
+			[{ id: 'open', note: 'done' }, 'INVALID_ARGS', /does not take id/],
+		];
+		// A failing edit throws before the resolve: the comment stays open, nothing written.
+		requireErrorCode(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				edits: [{ find: 'absent', replace: 'x' }],
+				resolve: { commentId: 'open', note: 'done' },
+			}),
+			'FIND_NOT_FOUND',
+		);
+		assert.deepEqual(await snapshot(), before, 'failing edit');
+		for (const [resolve, code, message] of refusals) {
+			const body = requireErrorCode(await edit(resolve), code);
+			if (typeof message === 'string') {
+				assert.equal(body.message, message);
+			} else {
+				assert.match(String(body.message), message, JSON.stringify(resolve));
+			}
+			assert.deepEqual(await snapshot(), before, JSON.stringify(resolve));
+		}
+
+		const unchanged = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				edits: [{ find: 'hero', replace: 'hero' }],
+				resolve: { commentId: 'open', note: 'done' },
+			}),
+		);
+		assert.equal(unchanged.changed, false);
+		assert.equal((unchanged.resolveError as Record<string, unknown>).code, 'NOTHING_CHANGED');
+		assert.equal('resolved' in unchanged, false);
+		assert.equal((await readStoredComment(commentsPath, 'open')).status, 'open');
+
+		const body = assertToolSuccess(await edit({ commentId: 'open', note: '  Fixed the copy  ' }));
+		assert.equal(body.resolved, true);
+		assert.equal('resolveError' in body, false);
+		assert.equal(await readFile(htmlPath, 'utf8'), '<p>fixed</p>');
+		const resolved = await readStoredComment(commentsPath, 'open');
+		assert.equal(resolved.status, 'resolved');
+		assert.equal(resolved.replies.at(-1)?.author, 'agent');
+		assert.equal(resolved.replies.at(-1)?.body, 'Fixed the copy');
+	});
+});
+
+test('edit_artboard with resolve and pageId resolves the comment on that page', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: '<p>side</p>',
+				pageId: 'page-2',
+			}),
+		);
+		const commentsPath = await writePageComments(workspaceRoot, 'page-2', [
+			storedComment('away', { frameId: 'side' }),
+		]);
+		const body = assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				edits: [{ find: 'side', replace: 'edited' }],
+				resolve: { commentId: 'away', note: 'done' },
+				pageId: 'page-2',
+			}),
+		);
+		assert.equal(body.resolved, true);
+		assert.deepEqual(body.page, { id: 'page-2', title: 'Page 2' });
+		assert.equal((await readStoredComment(commentsPath, 'away')).status, 'resolved');
 	});
 });
 

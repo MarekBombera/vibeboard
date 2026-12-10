@@ -251,6 +251,34 @@ export const markCommentsSent = async ({
 	});
 };
 
+// The one rule set for resolving: resolveComment under its lock, checkResolvable before an edit.
+const assertResolvable = (comment: Comment): void => {
+	if (comment.status === 'resolved') {
+		throw new CommentResolvedError();
+	}
+	if (comment.replies.length >= MAX_COMMENT_REPLIES) {
+		throw new InvalidArgsError(THREAD_FULL_MESSAGE);
+	}
+};
+
+// Lock-free, no write: the checks resolveComment would make now. resolveComment re-checks under
+// its lock, since the user can resolve or delete the comment in between.
+export const checkResolvable = async ({
+	page,
+	id: commentId,
+	note,
+}: {
+	page: PageLocation;
+	id: string;
+	note: string;
+}): Promise<Comment> => {
+	requireNote(note);
+	await assertLayoutDirsOwned(page);
+	const comment = findComment((await readCommentsFile(page)).comments, commentId);
+	assertResolvable(comment);
+	return comment;
+};
+
 export const resolveComment = async ({
 	page,
 	id: commentId,
@@ -266,12 +294,7 @@ export const resolveComment = async ({
 		ifMissing: throwNotFound,
 		change: (comments) => {
 			const current = findComment(comments, commentId);
-			if (current.status === 'resolved') {
-				throw new CommentResolvedError();
-			}
-			if (current.replies.length >= MAX_COMMENT_REPLIES) {
-				throw new InvalidArgsError(THREAD_FULL_MESSAGE);
-			}
+			assertResolvable(current);
 			const next: Comment = {
 				...current,
 				status: 'resolved',

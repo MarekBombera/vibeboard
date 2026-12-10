@@ -169,7 +169,7 @@ test('small-change:vague passes a shorter headline only, nothing else changed', 
 });
 
 test('each scripted ideal path passes its flow checks with the expected call count', async () => {
-	const expected = { 'small-change:catalog': 2, 'fix-comment': 4, 'fix-comment:copy': 3 } as const;
+	const expected = { 'small-change:catalog': 2, 'fix-comment': 3, 'fix-comment:copy': 2 } as const;
 	for (const [cell, count] of Object.entries(expected) as [keyof typeof expected, number][]) {
 		const path = await benchIdealPath(cell);
 		assert.equal(path.calls.length, count, cell);

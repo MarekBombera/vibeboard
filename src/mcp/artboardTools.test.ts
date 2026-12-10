@@ -6,7 +6,7 @@ import { afterEach, test, vi } from 'vite-plus/test';
 
 import { type CallToolResult, type McpServer } from '@modelcontextprotocol/server';
 
-import { registerArtboardTools } from './artboardTools';
+import { registerArtboardTools, resolveAfterEdit, resolveErrorOf } from './artboardTools';
 import { createArtboard } from '../disk/artboardFs';
 import { type CanvasFrame, serializeCanvasLayout } from '../disk/canvasLayout';
 import {
@@ -18,10 +18,13 @@ import {
 	UNMEASURED_FRAME_HEIGHT,
 	artboardHtmlPathSegments,
 	artboardsDirSegments,
+	COMMENTS_SCHEMA_VERSION,
 	canvasPathSegments,
+	commentsPathSegments,
 	frameHeightsPathSegments,
 	manifestPathSegments,
 } from '../disk/layout';
+import { InvalidArgsError, LockTimeoutError } from '../disk/errors';
 import { resolveOpenPage } from '../disk/openPage';
 import { VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
 import {
@@ -635,4 +638,54 @@ test('MCP results carry activeSetBy and the renamed label; set_active_artboard s
 			'Pricing v2',
 		);
 	});
+});
+
+test('resolveAfterEdit never throws: a comment resolved or deleted meanwhile is a resolveError', async () => {
+	const workspaceRoot = await mkdtemp(join(tmpdir(), 'vibeboard-resolve-'));
+	tempRoots.push(workspaceRoot);
+	const page = await resolveOpenPage({ workspaceRoot, createIfFresh: true });
+	await writeFile(
+		join(workspaceRoot, ...commentsPathSegments(page.pageId)),
+		JSON.stringify({
+			version: COMMENTS_SCHEMA_VERSION,
+			comments: [
+				{
+					id: 'c1',
+					frameId: 'hero',
+					artboard: 'Hero',
+					version: 1,
+					selector: 'p',
+					tagName: 'p',
+					text: 'hero',
+					rect: { x: 0, y: 0, width: 10, height: 10 },
+					pin: { x: 0.5, y: 0.5 },
+					styles: {},
+					body: 'Fix it',
+					isPage: false,
+					status: 'resolved',
+					createdAt: '2026-12-10T10:00:00.000Z',
+					replies: [],
+				},
+			],
+		}),
+	);
+	const outcome = async (commentId: string): Promise<unknown> =>
+		resolveAfterEdit({ page, changed: true, resolve: { commentId, note: 'done' } });
+	const resolved = (await outcome('c1')) as { resolveError: { code: string; message: string } };
+	assert.equal(resolved.resolveError.code, 'COMMENT_RESOLVED');
+	assert.match(resolved.resolveError.message, /already resolved\.$/);
+	const deleted = (await outcome('gone')) as { resolveError: { code: string } };
+	assert.equal(deleted.resolveError.code, 'COMMENT_NOT_FOUND');
+});
+
+test('resolveErrorOf adds the next step and never leaks a foreign message', () => {
+	const busy = resolveErrorOf(new LockTimeoutError());
+	assert.equal(busy.code, 'WORKSPACE_BUSY');
+	assert.match(busy.message, /edit is saved; call resolve_comment with the same commentId/);
+	const full = resolveErrorOf(new InvalidArgsError("This comment's thread is full."));
+	assert.equal(full.code, 'INVALID_ARGS');
+	assert.match(full.message, /resolve it in the panel\.$/);
+	const foreign = resolveErrorOf(new Error('secret /Users/x'));
+	assert.doesNotMatch(foreign.message, /secret|\/Users/);
+	assert.equal(foreign.code, 'DISK_ERROR');
 });

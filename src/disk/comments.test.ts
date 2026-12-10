@@ -18,10 +18,12 @@ import { afterEach, test, vi } from 'vite-plus/test';
 import { createArtboard } from './artboardFs';
 import {
 	addComment,
+	checkResolvable,
 	findCommentPage,
 	getComment,
 	listComments,
 	markCommentsSent,
+	NOTE_MESSAGE,
 	readComments,
 	replyToComment,
 	resolveComment,
@@ -534,6 +536,44 @@ test('resolveComment on resolved throws, appends a trimmed agent reply otherwise
 		}),
 		CommentResolvedError,
 	);
+});
+
+test("checkResolvable runs resolveComment's checks without writing", async () => {
+	const workspaceRoot = await makeTempRoot();
+	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
+	await assert.rejects(checkResolvable({ page, id: 'c1', note: 'done' }), CommentNotFoundError);
+	const fullReplies = Array.from({ length: MAX_COMMENT_REPLIES }, (_, index) => ({
+		id: `r${index}`,
+		author: 'user',
+		body: 'note',
+		createdAt: CREATED_AT,
+	}));
+	const filePath = await writeComments(
+		workspaceRoot,
+		commentsFileOf([
+			validComment(),
+			validComment({ id: 'c2', status: 'sent' }),
+			validComment({ id: 'c3', status: 'resolved' }),
+			validComment({ id: 'c4', replies: fullReplies }),
+		]),
+	);
+	const before = await readFile(filePath, 'utf8');
+	assert.equal((await checkResolvable({ page, id: 'c1', note: 'done' })).id, 'c1');
+	assert.equal((await checkResolvable({ page, id: 'c2', note: 'done' })).status, 'sent');
+	await assert.rejects(
+		checkResolvable({ page, id: 'missing', note: 'done' }),
+		CommentNotFoundError,
+	);
+	await assert.rejects(checkResolvable({ page, id: 'c3', note: 'done' }), CommentResolvedError);
+	await assert.rejects(
+		checkResolvable({ page, id: 'c4', note: 'done' }),
+		(error: unknown) => error instanceof InvalidArgsError && /thread is full/.test(error.message),
+	);
+	await assert.rejects(
+		checkResolvable({ page, id: 'c1', note: '   ' }),
+		(error: unknown) => error instanceof InvalidArgsError && error.message === NOTE_MESSAGE,
+	);
+	assert.equal(await readFile(filePath, 'utf8'), before);
 });
 
 test('markCommentsSent marks only open comments and skips unknown ids', async () => {

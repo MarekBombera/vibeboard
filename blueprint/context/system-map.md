@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-10, 14d2b comment fix resolves on edit: MCP `edit_artboard` takes optional `resolve: { commentId, note }`; `checkEditResolve` (`checkResolvable`, lock-free, sharing `assertResolvable` with `resolveComment`; another page named via `findCommentPage`; same frame) runs before `patchArtboard` and refuses with nothing written; after the write `resolveAfterEdit` calls `resolveComment` (its own lock hold, never nested) only when `changed`, and the result carries `resolved: true` or `resolveError` (`NOTHING_CHANGED` result-only), never an error. Copy for Agent prompts name it; `resolve_comment` unchanged. No message, panel, CSP or disk-schema change.
+
 **Last verified against code:** 2026-12-10, 14d2a benchmark method: dev-only `src/bench/` changes (prompt variants, Claude warm-up, verdicts in code, `static` mode over the in-process server); no message, MCP, disk, lock, CSP or Runtime map change.
 
 **Last verified against code:** 2026-12-10, 14b native reads: `set_artboard`, `update_artboard`, `edit_artboard`, `read_artboard` (every shape), `create_page` and `get_comment` carry `path`, the artboard file's absolute path, and `list_artboards` one `artboardsDir`, its folder (`artboardFilePath`, `artboardsDirPath`, added in the MCP op, never in the disk views the host shares); the agent reads and searches that file with its own tools, writes stay on the tools. `edit_artboard`'s `baseHash` is optional (MCP only; the panel's Edit mode keeps it required): without it `rewriteArtboard` hashes the bytes it read and `updateArtboard` re-checks that hash under the lock. The Runtime map's Tools node says `baseHash` optional; it still draws agent access as MCP calls only, since the agent's own file read is outside the extension.
@@ -52,7 +54,7 @@ flowchart LR
   User["User: looks at the panel, talks to the agent in chat"]
   Agent["Agent: Cursor Agent, Copilot, Claude Code, Codex, ..."]
   subgraph MCP["MCP process (dist/mcp.js, stdio; dist/mcp.cjs in the home copy)"]
-    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard, handoff_status,<br/>list_comments, get_comment, resolve_comment,<br/>list_pages, create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
+    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard, handoff_status,<br/>list_comments, get_comment, resolve_comment,<br/>list_pages, create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
   end
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]
@@ -336,11 +338,22 @@ sequenceDiagram
   A->>M: list_comments {status?} / get_comment {id}
   M->>D: read pages/<id>/comments.json, pages/<id>/artboards/<frameId>.html (parse5 once per frame per call; get_comment re-reads the file for source)
   M-->>A: comment + stale, targetMissing, hint? (list: replyCount instead of replies); get_comment: path, source + sourceCount + sourceOccurrence | noSource
-  A->>M: edit_artboard {find}
-  A->>M: resolve_comment {id, note}
-  M->>D: withWorkspaceLock: re-read pages/<id>/comments.json, resolved + agent reply, write
-  alt resolved / unknown / thread full / corrupt / lock busy
-    M-->>A: isError COMMENT_RESOLVED / COMMENT_NOT_FOUND / INVALID_ARGS / CORRUPT_COMMENTS / WORKSPACE_BUSY
+  alt edit_artboard {find, resolve: {commentId, note}} (14d2b, the Copy for Agent path)
+    A->>M: edit_artboard {edits, resolve, pageId?}
+    M->>D: checkResolvable, no lock: comments.json (note, found, resolved, thread full; else findCommentPage names its page); same frame
+    alt any check fails
+      M-->>A: isError INVALID_ARGS / COMMENT_NOT_FOUND / COMMENT_RESOLVED / CORRUPT_COMMENTS (nothing written)
+    else ok
+      M->>D: patchArtboard (withWorkspaceLock: html + meta), lock released
+      M->>D: changed: resolveComment (withWorkspaceLock: re-read comments.json, resolved + agent reply, write)
+      M-->>A: edit result + resolved: true, or resolveError {code, message} (NOTHING_CHANGED when unchanged; a lost race: the edit stays saved)
+    end
+  else edit_artboard {find}, then resolve_comment {id, note} (another frame, an earlier edit, an older server)
+    A->>M: resolve_comment {id, note}
+    M->>D: withWorkspaceLock: re-read pages/<id>/comments.json, resolved + agent reply, write
+    alt resolved / unknown / thread full / corrupt / lock busy
+      M-->>A: isError COMMENT_RESOLVED / COMMENT_NOT_FOUND / INVALID_ARGS / CORRUPT_COMMENTS / WORKSPACE_BUSY
+    end
   end
   D-->>H: watcher (pages/<id>/comments.json changed)
   H->>H: identical canvas:updated, no frame reload
@@ -1215,10 +1228,10 @@ sequenceDiagram
     H->>C: comments:updated {comments, error?}
     Note over C: keepLiveActions, focus kept, then cd:anchors (Pins)
   end
-  A->>M: resolve_comment {id, note}
+  A->>M: resolve_comment {id, note}, or edit_artboard {resolve} (14d2b: after its write)
   M->>D: withWorkspaceLock: re-read pages/<id>/comments.json, resolved + agent reply, write
   alt already resolved (the user resolved first)
-    M-->>A: isError COMMENT_RESOLVED (nothing written)
+    M-->>A: isError COMMENT_RESOLVED (nothing written); edit_artboard: resolveError COMMENT_RESOLVED, the edit saved
   end
   D-->>H: watcher (pages/<id>/comments.json changed, 200 ms debounce)
   H->>C: ui:status + canvas:updated (identical, no frame reload)

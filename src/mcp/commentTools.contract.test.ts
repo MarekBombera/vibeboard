@@ -289,7 +289,9 @@ test('happy paths: list, get, stale after update, resolve', async () => {
 	});
 });
 
-// 14d: get_comment, edit_artboard with find = source, resolve_comment; no read_artboard.
+// 14d: get_comment, edit_artboard with find = source, resolve_comment; no read_artboard. Since 14d2b the
+// Copy for Agent path passes resolve on edit_artboard instead (artboardTools.contract.test.ts); this
+// keeps the resolve_comment path covered.
 test('a leaf comment is fixed from its source alone', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {
