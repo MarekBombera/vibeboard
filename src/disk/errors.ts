@@ -437,7 +437,7 @@ export class PageNotFoundError extends VibeboardError {
 	) {
 		super(
 			reason === 'unlisted'
-				? `Page "${pageId}" does not exist. Call list_pages for the page ids.`
+				? `Page "${pageId}" does not exist. Call list_artboards() without pageId for the page ids.`
 				: `Page "${pageId}" has no folder. Restore ${pageDirSegments(pageId).join('/')}/, or delete ${projectPathSegments.join('/')} to rebuild the page list from the page folders.`,
 			options,
 		);

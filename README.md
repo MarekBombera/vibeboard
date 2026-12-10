@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
-  <img src="https://img.shields.io/badge/MCP-17%20tools-0d1925?style=flat-square" alt="17 MCP tools">
+  <img src="https://img.shields.io/badge/MCP-15%20tools-0d1925?style=flat-square" alt="15 MCP tools">
 </p>
 
 <p align="center">
@@ -343,11 +343,11 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 ## MCP tools
 
-Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
+Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
 | Tool                  | What it does                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_artboards`      | List artboard ids and the canvas layout (`frames`, with measured `height`)                                                                 |
+| `list_artboards`      | One list of the page's frames (layout, measured `height`, `size`, `hash`) and the pages (`pages`, `openPageId`)                            |
 | `set_artboard`        | Create a new artboard from HTML, or copy one (`from`), and place its frame (`after`, `group`, `width`)                                     |
 | `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`)                                     |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                                                       |
@@ -355,12 +355,10 @@ Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [
 | `set_active_artboard` | Switch the active artboard                                                                                                                 |
 | `delete_artboard`     | Move an artboard's files to `.vibeboard/deleted/` and take its frame off the canvas                                                        |
 | `place_frame`         | Move one frame (`x` / `y` or `after`, `width`, `label`, `group`); returns `overlaps`                                                       |
-| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                                                      |
-| `handoff_status`      | Report whether the last handoff is stale                                                                                                   |
+| `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`; returns the last one (`reused: true`) when nothing in it changed                    |
 | `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set)                                      |
 | `get_comment`         | Read one comment with its replies and its target's markup                                                                                  |
 | `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply                                                                         |
-| `list_pages`          | List the pages and which one is open in the panel                                                                                          |
 | `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                                                             |
 | `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                                                     |
 | `get_guide`           | Return the agent guide (the server instructions), whole or one section                                                                     |

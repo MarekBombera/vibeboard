@@ -32,7 +32,6 @@ import {
 	DELETE_ARTBOARD_TOOL,
 	EDIT_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
-	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
@@ -222,7 +221,6 @@ test('every artboard tool success carries the open page read before the op', asy
 			[PLACE_FRAME_TOOL, { id: 'hero', x: 0, y: 0 }],
 			[SET_ACTIVE_ARTBOARD_TOOL, { artboardId: 'hero' }],
 			[EXPORT_ARTBOARD_TOOL, {}],
-			[HANDOFF_STATUS_TOOL, {}],
 		];
 		const pages = [assertToolSuccess(created).page];
 		for (const [name, args] of calls) {
@@ -241,7 +239,7 @@ test('a 0.4 folder migrates on the first call, whose result names page-1', async
 		const body = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
 		assert.deepEqual(body.page, PAGE_ONE);
 		assert.deepEqual(
-			(body.artboards as { artboardId: string }[]).map(({ artboardId }) => artboardId),
+			(body.frames as { artboardId: string }[]).map(({ artboardId }) => artboardId),
 			['hero'],
 		);
 	});
@@ -271,16 +269,60 @@ test('omit-id read_artboard after one set_artboard returns that id', async () =>
 	});
 });
 
-test('handoff_status after export is HandoffStatusResult with stale false and lastExport', async () => {
+test('export_artboard reuses a fresh export and writes a new one after a change', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
 		await seedArtboard(client, 'hero', '<p>hero</p>');
-		assertToolSuccess(await callArtboardTool(client, EXPORT_ARTBOARD_TOOL));
-		const body = assertToolSuccess(await callArtboardTool(client, HANDOFF_STATUS_TOOL));
-		assert.equal(body.stale, false);
-		assert.ok(body.lastExport !== undefined);
-		assert.equal('exported' in body, false);
+		const first = assertToolSuccess(await callArtboardTool(client, EXPORT_ARTBOARD_TOOL));
+		assert.equal(first.reused, false);
+		assert.deepEqual(Object.keys((first.frames as object[])[0] ?? {}), [
+			'artboardId',
+			'artboardHash',
+			'path',
+		]);
+		const again = assertToolSuccess(await callArtboardTool(client, EXPORT_ARTBOARD_TOOL));
+		assert.equal(again.reused, true);
+		assert.equal(again.exportId, first.exportId);
+		assert.equal(again.handoffPath, first.handoffPath);
+		assert.deepEqual(Object.keys((again.frames as object[])[0] ?? {}), [
+			'artboardId',
+			'artboardHash',
+		]);
+		assert.deepEqual(await readdir(join(workspaceRoot, VIBEBOARD_DIR, 'handoff')), [
+			first.exportId,
+		]);
+		assertToolSuccess(
+			await callArtboardTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				edits: [{ find: 'hero', replace: 'hero 2' }],
+			}),
+		);
+		const changed = assertToolSuccess(await callArtboardTool(client, EXPORT_ARTBOARD_TOOL));
+		assert.equal(changed.reused, false);
+		assert.notEqual(changed.exportId, first.exportId);
+	});
+});
+
+test('tools/list has no list_pages or handoff_status, and calling them is the unknown-tool error', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const names = (await client.listTools()).tools.map(({ name }) => name);
+		for (const removed of ['list_pages', 'handoff_status']) {
+			assert.equal(names.includes(removed), false, removed);
+			const result = await client.callTool({ name: removed, arguments: {} }).then(
+				(value) => ({ value }),
+				(error: unknown) => ({ error }),
+			);
+			// The SDK answers an unknown tool itself: a protocol error, or an isError result naming it.
+			if ('error' in result) {
+				assert.match(String(result.error), new RegExp(removed));
+			} else {
+				assert.equal(result.value.isError, true, removed);
+				assert.match(JSON.stringify(result.value.content), new RegExp(`${removed}.*not found`));
+			}
+		}
 	});
 });
 
@@ -431,31 +473,64 @@ test('update_artboard rejects a malformed base and writes nothing', async () => 
 	});
 });
 
-test('empty viewport is INVALID_ARGS on create and update', async () => {
+test('viewport is an unknown key on create and update, and leaves every result; meta keeps it', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
-		const viewportMessage = 'viewport must be a non-empty string. Fix args and retry.';
 		const created = requireErrorCode(
 			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
 				artboardId: 'hero',
 				html: '<p>hero</p>',
-				viewport: '',
+				viewport: '1280x800',
 			}),
 			'INVALID_ARGS',
 		);
-		assert.equal(created.message, viewportMessage);
-		await seedArtboard(client, 'hero', '<p>hero</p>');
-		const updated = requireErrorCode(
+		assert.match(String(created.message), /^set_artboard does not take viewport\./);
+		await assert.rejects(access(join(workspaceRoot, VIBEBOARD_DIR)));
+		const seeded = assertToolSuccess(await seedArtboard(client, 'hero', '<p>hero</p>'));
+		const meta = (): Promise<{ viewport: string }> =>
+			readFile(metaPath(workspaceRoot, 'hero'), 'utf8').then(
+				(text) => JSON.parse(text) as { viewport: string },
+			);
+		assert.equal((await meta()).viewport, '1280x800');
+		const stored = JSON.parse(await readFile(metaPath(workspaceRoot, 'hero'), 'utf8')) as Record<
+			string,
+			unknown
+		>;
+		await writeFile(
+			metaPath(workspaceRoot, 'hero'),
+			JSON.stringify({ ...stored, viewport: '390x844' }),
+		);
+		const updateRefused = requireErrorCode(
 			await callArtboardTool(client, UPDATE_ARTBOARD_TOOL, {
 				artboardId: 'hero',
 				html: '<p>hero</p>',
 				baseGeneration: 1,
-				viewport: '',
+				viewport: '390x844',
 			}),
 			'INVALID_ARGS',
 		);
-		assert.equal(updated.message, viewportMessage);
+		assert.match(String(updateRefused.message), /^update_artboard does not take viewport\./);
+		const updated = assertToolSuccess(
+			await callArtboardTool(client, UPDATE_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				html: '<p>hero 2</p>',
+				baseGeneration: 1,
+			}),
+		);
+		assert.equal((await meta()).viewport, '390x844');
+		const whole = assertToolSuccess(await callArtboardTool(client, READ_ARTBOARD_TOOL));
+		const slice = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { offset: 0, limit: 4 }),
+		);
+		await seedArtboard(client, 'big', 'x'.repeat(MAX_READ_UNITS + 1));
+		const tooLarge = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'big' }),
+		);
+		assert.equal(tooLarge.tooLarge, true);
+		for (const body of [seeded, updated, whole, slice, tooLarge]) {
+			assert.equal('viewport' in body, false);
+		}
 	});
 });
 
@@ -709,7 +784,6 @@ test('every artboard tool with pageId acts on that page and leaves the open page
 			[PLACE_FRAME_TOOL, { id: 'side', x: 0, y: 0, pageId }],
 			[SET_ACTIVE_ARTBOARD_TOOL, { artboardId: 'side', pageId }],
 			[EXPORT_ARTBOARD_TOOL, { pageId }],
-			[HANDOFF_STATUS_TOOL, { pageId }],
 			[DELETE_ARTBOARD_TOOL, { artboardId: 'side', pageId }],
 		];
 		const bodies = [created];
@@ -720,14 +794,29 @@ test('every artboard tool with pageId acts on that page and leaves the open page
 			bodies.map(({ page }) => page),
 			Array(bodies.length).fill({ id: 'page-2', title: 'Page 2' }),
 		);
-		const [, , read, list, , , exported, status] = bodies;
-		assert.ok(read && list && exported && status);
+		const [, , read, list, , , exported] = bodies;
+		assert.ok(read && list && exported);
 		assert.equal(read.html, '<p>2</p>');
+		// One frame list with exactly the contract keys; the pages and the open page beside it.
+		assert.deepEqual(Object.keys(list), [
+			'activeArtboardId',
+			'activeSetBy',
+			'frames',
+			'artboardsDir',
+			'openPageId',
+			'pages',
+			'page',
+		]);
 		assert.deepEqual(
-			(list.artboards as { artboardId: string }[]).map(({ artboardId }) => artboardId),
-			['side'],
+			(list.frames as Record<string, unknown>[]).map((frame) => Object.keys(frame)),
+			[['artboardId', 'label', 'x', 'y', 'width', 'title', 'size', 'hash', 'generation']],
 		);
-		assert.equal(status.stale, false);
+		assert.equal(list.openPageId, 'page-1');
+		assert.deepEqual(
+			list.pages,
+			['page-1', 'page-2', 'page-3'].map((id) => ({ id, title: `Page ${id.slice(5)}` })),
+		);
+		assert.equal(exported.reused, false);
 		const implement = await readFile(
 			join(workspaceRoot, String(exported.handoffPath), 'IMPLEMENT.md'),
 			'utf8',
@@ -772,7 +861,7 @@ test('pageId refusals: unlisted and folderless pages are PAGE_NOT_FOUND, a malfo
 		);
 		assert.equal(
 			unlisted.message,
-			'Page "page-9" does not exist. Call list_pages for the page ids.',
+			'Page "page-9" does not exist. Call list_artboards() without pageId for the page ids.',
 		);
 		const folderless = requireErrorCode(
 			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
@@ -790,8 +879,23 @@ test('pageId refusals: unlisted and folderless pages are PAGE_NOT_FOUND, a malfo
 		);
 		assert.equal(
 			malformed.message,
-			'pageId must be a page id such as page-2. Call list_pages for the page ids.',
+			'pageId must be a page id such as page-2. Call list_artboards() without pageId for the page ids.',
 		);
+	});
+});
+
+test('list_artboards in a fresh folder: no frames, no pages, openPageId null, nothing created', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const body = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
+		assert.deepEqual(body.frames, []);
+		assert.equal(body.openPageId, null);
+		assert.deepEqual(body.pages, []);
+		// No page exists yet: runOnPage reports page null (the skill's Background says so).
+		assert.equal(body.page, null);
+		assert.equal('artboards' in body, false);
+		assert.deepEqual(await readdir(workspaceRoot), []);
 	});
 });
 
@@ -799,7 +903,7 @@ test('on a fresh root pageId page-1 acts like omitting it; any other pageId writ
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
-		for (const name of [LIST_ARTBOARDS_TOOL, HANDOFF_STATUS_TOOL, READ_ARTBOARD_TOOL]) {
+		for (const name of [LIST_ARTBOARDS_TOOL, EXPORT_ARTBOARD_TOOL, READ_ARTBOARD_TOOL]) {
 			assert.deepEqual(
 				await callArtboardTool(client, name, { pageId: 'page-1' }),
 				await callArtboardTool(client, name),
@@ -1000,7 +1104,7 @@ test('list_artboards size and hash equal read_artboard, upper-case stored hashes
 		);
 
 		const list = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
-		const listed = list.artboards as {
+		const listed = list.frames as {
 			artboardId: string;
 			size: number;
 			hash: string;
@@ -1385,8 +1489,8 @@ test('set_artboard from: a same-page copy is byte-equal, placed after its source
 		assert.equal(frame.width, 390);
 		assert.equal(await readFile(htmlPath('hero'), 'utf8'), SOURCE_HTML);
 		const list = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
-		const frames = list.frames as { id: string; x: number; y: number }[];
-		const source = frames.find(({ id }) => id === 'hero');
+		const frames = list.frames as { artboardId: string; x: number; y: number }[];
+		const source = frames.find(({ artboardId }) => artboardId === 'hero');
 		assert.ok(source);
 		assert.equal(frame.y, source.y);
 		assert.ok(frame.x > source.x);
@@ -1580,7 +1684,7 @@ test('D1: every listed result carries the absolute path of the file it wrote or 
 		const empty = assertToolSuccess(
 			await callArtboardTool(client, LIST_ARTBOARDS_TOOL, { pageId: 'page-3' }),
 		);
-		assert.deepEqual(empty.artboards, []);
+		assert.deepEqual(empty.frames, []);
 		// A copy names the new artboard on the target page, never the source.
 		const copy = assertToolSuccess(
 			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
@@ -1593,7 +1697,7 @@ test('D1: every listed result carries the absolute path of the file it wrote or 
 		await assertPath(copy, pathOf('page-3', 'big-copy'), big);
 		// list_artboards: one artboardsDir, no path per entry; <artboardsDir>/<id>.html is the file.
 		const listed = assertToolSuccess(await callArtboardTool(client, LIST_ARTBOARDS_TOOL));
-		const entries = listed.artboards as Record<string, unknown>[];
+		const entries = listed.frames as Record<string, unknown>[];
 		assert.ok(entries.length > 0);
 		assert.equal(
 			listed.artboardsDir,

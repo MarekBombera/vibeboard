@@ -1,16 +1,17 @@
 import { mkdir } from 'node:fs/promises';
 
 import { type CanvasFrame, resolveCanvasFrames } from './canvasLayout';
-import { compareScannedHandoff, scanArtboardFiles } from './canvasView';
+import { type ScannedArtboards, compareScannedHandoff, scanArtboardFiles } from './canvasView';
 import { effectiveArtboardMeta } from './effectiveMeta';
 import { DiskError, NoArtboardsToExportError, isErrno, throwDiskError } from './errors';
 import {
+	CANVAS_EXPORT_ID_PATTERN,
 	STUB_TOKENS_JSON,
 	assignGroupFolders,
 	buildCanvasImplementMarkdown,
 	makeCanvasExportId,
 } from './handoff';
-import { buildCanvasPreviewHtml } from './handoffCanvasHtml';
+import { type CanvasPreviewFrame, buildCanvasPreviewHtml } from './handoffCanvasHtml';
 import { normalizeHash } from './hash';
 import {
 	CANVAS_PREVIEW_FILE,
@@ -30,13 +31,12 @@ import {
 	type PageLocation,
 	assertLayoutDirsOwned,
 	ensureDir,
+	lstatOrUndefined,
 	readCanvasLayoutFile,
 	readManifestFile,
 	readProjectFile,
 	readStoredMeta,
 	readUtf8IfExists,
-	requireActiveManifest,
-	requireArtboardHtml,
 	workspaceJoin,
 	workspaceLayoutFile,
 	writeUtf8,
@@ -55,29 +55,150 @@ import { withWorkspaceLock } from './workspaceLock';
 export type ExportArtboardArgs = {
 	page: PageLocation;
 	now?: Date;
+	// MCP export_artboard only: return the last export when it is still fresh (14e). The panel's
+	// Export Handoff always writes a new one.
+	reuseFresh?: boolean;
 };
 
 type ExportedFrameResult = ExportedFrame & {
 	path: string;
 };
 
+// A reused export's frames carry no path: the paths are in its IMPLEMENT.md.
 export type ExportArtboardResult = {
 	exportId: string;
 	exportedAt: string;
 	handoffPath: string;
-	frames: ExportedFrameResult[];
-};
-
-export type HandoffStatusResult = {
-	stale: boolean;
-	activeArtboardId: string;
-	activeHash: string;
-	lastExport?: LastExport;
-};
+} & ({ reused: false; frames: ExportedFrameResult[] } | { reused: true; frames: ExportedFrame[] });
 
 type HandoffLeafFile = {
 	segments: readonly string[];
 	contents: string;
+};
+
+type LeafFrame = CanvasPreviewFrame & { artboardHash: string };
+
+// Every file of one handoff leaf, for a new export and for the reuse comparison alike.
+const buildLeafFiles = ({
+	exportId,
+	exportedAt,
+	page,
+	pageTitle: leafPageTitle,
+	tokensJson,
+	frames,
+}: {
+	exportId: string;
+	exportedAt: string;
+	page: PageLocation;
+	pageTitle: string;
+	tokensJson: string;
+	frames: readonly LeafFrame[];
+}): HandoffLeafFile[] => [
+	{
+		segments: [IMPLEMENT_FILE],
+		contents: buildCanvasImplementMarkdown({
+			exportId,
+			exportedAt,
+			pageId: page.pageId,
+			pageTitle: leafPageTitle,
+			frames: frames.map(({ id, label, width, group, folder, artboardHash }) => {
+				const implementFrame = { id, label, width, folder, artboardHash };
+				return group === undefined ? implementFrame : { ...implementFrame, group };
+			}),
+		}),
+	},
+	{ segments: [CANVAS_PREVIEW_FILE], contents: buildCanvasPreviewHtml({ exportId, frames }) },
+	{ segments: [TOKENS_FILE], contents: tokensJson },
+	...frames.map(({ id, folder, html }) => ({
+		segments: [folder, id, HANDOFF_INDEX_FILE],
+		contents: html,
+	})),
+];
+
+// The leaf is a real folder holding, byte for byte, every file a new export would write now. Any
+// read failure (a symlink, a permission error) counts as not current: a new export is written.
+const isLeafCurrent = async ({
+	workspaceRoot,
+	exportId,
+	expected,
+}: {
+	workspaceRoot: string;
+	exportId: string;
+	expected: readonly HandoffLeafFile[];
+}): Promise<boolean> => {
+	const leafSegments = handoffDirSegments(exportId);
+	try {
+		const leafStats = await lstatOrUndefined(workspaceJoin(workspaceRoot, leafSegments));
+		if (leafStats?.isDirectory() !== true) {
+			return false;
+		}
+		for (const { segments, contents } of expected) {
+			const actual = await readUtf8IfExists(
+				workspaceLayoutFile(workspaceRoot, [...leafSegments, ...segments]),
+			);
+			if (actual !== contents) {
+				return false;
+			}
+		}
+		return true;
+	} catch (error: unknown) {
+		if (error instanceof DiskError) {
+			return false;
+		}
+		throw error;
+	}
+};
+
+// The last export, when it may be returned again: it lists its frames, has the shape
+// makeCanvasExportId writes, no frame HTML changed and no frame came or went (the cheap check
+// first), and its leaf holds exactly what a new export would write now, so a layout, tokens.json,
+// page title or IMPLEMENT.md template change writes a new one. Lock-free like the scan.
+// ponytail: a write landing after this check is not in the returned export (the same race
+// handoff_status then export_artboard had). Upgrade path: re-check under the lock.
+const reusableExport = async ({
+	page,
+	scanned,
+	exportFrames,
+	pageTitle: leafPageTitle,
+	tokensJson,
+}: {
+	page: PageLocation;
+	scanned: ScannedArtboards;
+	exportFrames: readonly CanvasPreviewFrame[];
+	pageTitle: string;
+	tokensJson: string;
+}): Promise<(LastExport & { frames: ExportedFrame[] }) | undefined> => {
+	const lastExport = scanned.manifest?.lastExport;
+	if (
+		lastExport?.frames === undefined ||
+		!CANVAS_EXPORT_ID_PATTERN.test(lastExport.exportId) ||
+		compareScannedHandoff(scanned).stale
+	) {
+		return undefined;
+	}
+	// The recorded hashes are the ones the leaf's IMPLEMENT.md holds (same normalized value, as
+	// written then).
+	const recordedHash = new Map(
+		lastExport.frames.map(({ artboardId, artboardHash }) => [artboardId, artboardHash]),
+	);
+	const expected = buildLeafFiles({
+		exportId: lastExport.exportId,
+		exportedAt: lastExport.exportedAt,
+		page,
+		pageTitle: leafPageTitle,
+		tokensJson,
+		frames: exportFrames.map((frame) => ({
+			...frame,
+			artboardHash: recordedHash.get(frame.id) ?? '',
+		})),
+	});
+	return (await isLeafCurrent({
+		workspaceRoot: page.workspaceRoot,
+		exportId: lastExport.exportId,
+		expected,
+	}))
+		? { ...lastExport, frames: lastExport.frames }
+		: undefined;
 };
 
 // The leaf is never reused: an existing handoff/<exportId>/ fails the export.
@@ -174,6 +295,7 @@ const isSameStoredMeta = (
 export const exportArtboard = async ({
 	page,
 	now,
+	reuseFresh = false,
 }: ExportArtboardArgs): Promise<ExportArtboardResult> => {
 	const exportNow = now ?? new Date();
 	await assertLayoutDirsOwned(page);
@@ -190,22 +312,12 @@ export const exportArtboard = async ({
 	for (const frame of resolved) {
 		requireExportableFolderId(page, frame.id);
 	}
-
 	const folders = assignGroupFolders(resolved);
-	const planned: ExportPlanFrame[] = [];
-	for (const frame of resolved) {
-		const html = htmlById.get(frame.id) ?? '';
-		const storedMeta = await readStoredMeta(page, frame.id, { rejectUnparsable: true });
-		const effective = effectiveArtboardMeta({ html, meta: storedMeta, artboardId: frame.id });
-		planned.push({
-			...frame,
-			folder: folders.get(frame.id) ?? UNGROUPED_FOLDER,
-			html,
-			storedMeta,
-			effective,
-			refreshMeta: storedMeta === undefined || normalizeHash(storedMeta.hash) !== effective.hash,
-		});
-	}
+	const exportFrames = resolved.map((frame) => ({
+		...frame,
+		folder: folders.get(frame.id) ?? UNGROUPED_FOLDER,
+		html: htmlById.get(frame.id) ?? '',
+	}));
 	const tokensJson =
 		(await readUtf8IfExists(
 			workspaceLayoutFile(page.workspaceRoot, workspaceTokensPathSegments),
@@ -213,6 +325,40 @@ export const exportArtboard = async ({
 	const project = await readProjectFile(page.workspaceRoot);
 	const exportPageTitle =
 		project?.pages.find(({ id }) => id === page.pageId)?.title ?? pageTitle(page.pageId);
+	if (reuseFresh) {
+		const reused = await reusableExport({
+			page,
+			scanned,
+			exportFrames,
+			pageTitle: exportPageTitle,
+			tokensJson,
+		});
+		if (reused !== undefined) {
+			return {
+				exportId: reused.exportId,
+				exportedAt: reused.exportedAt,
+				handoffPath: handoffDirSegments(reused.exportId).join('/'),
+				frames: reused.frames,
+				reused: true,
+			};
+		}
+	}
+
+	const planned: ExportPlanFrame[] = [];
+	for (const frame of exportFrames) {
+		const storedMeta = await readStoredMeta(page, frame.id, { rejectUnparsable: true });
+		const effective = effectiveArtboardMeta({
+			html: frame.html,
+			meta: storedMeta,
+			artboardId: frame.id,
+		});
+		planned.push({
+			...frame,
+			storedMeta,
+			effective,
+			refreshMeta: storedMeta === undefined || normalizeHash(storedMeta.hash) !== effective.hash,
+		});
+	}
 
 	const exportId = makeCanvasExportId({ now: exportNow });
 	const exportedAt = exportNow.toISOString();
@@ -234,30 +380,17 @@ export const exportArtboard = async ({
 		exportedAt,
 		frames: exportedFrames.map(({ artboardId, artboardHash }) => ({ artboardId, artboardHash })),
 	};
-	const implementMd = buildCanvasImplementMarkdown({
-		exportId,
-		exportedAt,
-		pageId: page.pageId,
-		pageTitle: exportPageTitle,
-		frames: planned.map(({ id, label, width, group, folder, effective }) => {
-			const implementFrame = { id, label, width, folder, artboardHash: effective.hash };
-			return group === undefined ? implementFrame : { ...implementFrame, group };
-		}),
-	});
-	const canvasHtml = buildCanvasPreviewHtml({ exportId, frames: planned });
-
 	await writeHandoffLeaf({
 		workspaceRoot: page.workspaceRoot,
 		exportId,
-		files: [
-			{ segments: [IMPLEMENT_FILE], contents: implementMd },
-			{ segments: [CANVAS_PREVIEW_FILE], contents: canvasHtml },
-			{ segments: [TOKENS_FILE], contents: tokensJson },
-			...planned.map(({ id, folder, html }) => ({
-				segments: [folder, id, HANDOFF_INDEX_FILE],
-				contents: html,
-			})),
-		],
+		files: buildLeafFiles({
+			exportId,
+			exportedAt,
+			page,
+			pageTitle: exportPageTitle,
+			tokensJson,
+			frames: planned.map((frame) => ({ ...frame, artboardHash: frame.effective.hash })),
+		}),
 	});
 	// The tail re-reads under the lock, all reads before any write, so a locked write that landed
 	// since the scan is never overwritten and a read error writes nothing. An unlocked write (an
@@ -310,43 +443,6 @@ export const exportArtboard = async ({
 		exportedAt,
 		handoffPath: handoffDirSegments(exportId).join('/'),
 		frames: exportedFrames,
+		reused: false,
 	};
-};
-
-export const readHandoffStatus = async ({
-	page,
-}: {
-	page: PageLocation;
-}): Promise<HandoffStatusResult> => {
-	await assertLayoutDirsOwned(page);
-	const manifest = requireActiveManifest(await readManifestFile(page));
-	const activeArtboardId = manifest.activeArtboardId;
-	const activeHtml = await requireArtboardHtml(page, activeArtboardId);
-	const storedActiveMeta = await readStoredMeta(page, activeArtboardId);
-	const activeMeta = effectiveArtboardMeta({
-		html: activeHtml,
-		meta: storedActiveMeta,
-		artboardId: activeArtboardId,
-	});
-
-	// Never exported stays stale. Layout never affects staleness, so canvas.json is not read.
-	let stale = true;
-	if (manifest.lastExport !== undefined) {
-		const scanned = await scanArtboardFiles({
-			page,
-			tolerateHtmlDiskError: true,
-			knownMeta: { artboardId: activeArtboardId, meta: storedActiveMeta },
-		});
-		stale = compareScannedHandoff(scanned).stale;
-	}
-
-	const status: HandoffStatusResult = {
-		stale,
-		activeArtboardId,
-		activeHash: activeMeta.hash,
-	};
-	if (manifest.lastExport !== undefined) {
-		status.lastExport = manifest.lastExport;
-	}
-	return status;
 };

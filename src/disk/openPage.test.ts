@@ -562,7 +562,7 @@ test('resolveRequestedPage refuses an unindexed id, an unindexed folder, a missi
 	await mkdir(designDir(root, 'pages', 'page-5'));
 	const before = await readTree(root, { withMtime: true });
 	const unlisted = (pageId: string): string =>
-		`Page "${pageId}" does not exist. Call list_pages for the page ids.`;
+		`Page "${pageId}" does not exist. Call list_artboards() without pageId for the page ids.`;
 	const noFolder = (pageId: string): string =>
 		`Page "${pageId}" has no folder. Restore .vibeboard/pages/${pageId}/, or delete .vibeboard/project.json to rebuild the page list from the page folders.`;
 	for (const [pageId, message] of [

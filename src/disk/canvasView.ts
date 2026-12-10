@@ -43,23 +43,28 @@ export type ListArtboardsArgs = {
 	page: PageLocation;
 };
 
-type ListedArtboard = {
+// One entry per frame: the stage layout, then the file facts (14e). height: the panel's measured
+// hint (13f1), absent when unmeasured; size and hash: UTF-16 units and hashHtml of the disk HTML,
+// as read_artboard returns them (13d).
+type ListedFrame = {
 	artboardId: string;
+	label: string;
+	x: number;
+	y: number;
+	width: number;
+	group?: string;
+	height?: number;
 	title: string;
-	active: boolean;
-	generation?: number;
-	// UTF-16 units and hashHtml of the disk HTML, as read_artboard returns them (13d).
 	size: number;
 	hash: string;
+	generation?: number;
 };
 
 export type ListArtboardsResult = {
 	activeArtboardId: string;
 	// Who set activeArtboardId last (effectiveActiveSetBy); null when none is active (13f2).
 	activeSetBy: ActiveSetBy | null;
-	artboards: ListedArtboard[];
-	// height: the panel's measured hint (13f1); absent when unmeasured.
-	frames: (CanvasFrame & { height?: number })[];
+	frames: ListedFrame[];
 };
 
 export type CanvasViewFrame = CanvasFrame & {
@@ -94,7 +99,6 @@ const FRAME_READ_ERROR_MESSAGE =
 type ScannedArtboard = {
 	artboardId: string;
 	title: string;
-	active: boolean;
 	generation?: number;
 	html: string;
 	errorMessage?: string;
@@ -108,31 +112,15 @@ export type ScannedArtboards = {
 	manifest?: ArtboardManifest;
 };
 
-const listedFromScan = (scanned: ScannedArtboard): ListedArtboard => {
-	const listed: ListedArtboard = {
-		artboardId: scanned.artboardId,
-		title: scanned.title,
-		active: scanned.active,
-		size: scanned.html.length,
-		hash: hashHtml(scanned.html),
-	};
-	if (scanned.generation !== undefined) {
-		listed.generation = scanned.generation;
-	}
-	return listed;
-};
-
 const pushUnreadableMeta = ({
 	artboards,
 	candidateId,
-	activeArtboardId,
 	html,
 	errorMessage,
 	htmlReadError,
 }: {
 	artboards: ScannedArtboard[];
 	candidateId: string;
-	activeArtboardId: string;
 	html: string;
 	errorMessage?: string;
 	htmlReadError?: DiskError;
@@ -140,7 +128,6 @@ const pushUnreadableMeta = ({
 	const entry: ScannedArtboard = {
 		artboardId: candidateId,
 		title: '',
-		active: candidateId === activeArtboardId,
 		html,
 	};
 	if (errorMessage !== undefined) {
@@ -155,11 +142,9 @@ const pushUnreadableMeta = ({
 export const scanArtboardFiles = async ({
 	page,
 	tolerateHtmlDiskError,
-	knownMeta,
 }: {
 	page: PageLocation;
 	tolerateHtmlDiskError: boolean;
-	knownMeta?: { artboardId: string; meta: ArtboardMeta | undefined };
 }): Promise<ScannedArtboards> => {
 	await assertLayoutDirsOwned(page);
 	const artboardsDirectory = workspaceJoin(page.workspaceRoot, artboardsDirSegments(page.pageId));
@@ -214,10 +199,7 @@ export const scanArtboardFiles = async ({
 
 		let storedMeta: ArtboardMeta | undefined;
 		try {
-			storedMeta =
-				candidateId === knownMeta?.artboardId
-					? knownMeta.meta
-					: await readStoredMeta(page, candidateId);
+			storedMeta = await readStoredMeta(page, candidateId);
 		} catch (error: unknown) {
 			if (error instanceof DiskError || error instanceof CorruptMetaError) {
 				// ponytail: a symlinked or foreign-id meta lists the artboard without a generation
@@ -230,7 +212,6 @@ export const scanArtboardFiles = async ({
 				pushUnreadableMeta({
 					artboards,
 					candidateId,
-					activeArtboardId,
 					html,
 					errorMessage: htmlErrorMessage,
 					htmlReadError,
@@ -244,7 +225,6 @@ export const scanArtboardFiles = async ({
 			const entry: ScannedArtboard = {
 				artboardId: candidateId,
 				title: storedMeta?.title ?? '',
-				active: candidateId === activeArtboardId,
 				html,
 				errorMessage: htmlErrorMessage,
 			};
@@ -266,7 +246,6 @@ export const scanArtboardFiles = async ({
 		artboards.push({
 			artboardId: candidateId,
 			title: effective.title,
-			active: candidateId === activeArtboardId,
 			generation: effective.generation,
 			html,
 		});
@@ -354,23 +333,38 @@ const resolveLayoutOrEmpty = async (
 
 export const listArtboards = async ({ page }: ListArtboardsArgs): Promise<ListArtboardsResult> => {
 	const scanned = await scanArtboardFiles({ page, tolerateHtmlDiskError: false });
-	const artboards = scanned.artboards.map(listedFromScan);
 	if (scanned.artboardsDirMissing) {
-		return { activeArtboardId: '', activeSetBy: null, artboards: [], frames: [] };
+		return { activeArtboardId: '', activeSetBy: null, frames: [] };
 	}
 	const layout = await readCanvasLayoutFile(page);
 	const heights = await readFrameHeightsFile(page);
+	const byId = new Map(scanned.artboards.map((entry) => [entry.artboardId, entry]));
+	// resolveCanvasFrames yields exactly one frame per scanned artboard.
 	const frames = resolveCanvasFrames({
 		stored: layout.frames,
-		artboards: artboards.map(({ artboardId, title }) => ({ artboardId, title })),
-	}).map((frame) => {
-		const height = heights.get(frame.id);
-		return height === undefined ? frame : { ...frame, height };
+		artboards: scanned.artboards.map(({ artboardId, title }) => ({ artboardId, title })),
+	}).map(({ id, label, x, y, width, group }): ListedFrame => {
+		const scannedFrame = byId.get(id);
+		const html = scannedFrame?.html ?? '';
+		const height = heights.get(id);
+		// Key order is the contract's: layout, then file facts.
+		return {
+			artboardId: id,
+			label,
+			x,
+			y,
+			width,
+			...(group === undefined ? {} : { group }),
+			...(height === undefined ? {} : { height }),
+			title: scannedFrame?.title ?? '',
+			size: html.length,
+			hash: hashHtml(html),
+			...(scannedFrame?.generation === undefined ? {} : { generation: scannedFrame.generation }),
+		};
 	});
 	return {
 		activeArtboardId: scanned.activeArtboardId,
 		activeSetBy: effectiveActiveSetBy(scanned.manifest),
-		artboards,
 		frames,
 	};
 };

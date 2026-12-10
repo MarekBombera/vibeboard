@@ -127,7 +127,7 @@ test('a malformed pageId is INVALID_ARGS with the page-id message, never echoing
 	for (const pageId of ['page-0', 'Page-2', '../x', '', 7]) {
 		assert.equal(
 			argsMessage({ pageId }, withPageId),
-			'pageId must be a page id such as page-2. Call list_pages for the page ids.',
+			'pageId must be a page id such as page-2. Call list_artboards() without pageId for the page ids.',
 			String(pageId),
 		);
 	}

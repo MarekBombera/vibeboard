@@ -69,7 +69,7 @@ Invariants (flows in `system-map.md`):
 - **Host** - TypeScript Cursor/VS Code extension, `pnpm`, `vp pack` -> `dist/extension.js`, `dist/mcp.js`. MCP registers on activate: `vscode.cursor.mcp.registerServer` in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider`, never both; other agents add the stdio server by hand.
 - **Chrome** - Svelte 5 + Vite under `src/webview/`; host shell `src/panel/artboardChromeHtml.ts`; theme tokens `--cd-*` in `src/webview/ui/theme.css`, the only file reading `var(--vscode-*)`.
 - **Frames** - blob iframes, `sandbox="allow-scripts"`, CSP nonce, inline-only frame CSP; the parent never `eval`s artboard HTML.
-- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 17 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
+- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 15 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
 - **Tooling** - Vite+ (`vp check`, `vp test`, `vp pack`), `svelte-check`; `pnpm verify` locally and in GitHub CI; `pnpm test:browser` and gallery local only; F5 for Cursor-only checks.
 
 ## Monetization

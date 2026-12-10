@@ -66,7 +66,7 @@ const selectedFrame = async (
 	const { activeArtboardId, activeSetBy, frames } = await listArtboards({
 		page: { workspaceRoot, pageId: openPageId },
 	});
-	return activeSetBy === 'user' && frames.some(({ id }) => id === activeArtboardId)
+	return activeSetBy === 'user' && frames.some(({ artboardId }) => artboardId === activeArtboardId)
 		? { pageId: openPageId, frameId: activeArtboardId }
 		: undefined;
 };

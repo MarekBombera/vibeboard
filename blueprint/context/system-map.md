@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-10, 14e slimmer surface: MCP `list_artboards` returns one `frames` list plus `openPageId` and `pages` (`list_pages` removed; disk `listPages` stays for host and sidebar); `export_artboard` returns the last export (`reused: true`, nothing written) while its leaf holds byte for byte what `buildLeafFiles` would write now, else writes as before (`handoff_status` removed); `viewport` leaves tool args and results (disk meta keeps it). No message, panel, CSP, lock or disk-schema change.
+
 **Last verified against code:** 2026-12-10, 14d2c guide sections and shorter descriptions: no cross-process or disk flow changed. MCP `get_guide` takes sections `edit` and `comments` (`### ` subsections of Workflows; `guideSection` ends a section at the next heading of its level or higher), the shipped skill ends with `End of guide.`, and `resolve_comment`'s result is only `id`, `status` and `page` (disk `resolveComment` unchanged).
 
 **Last verified against code:** 2026-12-10, 14d2b comment fix resolves on edit: MCP `edit_artboard` takes optional `resolve: { commentId, note }`; `checkEditResolve` (`checkResolvable`, lock-free, sharing `assertResolvable` with `resolveComment`; another page named via `findCommentPage`; same frame) runs before `patchArtboard` and refuses with nothing written; after the write `resolveAfterEdit` calls `resolveComment` (its own lock hold, never nested) only when `changed`, and the result carries `resolved: true` or `resolveError` (`NOTHING_CHANGED` result-only), never an error. Copy for Agent prompts name it; `resolve_comment` unchanged. No message, panel, CSP or disk-schema change.
@@ -56,7 +58,7 @@ flowchart LR
   User["User: looks at the panel, talks to the agent in chat"]
   Agent["Agent: Cursor Agent, Copilot, Claude Code, Codex, ..."]
   subgraph MCP["MCP process (dist/mcp.js, stdio; dist/mcp.cjs in the home copy)"]
-    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard, handoff_status,<br/>list_comments, get_comment, resolve_comment,<br/>list_pages, create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
+    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard (14e: reuses a fresh export),<br/>list_comments, get_comment, resolve_comment,<br/>create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
   end
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]
@@ -200,7 +202,7 @@ changes: errors reach the user through each caller's existing channel.
 flowchart TD
   subgraph Callers["Entry points (shipped, 10a): one resolve per call"]
     MCPSet["MCP set_artboard, inside runOnPage (10c, 13c):<br/>parseToolArgs, then parseArtboardId in beforeResolve,<br/>then createIfFresh true, false for a copy (14c: from;<br/>a fromPageId source resolves again outside any lock)"]
-    MCPOther["MCP, the other 12 tools, inside runOnPage (10c, 13c):<br/>createIfFresh false; a pageId goes through resolveRequestedPage"]
+    MCPOther["MCP, the other 11 tools, inside runOnPage (10c, 13c):<br/>createIfFresh false; a pageId goes through resolveRequestedPage"]
     HostOpen["Host loadActiveSnapshot via initAndLoadArtboard<br/>(Vibeboard: Open): createIfFresh true"]
     HostOther["Host, after the trust check, createIfFresh false (createPage: true):<br/>readActiveArtboardFromDisk, postPanelComments, exportHandoff.<br/>Chrome requests (placeFrameFromChrome, answerEditRequest,<br/>answerHistoryRequest, answerCommentRequest) call resolveRequestedPage (10b),<br/>which calls it once, then checks the requested page.<br/>answerPageRequest (10d) calls it once, then the page op.<br/>openPageFromSidebar (12b) calls openPage, which resolves itself.<br/>readSidebarPages (12b) never resolves"]
   end
@@ -320,14 +322,16 @@ sequenceDiagram
   M-->>A: the comment, page: { id: page-2, title }
 ```
 
-- `list_pages` resolves in the handler, then `listPages` reads `project.json` and stats each page
-  (lock-free); a fresh folder gives `{ openPageId: null, pages: [] }` and nothing is written.
+- `list_artboards` carries the page list (14e): after `runOnPage`'s resolve, the MCP op reads
+  `project.json` again (no per-page stat) and adds `pages: [{ id, title }]` and `openPageId`; a
+  fresh folder gives `openPageId: null`, `pages: []` and nothing is written. The host and sidebar
+  keep the disk `listPages` (lock-free, stats each page).
 - Ids are never reused: `nextPageNumber` counts `project.json`, every `pages/` name and every
   `deleted/page-<n>-*` name. A failure after the folder claim leaves an unindexed orphan.
 - `IMPLEMENT.md` names `page` and `pageTitle`. A missing open-page folder shows the `PAGE_NOT_FOUND`
   text as the snapshot error on refresh and on Vibeboard: Open, once `project.json` exists.
-- `list_pages`' `updatedAt` refuses a symlinked `artboards/` (logged, `null`), and the cross-page
-  comment lookup skips a page whose layout dirs are symlinked.
+- The sidebar's `updatedAt` (disk `listPages`) refuses a symlinked `artboards/` (logged, `null`),
+  and the cross-page comment lookup skips a page whose layout dirs are symlinked.
 
 ## Comments for the Agent (8e)
 
@@ -1418,6 +1422,15 @@ settles the gesture to disk (the Agent wins).
 `pageId` page), then call
 `exportArtboard({ page })` in the disk lib. It scans, reads and refreshes that page's files only.
 
+- MCP passes `reuseFresh` (14e): after the scan and the empty-canvas check, it returns the last
+  export with `reused: true` and writes nothing when `lastExport` lists `frames`, its id has the
+  `makeCanvasExportId` shape, no frame's HTML changed and no frame came or went
+  (`compareScannedHandoff`, the cheap check first), and `handoff/<exportId>/` is a real folder
+  holding, byte for byte, every file a new export would write now (`buildLeafFiles`: so a layout,
+  `tokens.json`, page title or `IMPLEMENT.md` template change writes a new one; a read error counts
+  as a difference). Otherwise it exports (`reused: false`). Reuse reads no meta. The panel's Export
+  Handoff always writes a new export.
+
 - They write `handoff/<exportId>/` at the `.vibeboard/` root: `IMPLEMENT.md`, `canvas.html`,
   `tokens.json` (from the root `tokens.json`), and `<group>/<id>/index.html`. `IMPLEMENT.md` step 2
   (MCP unavailable) names the page's `.vibeboard/pages/<pageId>/artboards/` (10a).
@@ -1434,7 +1447,7 @@ settles the gesture to disk (the Agent wins).
   drag scrolls the page). Its one send to a frame is `cd:pan-release`: a trusted middle `pointerup`
   delivered to the viewer goes to the frame that last posted `cd:pan` (F-430). It never sends
   `cd:anchors`, so the runtime's pin observers stay off there.
-- `handoff_status`, and `ui:status.handoffStale`, compare the current frames with `lastExport`.
+- `ui:status.handoffStale` compares the current frames with `lastExport`; `export_artboard`'s reuse starts from the same check, then compares the leaf bytes.
 
 ## Message contract (shipped)
 

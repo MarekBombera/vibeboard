@@ -106,7 +106,7 @@ const seedPages = async (root: string, pageIds: string[], openPageId: string): P
 };
 
 const unlistedMessage = (pageId: string): string =>
-	`Page "${pageId}" does not exist. Call list_pages for the page ids.`;
+	`Page "${pageId}" does not exist. Call list_artboards() without pageId for the page ids.`;
 
 const isUnlisted =
 	(pageId: string) =>

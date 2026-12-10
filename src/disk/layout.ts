@@ -153,7 +153,7 @@ export const MAX_POSTED_ARTBOARD_HTML_CHARS = 1_500_000;
  * (47,815 - 2,048) / 2 / 1,024 -> 22 * 1,024.
  */
 // ponytail: (1) a C0 control character other than tab, newline or CR escapes to 6 units; upgrade
-// path: cap the escaped length. (2) title and viewport have no length cap and eat into the 2,048
+// path: cap the escaped length. (2) title has no length cap and eats into the 2,048
 // margin; upgrade path: subtract the escaped length of the other fields from the effective limit.
 export const MAX_READ_UNITS = 22_528;
 

@@ -403,6 +403,52 @@ Findings:
 - **`vague` is the costly real path for Grok:** median 236k `totalInput` and 2.2k output, the highest of any edit cell. Grok read the Landing file whole in 3 of 3 runs (`nativeResultChars` 16.7k–25.2k) against the skill's "search, do not read whole", and added `list_comments` and `set_active_artboard`. Claude used one `Grep` (460 characters) and stayed at 2 Vibeboard calls.
 - **Grok overhead outside Vibeboard:** `search_tool` runs 2–8 times per session (`otherResultChars` 6.8k–20k) and the denied Notion `get-context` was attempted in 6 runs. Neither is ours to cut, but both inflate every Grok cell.
 
+### 14e
+
+Candidate: one listing call and fewer tools. `list_artboards` returns one `frames` list (layout and file facts per frame; no `artboards` array, no per-entry `active`) plus `pages` and `openPageId`, so `list_pages` goes; `export_artboard` returns the last export with `reused: true` while its folder still holds exactly what a new export would write (audit F-485), so `handoff_status` goes; `viewport` leaves every tool's arguments and results. 15 tools. Benchmark version stays 3.
+
+Static report (`VIBEBOARD_BENCH_MODE=static`, 2026-12-10, on the 14e branch before its commit, after the audit fixes). The branch sits on `418d716` (the agent context diet, not yet on `main`), so the table has three columns: § 14d2c, `418d716` (measured the same day, clean tree) and 14e.
+
+| Measure | 14d2c | 418d716 | 14e |
+| --- | --- | --- | --- |
+| initialize instructions | 30858 | 16304 | 16291 |
+| Essentials end | 3515 | 3434 | 3471 |
+| tools/list result | 26662 | 18438 | 17527 |
+| tools | 17 | 17 | 15 |
+| `list_artboards` description / schema | n/a | 420 / 314 | 576 / 314 |
+| `export_artboard` description | n/a | 199 | 386 |
+| `list_pages` + `handoff_status` (description + schema) | n/a | 788 | removed |
+| `set_artboard` / `update_artboard` schema | n/a | 2122 / 1204 | 2032 / 1111 |
+| `small-change:catalog` ideal path (calls, result chars) | 2 / 1481 | 2 / 1481 | 2 / 1404 |
+| `list_artboards` result on that path | 1170 | 1170 | 1093 |
+
+14e's own delta (against `418d716`): `tools/list` −911 characters, instructions −13, the `list_artboards` result on the catalog path −77 (one frame list instead of two) even with `pages` and `openPageId` added. The other two ideal paths are unchanged (`fix-comment` 3 / 1680, `fix-comment:copy` 2 / 1118; checks pass). The measured signal it targets, Grok's `list_pages` beside `list_artboards` in 7 of 22 runs (§ 14d2b + 14d2c rerun), is gone in the paid run below.
+
+Paid recipe (§ Run recipes, tool surface change), 2026-12-10, `418d716 (dirty)`, mcp `00373c27fd9c`, skill `8276d83d08da`. Sessions: Claude `2026-12-10T16-52-35.101Z` (17 runs, 2 warm-ups), Grok `2026-12-10T16-56-59.386Z` (15; restarted alone after the first launch ended with the Claude half done), Codex `2026-12-10T17-08-16.501Z` (2, argument errors only, never judged). Previous = the § 14d2b + 14d2c rerun and § 14d sessions, so "vs previous" holds 14e together with `418d716`'s context diet, which had no paid run of its own.
+
+Checks: 34 of 34 runs passed every check; no Vibeboard tool error, no contamination, no unknown-tool call. Codex passed both cells with 2 Vibeboard calls and no argument error.
+
+| Agent | Cell | Tokens vs 14a | Calls vs 14a | Tokens vs previous | Calls vs previous |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus | breakpoint | win (output, −12,362, −79.7%) | win (−1, −25%) | loss (output, +654, +26.2%) | win (−1, −25%) |
+| Claude Sonnet | fix-comment | win (output, −540, −54.4%) | win (−2, −40%) | win (totalInput, −12,458, −16.7%) | no clear win |
+| Claude Sonnet | small-change:catalog | win (output, −423, −64.6%) | no clear win | win (totalInput, −9,400, −16.8%) | no clear win |
+| Claude Sonnet | small-change:changelog | win (output, −107, −30.9%) | no clear win | n/a | n/a |
+| Claude Sonnet | small-change:obchod | win (output, −415, −46%) | no clear win | n/a | n/a |
+| Grok | breakpoint | no clear win | no clear win | loss (output, +1,504, +29.4%) | no clear win |
+| Grok | fix-comment | win (output, −597, −37.8%) | win (−2, −28.6%) | win (totalInput, −2,389, −1.5%) | no clear win |
+| Grok | small-change:catalog | win (output, −714, −48.1%) | no clear win | no clear win | no clear win |
+| Grok | small-change:changelog | no clear win | win (−2, −40%) | loss (output, +338, +68.6%) | no clear win |
+| Grok | small-change:obchod | win (totalInput, −84,498, −36.6%) | win (−2, −40%) | no clear win | no clear win |
+
+Findings:
+
+- **No loss against 14a:** 8 of 10 cells win on tokens, 5 on calls; Grok `breakpoint` and `changelog` are "no clear win" on tokens.
+- **`list_pages` is gone from Grok's path:** 0 of 15 runs looked for a page tool, and none called a removed tool. Grok still makes one `list_artboards` call per edit (two in 2 of 3 `breakpoint` runs).
+- **Claude Sonnet input falls ~17% against previous** (`fix-comment` −12.5k, `catalog` −9.4k `totalInput`): mostly `418d716`'s shorter instructions and tools, plus 14e's −911 `tools/list` characters. The catalog path returns 1,404 result characters, as the static ideal path predicts.
+- **Three output losses against previous:** Opus `breakpoint` (+654), Grok `breakpoint` (+1,504) and Grok `changelog` (+338). `breakpoint` output is mostly the HTML the agent writes (Opus `htmlCharsPosted` median 2,060), and 14e changed only `viewport` in `set_artboard`; Grok `changelog` spans 544–1,383 across its 3 runs. Read as noise for now; the next paid rerun re-checks them.
+- **Grok overhead outside Vibeboard stays:** `get_guide` in 10 of 15 runs (`fix-comment` and `breakpoint` 3/3), the denied Notion `get-context` in 5, `search_tool` 2–8 times per run.
+
 ### Static report
 
 Benchmark version 3, `VIBEBOARD_BENCH_MODE=static` at `d8275eb` (the 14d2a harness, product unchanged): characters, not tokens. A later candidate compares its own static report with this one.

@@ -22,8 +22,8 @@ import {
 	updateArtboard,
 } from './artboardFs';
 import { serializeCanvasLayout } from './canvasLayout';
-import { listArtboards } from './canvasView';
-import { exportArtboard, readHandoffStatus } from './exportFs';
+import { listArtboards, readCanvasView } from './canvasView';
+import { exportArtboard } from './exportFs';
 import {
 	ArtboardExistsError,
 	ArtboardNotFoundError,
@@ -195,7 +195,7 @@ test('empty or invalid active id reads as not-found but still lists', async () =
 		const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 		assert.equal(listed.activeArtboardId, '');
 		assert.deepEqual(
-			listed.artboards.map((entry) => entry.artboardId),
+			listed.frames.map((entry) => entry.artboardId),
 			['hero'],
 		);
 	}
@@ -228,8 +228,8 @@ test('meta id mismatch reads as corrupt meta', async () => {
 	try {
 		const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 		assert.equal(readFailedLines(stderr, 'hero.meta.json'), 1);
-		assert.equal(listed.artboards[0]?.title, '');
-		assert.equal(listed.artboards[0]?.generation, undefined);
+		assert.equal(listed.frames[0]?.title, '');
+		assert.equal(listed.frames[0]?.generation, undefined);
 	} finally {
 		stderr.mockRestore();
 	}
@@ -612,8 +612,10 @@ test('hand-edited HTML bumps read generation without writing meta', async () => 
 	assert.equal(healedMeta.generation, created.generation + 1);
 
 	await writeFile(htmlPath, '<p>second-edit</p>', 'utf8');
-	const status = await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(status.stale, true);
+	assert.equal(
+		(await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).handoffStale,
+		true,
+	);
 });
 
 test('listArtboards generation matches read after a hand-edit', async () => {
@@ -635,7 +637,7 @@ test('listArtboards generation matches read after a hand-edit', async () => {
 	});
 	const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	assert.equal(read.generation, created.generation + 1);
-	assert.equal(listed.artboards[0]?.generation, read.generation);
+	assert.equal(listed.frames[0]?.generation, read.generation);
 });
 
 test('missing meta still reads and updates at generation 1', async () => {
@@ -912,13 +914,13 @@ test('listArtboards keeps other ids when one meta is a symlink', async () => {
 		stderr.mockRestore();
 	}
 	assert.deepEqual(
-		listed.artboards.map((entry) => entry.artboardId),
+		listed.frames.map((entry) => entry.artboardId),
 		['hero', 'other'],
 	);
-	assert.equal(listed.artboards[0]?.title, '');
-	assert.equal(listed.artboards[0]?.generation, undefined);
-	assert.equal(listed.artboards[1]?.title, DEFAULT_ARTBOARD_TITLE);
-	assert.equal(listed.artboards[1]?.generation, 1);
+	assert.equal(listed.frames[0]?.title, '');
+	assert.equal(listed.frames[0]?.generation, undefined);
+	assert.equal(listed.frames[1]?.title, DEFAULT_ARTBOARD_TITLE);
+	assert.equal(listed.frames[1]?.generation, 1);
 });
 
 const canvasFileOf = (workspaceRoot: string): string =>

@@ -4,7 +4,7 @@ const DESIGN_TEXT =
 	'Use Vibeboard for this: design the UI as live HTML artboards on the Vibeboard canvas, following the vibeboard skill. Start with `list_artboards()`. If I have not said what to design yet, ask me.';
 
 const HANDOFF_TEXT =
-	"Hand off the open Vibeboard page to code, following the vibeboard skill. Call `handoff_status()` and check that its `page` is the design I mean; if not, call it again with that page's `pageId` and pass the same `pageId` to `export_artboard`. If `stale` is true, call `export_artboard()`, with that `pageId` when you used one. Then open `IMPLEMENT.md` in that export's folder (`handoffPath` from `export_artboard()`, else `.vibeboard/handoff/<lastExport.exportId>/`) and follow it.";
+	"Hand off a Vibeboard page to code, following the vibeboard skill. Call `list_artboards()` and check that its `page` is the design I mean; if not, find it in `pages`. Then call `export_artboard({ pageId })` with that page's id and follow `IMPLEMENT.md` in its `handoffPath`.";
 
 const userMessage = (text: string) => ({
 	messages: [{ role: 'user' as const, content: { type: 'text' as const, text } }],
@@ -24,7 +24,7 @@ export const registerVibeboardPrompts = (server: McpServer): void => {
 		'handoff',
 		{
 			title: 'Hand off a Vibeboard design',
-			description: 'Export the open Vibeboard page and implement it from IMPLEMENT.md.',
+			description: 'Export a Vibeboard page and implement it from IMPLEMENT.md.',
 		},
 		() => userMessage(HANDOFF_TEXT),
 	);

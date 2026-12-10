@@ -180,7 +180,7 @@ const PAGE_REFUSED_MESSAGES: Record<PageRequestMessage['type'], string> = {
 };
 
 // Panel copy for a failed page:* request, an allowlist: PageNotFoundError and InvalidArgsError
-// carry Agent copy (list_pages), so each gets the panel's own text by reason or type. Corrupt,
+// carry Agent copy (list_artboards), so each gets the panel's own text by reason or type. Corrupt,
 // unsupported and migration errors get the fallback: their code and text are in the log, and the
 // stage's own snapshot error already shows them.
 export const pageRequestErrorMessage = ({

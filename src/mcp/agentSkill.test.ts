@@ -26,7 +26,7 @@ import { commentToolInputSchemas } from './commentTools';
 import { guideToolInputSchemas } from './guideTool';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV } from './mcpIdentity';
 import { pageToolInputSchemas } from './pageTools';
-import { EXPORT_ARTBOARD_TOOL, HANDOFF_STATUS_TOOL, SET_ARTBOARD_TOOL } from './toolNames';
+import { EXPORT_ARTBOARD_TOOL, LIST_ARTBOARDS_TOOL, SET_ARTBOARD_TOOL } from './toolNames';
 import { createVibeboardMcpServer } from './vibeboardMcpServer';
 
 // Drift guard for the shipped Agent skill (skills/vibeboard/SKILL.md): a tool, prompt,
@@ -251,11 +251,12 @@ test('each Tools bullet lists pageId exactly when its tool takes pageId', () => 
 	}
 });
 
-test('the handoff prompt passes the same pageId to export_artboard', async () => {
+test('the handoff prompt checks the page before it exports, with that pageId', async () => {
 	await withClient(async (client) => {
-		assert.ok(
-			(await promptText(client, 'handoff')).includes('pass the same `pageId` to `export_artboard`'),
-		);
+		const text = await promptText(client, 'handoff');
+		const check = text.indexOf('`list_artboards()`');
+		const exportCall = text.indexOf('`export_artboard({ pageId })`');
+		assert.ok(check >= 0 && exportCall > check);
 	});
 });
 
@@ -382,7 +383,7 @@ const keysDeep = (value: unknown, keys = new Set<string>()): Set<string> => {
 	return keys;
 };
 
-test('the handoff prompt names only fields the export and status results carry', async () => {
+test('the handoff prompt names only fields the list and export results carry', async () => {
 	const workspaceRoot = await mkdtemp(join(tmpdir(), 'vibeboard-prompt-'));
 	const previousRoot = process.env[VIBEBOARD_WORKSPACE_ROOT_ENV];
 	process.env[VIBEBOARD_WORKSPACE_ROOT_ENV] = workspaceRoot;
@@ -395,10 +396,10 @@ test('the handoff prompt names only fields the export and status results carry',
 			const exported = toolBody(
 				await client.callTool({ name: EXPORT_ARTBOARD_TOOL, arguments: {} }),
 			);
-			const status = toolBody(await client.callTool({ name: HANDOFF_STATUS_TOOL, arguments: {} }));
+			const listed = toolBody(await client.callTool({ name: LIST_ARTBOARDS_TOOL, arguments: {} }));
 			// The prompt may also name the two tools' args (pageId).
-			const resultKeys = keysDeep([exported, status]);
-			for (const tool of [EXPORT_ARTBOARD_TOOL, HANDOFF_STATUS_TOOL] as const) {
+			const resultKeys = keysDeep([listed, exported]);
+			for (const tool of [LIST_ARTBOARDS_TOOL, EXPORT_ARTBOARD_TOOL] as const) {
 				for (const arg of Object.keys(artboardToolInputSchemas[tool].shape)) {
 					resultKeys.add(arg);
 				}

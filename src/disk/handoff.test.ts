@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+	chmod,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -14,7 +24,8 @@ import {
 	DiskError,
 	NoArtboardsToExportError,
 } from './errors';
-import { exportArtboard, readHandoffStatus } from './exportFs';
+import { readCanvasView } from './canvasView';
+import { exportArtboard } from './exportFs';
 import { assignGroupFolders, buildCanvasImplementMarkdown, compareCanvasHandoff } from './handoff';
 import { hashHtml } from './hash';
 import {
@@ -63,6 +74,7 @@ afterEach(async () => {
 
 const FIXED_NOW = new Date('2026-09-11T17:39:00.123Z');
 const FIXED_EXPORT_ID = 'canvas-20260911T173900123Z';
+const LATER_NOW = new Date('2026-09-11T17:40:00.456Z');
 const HERO_HTML = '<p>hero</p>';
 
 const FRAME_HTML: Record<string, string> = {
@@ -87,6 +99,10 @@ const createFrame = async (workspaceRoot: string, artboardId: string, html: stri
 		html,
 		writeEnsurePanelMarker: false,
 	});
+
+// The panel badge's rule (compareScannedHandoff), the one export_artboard's reuse checks.
+const isStale = async (workspaceRoot: string): Promise<boolean> =>
+	(await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).handoffStale;
 
 const writeCanvas = async (
 	workspaceRoot: string,
@@ -250,7 +266,6 @@ test('buildCanvasImplementMarkdown orders sections and frames, collapses newline
 	// Each frame's file is listed once, in Frames.
 	assert.equal(markdown.split('desk-top/a/index.html').length - 1, 1);
 	assert.ok(markdown.includes('- canvas.html - view-only preview'));
-	assert.ok(markdown.includes('call `export_artboard` again (it exports the whole canvas)'));
 	const instructionsStart = markdown.indexOf('## Instructions\n');
 	assert.ok(instructionsStart >= 0);
 	assert.equal(
@@ -258,7 +273,7 @@ test('buildCanvasImplementMarkdown orders sections and frames, collapses newline
 		[
 			'## Instructions',
 			'',
-			'1. Call `handoff_status` first. If `stale` is true, call `export_artboard` again (it exports the whole canvas) before implementing.',
+			'1. Call `export_artboard({ pageId: "page-1" })` before implementing: it returns this export when nothing changed and writes a new one when the design changed.',
 			"2. If MCP is unavailable, compare each frame's `hash` above with `.vibeboard/pages/page-1/artboards/<id>.meta.json` `hash`, and the frame list with `.vibeboard/pages/page-1/artboards/*.html`. On any difference, re-export, or ask the user to run **Export Handoff**.",
 			'3. Implement each frame from its own `index.html` (HTML+CSS+JS inline), not from screenshots or `canvas.html`.',
 			"4. Each frame is a complete design at its `width`. Frames that show one page at different widths (usually one `group`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on `body`.",
@@ -477,10 +492,7 @@ test('export with a missing meta succeeds and creates that meta', async () => {
 		viewport: '1280x800',
 		updatedAt: FIXED_NOW.toISOString(),
 	});
-	assert.equal(
-		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-		false,
-	);
+	assert.equal(await isStale(workspaceRoot), false);
 });
 
 test('export with no manifest creates it active on the legacy frame', async () => {
@@ -918,30 +930,20 @@ test('setActiveArtboard and updateArtboard preserve lastExport.frames byte-for-b
 	assert.ok(raw.includes('"frames": ['));
 });
 
-test('status is stale=false right after a canvas export and keeps active fields', async () => {
-	const workspaceRoot = await makeTempRoot();
-	await createFourFrameCanvas(workspaceRoot);
-	const exported = await exportArtboard({
-		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
-		now: FIXED_NOW,
-	});
-	const status = await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(status.stale, false);
-	assert.equal(status.activeArtboardId, 'd');
-	assert.equal(status.activeHash, hashHtml(FRAME_HTML.d ?? ''));
-	assert.equal(status.lastExport?.exportId, exported.exportId);
-});
-
-test('status over a corrupt active meta logs one read failed line', async () => {
+test('reuse over a corrupt meta reads no meta to plan and logs one read failed line', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await createFourFrameCanvas(workspaceRoot);
 	await exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now: FIXED_NOW });
 	await writeFile(join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, 'd')), '{');
 	const stderr = spyStderr();
 	try {
-		const status = await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-		assert.equal(status.stale, false);
-		assert.equal(status.activeHash, hashHtml(FRAME_HTML.d ?? ''));
+		const again = await exportArtboard({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			now: LATER_NOW,
+			reuseFresh: true,
+		});
+		assert.equal(again.reused, true);
+		assert.equal(again.exportId, FIXED_EXPORT_ID);
 		assert.equal(readFailedLines(stderr, 'd.meta.json'), 1);
 	} finally {
 		stderr.mockRestore();
@@ -989,11 +991,7 @@ test('status turns stale on any frame HTML change, add, or delete', async () => 
 		await createFourFrameCanvas(workspaceRoot);
 		await exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now: FIXED_NOW });
 		await change(workspaceRoot);
-		assert.equal(
-			(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-			true,
-			name,
-		);
+		assert.equal(await isStale(workspaceRoot), true, name);
 	}
 });
 
@@ -1009,19 +1007,13 @@ test('status stays fresh after place_frame and set_active_artboard', async () =>
 		label: 'Moved',
 	});
 	await placeFrame({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, id: 'd', group: 'Mobile' });
-	assert.equal(
-		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-		false,
-	);
+	assert.equal(await isStale(workspaceRoot), false);
 	await setActiveArtboard({
 		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
 		artboardId: 'a',
 		setBy: 'agent',
 	});
-	assert.equal(
-		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-		false,
-	);
+	assert.equal(await isStale(workspaceRoot), false);
 });
 
 test('legacy lastExport without frames is stale once a second artboard exists', async () => {
@@ -1040,23 +1032,9 @@ test('legacy lastExport without frames is stale once a second artboard exists', 
 			},
 		}),
 	);
-	assert.equal(
-		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-		false,
-	);
+	assert.equal(await isStale(workspaceRoot), false);
 	await createFrame(workspaceRoot, 'other', '<p>other</p>');
-	assert.equal(
-		(await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } })).stale,
-		true,
-	);
-});
-
-test('never exported is stale without lastExport', async () => {
-	const workspaceRoot = await makeTempRoot();
-	await createFrame(workspaceRoot, 'hero', HERO_HTML);
-	const status = await readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
-	assert.equal(status.stale, true);
-	assert.equal(status.lastExport, undefined);
+	assert.equal(await isStale(workspaceRoot), true);
 });
 
 test('malformed lastExport hash or date is CorruptManifestError', async () => {
@@ -1082,7 +1060,7 @@ test('malformed lastExport hash or date is CorruptManifestError', async () => {
 		'utf8',
 	);
 	await assert.rejects(
-		readHandoffStatus({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } }),
+		exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, reuseFresh: true }),
 		(error: unknown) => error instanceof CorruptManifestError,
 	);
 	assert.throws(
@@ -1171,3 +1149,230 @@ test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
 		}
 	},
 );
+
+const reuseExport = (workspaceRoot: string, now: Date) =>
+	exportArtboard({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, now, reuseFresh: true });
+
+const leafPath = (workspaceRoot: string, exportId: string): string =>
+	join(workspaceRoot, ...handoffDirSegments(exportId));
+
+const readStateBytes = async (workspaceRoot: string): Promise<Record<string, string>> => {
+	const bytes: Record<string, string> = {
+		manifest: await readFile(join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)), 'utf8'),
+	};
+	for (const id of ['a', 'b', 'c', 'd']) {
+		bytes[id] = await readFile(
+			join(workspaceRoot, ...artboardMetaPathSegments(FIRST_PAGE_ID, id)),
+			'utf8',
+		);
+	}
+	return bytes;
+};
+
+const rewriteLastExport = async (
+	workspaceRoot: string,
+	change: (
+		lastExport: NonNullable<ArtboardManifest['lastExport']>,
+	) => ArtboardManifest['lastExport'],
+): Promise<void> => {
+	const manifest = await readManifestJson(workspaceRoot);
+	assert.ok(manifest.lastExport);
+	await writeFile(
+		join(workspaceRoot, ...manifestPathSegments(FIRST_PAGE_ID)),
+		serializeManifest({ ...manifest, lastExport: change(manifest.lastExport) }),
+	);
+};
+
+test('reuseFresh with nothing changed returns the last export and writes nothing', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await createFourFrameCanvas(workspaceRoot);
+	const first = await reuseExport(workspaceRoot, FIXED_NOW);
+	assert.equal(first.reused, false);
+	const before = await readStateBytes(workspaceRoot);
+	const again = await reuseExport(workspaceRoot, LATER_NOW);
+	assert.deepEqual(again, {
+		exportId: first.exportId,
+		exportedAt: first.exportedAt,
+		handoffPath: first.handoffPath,
+		frames: first.frames.map(({ artboardId, artboardHash }) => ({ artboardId, artboardHash })),
+		reused: true,
+	});
+	assert.deepEqual(await handoffLeaves(workspaceRoot), [first.exportId]);
+	assert.deepEqual(await readStateBytes(workspaceRoot), before);
+});
+
+test('reuseFresh writes a new export whenever the last one cannot be reused', async () => {
+	const cases: {
+		name: string;
+		change: (workspaceRoot: string, exportId: string) => Promise<void>;
+	}[] = [
+		{
+			name: 'an HTML change',
+			change: async (workspaceRoot) => {
+				await writeFile(
+					join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'a')),
+					'<p>hand</p>',
+				);
+			},
+		},
+		{
+			name: 'an added frame',
+			change: async (workspaceRoot) => {
+				await createFrame(workspaceRoot, 'e', '<p>e</p>');
+			},
+		},
+		{
+			name: 'a removed frame',
+			change: async (workspaceRoot) => {
+				await rm(join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'c')));
+			},
+		},
+		{
+			name: 'a lastExport without frames',
+			change: async (workspaceRoot) => {
+				await rewriteLastExport(workspaceRoot, ({ frames: _frames, ...legacy }) => legacy);
+			},
+		},
+		{
+			name: 'an exportId not of the export shape',
+			change: async (workspaceRoot, exportId) => {
+				// The leaf it names exists and holds IMPLEMENT.md: only the shape check refuses it.
+				const target = join(workspaceRoot, ...handoffRootSegments, '..', 'x');
+				await mkdir(target);
+				await writeFile(
+					join(target, IMPLEMENT_FILE),
+					await readFile(join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE)),
+				);
+				await rewriteLastExport(workspaceRoot, (lastExport) => ({
+					...lastExport,
+					exportId: '../x',
+				}));
+			},
+		},
+		{
+			name: 'a deleted leaf folder',
+			change: async (workspaceRoot, exportId) => {
+				await rm(leafPath(workspaceRoot, exportId), { recursive: true });
+			},
+		},
+		{
+			name: 'a leaf without IMPLEMENT.md',
+			change: async (workspaceRoot, exportId) => {
+				await rm(join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE));
+			},
+		},
+		{
+			name: 'a symlinked leaf',
+			change: async (workspaceRoot, exportId) => {
+				const leaf = leafPath(workspaceRoot, exportId);
+				const moved = join(workspaceRoot, 'moved-leaf');
+				await mkdir(moved);
+				await writeFile(join(moved, IMPLEMENT_FILE), await readFile(join(leaf, IMPLEMENT_FILE)));
+				await rm(leaf, { recursive: true });
+				await symlink(moved, leaf, 'dir');
+			},
+		},
+		{
+			name: 'a layout change only (width and group)',
+			change: async (workspaceRoot) => {
+				await placeFrame({
+					page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+					id: 'd',
+					width: 390,
+					group: 'Mobile',
+				});
+			},
+		},
+		{
+			name: 'a moved frame only (the canvas.html preview)',
+			change: async (workspaceRoot) => {
+				await placeFrame({ page: { workspaceRoot, pageId: FIRST_PAGE_ID }, id: 'a', x: 5000 });
+			},
+		},
+		{
+			name: 'a tokens.json change only',
+			change: async (workspaceRoot) => {
+				await writeFile(join(workspaceRoot, ...workspaceTokensPathSegments), '{"color":"red"}\n');
+			},
+		},
+		{
+			name: 'a page title change only',
+			change: async (workspaceRoot) => {
+				await writeFile(
+					join(workspaceRoot, ...projectPathSegments),
+					JSON.stringify({
+						version: 1,
+						openPageId: FIRST_PAGE_ID,
+						pages: [{ id: FIRST_PAGE_ID, title: 'Renamed' }],
+					}),
+				);
+			},
+		},
+		{
+			name: 'an IMPLEMENT.md from an older template',
+			change: async (workspaceRoot, exportId) => {
+				const implement = join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE);
+				const text = await readFile(implement, 'utf8');
+				await writeFile(implement, text.replace(/^1\. .*$/m, '1. Call `handoff_status` first.'));
+			},
+		},
+		{
+			name: "a frame's handoff index.html deleted",
+			change: async (workspaceRoot, exportId) => {
+				await rm(join(leafPath(workspaceRoot, exportId), 'ungrouped', 'c', 'index.html'));
+			},
+		},
+		{
+			name: "a frame's handoff index.html edited",
+			change: async (workspaceRoot, exportId) => {
+				await writeFile(join(leafPath(workspaceRoot, exportId), 'desktop', 'a', 'index.html'), 'x');
+			},
+		},
+		{
+			name: 'an unreadable IMPLEMENT.md (a read error falls through)',
+			change: async (workspaceRoot, exportId) => {
+				await chmod(join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE), 0o000);
+			},
+		},
+	];
+	for (const { name, change } of cases) {
+		const workspaceRoot = await makeTempRoot();
+		await createFourFrameCanvas(workspaceRoot);
+		const first = await reuseExport(workspaceRoot, FIXED_NOW);
+		await change(workspaceRoot, first.exportId);
+		const again = await reuseExport(workspaceRoot, LATER_NOW);
+		assert.equal(again.reused, false, name);
+		assert.notEqual(again.exportId, first.exportId, name);
+		assert.equal(
+			(await readManifestJson(workspaceRoot)).lastExport?.exportId,
+			again.exportId,
+			name,
+		);
+	}
+
+	const neverExported = await makeTempRoot();
+	await createFourFrameCanvas(neverExported);
+	assert.equal((await reuseExport(neverExported, FIXED_NOW)).reused, false);
+});
+
+test('reuseFresh on an emptied canvas still refuses; without it every export writes', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await createFrame(workspaceRoot, 'hero', HERO_HTML);
+	await reuseExport(workspaceRoot, FIXED_NOW);
+	await rm(join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero')));
+	await assert.rejects(
+		reuseExport(workspaceRoot, LATER_NOW),
+		(error: unknown) => error instanceof NoArtboardsToExportError,
+	);
+
+	const panelRoot = await makeTempRoot();
+	await createFrame(panelRoot, 'hero', HERO_HTML);
+	const page = { workspaceRoot: panelRoot, pageId: FIRST_PAGE_ID };
+	const first = await exportArtboard({ page, now: FIXED_NOW });
+	const second = await exportArtboard({ page, now: LATER_NOW });
+	assert.equal(second.reused, false);
+	assert.deepEqual(
+		(await handoffLeaves(panelRoot)).sort(),
+		[first.exportId, second.exportId].sort(),
+	);
+});

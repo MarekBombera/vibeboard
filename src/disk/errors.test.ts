@@ -69,7 +69,10 @@ test('PageNotFoundError names a missing folder by default and an unlisted id wit
 	const unlisted = new PageNotFoundError('page-2', { reason: 'unlisted' });
 	assert.equal(unlisted.reason, 'unlisted');
 	assert.equal(unlisted.code, 'PAGE_NOT_FOUND');
-	assert.equal(unlisted.message, 'Page "page-2" does not exist. Call list_pages for the page ids.');
+	assert.equal(
+		unlisted.message,
+		'Page "page-2" does not exist. Call list_artboards() without pageId for the page ids.',
+	);
 });
 
 test('CommentNotFoundError points at list_comments and names no page', () => {

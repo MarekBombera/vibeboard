@@ -31,7 +31,6 @@ import {
 	CREATE_PAGE_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	LIST_COMMENTS_TOOL,
-	LIST_PAGES_TOOL,
 	OPEN_PAGE_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
@@ -40,7 +39,7 @@ import {
 } from './toolNames';
 
 const PAGE_ID_MESSAGE =
-	'pageId must be a page id such as page-2. Call list_pages for the page ids.';
+	'pageId must be a page id such as page-2. Call list_artboards() without pageId for the page ids.';
 
 const tempRoots: string[] = [];
 let contractClient: Client | undefined;
@@ -151,14 +150,15 @@ const fileBytes = async (dir: string): Promise<Record<string, string>> => {
 const writeProject = (root: string, project: unknown): Promise<void> =>
 	writeFile(join(root, ...projectPathSegments), JSON.stringify(project));
 
-test('a fresh folder: list_pages is empty, open_page is PAGE_NOT_FOUND, a bad title refuses; nothing is written', async () => {
+test('a fresh folder: list_artboards lists no pages, open_page is PAGE_NOT_FOUND, a bad title refuses; nothing is written', async () => {
 	const root = await makeTempRoot();
 	await withRootsEnv([root], async () => {
 		const client = await connectContractPair();
-		assert.deepEqual(assertSuccess(await callTool(client, LIST_PAGES_TOOL)), {
-			openPageId: null,
-			pages: [],
-		});
+		const fresh = assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL));
+		assert.deepEqual(
+			{ openPageId: fresh.openPageId, pages: fresh.pages },
+			{ openPageId: null, pages: [] },
+		);
 		requireErrorCode(
 			await callTool(client, OPEN_PAGE_TOOL, { pageId: 'page-2' }),
 			'PAGE_NOT_FOUND',
@@ -177,7 +177,7 @@ test('a fresh folder: list_pages is empty, open_page is PAGE_NOT_FOUND, a bad ti
 	});
 });
 
-test('create_page, list_pages and open_page success shapes', async () => {
+test('create_page, list_artboards pages and open_page success shapes', async () => {
 	const root = await makeTempRoot();
 	await withRootsEnv([root], async () => {
 		const client = await connectContractPair();
@@ -196,21 +196,17 @@ test('create_page, list_pages and open_page success shapes', async () => {
 			await readFile(join(root, ...artboardHtmlPathSegments('page-2', 'artboard')), 'utf8'),
 			DEFAULT_ARTBOARD_HTML,
 		);
-		const listed = assertSuccess(await callTool(client, LIST_PAGES_TOOL));
+		const listed = assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL));
 		assert.equal(listed.openPageId, 'page-2');
-		const pages = listed.pages as { id: string; title: string; updatedAt: unknown }[];
-		assert.deepEqual(
-			pages.map(({ id, title }) => ({ id, title })),
-			[
-				{ id: 'page-1', title: 'Page 1' },
-				{ id: 'page-2', title: 'Second' },
-			],
-		);
-		assert.ok(pages.every(({ updatedAt }) => typeof updatedAt === 'string'));
+		// Only id and title: updatedAt stays with the sidebar (disk listPages).
+		assert.deepEqual(listed.pages, [
+			{ id: 'page-1', title: 'Page 1' },
+			{ id: 'page-2', title: 'Second' },
+		]);
 		assert.deepEqual(assertSuccess(await callTool(client, OPEN_PAGE_TOOL, { pageId: 'page-1' })), {
 			page: { id: 'page-1', title: 'Page 1' },
 		});
-		assert.equal(assertSuccess(await callTool(client, LIST_PAGES_TOOL)).openPageId, 'page-1');
+		assert.equal(assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL)).openPageId, 'page-1');
 	});
 });
 
@@ -230,7 +226,10 @@ test('open_page refuses a non-string or malformed pageId without echoing it, and
 			await callTool(client, OPEN_PAGE_TOOL, { pageId: 'page-9' }),
 			'PAGE_NOT_FOUND',
 		);
-		assert.equal(body.message, 'Page "page-9" does not exist. Call list_pages for the page ids.');
+		assert.equal(
+			body.message,
+			'Page "page-9" does not exist. Call list_artboards() without pageId for the page ids.',
+		);
 		await writeProject(root, {
 			version: 1,
 			openPageId: FIRST_PAGE_ID,
@@ -274,7 +273,7 @@ test('project codes, MIGRATION_CONFLICT, WORKSPACE_BUSY and DISK_ERROR reach the
 	await withRootsEnv([root], async () => {
 		const client = await connectContractPair();
 		const calls: [string, Record<string, unknown>][] = [
-			[LIST_PAGES_TOOL, {}],
+			[LIST_ARTBOARDS_TOOL, {}],
 			[CREATE_PAGE_TOOL, { title: 'Next' }],
 			[OPEN_PAGE_TOOL, { pageId: 'page-1' }],
 		];
@@ -312,7 +311,7 @@ test('project codes, MIGRATION_CONFLICT, WORKSPACE_BUSY and DISK_ERROR reach the
 		await writeFile(join(legacyRoot, VIBEBOARD_DIR, 'canvas.json'), '{"version":1}\n');
 		await writeFile(join(legacyRoot, ...canvasPathSegments(FIRST_PAGE_ID)), '{"version":1}\n');
 		for (const [name, args] of [
-			[LIST_PAGES_TOOL, {}],
+			[LIST_ARTBOARDS_TOOL, {}],
 			[CREATE_PAGE_TOOL, { title: 'Next' }],
 		] as const) {
 			requireErrorCode(await callTool(client, name, args), 'MIGRATION_CONFLICT');
@@ -336,7 +335,7 @@ test('after open_page("page-2") the artboard and comment tools act on page-2 onl
 
 		const listed = assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL));
 		assert.deepEqual(
-			(listed.artboards as { artboardId: string }[]).map(({ artboardId }) => artboardId),
+			(listed.frames as { artboardId: string }[]).map(({ artboardId }) => artboardId),
 			['artboard'],
 		);
 		const read = assertSuccess(await callTool(client, READ_ARTBOARD_TOOL));
@@ -398,7 +397,7 @@ test('create_page with open false keeps the open page and writes no marker; a no
 			await callTool(client, CREATE_PAGE_TOOL, { title: 'Later', open: false }),
 		);
 		assert.deepEqual(created.page, { id: 'page-2', title: 'Later' });
-		assert.equal(assertSuccess(await callTool(client, LIST_PAGES_TOOL)).openPageId, 'page-1');
+		assert.equal(assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL)).openPageId, 'page-1');
 		assert.equal(await exists(join(root, ...ensurePanelPathSegments)), false);
 		const refused = requireErrorCode(
 			await callTool(client, CREATE_PAGE_TOOL, { title: 'No', open: 'no' }),
@@ -406,7 +405,7 @@ test('create_page with open false keeps the open page and writes no marker; a no
 		);
 		assert.equal(refused.message, 'open must be true or false. Fix args and retry.');
 		assert.equal(
-			(assertSuccess(await callTool(client, LIST_PAGES_TOOL)).pages as unknown[]).length,
+			(assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL)).pages as unknown[]).length,
 			2,
 		);
 	});

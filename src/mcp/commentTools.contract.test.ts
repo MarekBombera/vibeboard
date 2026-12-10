@@ -32,10 +32,8 @@ import {
 	EXPORT_ARTBOARD_TOOL,
 	GET_COMMENT_TOOL,
 	GET_GUIDE_TOOL,
-	HANDOFF_STATUS_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	LIST_COMMENTS_TOOL,
-	LIST_PAGES_TOOL,
 	OPEN_PAGE_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
@@ -54,13 +52,11 @@ const TOOL_NAMES = [
 	LIST_ARTBOARDS_TOOL,
 	SET_ACTIVE_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
-	HANDOFF_STATUS_TOOL,
 	PLACE_FRAME_TOOL,
 	DELETE_ARTBOARD_TOOL,
 	LIST_COMMENTS_TOOL,
 	GET_COMMENT_TOOL,
 	RESOLVE_COMMENT_TOOL,
-	LIST_PAGES_TOOL,
 	CREATE_PAGE_TOOL,
 	OPEN_PAGE_TOOL,
 	GET_GUIDE_TOOL,
@@ -234,7 +230,7 @@ const assertNoLeak = (result: unknown, workspaceRoot: string): void => {
 	assert.equal(/\n\s+at /.test(text), false, text);
 };
 
-test('listTools returns the 10 artboard, 3 comment, 3 page and 1 guide names', async () => {
+test('listTools returns the 9 artboard, 3 comment, 2 page and 1 guide names', async () => {
 	const client = await connectContractPair();
 	const { tools } = await client.listTools();
 	assert.deepEqual(tools.map((tool) => tool.name).sort(), [...TOOL_NAMES].sort());
@@ -479,7 +475,6 @@ test('every tool but set_artboard answers a fresh root as an empty folder and cr
 	await withWorkspaceEnv(workspaceRoot, async () => {
 		const client = await connectContractPair();
 		const listedArtboards = assertSuccess(await callTool(client, LIST_ARTBOARDS_TOOL));
-		assert.deepEqual(listedArtboards.artboards, []);
 		assert.deepEqual(listedArtboards.frames, []);
 		assert.equal(listedArtboards.page, null);
 		const listedComments = assertSuccess(await callTool(client, LIST_COMMENTS_TOOL));
@@ -488,7 +483,6 @@ test('every tool but set_artboard answers a fresh root as an empty folder and cr
 		const refusals: [string, Record<string, unknown>, string][] = [
 			[READ_ARTBOARD_TOOL, {}, 'ARTBOARD_NOT_FOUND'],
 			[GET_COMMENT_TOOL, { id: 'c1' }, 'COMMENT_NOT_FOUND'],
-			[HANDOFF_STATUS_TOOL, {}, 'ARTBOARD_NOT_FOUND'],
 			[
 				UPDATE_ARTBOARD_TOOL,
 				{ artboardId: 'hero', html: '<p>x</p>', baseGeneration: 1 },

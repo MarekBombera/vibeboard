@@ -13,7 +13,6 @@ const readOf = (html: string, hash = HASH): ReadArtboardResult => ({
 	title: 'Hero',
 	generation: 3,
 	hash,
-	viewport: '1280x800',
 	html,
 	updatedAt: '',
 	active: true,

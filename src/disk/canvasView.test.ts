@@ -110,10 +110,24 @@ test('readCanvasView matches listArtboards geometry and keeps html plus generati
 	const view = await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	assert.equal(view.activeArtboardId, listed.activeArtboardId);
 	assert.equal('layoutErrorMessage' in view, false);
-	const listedArtboard = listed.artboards[0];
-	assert.ok(listedArtboard);
-	assert.equal('html' in listedArtboard, false);
-	assert.deepEqual(view.frames.map(frameGeometry), listed.frames.map(frameGeometry));
+	// One entry per frame, in contract key order: layout, then file facts; no id, active or html.
+	assert.deepEqual(Object.keys(listed.frames[0] ?? {}), [
+		'artboardId',
+		'label',
+		'x',
+		'y',
+		'width',
+		'group',
+		'title',
+		'size',
+		'hash',
+		'generation',
+	]);
+	assert.equal('artboards' in listed, false);
+	assert.deepEqual(
+		view.frames.map(frameGeometry),
+		listed.frames.map(({ artboardId, ...frame }) => frameGeometry({ id: artboardId, ...frame })),
+	);
 	assert.deepEqual(
 		view.frames.map(({ id, html, generation }) => ({ id, html, generation })),
 		[
@@ -261,12 +275,8 @@ test('directory and symlink html files are skipped the same as listArtboards', a
 	const listed = await listArtboards({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	const view = await readCanvasView({ page: { workspaceRoot, pageId: FIRST_PAGE_ID } });
 	assert.deepEqual(
-		listed.artboards.map((entry) => entry.artboardId),
-		['hero'],
-	);
-	assert.deepEqual(
 		view.frames.map((frame) => frame.id),
-		listed.frames.map((frame) => frame.id),
+		listed.frames.map((frame) => frame.artboardId),
 	);
 	assert.deepEqual(
 		view.frames.map((frame) => frame.id),
@@ -274,7 +284,7 @@ test('directory and symlink html files are skipped the same as listArtboards', a
 	);
 });
 
-test('unreadable meta maps generation to 0 and keeps the active flag', async () => {
+test('unreadable meta maps generation to 0 and still lists one frame per artboard', async () => {
 	const workspaceRoot = await makeTempRoot();
 	const html = '<p>hero</p>';
 	await createArtboard({
@@ -307,14 +317,18 @@ test('unreadable meta maps generation to 0 and keeps the active flag', async () 
 		assert.equal(view.frames[0]?.generation, 0);
 		assert.equal(view.frames[0]?.html, html);
 
-		// list_artboards' active flag holds on both the readable and the unreadable-meta entry.
+		// list_artboards: exactly one frame per scanned artboard, the unreadable-meta one included.
 		const page = { workspaceRoot, pageId: FIRST_PAGE_ID };
 		await createArtboard({ page, artboardId: 'mobile', html, writeEnsurePanelMarker: false });
-		const activeFlags = async (): Promise<boolean[]> =>
-			(await listArtboards({ page })).artboards.map((entry) => entry.active);
-		assert.deepEqual(await activeFlags(), [false, true]);
-		await setActiveArtboard({ page, artboardId: 'hero', setBy: 'agent' });
-		assert.deepEqual(await activeFlags(), [true, false]);
+		const listed = await listArtboards({ page });
+		assert.deepEqual(
+			listed.frames.map(({ artboardId, generation }) => ({ artboardId, generation })),
+			[
+				{ artboardId: 'hero', generation: undefined },
+				{ artboardId: 'mobile', generation: 1 },
+			],
+		);
+		assert.equal(listed.activeArtboardId, 'mobile');
 	} finally {
 		stderr.mockRestore();
 	}
@@ -413,7 +427,7 @@ test('an unreadable meta logs its errno once from the list', async (context) => 
 	const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 	try {
 		const listed = await listArtboards({ page });
-		assert.equal(listed.artboards[0]?.generation, undefined);
+		assert.equal(listed.frames[0]?.generation, undefined);
 		const lines = stderr.mock.calls.map(([line]) => String(line));
 		assert.equal(lines.length, 1);
 		// The logged detail is the fs cause, not the authored DiskError text.

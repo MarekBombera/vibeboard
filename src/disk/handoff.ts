@@ -16,6 +16,9 @@ export const compactIsoTime = (now: Date): string => now.toISOString().replaceAl
 export const makeCanvasExportId = ({ now }: { now: Date }): string =>
 	`canvas-${compactIsoTime(now)}`;
 
+// What makeCanvasExportId makes: no separator, `.` or `..` can reach a path.
+export const CANVAS_EXPORT_ID_PATTERN = /^canvas-\d{8}T\d{9}Z$/;
+
 const MAX_GROUP_FOLDER_LENGTH = 64;
 
 const EMPTY_SLUG_FOLDER = 'group';
@@ -127,7 +130,7 @@ ${sectionBlocks.join('\n\n')}
 
 ## Instructions
 
-1. Call \`handoff_status\` first. If \`stale\` is true, call \`export_artboard\` again (it exports the whole canvas) before implementing.
+1. Call \`export_artboard({ pageId: "${pageId}" })\` before implementing: it returns this export when nothing changed and writes a new one when the design changed.
 2. If MCP is unavailable, compare each frame's \`hash\` above with \`${artboardsDir}/<id>.meta.json\` \`hash\`, and the frame list with \`${artboardsDir}/*.html\`. On any difference, re-export, or ask the user to run **Export Handoff**.
 3. Implement each frame from its own \`${HANDOFF_INDEX_FILE}\` (HTML+CSS+JS inline), not from screenshots or \`${CANVAS_PREVIEW_FILE}\`.
 4. Each frame is a complete design at its \`width\`. Frames that show one page at different widths (usually one \`group\`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on \`body\`.

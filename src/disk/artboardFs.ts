@@ -79,7 +79,6 @@ export type CreateArtboardArgs = {
 	artboardId: string;
 	html: string;
 	title?: string | undefined;
-	viewport?: string | undefined;
 	writeEnsurePanelMarker: boolean;
 };
 
@@ -88,7 +87,6 @@ export type CreateArtboardResult = {
 	generation: number;
 	hash: string;
 	title: string;
-	viewport: string;
 	active: true;
 	panelEnsured: boolean;
 };
@@ -100,7 +98,6 @@ export type UpdateArtboardArgs = {
 	baseGeneration?: number | undefined;
 	baseHash?: string | undefined;
 	title?: string | undefined;
-	viewport?: string | undefined;
 };
 
 export type UpdateArtboardResult = {
@@ -108,7 +105,6 @@ export type UpdateArtboardResult = {
 	generation: number;
 	hash: string;
 	title: string;
-	viewport: string;
 	// Only with `title`: the frame's label after the call (13f2); absent when canvas.json failed.
 	label?: string;
 };
@@ -123,7 +119,6 @@ export type ReadArtboardResult = {
 	title: string;
 	generation: number;
 	hash: string;
-	viewport: string;
 	html: string;
 	updatedAt: string;
 	active: boolean;
@@ -221,7 +216,6 @@ export const createArtboard = async ({
 	artboardId,
 	html,
 	title,
-	viewport,
 	writeEnsurePanelMarker,
 }: CreateArtboardArgs): Promise<CreateArtboardResult> => {
 	const resolvedId = parseArtboardId(artboardId);
@@ -258,14 +252,13 @@ export const createArtboard = async ({
 	}
 
 	const resolvedTitle = title ?? DEFAULT_ARTBOARD_TITLE;
-	const resolvedViewport = viewport ?? DEFAULT_VIEWPORT;
 	const htmlHash = hashHtml(html);
 	const meta: ArtboardMeta = {
 		id: resolvedId,
 		title: resolvedTitle,
 		generation: 1,
 		hash: htmlHash,
-		viewport: resolvedViewport,
+		viewport: DEFAULT_VIEWPORT,
 		updatedAt: new Date().toISOString(),
 	};
 	// ponytail: no journal. A failed meta write after the wx HTML leaves default meta
@@ -290,7 +283,6 @@ export const createArtboard = async ({
 		generation: meta.generation,
 		hash: meta.hash,
 		title: meta.title,
-		viewport: meta.viewport,
 		active: true,
 		panelEnsured,
 	};
@@ -303,7 +295,6 @@ export const updateArtboard = async ({
 	baseGeneration,
 	baseHash,
 	title,
-	viewport,
 }: UpdateArtboardArgs): Promise<UpdateArtboardResult> => {
 	const resolvedId = parseArtboardId(artboardId);
 	// The MCP schema checks each base's format; panel bases are host-computed.
@@ -357,7 +348,8 @@ export const updateArtboard = async ({
 						? currentMeta.generation
 						: currentMeta.generation + 1,
 				hash: htmlHash,
-				viewport: viewport ?? currentMeta.viewport,
+				// Meta keeps the stored viewport; no tool sets it since 14e.
+				viewport: currentMeta.viewport,
 				updatedAt: new Date().toISOString(),
 			};
 			await writeUtf8({ ...htmlLayout, contents: html });
@@ -373,7 +365,6 @@ export const updateArtboard = async ({
 				generation: nextMeta.generation,
 				hash: nextMeta.hash,
 				title: nextMeta.title,
-				viewport: nextMeta.viewport,
 			};
 			if (title !== undefined) {
 				const label = await renameDefaultLabel({
@@ -458,7 +449,6 @@ export const readArtboardWithStoredMeta = async ({
 			title: meta.title,
 			generation: meta.generation,
 			hash: meta.hash,
-			viewport: meta.viewport,
 			html,
 			updatedAt: meta.updatedAt,
 			active,

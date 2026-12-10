@@ -219,9 +219,12 @@ test('list_artboards returns frames with auto-placed artboards and does not writ
 		await seedArtboards(workspaceRoot, ['hero']);
 		const result = await handlerFor(LIST_ARTBOARDS_TOOL)({});
 		assert.equal(result.isError, false);
-		assert.deepEqual(bodyOf(result).frames, [
-			{ id: 'hero', label: 'hero', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH },
-		]);
+		assert.deepEqual(
+			(bodyOf(result).frames as Record<string, unknown>[]).map(
+				({ artboardId, label, x, y, width }) => ({ artboardId, label, x, y, width }),
+			),
+			[{ artboardId: 'hero', label: 'hero', x: 0, y: 0, width: DEFAULT_FRAME_WIDTH }],
+		);
 		assert.equal(await readCanvasText(workspaceRoot), undefined);
 	});
 });
@@ -292,7 +295,7 @@ test('list_artboards without an artboards dir returns empty frames and skips can
 		const result = await handlerFor(LIST_ARTBOARDS_TOOL)({});
 		assert.equal(result.isError, false);
 		assert.deepEqual(bodyOf(result).frames, []);
-		assert.deepEqual(bodyOf(result).artboards, []);
+		assert.equal('artboards' in bodyOf(result), false);
 	});
 });
 
@@ -378,8 +381,19 @@ test('set_artboard keeps an unplaced frame whose id sorts after the new id in it
 	await withWorkspaceRootsEnv(workspaceRoot, async () => {
 		await seedArtboards(workspaceRoot, ['a', 'z']);
 		await writeCanvas(workspaceRoot, [{ id: 'a', label: 'a', x: 0, y: 0, width: 400 }]);
-		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as CanvasFrame[];
-		const zBefore = listed.find(({ id }) => id === 'z');
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as (Omit<
+			CanvasFrame,
+			'id'
+		> & { artboardId: string })[];
+		const zListed = listed.find(({ artboardId }) => artboardId === 'z');
+		assert.ok(zListed);
+		const zBefore = {
+			id: zListed.artboardId,
+			label: zListed.label,
+			x: zListed.x,
+			y: zListed.y,
+			width: zListed.width,
+		};
 		await createWith({ artboardId: 'm', title: 'M' });
 		const zAfter = (await storedFrames(workspaceRoot)).find(({ id }) => id === 'z');
 		assert.deepEqual(zAfter, zBefore);
@@ -399,7 +413,7 @@ test('set_artboard with an unknown after, or after naming itself, writes no artb
 				'after names no artboard on this page. Fix args and retry.',
 			);
 		}
-		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).artboards as {
+		const listed = bodyOf(await handlerFor(LIST_ARTBOARDS_TOOL)({})).frames as {
 			artboardId: string;
 		}[];
 		assert.deepEqual(
@@ -560,7 +574,7 @@ test('placement and list_artboards use the measured height hint', async () => {
 			unknown
 		>[];
 		assert.deepEqual(
-			listed.map(({ id, height }) => [id, height]),
+			listed.map(({ artboardId, height }) => [artboardId, height]),
 			[
 				['tall', 3000],
 				['plain', undefined],
@@ -592,7 +606,7 @@ test('set_artboard drops a stale height hint left by a deleted frame with the sa
 			unknown
 		>[];
 		assert.deepEqual(
-			listed.map(({ id, height }) => [id, height]),
+			listed.map(({ artboardId, height }) => [artboardId, height]),
 			[
 				['side', 500],
 				['hero', undefined],
