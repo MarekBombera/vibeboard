@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
-import { benchParseEvents } from './benchAgents';
+import { type PlannedRun, benchParseEvents, benchWithWarmups } from './benchAgents';
 
 // Event lines copied from the Step 2 probe output (benchmark.md § CLI facts), trimmed to the
 // fields the parsers read. The workspace path is shortened to /ws; the native-write lines point
@@ -396,4 +396,144 @@ test('copyCalls counts set_artboard calls with from, not html creates', () => {
 	]);
 	assert.equal(parsed.copyCalls, 2);
 	assert.equal(parsed.toolCalls['vibeboard.set_artboard'], 3);
+});
+
+test('native vs other result chars: reads and searches native, by name; the rest other', () => {
+	const claude = benchParseEvents('claude', [
+		json({
+			type: 'assistant',
+			message: {
+				content: [
+					{ type: 'tool_use', id: 'r', name: 'Read', input: { file_path: '/ws/a.html' } },
+					{ type: 'tool_use', id: 'g', name: 'Grep', input: { pattern: 'x' } },
+					{ type: 'tool_use', id: 'v', name: 'mcp__vibeboard__list_artboards', input: {} },
+					{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: '/ws/b.txt' } },
+				],
+			},
+		}),
+		json({
+			type: 'user',
+			message: {
+				content: [
+					{ type: 'tool_result', tool_use_id: 'r', content: 'aaaa' },
+					{ type: 'tool_result', tool_use_id: 'g', content: 'bb' },
+					{ type: 'tool_result', tool_use_id: 'v', content: 'vvvvvvvv' },
+					{ type: 'tool_result', tool_use_id: 'w', content: 'www' },
+				],
+			},
+		}),
+	]);
+	assert.equal(claude.nativeResultChars, 6);
+	assert.equal(claude.otherResultChars, 3);
+	assert.equal(claude.toolResultChars, 8);
+
+	const codex = benchParseEvents('codex', [
+		json({
+			type: 'item.completed',
+			item: {
+				id: 'c1',
+				type: 'command_execution',
+				command: "/bin/zsh -lc 'cat a.html'",
+				aggregated_output: 'aaaa',
+				status: 'completed',
+			},
+		}),
+		// rg finding nothing exits 1: still a native search.
+		json({
+			type: 'item.completed',
+			item: {
+				id: 'c2',
+				type: 'command_execution',
+				command: "/bin/zsh -lc 'rg nope'",
+				aggregated_output: 'no',
+				status: 'failed',
+			},
+		}),
+	]);
+	assert.equal(codex.nativeResultChars, 6);
+	assert.equal(codex.otherResultChars, 0);
+
+	const grokCall = (
+		id: string,
+		name: string,
+		args: Record<string, unknown>,
+		result: unknown,
+	): string =>
+		json({
+			type: 'tool_call',
+			subtype: 'completed',
+			call_id: id,
+			tool_call: { function: { name, arguments: JSON.stringify(args), result } },
+		});
+	const ok = (text: string): unknown => ({ success: { output: { OkayOutput: text } } });
+	const deniedError = {
+		command: "rg -o 'Faster sync' /ws/.vibeboard/pages/page-1/artboards/changelog.html",
+		error: 'Denied by permission policy: deny rule on bash',
+	};
+	const grok = benchParseEvents('grok', [
+		json({
+			type: 'tool_call',
+			subtype: 'completed',
+			call_id: 'g1',
+			tool_call: { readToolCall: { args: { path: '/ws/a.html' }, result: ok('aaaa') } },
+		}),
+		grokCall('g2', 'grep', { pattern: 'x' }, ok('bb')),
+		grokCall('g3', 'search_tool', { query: 'vibeboard' }, ok('sssss')),
+		// The denied shape from 2026-12-10T09-59-41.672Z changelog run 1 (Bash deny rule).
+		json({
+			type: 'tool_call',
+			subtype: 'completed',
+			call_id: 'g4',
+			tool_call: {
+				shellToolCall: {
+					args: {
+						command: "rg -o 'Faster sync' /ws/.vibeboard/pages/page-1/artboards/changelog.html",
+					},
+					result: { spawnError: deniedError },
+				},
+			},
+		}),
+		grokCall('g5', 'Execute', { code: "await host.write('x.txt', 'y');" }, ok('done')),
+		grokCall('g6', 'Execute', { code: "await host.read('a.html');" }, ok('rr')),
+		grokCall(
+			'g7',
+			'use_tool',
+			{ tool_name: 'vibeboard__list_artboards', tool_input: {} },
+			ok('vvvvvvvv'),
+		),
+	]);
+	assert.equal(grok.nativeResultChars, 4 + 2 + 2);
+	// search_tool, the denied shell call (its whole result JSON) and the writing Execute.
+	assert.equal(grok.otherResultChars, 5 + JSON.stringify({ spawnError: deniedError }).length + 4);
+	assert.equal(grok.toolResultChars, 8);
+});
+
+test('warm-ups: one per Claude model, directly before its first run; none for Grok', () => {
+	const run = (
+		agent: PlannedRun['agent'],
+		cell: PlannedRun['cell'],
+		index: number,
+	): PlannedRun => ({
+		arm: 'baseline',
+		agent,
+		cell,
+		run: index,
+	});
+	const design = { flow: 'first-design', variant: null } as const;
+	const catalog = { flow: 'small-change', variant: 'catalog' } as const;
+	const comment = { flow: 'fix-comment', variant: null } as const;
+	const runs = [
+		run('claude', design, 1),
+		run('claude', design, 2),
+		run('claude', catalog, 1),
+		run('claude', catalog, 2),
+		run('claude', comment, 1),
+		run('grok', catalog, 1),
+	];
+	assert.deepEqual(benchWithWarmups(runs), [
+		run('claude', design, 0),
+		...runs.slice(0, 2),
+		run('claude', catalog, 0),
+		...runs.slice(2),
+	]);
 });

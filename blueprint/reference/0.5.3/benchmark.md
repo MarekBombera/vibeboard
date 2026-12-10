@@ -17,6 +17,7 @@ Benchmark version 2 (2026-12-09, after Step 5): `noNativeWriteCalls` also counts
 - **Arms.** `baseline` runs `dist/mcp.js` at the recorded commit. Until 14b, `native-read` ran a copy of the same bundle beside the shipped skill with three edits (spec § Native-read skill edits) that tell the agent to read and search artboard files with its own tools by exact path; writes stay on the tools. Records carry `mcpSha256` and `skillSha256`.
 - **14b: one arm, still version 2.** 14b shipped native reads in the skill, so the `native-read` arm retired: the harness runs `baseline` only (`VIBEBOARD_BENCH_ARM` accepts `baseline`), and old records keep `arm: "native-read"` and still report. The harness stays at benchmark version 2: a candidate's own skill and tool change is what a rerun measures, not a new version (as § 14c rerun measured 14c's skill change), and removing an arm changes no prompt, fixture, check or model.
 - **`nativeResultChars` (14b follow-up, 2026-12-10).** Result characters of the agent's own tools (read, search, shell), next to `toolResultChars` (Vibeboard tools only). Records written before it have none and report `null`. A new metric changes no prompt, fixture, check or model, so the version stays 2.
+- **Benchmark version 3 (14d2a, 2026-12-10).** Two real-world prompt variants join the matrix; the old prompts stay, so old cells still compare. `fix-comment:copy` prompts with the real Copy for Agent text (`singleCommentPrompt` of the seeded comment, which names the id and `resolve_comment`); `small-change:vague` asks "make the headline of the Landing frame shorter" without quoting text, and passes when the Landing `h1` is non-empty, different and shorter, the rest of Landing's body text is unchanged and the other three frames are byte-identical. Label `run` adds one warm-up run (`run` 0) per Claude model directly before its first measured run; it is checked and recorded, never judged, and its `cacheWrite` minus the cell's judged median is the cold-start premium (`coldPremium`, "Warm-up runs" table). A record with all four token classes `null` (a provider failure that never reached the model, as the 14c Grok `High Load` records) is "no usage": shown in `Runs`, never judged. `nativeResultChars` now counts only read, search and shell tools by name (`NATIVE_READ_TOOLS` in `benchAgents.ts`), not denied, and Grok `Execute` only without a `host` write; everything else non-Vibeboard (Grok's `search_tool`, writes, denied calls) is the new `otherResultChars`. Records before 14d2a keep their `nativeResultChars` (every non-Vibeboard tool, so Grok's include `search_tool`) and report `otherResultChars` as `n/a`. Reports add `totalInput` (`inputUncached + cacheRead + cacheWrite`). A free `static` mode measures the prefix and the ideal tool paths with no agent (§ Static report). Verdicts are computed in code against 14a and the previous candidate (§ Win threshold, § Run recipes). Cursor Agent is not measured (no headless path); Grok Build on the Cursor login is its proxy.
 - **Tokens.** Reported by class, never priced: `inputUncached`, `cacheRead`, `cacheWrite`, `output` (normalization per agent in § CLI facts). `cacheRead` is reported, not judged. A class a CLI does not report is `null`, never estimated. `toolErrors` lists Vibeboard tool errors only (with their `code`); a native command's non-zero exit, such as `rg` finding nothing, is not one.
 
 ## Win threshold
@@ -24,6 +25,18 @@ Benchmark version 2 (2026-12-09, after Step 5): `noNativeWriteCalls` also counts
 Pre-registered 2026-12-09, before any Step 5 record.
 
 **Win threshold** (Bombic, 2026-12-09: any real win counts, however small). Per cell, compare `output` and fresh input (`inputUncached + cacheWrite`, with `cacheWrite` counted as 0 for an agent whose § CLI facts say it never reports cache writes); `cacheRead` is reported, not judged. A candidate wins a cell when, on either metric, its highest run is below the baseline's lowest run (the ranges do not overlap), the other metric's median is not above the baseline's highest run, and its success count is not lower than the baseline's. The size of the drop (median against median, in %) is reported with every win, and there is no minimum size. Otherwise the cell is "no clear win", or "loss" when the same rule holds the other way round. A metric with any `null` among a cell's runs, and any contaminated cell, is "not judged". The "first run" row is never judged.
+
+**Amendment** (Bombic, 2026-12-10, from the Opus 5.5 benchmark review; from 14d2a, computed by `benchVerdict` in `benchReport.ts`). The judged token metrics are `output` and `totalInput` (`inputUncached + cacheRead + cacheWrite`): a cold run only moves Claude tokens from `cacheRead` to `cacheWrite` (§ 14d rerun: 94,107 cold vs 94,309 and 94,371 warm), so `totalInput` is stable and still carries prefix size times turns. Fresh input is reported, not judged. A separate calls verdict judges `vibeboardCalls` alone. Warm-up and no-usage records are not judged and the "first run" row is gone. Instead of success counts, failures are compared: a candidate with more failed judged runs than the reference cannot win. Each side needs at least 3 judged runs (by chance, a wholly-below range happens about 1 in 6 at 2 vs 2 and 1 in 20 at 3 vs 3), and a reference with more than one build for the cell is not judged. Every win and loss reports the absolute median change and the %. The range rule is unchanged: highest strictly below lowest, and the other metric's median not above the reference's highest.
+
+## Run recipes
+
+From 14d2a. The default for a candidate rerun; the full matrix (and a later multi-prompt session flow) only at the end of 0.5.3. The 74-run 14a matrix cost about 13.3M total input tokens (Claude 2.9M, Grok 8.8M, Codex 1.5M); these recipes cost 17 to 34 runs. Every recipe starts with the free static report, then compares `report` output with `VIBEBOARD_BENCH_BASELINE_SESSIONS` (14a: `2026-12-09T16-38-27.004Z,2026-12-09T16-56-25.565Z,2026-12-09T17-31-29.566Z`) and `VIBEBOARD_BENCH_PREVIOUS_SESSIONS` (the previous candidate's sessions). `pnpm compile` first; each line below is prefixed `VIBEBOARD_BENCH=1` and ends `pnpm exec vp test src/bench/bench.live.test.ts`. Run every session of one candidate at one commit: the build is commit plus mcp and skill hashes, so a reference cell spread over two commits is "not judged (reference mixes builds)", even when only the harness changed between them (a harness commit can change a check or a prompt). A run-mode session with the two reference env vars set writes its Verdicts table directly.
+
+- **Every recipe:** `VIBEBOARD_BENCH_MODE=static` (writes `.bench/static.md`; compare with § Static report).
+- **Comment flow change (14d2b), 17 runs:** `VIBEBOARD_BENCH_AGENTS=claude VIBEBOARD_BENCH_FLOWS=fix-comment,fix-comment:copy VIBEBOARD_BENCH_RUNS=3` (6 + 1 warm-up), then `VIBEBOARD_BENCH_AGENTS=grok VIBEBOARD_BENCH_FLOWS=fix-comment,fix-comment:copy VIBEBOARD_BENCH_RUNS=5` (10).
+- **Prefix or description change (14d2c), 22 runs:** the static delta first; then `VIBEBOARD_BENCH_AGENTS=grok VIBEBOARD_BENCH_FLOWS=small-change,fix-comment,small-change:vague VIBEBOARD_BENCH_RUNS=3` (the four edit cells plus `vague`, 15), then `VIBEBOARD_BENCH_AGENTS=claude VIBEBOARD_BENCH_FLOWS=small-change:catalog,small-change:vague VIBEBOARD_BENCH_RUNS=3` (6 + 1 warm-up).
+- **Tool surface change (14e), 34 runs:** `static`; then `VIBEBOARD_BENCH_AGENTS=claude,grok VIBEBOARD_BENCH_FLOWS=small-change,fix-comment,breakpoint VIBEBOARD_BENCH_RUNS=3` (30 + 2 warm-ups, Sonnet and Opus), then `VIBEBOARD_BENCH_AGENTS=codex VIBEBOARD_BENCH_FLOWS=small-change:catalog,small-change:obchod VIBEBOARD_BENCH_RUNS=1` (2, for argument errors only; 1 run is never judged).
+- **Design-flow change (14f), 19 runs:** `VIBEBOARD_BENCH_AGENTS=claude,grok VIBEBOARD_BENCH_FLOWS=first-design,breakpoint,new-version VIBEBOARD_BENCH_RUNS=3` (18 + 1 Opus warm-up).
 
 ## Dry run
 
@@ -279,12 +292,98 @@ Did the agents use `source`: yes, every run. Claude ran `list_comments`, `get_co
 
 Caveats (Opus re-analysis, 2026-12-10): the verdicts compare the whole stack since 14a (14b, 14c, the 14b follow-up and 14d). Against § 14b follow-up alone, output separates for both agents (Claude 661–686 → 495–520, Grok 1125–1247 → 844–900): that is 14d's own win; fresh input overlaps for both. Claude's fresh input is in effect cache write, and the first run of every Claude session pays about 13k extra cold-cache write (14d run 1: 19.5k), so where that run lands decides the fresh-input verdict; Claude's total input is flat at 94.1k–94.4k across the three runs. The fixture is the best case, a leaf with `sourceCount` 1: container targets get `noSource` and keep the 14b search. The benchmark prompt names no comment id, so the flow makes four Vibeboard calls; a Copy for Agent prompt carries the id and makes three.
 
+### 14d2a re-judgement
+
+2026-12-10, no agent run: the existing sessions re-reported under benchmark version 3's verdict code (§ Win threshold amendment), baseline 14a.
+
+1. Candidate § 14d rerun (`2026-12-10T12-22-54.735Z`), previous § 14b follow-up (`2026-12-10T10-46-21.391Z`):
+   `VIBEBOARD_BENCH=1 VIBEBOARD_BENCH_MODE=report VIBEBOARD_BENCH_REPORT_SESSIONS=2026-12-10T12-22-54.735Z VIBEBOARD_BENCH_BASELINE_SESSIONS=2026-12-09T16-38-27.004Z,2026-12-09T16-56-25.565Z,2026-12-09T17-31-29.566Z VIBEBOARD_BENCH_PREVIOUS_SESSIONS=2026-12-10T10-46-21.391Z pnpm exec vp test src/bench/bench.live.test.ts`
+
+| Cell (model, effort, arm, agent, flow, variant) | Candidate build (commit, mcp, skill) | Tokens vs 14a | Calls vs 14a | Tokens vs previous | Calls vs previous |
+| --- | --- | --- | --- | --- | --- |
+| claude-sonnet-5-5, high, baseline, claude, fix-comment, - | f49008c, 8fe36954ce45, e34e2933fa5e | win (output, -491, -49.5%) | win (vibeboardCalls, -1, -20%) | win (output, -174, -25.8%) | no clear win |
+| grok-4.6, high, baseline, grok, fix-comment, - | f49008c, 8fe36954ce45, e34e2933fa5e | win (output, -694, -43.9%) | no clear win | win (output, -274, -23.6%) | no clear win |
+
+2. Candidate § 14b follow-up (`2026-12-10T10-46-21.391Z`), previous § 14b rerun (`2026-12-10T09-59-41.672Z,2026-12-10T10-08-08.259Z`):
+   `VIBEBOARD_BENCH=1 VIBEBOARD_BENCH_MODE=report VIBEBOARD_BENCH_REPORT_SESSIONS=2026-12-10T10-46-21.391Z VIBEBOARD_BENCH_BASELINE_SESSIONS=2026-12-09T16-38-27.004Z,2026-12-09T16-56-25.565Z,2026-12-09T17-31-29.566Z VIBEBOARD_BENCH_PREVIOUS_SESSIONS=2026-12-10T09-59-41.672Z,2026-12-10T10-08-08.259Z pnpm exec vp test src/bench/bench.live.test.ts`
+
+| Cell (model, effort, arm, agent, flow, variant) | Candidate build (commit, mcp, skill) | Tokens vs 14a | Calls vs 14a | Tokens vs previous | Calls vs previous |
+| --- | --- | --- | --- | --- | --- |
+| claude-sonnet-5-5, high, baseline, claude, fix-comment, - | e57f308, 3f841c0f7910, 056f8ae2342e | no clear win | win (vibeboardCalls, -1, -20%) | win (totalInput, -42348, -27.2%) | no clear win |
+| claude-sonnet-5-5, high, baseline, claude, small-change, changelog | e57f308, 3f841c0f7910, 056f8ae2342e | no clear win | no clear win | win (output, -431, -64.3%) | no clear win |
+| grok-4.6, high, baseline, grok, fix-comment, - | e57f308, 3f841c0f7910, 056f8ae2342e | win (output, -420, -26.6%) | no clear win | win (totalInput, -42788, -16.3%) | no clear win |
+| grok-4.6, high, baseline, grok, small-change, changelog | e57f308, 3f841c0f7910, 056f8ae2342e | no clear win | win (vibeboardCalls, -2, -40%) | win (output, -303, -22.7%) | no clear win |
+
+Where the code differs from the hand verdicts: Claude `fix-comment` in § 14b follow-up was a hand "win (output and fresh input)" and is now "no clear win" on tokens. Its output range (661 to 686) is still wholly below 14a's lowest (873), but its `totalInput` median (113,061) is above 14a's highest (110,296), so the other-metric clause blocks the win; fresh input, judged before, hid that. Both Grok `fix-comment` wins and § 14d's Claude win now rest on `output` alone, where they did before too. New are the calls verdicts (Claude `fix-comment` −1 call against 14a in both sessions, Grok `changelog` −2) and the "vs previous" column, which states § 14d rerun's own output win (Claude −25.8%, Grok −23.6%) that § 14d rerun's caveats argued by hand. No failure clause fired (every run passed). Neither session holds Codex cells, so none is "not judged (too few judged runs)".
+
+### Static report
+
+Benchmark version 3, `VIBEBOARD_BENCH_MODE=static` at `d8275eb` (the 14d2a harness, product unchanged): characters, not tokens. A later candidate compares its own static report with this one.
+
+#### Prefix every session pays
+
+- initialize instructions: 29595
+- tools/list result: 27143
+
+| Tool | Description | Input schema |
+| --- | --- | --- |
+| set_artboard | 1493 | 2842 |
+| update_artboard | 576 | 1666 |
+| edit_artboard | 835 | 1313 |
+| read_artboard | 959 | 1019 |
+| list_artboards | 998 | 494 |
+| place_frame | 574 | 1438 |
+| delete_artboard | 365 | 616 |
+| set_active_artboard | 245 | 621 |
+| export_artboard | 473 | 494 |
+| handoff_status | 412 | 494 |
+| list_comments | 565 | 648 |
+| get_comment | 1120 | 396 |
+| resolve_comment | 363 | 522 |
+| list_pages | 417 | 277 |
+| create_page | 541 | 638 |
+| open_page | 263 | 397 |
+| get_guide | 214 | 322 |
+
+#### Ideal paths
+
+##### small-change:catalog
+
+2 calls, 1481 result chars; checks pass.
+
+| # | Tool | Result chars |
+| --- | --- | --- |
+| 1 | list_artboards | 1170 |
+| 2 | edit_artboard | 311 |
+
+##### fix-comment
+
+4 calls, 2330 result chars; checks pass.
+
+| # | Tool | Result chars |
+| --- | --- | --- |
+| 1 | list_comments | 562 |
+| 2 | get_comment | 791 |
+| 3 | edit_artboard | 311 |
+| 4 | resolve_comment | 666 |
+
+##### fix-comment:copy
+
+3 calls, 1768 result chars; checks pass.
+
+| # | Tool | Result chars |
+| --- | --- | --- |
+| 1 | get_comment | 791 |
+| 2 | edit_artboard | 311 |
+| 3 | resolve_comment | 666 |
+
 ## Findings
 
 - **Claude Code** searched the gitignored folder with `Grep` by exact path in both arms (one call in most edit runs) and never used `Read` on an artboard file. In native-read it found the line with `Grep` and edited through `edit_artboard` without `read_artboard` in every `small-change` run; in `fix-comment` it still called `read_artboard` once. Native search on `.vibeboard/` works when the path is named.
 - **Grok Build** used `grep` with the `.vibeboard` path in both arms (it already did in baseline), plus one `readToolCall` in `fix-comment`. In native-read it dropped `read_artboard` in every edit run. In `changelog` runs 1 and 2 it also tried a shell command (denied) and then read the 20,877-character line through `Execute` (below); those two runs carry the cell's +68% fresh input.
 - **Codex** made no native read or search in either arm: no shell command at all, only `list_artboards`, `read_artboard` and `edit_artboard`. The native-read edits did not change that. So whether Codex's native read of `obchod.html` and `catalog.html` arrives whole was not exercised. Its `read_artboard` reads were slices (`limit` 22000 to 22528); baseline `catalog` run 1 read the 86 KB frame twice over in eight slices, which drives that cell's spread.
 - **Grok Build has an `Execute` tool** that runs JavaScript with `host.read` and `host.write`. It ran with no allow rule (only `Delete` was refused, under the Bash deny rule). It appeared in 6 Grok transcripts: `breakpoint` run 2, all three `new-version` runs, and native-read `changelog` runs 1 and 2. Every `host.write` went to a scratch file in the workspace root (`.vibeboard-landing-v2.html`, `.vibeboard-tmp-landing-v2.html`, `landing-mobile.html`), never under `.vibeboard/`, so no recorded result changes. The version 1 write check did not look at `Execute` or `Delete`; benchmark version 2 (§ Method) does. In the `new-version` runs Grok then posted with `set_artboard` `html: "$file:<path>"`, which its CLI expands to the file's contents, so `htmlCharsPosted` records the path (about 112 characters) and not the HTML (about 33k). Token counts are correct. Do not compare `htmlCharsPosted` across agents.
+- **14c's double `read_artboard`** before a copy is a finding for 14e (14d2a review).
 - **Notion** was called (and denied) in 8 Grok runs across both arms; each run went on. Removing the Notion server from the Cursor account would take those calls out.
 
 ## Cursor IDE

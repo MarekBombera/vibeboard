@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { isJsonRecord } from '../disk/parse';
 import { readAgentInstructions } from '../mcp/agentInstructions';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV } from '../mcp/mcpIdentity';
-import type { BenchFlowId } from './benchFlows';
+import type { BenchFlowId, BenchVariant } from './benchFlows';
 
 // 14a benchmark: per-agent launch (config files, command line, child env) and one parser from
 // stdout event lines to the record's numbers. Field names are the ones the Step 2 probe saw
@@ -33,9 +33,11 @@ export type BenchParsed = {
 	toolErrors: { tool: string; code: string | null }[];
 	htmlCharsPosted: number | null;
 	toolResultChars: number | null;
-	// Result chars of the agent's own tools (reads, searches, shell), 14b follow-up: toolResultChars
-	// counts Vibeboard tools only, so a native whole-file read was invisible.
+	// Result chars of the agent's own read, search and shell tools (NATIVE_READ_TOOLS), 14b
+	// follow-up: toolResultChars counts Vibeboard tools only, so a native whole-file read was invisible.
 	nativeResultChars: number | null;
+	// Every other non-Vibeboard result (tool search, writes, denied calls), 14d2a.
+	otherResultChars: number | null;
 	// set_artboard calls that copied a frame (`from`), 14c.
 	copyCalls: number;
 	nativeWriteSuspects: string[];
@@ -252,6 +254,29 @@ export const benchArmSetup = ({ repoRoot }: { repoRoot: string }): BenchArmSetup
 	};
 };
 
+export type Cell = { flow: BenchFlowId; variant: BenchVariant | null };
+
+export type PlannedRun = { arm: BenchArm; agent: BenchAgent; cell: Cell; run: number };
+
+// One discarded warm-up (run 0) directly before the first run of each Claude (arm, model): its
+// extra cache write is the cold-start premium. Grok and Codex show no first-run effect.
+// ponytail: it helps only while the model's runs stay inside the provider cache lifetime (14a's
+// dry runs kept it warm 25+ minutes); the plan runs each model's cells back to back.
+export const benchWithWarmups = (runs: readonly PlannedRun[]): PlannedRun[] => {
+	const warmed = new Set<string>();
+	return runs.flatMap((planned) => {
+		if (planned.agent !== 'claude') {
+			return [planned];
+		}
+		const key = `${planned.arm} ${benchModelFor(planned.agent, planned.cell.flow).model ?? '-'}`;
+		if (warmed.has(key)) {
+			return [planned];
+		}
+		warmed.add(key);
+		return [{ ...planned, run: 0 }, planned];
+	});
+};
+
 // ---------- parsing ----------
 
 // One tool call, normalized across agents. Vibeboard tools are keyed `vibeboard.<tool>`.
@@ -261,6 +286,9 @@ type ToolEvent = {
 	args: Record<string, unknown>;
 	resultText: string | null;
 	isError: boolean;
+	// Grok only: the CLI refused the call (`spawnError` "Denied by permission policy" in the
+	// transcripts, or `permissionDenied`), so it read nothing.
+	denied: boolean;
 };
 
 const toolEvent = ({
@@ -271,7 +299,7 @@ const toolEvent = ({
 	id: string;
 	tool: string;
 	args: Record<string, unknown>;
-}): ToolEvent => ({ id, tool, args, resultText: null, isError: false });
+}): ToolEvent => ({ id, tool, args, resultText: null, isError: false, denied: false });
 
 const record = (value: unknown): Record<string, unknown> => (isJsonRecord(value) ? value : {});
 
@@ -479,7 +507,9 @@ const scanCodex = (events: readonly Record<string, unknown>[]): AgentScan => {
 	return scan;
 };
 
-const grokResultText = (result: Record<string, unknown>): { text: string; isError: boolean } => {
+const grokResultText = (
+	result: Record<string, unknown>,
+): { text: string; isError: boolean; denied: boolean } => {
 	const success = record(result.success);
 	const error = record(result.error);
 	const failed =
@@ -491,7 +521,8 @@ const grokResultText = (result: Record<string, unknown>): { text: string; isErro
 			: typeof output.Error === 'string'
 				? output.Error
 				: JSON.stringify(failed ? result : success);
-	return { text, isError: failed };
+	// ponytail: any spawn error counts as denied; a command that never spawned read nothing either.
+	return { text, isError: failed, denied: 'spawnError' in result || 'permissionDenied' in result };
 };
 
 const scanGrok = (events: readonly Record<string, unknown>[]): AgentScan => {
@@ -526,9 +557,10 @@ const scanGrok = (events: readonly Record<string, unknown>[]): AgentScan => {
 								tool: name === 'use_tool' && toolName !== '' ? toolName : name,
 								args,
 							});
-				const { text, isError } = grokResultText(record(fn.result));
+				const { text, isError, denied } = grokResultText(record(fn.result));
 				tool.resultText = text;
 				tool.isError = isError;
+				tool.denied = denied;
 				scan.tools.push(tool);
 				continue;
 			}
@@ -536,9 +568,10 @@ const scanGrok = (events: readonly Record<string, unknown>[]): AgentScan => {
 			if (kind !== undefined) {
 				const body = record(call[kind]);
 				const tool = toolEvent({ id, tool: kind, args: record(body.args) });
-				const { text, isError } = grokResultText(record(body.result));
+				const { text, isError, denied } = grokResultText(record(body.result));
 				tool.resultText = text;
 				tool.isError = isError;
+				tool.denied = denied;
 				scan.tools.push(tool);
 			}
 		} else if (event.type === 'result') {
@@ -589,6 +622,27 @@ const NATIVE_WRITE_TOOLS = new Set([
 // false positive, corrected by hand in benchmark.md § Results.
 const HOST_WRITE = /\bhost\.(?:write|append|delete|remove|rename|move|copy)/;
 const SHELL_TOOLS = new Set(['command_execution', 'shellToolCall', 'Bash']);
+// The read, search and shell tool names the parsers emit (.bench/transcripts, 2026-12-09 to 12-10):
+// Claude, Codex, Grok. Add one only with a transcript citation.
+const NATIVE_READ_TOOLS = new Set([
+	'Read',
+	'Grep',
+	'Glob',
+	'command_execution',
+	'readToolCall',
+	'grep',
+	'glob',
+	'shellToolCall',
+	'Execute',
+]);
+
+// By name, never by isError: a Codex search that exits non-zero still read files.
+// ponytail: a shell command that writes still counts as native; the ceiling is a mis-sized
+// nativeResultChars, not a missed write (noNativeWriteCalls still catches it).
+const isNativeRead = (tool: ToolEvent): boolean =>
+	NATIVE_READ_TOOLS.has(tool.tool) &&
+	!tool.denied &&
+	!(tool.tool === 'Execute' && HOST_WRITE.test(stringOrEmpty(tool.args.code)));
 
 const pathsOf = (args: Record<string, unknown>): string[] =>
 	[args.file_path, args.notebook_path, args.path, args.target_file]
@@ -649,6 +703,7 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 	let htmlCharsPosted = 0;
 	let toolResultChars = 0;
 	let nativeResultChars = 0;
+	let otherResultChars = 0;
 	let copyCalls = 0;
 	for (const tool of scan.tools) {
 		toolCalls[tool.tool] = (toolCalls[tool.tool] ?? 0) + 1;
@@ -669,8 +724,10 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 		if (tool.tool.startsWith('vibeboard.')) {
 			htmlCharsPosted += postedChars(tool.args);
 			toolResultChars += (tool.resultText ?? '').length;
-		} else {
+		} else if (isNativeRead(tool)) {
 			nativeResultChars += (tool.resultText ?? '').length;
+		} else {
+			otherResultChars += (tool.resultText ?? '').length;
 		}
 	}
 	return {
@@ -684,6 +741,7 @@ export const benchParseEvents = (agent: BenchAgent, lines: readonly string[]): B
 		htmlCharsPosted: events.length === 0 ? null : htmlCharsPosted,
 		toolResultChars: events.length === 0 ? null : toolResultChars,
 		nativeResultChars: events.length === 0 ? null : nativeResultChars,
+		otherResultChars: events.length === 0 ? null : otherResultChars,
 		copyCalls,
 		nativeWriteSuspects,
 		contamination,

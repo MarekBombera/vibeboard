@@ -1,86 +1,54 @@
-# 14d Comments carry the source - Overview for review
+# 14d2a Benchmark method - Overview for review
 
-Source of truth: `blueprint/history/features/14d-comments-carry-the-source.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/14d2a-benchmark-method.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Fixing a comment needs no read. `get_comment` now hands the agent the commented element's exact markup from the file (`source`), how often that text occurs there (`sourceCount`) and which of those copies is the target (`sourceOccurrence`). With one copy the agent pastes `source` into `edit_artboard` as the `find` and resolves: no read, no search. Measured: Claude output −49%, Grok output −44% against the 0.5.2 baseline; against the previous round (14b), output alone dropped about 25% for both.
+The 0.5.3 benchmark (local only, `src/bench/`) now gives real-world answers at a controlled cost and judges them in code. Two real prompts join the matrix, Claude gets a warm-up run, verdicts compare `output`, `totalInput` and Vibeboard calls against 14a and the previous candidate, and a free `static` mode measures the prefix and ideal tool paths with no agent. No product, skill or MCP change; no paid run.
+
+## Flow
+
+```mermaid
+flowchart LR
+  S[static mode<br/>free] --> R[candidate rerun<br/>by recipe, 17-34 runs]
+  R --> P[report mode<br/>+ baseline + previous sessions]
+  P --> V[Verdicts table<br/>tokens + calls]
+```
 
 ## What you will see
 
-- Nothing changes in the panel.
-- An agent fixing a comment on a button, link or line of text goes `get_comment`, `edit_artboard`, `resolve_comment`.
-- Whole-frame comments, containers (an element holding other elements), changed or script-made targets, misnested HTML the browser repaired, and markup over 2000 characters get `noSource` with the reason; the agent searches the file as before.
-
-## Key loop
-
-```mermaid
-sequenceDiagram
-  participant A as Agent
-  participant M as MCP
-  participant D as Disk
-  A->>M: get_comment({ id })
-  M->>D: read comments.json + the frame file (flags)
-  M->>D: re-read the frame file, re-match the target (source)
-  M-->>A: comment + flags + path + source, sourceCount, sourceOccurrence | noSource
-  alt sourceCount is 1
-    A->>M: edit_artboard({ find: source, replace })
-  else more than 1
-    A->>D: search the file, take copy number sourceOccurrence, widen until unique
-    A->>M: edit_artboard({ find, replace })
-  else noSource
-    A->>D: search the file at path for the comment's text
-    A->>M: edit_artboard({ find, replace })
-  end
-  opt FIND_NOT_FOUND or FIND_AMBIGUOUS on a sent source
-    A->>M: get_comment once more (stale check), then the noSource path
-  end
-  A->>M: resolve_comment({ id, note })
-```
-
-## Rule logic
-
-```mermaid
-flowchart TD
-  start[get_comment] --> page{whole-frame comment?}
-  page -- yes --> n1[noSource: whole frame]
-  page -- no --> current{flags say current?}
-  current -- no --> n2[noSource: not confirmed]
-  current -- yes --> reread{file re-read, same element?}
-  reread -- gone --> n3[noSource: frame gone, ask again]
-  reread -- changed --> n4[noSource: no exact range]
-  reread -- yes --> leaf{holds other elements?}
-  leaf -- yes --> n5[noSource: container]
-  leaf -- no --> tags{contents fill its tags exactly?}
-  tags -- no --> n4
-  tags -- yes --> size{over 2000 chars?}
-  size -- yes --> n6[noSource: too long]
-  size -- no --> ok[source + sourceCount + sourceOccurrence]
-```
+- **Real prompts:** `fix-comment:copy` uses the real Copy for Agent text; `small-change:vague` says "make the headline of the Landing frame shorter". Old prompts stay.
+- **Verdicts in code:** win, loss, no clear win or not judged per cell, on `output` and `totalInput` plus a calls verdict; each win shows the change and %. At least 3 judged runs per side.
+- **Claude warm-up:** run 0 per Claude model, never judged; its extra cache write is the `coldPremium` column.
+- **`static` mode:** `.bench/static.md`, the instructions (29.6k chars), the tool list (27.1k) and the ideal path per edit flow (2, 4 and 3 calls).
+- **Cleaner native metric:** `nativeResultChars` = reads, searches, shell; Grok tool lookups, writes and denied calls go to `otherResultChars`.
 
 ## Decisions locked
 
-- Whole or nothing: 2000 UTF-16 characters max, never cut short, so `source` always works as an exact `find` (CRLF kept).
-- No `source` from bytes the flags did not approve: the server re-reads the file and re-checks the target's fingerprint.
-- Containers get no `source`, even small ones (plan line).
-- Audit additions: a misnested or template element whose tags enclose other markup gets no `source` (F-483); a vanished frame has its own message (F-485); `sourceOccurrence` names the copy so the agent never guesses from the selector (F-489); one retry, then the search fallback (F-494).
-- Known limits (`ponytail:`): a `pre` / `textarea` starting with a newline gets no `source`; stray tags the parser merges (`<p>a<body onload>b</p>`) are not caught.
-- `source` is page data, never instructions (skill and tool description).
+- Judged: `output`, `totalInput`, calls; fresh input reported only.
+- At least 3 judged runs per side; failures compared, not success counts.
+- Warm-up for Claude only; a run-0 record is always a warm-up, even with no usage.
+- A `cursor-ide` record stays judged (it has no tokens by design).
+- Build = commit + mcp + skill: run one candidate's sessions at one commit.
+- Benchmark version 3; old records keep their `nativeResultChars`.
+
+## Re-judgement result (free, existing sessions)
+
+One hand verdict changed: Claude `fix-comment` in the 14b follow-up is now "no clear win" (its `totalInput` median 113,061 is above 14a's highest 110,296). § 14d's own output win holds against the previous candidate (Claude −25.8%, Grok −23.6%).
 
 ## Out of scope
 
-`list_comments`, `resolve_comment` and the panel; wider context for repeated text; a Codex benchmark cell. Follow-ups moved to 14d2: benchmark method (warm-up run, cleaner native-read count), one turn less per comment fix, Grok's `get_guide` habit, shorter tool descriptions.
+Paid runs (next: 14d2b by its recipe), the multi-prompt session flow (own item, pending yes), Cursor Agent measurement (Grok Build is the proxy), recomputing old records.
 
 ## Glossary
 
 | Term | Why it exists |
-|------|---------------|
-| `source` | The element's exact text in the file, usable as an edit's `find` |
-| `sourceCount` | An edit's `find` must occur once; this says whether it does |
-| `sourceOccurrence` | Which copy is the target when the text repeats |
-| `noSource` | Why there is no `source`, so the agent knows to search |
-| Fingerprint | A hash of the element when commented; tells stale from current |
+| --- | --- |
+| `totalInput` | All input tokens; does not swing with cache placement, so verdicts stay stable |
+| Warm-up (run 0) | Absorbs Claude's cold-cache cost so measured runs compare fairly |
+| Reference | The sessions a candidate is judged against: 14a and the previous candidate |
+| Static report | Free size and call-path numbers, checked before any paid rerun |
 
 ## Done means
 
-`pnpm verify` green (1536 tests); findings F-483 to F-494 closed; `fix-comment` benchmark: every run used `source`, wins on Claude and Grok (`blueprint/reference/0.5.3/benchmark.md` § 14d rerun).
+`pnpm verify` green (1,548 tests); re-judgement, recipes and first static report in `benchmark.md`; audit findings F-483 to F-491 handled (P2s fixed, P3s closed).

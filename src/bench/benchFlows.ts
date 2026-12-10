@@ -1,14 +1,14 @@
 import { Client, InMemoryTransport, type CallToolResult } from '@modelcontextprotocol/client';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync } from 'node:fs';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DefaultTreeAdapterMap } from 'parse5';
 
 import { addComment } from '../disk/comments';
-import { readCommentsFile } from '../disk/commentsFile';
+import { type Comment, readCommentsFile } from '../disk/commentsFile';
 import { parseArtboardDocument } from '../disk/commentTarget';
 import { hashHtml, normalizeHash } from '../disk/hash';
 import {
@@ -21,8 +21,17 @@ import {
 	projectPathSegments,
 } from '../disk/layout';
 import { VIBEBOARD_WORKSPACE_ROOT_ENV, VIBEBOARD_WORKSPACE_ROOTS_ENV } from '../mcp/mcpIdentity';
-import { SET_ARTBOARD_TOOL } from '../mcp/toolNames';
+import {
+	EDIT_ARTBOARD_TOOL,
+	GET_COMMENT_TOOL,
+	LIST_ARTBOARDS_TOOL,
+	LIST_COMMENTS_TOOL,
+	RESOLVE_COMMENT_TOOL,
+	SET_ARTBOARD_TOOL,
+} from '../mcp/toolNames';
 import { createVibeboardMcpServer } from '../mcp/vibeboardMcpServer';
+import { singleCommentPrompt } from '../host/commentPrompt';
+import type { BenchIdealPath, BenchStaticPrefix } from './benchReport';
 
 // 14a benchmark: fixtures, flows, the seeder and the on-disk checks. Dev-only: nothing in the
 // extension or the MCP server imports src/bench/.
@@ -30,7 +39,10 @@ import { createVibeboardMcpServer } from '../mcp/vibeboardMcpServer';
 export const BENCH_REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const BENCH_FIXTURE_DIR = join(BENCH_REPO_ROOT, 'fixtures', 'bench');
 
-export type BenchVariant = 'catalog' | 'obchod' | 'changelog';
+// The three quoted small changes; `vague` (small-change) and `copy` (fix-comment) are the
+// real-world prompt variants of benchmark version 3 (14d2a).
+type BenchEditVariant = 'catalog' | 'obchod' | 'changelog';
+export type BenchVariant = BenchEditVariant | 'vague' | 'copy';
 export type BenchFlowId =
 	| 'first-design'
 	| 'breakpoint'
@@ -47,7 +59,7 @@ export const BENCH_FIXTURES = [
 
 export type BenchEdit = { artboardId: string; title: string; find: string; replace: string };
 
-export const BENCH_EDITS: Record<BenchVariant | 'fix-comment', BenchEdit> = {
+export const BENCH_EDITS: Record<BenchEditVariant | 'fix-comment', BenchEdit> = {
 	catalog: {
 		artboardId: 'catalog',
 		title: 'Catalog',
@@ -74,8 +86,18 @@ export const BENCH_EDITS: Record<BenchVariant | 'fix-comment', BenchEdit> = {
 	},
 };
 
+const SEEDED_LANDING_H1 = 'Plan together, ship sooner';
+
 // Changing a prompt after the Step 4 dry run is a new benchmark version (benchmark.md § Method).
-export const benchPrompt = (flow: BenchFlowId, variant: BenchVariant | null): string => {
+export const benchPrompt = ({
+	flow,
+	variant,
+	seed,
+}: {
+	flow: BenchFlowId;
+	variant: BenchVariant | null;
+	seed: BenchSeed;
+}): string => {
 	switch (flow) {
 		case 'first-design':
 			return 'Using Vibeboard, design a pricing page for a note-taking app called Quill, as one frame, with three plans named Starter, Pro and Team.';
@@ -84,17 +106,27 @@ export const benchPrompt = (flow: BenchFlowId, variant: BenchVariant | null): st
 		case 'new-version':
 			return 'Using Vibeboard, make a second version of the Landing frame with a dark colour scheme, as a new frame; keep the original.';
 		case 'small-change': {
+			if (variant === 'vague') {
+				return 'Using Vibeboard, make the headline of the Landing frame shorter.';
+			}
 			const edit = BENCH_EDITS[benchRequireVariant(variant)];
 			return `Using Vibeboard, in the ${edit.title} frame, change the text "${edit.find}" to "${edit.replace}".`;
 		}
 		case 'fix-comment':
+			if (variant === 'copy') {
+				// The real Copy for Agent text, so a change judged here holds for users too.
+				if (seed.comment === null) {
+					throw new Error('fix-comment:copy needs the seeded comment');
+				}
+				return singleCommentPrompt(seed.comment);
+			}
 			return 'Using Vibeboard, fix the open Vibeboard comment.';
 	}
 };
 
-const benchRequireVariant = (variant: BenchVariant | null): BenchVariant => {
-	if (variant === null) {
-		throw new Error('small-change needs a variant');
+const benchRequireVariant = (variant: BenchVariant | null): BenchEditVariant => {
+	if (variant === null || variant === 'vague' || variant === 'copy') {
+		throw new Error(`small-change needs a quoted variant, not ${String(variant)}`);
 	}
 	return variant;
 };
@@ -109,13 +141,19 @@ export type BenchSeed = {
 	// Workspace-relative artboard HTML path to the bytes seeded there.
 	seeded: Map<string, Buffer>;
 	commentId: string | null;
+	// fix-comment only: the addComment result, for the copy prompt.
+	comment: Comment | null;
 };
 
 const relPath = (segments: readonly string[]): string => segments.join('/');
 
-const toolBody = (result: CallToolResult): Record<string, unknown> => {
+const resultText = (result: CallToolResult): string => {
 	const [block] = Array.isArray(result.content) ? result.content : [];
-	const text = block !== undefined && block.type === 'text' ? block.text : '';
+	return block !== undefined && block.type === 'text' ? block.text : '';
+};
+
+const toolBody = (result: CallToolResult): Record<string, unknown> => {
+	const text = resultText(result);
 	if (result.isError === true) {
 		throw new Error(`seed tool failed: ${text}`);
 	}
@@ -143,6 +181,21 @@ const withSeedEnv = async <T>(workspace: string, run: () => Promise<T>): Promise
 	}
 };
 
+// The in-process server, as an agent's client sees it, with the workspace as its root.
+const withBenchClient = <T>(workspace: string, run: (client: Client) => Promise<T>): Promise<T> =>
+	withSeedEnv(workspace, async () => {
+		const server = createVibeboardMcpServer(join(BENCH_REPO_ROOT, 'dist'));
+		const client = new Client({ name: 'vibeboard-bench-seed', version: '0.0.0' });
+		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+		await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+		try {
+			return await run(client);
+		} finally {
+			await client.close();
+			await server.close();
+		}
+	});
+
 // A fresh git repo that ignores .vibeboard/, as users have it; flows 2-5 also get the four frames
 // through the real set_artboard handler, and fix-comment one open comment through the disk lib.
 export const benchSeedWorkspace = async (flow: BenchFlowId): Promise<BenchSeed> => {
@@ -151,58 +204,48 @@ export const benchSeedWorkspace = async (flow: BenchFlowId): Promise<BenchSeed> 
 	await writeFile(join(workspace, '.gitignore'), '.vibeboard/\n');
 	const seeded = new Map<string, Buffer>();
 	if (flow === 'first-design') {
-		return { workspace, seeded, commentId: null };
+		return { workspace, seeded, commentId: null, comment: null };
 	}
-	const commentId = await withSeedEnv(workspace, async () => {
-		const server = createVibeboardMcpServer(join(BENCH_REPO_ROOT, 'dist'));
-		const client = new Client({ name: 'vibeboard-bench-seed', version: '0.0.0' });
-		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-		await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-		try {
-			let landing: Record<string, unknown> | undefined;
-			for (const fixture of BENCH_FIXTURES) {
-				const html = await benchFixtureHtml(fixture.file);
-				const body = toolBody(
-					await client.callTool({
-						name: SET_ARTBOARD_TOOL,
-						arguments: { artboardId: fixture.id, html, title: fixture.title },
-					}),
-				);
-				if (fixture.id === 'landing') {
-					landing = body;
-				}
+	const comment = await withBenchClient(workspace, async (client) => {
+		let landing: Record<string, unknown> | undefined;
+		for (const fixture of BENCH_FIXTURES) {
+			const html = await benchFixtureHtml(fixture.file);
+			const body = toolBody(
+				await client.callTool({
+					name: SET_ARTBOARD_TOOL,
+					arguments: { artboardId: fixture.id, html, title: fixture.title },
+				}),
+			);
+			if (fixture.id === 'landing') {
+				landing = body;
 			}
-			if (flow !== 'fix-comment' || landing === undefined) {
-				return null;
-			}
-			const comment = await addComment({
-				page: { workspaceRoot: workspace, pageId: FIRST_PAGE_ID },
-				comment: {
-					frameId: 'landing',
-					generation: landing.generation as number,
-					hash: landing.hash as string,
-					selector: 'a.btn-primary',
-					tagName: 'a',
-					text: 'Get started',
-					// validateNewComment needs a rect on an element comment; only a page comment has null.
-					rect: { x: 32, y: 260, width: 132, height: 46 },
-					pin: { x: 0, y: 0 },
-					styles: {},
-					body: COMMENT_BODY,
-					isPage: false,
-				},
-			});
-			return comment.id;
-		} finally {
-			await client.close();
-			await server.close();
 		}
+		if (flow !== 'fix-comment' || landing === undefined) {
+			return null;
+		}
+		return addComment({
+			page: { workspaceRoot: workspace, pageId: FIRST_PAGE_ID },
+			comment: {
+				frameId: 'landing',
+				generation: landing.generation as number,
+				hash: landing.hash as string,
+				selector: 'a.btn-primary',
+				tagName: 'a',
+				text: 'Get started',
+				// validateNewComment needs a rect on an element comment; only a page comment has null.
+				rect: { x: 32, y: 260, width: 132, height: 46 },
+				pin: { x: 0, y: 0 },
+				styles: {},
+				body: COMMENT_BODY,
+				isPage: false,
+			},
+		});
 	});
 	for (const fixture of BENCH_FIXTURES) {
 		const rel = relPath(artboardHtmlPathSegments(FIRST_PAGE_ID, fixture.id));
 		seeded.set(rel, await readFile(join(workspace, rel)));
 	}
-	return { workspace, seeded, commentId };
+	return { workspace, seeded, commentId: comment?.id ?? null, comment };
 };
 
 // ---------- checks ----------
@@ -277,6 +320,21 @@ export const benchBodyText = (html: string): string => {
 const benchFirstH1Text = (html: string): string => {
 	const h1 = findElement(parseArtboardDocument(html), 'h1');
 	return h1 === undefined ? '' : collapse(textOf(h1));
+};
+
+// Body text with the first <h1> taken out: the vague change may touch only the headline.
+const benchBodyTextWithoutH1 = (html: string): string => {
+	const document = parseArtboardDocument(html);
+	const body = findElement(document, 'body');
+	const h1 = findElement(document, 'h1');
+	if (body === undefined) {
+		return '';
+	}
+	if (h1 !== undefined && 'parentNode' in h1 && h1.parentNode !== null) {
+		const siblings = h1.parentNode.childNodes;
+		siblings.splice(siblings.indexOf(h1), 1);
+	}
+	return collapse(textOf(body));
 };
 
 const firstDiff = (actual: Buffer, expected: Buffer): number => {
@@ -455,8 +513,31 @@ const flowChecks = async (
 				...(await seededUnchanged(seed, null)),
 			];
 		}
-		case 'small-change':
-			return editedEquals(seed, BENCH_EDITS[benchRequireVariant(variant)]);
+		case 'small-change': {
+			if (variant !== 'vague') {
+				return editedEquals(seed, BENCH_EDITS[benchRequireVariant(variant)]);
+			}
+			const seededLanding = seed.seeded.get(landingRel)?.toString('utf8') ?? '';
+			const landing =
+				(await readIfExists(join(seed.workspace, landingRel)))?.toString('utf8') ?? '';
+			const headline = benchFirstH1Text(landing);
+			return [
+				{
+					name: 'headline shorter',
+					pass:
+						headline !== '' &&
+						headline !== SEEDED_LANDING_H1 &&
+						headline.length < SEEDED_LANDING_H1.length,
+					detail: `h1 "${headline}"`,
+				},
+				{
+					name: 'Landing text outside h1 unchanged',
+					pass: benchBodyTextWithoutH1(landing) === benchBodyTextWithoutH1(seededLanding),
+					detail: '',
+				},
+				...(await seededUnchanged(seed, landingRel)),
+			];
+		}
 		case 'fix-comment': {
 			const { comments } = await readCommentsFile({
 				workspaceRoot: seed.workspace,
@@ -490,3 +571,75 @@ export const benchRunChecks = async ({
 	await benchMetaMatchesHtml(seed.workspace),
 	benchNoNativeWriteCalls(nativeWriteSuspects),
 ];
+
+// ---------- static mode (no agent) ----------
+
+// The prefix every session pays: initialize instructions and tools/list, in characters.
+export const benchStaticPrefix = async (): Promise<BenchStaticPrefix> => {
+	const seed = await benchSeedWorkspace('first-design');
+	try {
+		return await withBenchClient(seed.workspace, async (client) => {
+			const list = await client.listTools();
+			return {
+				instructionsChars: (client.getInstructions() ?? '').length,
+				toolsListChars: JSON.stringify(list).length,
+				tools: list.tools.map((tool) => ({
+					name: tool.name,
+					descriptionChars: (tool.description ?? '').length,
+					inputSchemaChars: JSON.stringify(tool.inputSchema).length,
+				})),
+			};
+		});
+	} finally {
+		await rm(seed.workspace, { recursive: true, force: true });
+	}
+};
+
+export type BenchIdealCell = 'small-change:catalog' | 'fix-comment' | 'fix-comment:copy';
+
+// The shortest correct call sequence for a cell on a fresh seed, then the cell's checks. A
+// candidate that changes the shortest path (14d2b) updates this script in its own item.
+export const benchIdealPath = async (cell: BenchIdealCell): Promise<BenchIdealPath> => {
+	const flow = cell === 'small-change:catalog' ? 'small-change' : 'fix-comment';
+	const variant =
+		cell === 'small-change:catalog' ? 'catalog' : cell === 'fix-comment:copy' ? 'copy' : null;
+	const seed = await benchSeedWorkspace(flow);
+	const calls: BenchIdealPath['calls'] = [];
+	try {
+		await withBenchClient(seed.workspace, async (client) => {
+			const call = async (
+				name: string,
+				args: Record<string, unknown>,
+			): Promise<Record<string, unknown>> => {
+				const result = await client.callTool({ name, arguments: args });
+				calls.push({ tool: name, resultChars: resultText(result).length });
+				return toolBody(result);
+			};
+			if (flow === 'small-change') {
+				const edit = BENCH_EDITS.catalog;
+				await call(LIST_ARTBOARDS_TOOL, {});
+				await call(EDIT_ARTBOARD_TOOL, {
+					artboardId: edit.artboardId,
+					edits: [{ find: edit.find, replace: edit.replace }],
+				});
+				return;
+			}
+			const id = seed.commentId ?? '';
+			if (variant === null) {
+				await call(LIST_COMMENTS_TOOL, {});
+			}
+			const comment = await call(GET_COMMENT_TOOL, { id });
+			const source = typeof comment.source === 'string' ? comment.source : '';
+			const edit = BENCH_EDITS['fix-comment'];
+			await call(EDIT_ARTBOARD_TOOL, {
+				artboardId: edit.artboardId,
+				edits: [{ find: source, replace: source.replace(edit.find, edit.replace) }],
+			});
+			await call(RESOLVE_COMMENT_TOOL, { id, note: `Changed the label to "${edit.replace}".` });
+		});
+		const checks = await benchRunChecks({ seed, flow, variant, nativeWriteSuspects: [] });
+		return { cell, calls, checks };
+	} finally {
+		await rm(seed.workspace, { recursive: true, force: true });
+	}
+};

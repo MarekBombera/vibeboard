@@ -12,21 +12,31 @@ import {
 	type BenchAgent,
 	type BenchArm,
 	type BenchArmSetup,
+	type Cell,
+	type PlannedRun,
 	benchAgentLaunch,
 	benchArmSetup,
 	benchModelFor,
 	benchParseEvents,
+	benchWithWarmups,
 } from './benchAgents';
 import {
 	BENCH_REPO_ROOT,
 	type BenchFlowId,
 	type BenchSeed,
 	type BenchVariant,
+	benchIdealPath,
 	benchPrompt,
 	benchRunChecks,
 	benchSeedWorkspace,
+	benchStaticPrefix,
 } from './benchFlows';
-import { type BenchRecord, benchReadRecords, benchReportMarkdown } from './benchReport';
+import {
+	type BenchRecord,
+	benchReadRecords,
+	benchReportMarkdown,
+	benchStaticMarkdown,
+} from './benchReport';
 
 // 14a benchmark. Skipped unless VIBEBOARD_BENCH=1, so Verify and CI never run it (commands:
 // AGENTS.md § Commands). Tests are declared per run, so the env is parsed at collection, only
@@ -40,9 +50,8 @@ const BENCH_DIR = join(BENCH_REPO_ROOT, '.bench');
 const RESULTS_DIR = join(BENCH_DIR, 'results');
 const MANUAL_FILE = join(BENCH_DIR, 'manual.json');
 
-type Mode = 'run' | 'seed' | 'check' | 'report';
+type Mode = 'run' | 'seed' | 'check' | 'report' | 'static';
 type Label = BenchRecord['label'];
-type Cell = { flow: BenchFlowId; variant: BenchVariant | null };
 
 const SMALL_CHANGES: Cell[] = [
 	{ flow: 'small-change', variant: 'catalog' },
@@ -55,6 +64,9 @@ const ALL_CELLS: Cell[] = [
 	{ flow: 'breakpoint', variant: null },
 	{ flow: 'new-version', variant: null },
 	...EDIT_CELLS,
+	// Real-world prompts, benchmark version 3 (14d2a).
+	{ flow: 'small-change', variant: 'vague' },
+	{ flow: 'fix-comment', variant: 'copy' },
 ];
 const CODEX_CELLS = SMALL_CHANGES.slice(0, 2);
 
@@ -104,18 +116,21 @@ const parseFlows = (): Cell[] | null => {
 		if (!FLOW_IDS.includes(flow as BenchFlowId)) {
 			return fail('VIBEBOARD_BENCH_FLOWS', value);
 		}
-		if (flow === 'small-change') {
-			if (variant === undefined) {
-				return SMALL_CHANGES;
-			}
-			const match = SMALL_CHANGES.find((cell) => cell.variant === variant);
-			return match === undefined ? fail('VIBEBOARD_BENCH_FLOWS', value) : [match];
+		if (flow === 'small-change' && variant === undefined) {
+			return SMALL_CHANGES;
 		}
-		return variant === undefined
-			? [{ flow: flow as BenchFlowId, variant: null }]
-			: fail('VIBEBOARD_BENCH_FLOWS', value);
+		const match = ALL_CELLS.find(
+			(cell) => cell.flow === flow && cell.variant === (variant ?? null),
+		);
+		return match === undefined ? fail('VIBEBOARD_BENCH_FLOWS', value) : [match];
 	});
 };
+
+const sessionList = (name: string): string[] =>
+	(process.env[name] ?? '')
+		.split(',')
+		.map((item) => item.trim())
+		.filter((item) => item !== '');
 
 const parseRuns = (): number | null => {
 	const value = process.env.VIBEBOARD_BENCH_RUNS;
@@ -128,16 +143,20 @@ const parseRuns = (): number | null => {
 		: fail('VIBEBOARD_BENCH_RUNS', value);
 };
 
-type PlannedRun = { arm: BenchArm; agent: BenchAgent; cell: Cell; run: number };
-
 const plan = (): {
 	mode: Mode;
 	label: Label;
 	runs: PlannedRun[];
 	flows: Cell[] | null;
 	sessions: string[];
+	baseline: string[];
+	previous: string[];
 } => {
-	const mode = oneOf<Mode>('VIBEBOARD_BENCH_MODE', ['run', 'seed', 'check', 'report'], 'run');
+	const mode = oneOf<Mode>(
+		'VIBEBOARD_BENCH_MODE',
+		['run', 'seed', 'check', 'report', 'static'],
+		'run',
+	);
 	const label = oneOf<Label>('VIBEBOARD_BENCH_LABEL', ['smoke', 'dry', 'run'], 'run');
 	const arms = [oneOf<BenchArm>('VIBEBOARD_BENCH_ARM', BENCH_ARMS, 'baseline')];
 	const agents = listOf<BenchAgent>('VIBEBOARD_BENCH_AGENTS', BENCH_AGENTS) ?? BENCH_AGENTS;
@@ -147,12 +166,19 @@ const plan = (): {
 	if (keep !== undefined && keep !== '' && keep !== '1') {
 		fail('VIBEBOARD_BENCH_KEEP', keep);
 	}
-	const sessions = (process.env.VIBEBOARD_BENCH_REPORT_SESSIONS ?? '')
-		.split(',')
-		.map((item) => item.trim())
-		.filter((item) => item !== '');
+	const sessions = sessionList('VIBEBOARD_BENCH_REPORT_SESSIONS');
 	if (mode === 'report' && sessions.length === 0) {
 		fail('VIBEBOARD_BENCH_REPORT_SESSIONS', '');
+	}
+	const baseline = sessionList('VIBEBOARD_BENCH_BASELINE_SESSIONS');
+	const previous = sessionList('VIBEBOARD_BENCH_PREVIOUS_SESSIONS');
+	for (const [name, ids] of [
+		['VIBEBOARD_BENCH_BASELINE_SESSIONS', baseline],
+		['VIBEBOARD_BENCH_PREVIOUS_SESSIONS', previous],
+	] as const) {
+		if (ids.some((id) => sessions.includes(id))) {
+			fail(name, ids.join(','));
+		}
 	}
 	if (mode === 'seed' && flows?.length !== 1) {
 		fail('VIBEBOARD_BENCH_FLOWS', process.env.VIBEBOARD_BENCH_FLOWS ?? '');
@@ -168,7 +194,15 @@ const plan = (): {
 			}
 		}
 	}
-	return { mode, label, runs, flows, sessions };
+	return {
+		mode,
+		label,
+		runs: mode === 'run' && label === 'run' ? benchWithWarmups(runs) : runs,
+		flows,
+		sessions,
+		baseline,
+		previous,
+	};
 };
 
 const cellName = (cell: Cell): string =>
@@ -291,9 +325,20 @@ const appendRecord = async (record: BenchRecord): Promise<void> => {
 	await appendFile(join(RESULTS_DIR, `${record.sessionId}.jsonl`), `${JSON.stringify(record)}\n`);
 };
 
-const writeReport = async (sessionIds: readonly string[]): Promise<void> => {
+const writeReport = async (
+	sessionIds: readonly string[],
+	references: { baseline: readonly string[]; previous: readonly string[] },
+): Promise<void> => {
 	const records = await benchReadRecords(RESULTS_DIR, sessionIds);
-	await writeFile(join(BENCH_DIR, 'report.md'), benchReportMarkdown(records, sessionIds));
+	const read = async (ids: readonly string[]): Promise<BenchRecord[] | undefined> =>
+		ids.length === 0 ? undefined : benchReadRecords(RESULTS_DIR, ids);
+	await writeFile(
+		join(BENCH_DIR, 'report.md'),
+		benchReportMarkdown(records, sessionIds, {
+			baseline: await read(references.baseline),
+			previous: await read(references.previous),
+		}),
+	);
 };
 
 describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
@@ -301,7 +346,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 		test('skipped', () => {});
 		return;
 	}
-	const { mode, label, runs, flows, sessions } = plan();
+	const { mode, label, runs, flows, sessions, baseline, previous } = plan();
 	const sessionId = new Date().toISOString().replace(/:/g, '-');
 	const context = {
 		commit: '',
@@ -324,7 +369,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 				'pnpm-lock.yaml',
 				':!src/bench',
 			]) !== '';
-		if (mode === 'report') {
+		if (mode === 'report' || mode === 'static') {
 			return;
 		}
 		const mcp = join(BENCH_REPO_ROOT, 'dist', 'mcp.js');
@@ -345,13 +390,38 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 
 	afterAll(async () => {
 		if (mode === 'run' && context.wroteRecord) {
-			await writeReport([sessionId]);
+			await writeReport([sessionId], { baseline, previous });
 		}
 	});
 
 	if (mode === 'report') {
 		test('report', async () => {
-			await writeReport(sessions);
+			await writeReport(sessions, { baseline, previous });
+		});
+		return;
+	}
+
+	if (mode === 'static') {
+		test('static', async () => {
+			const paths = [];
+			for (const cell of ['small-change:catalog', 'fix-comment', 'fix-comment:copy'] as const) {
+				paths.push(await benchIdealPath(cell));
+			}
+			await mkdir(BENCH_DIR, { recursive: true });
+			await writeFile(
+				join(BENCH_DIR, 'static.md'),
+				benchStaticMarkdown({
+					commit: `${context.commit}${context.dirty ? ' (dirty)' : ''}`,
+					prefix: await benchStaticPrefix(),
+					paths,
+				}),
+			);
+			for (const path of paths) {
+				assert.ok(
+					path.checks.every(({ pass }) => pass),
+					`${path.cell}: ${JSON.stringify(path.checks.filter(({ pass }) => !pass))}`,
+				);
+			}
 		});
 		return;
 	}
@@ -372,6 +442,8 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 						workspace: seed.workspace,
 						seededAt: new Date().toISOString(),
 						commentId: seed.commentId,
+						// The prompt to paste in the IDE: fix-comment:copy embeds the seeded comment id.
+						prompt: benchPrompt({ flow: cell.flow, variant: cell.variant, seed }),
 						seeded: Object.fromEntries(
 							[...seed.seeded].map(([rel, bytes]) => [rel, bytes.toString('base64')]),
 						),
@@ -397,6 +469,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 			const seed: BenchSeed = {
 				workspace: manual.workspace,
 				commentId: manual.commentId,
+				comment: null,
 				seeded: new Map(
 					Object.entries(manual.seeded).map(([rel, base64]) => [
 						rel,
@@ -438,6 +511,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 				htmlCharsPosted: null,
 				toolResultChars: null,
 				nativeResultChars: null,
+				otherResultChars: null,
 				nativeWriteSuspects: [],
 				contamination: [],
 			});
@@ -460,7 +534,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 					const launch = benchAgentLaunch({
 						agent,
 						flow: cell.flow,
-						prompt: benchPrompt(cell.flow, cell.variant),
+						prompt: benchPrompt({ flow: cell.flow, variant: cell.variant, seed }),
 						workspace: seed.workspace,
 						mcpPath: setup.mcpPath,
 						runDir,
@@ -517,6 +591,7 @@ describe.skipIf(!ENABLED)('benchmark (VIBEBOARD_BENCH=1)', () => {
 						htmlCharsPosted: parsed.htmlCharsPosted,
 						toolResultChars: parsed.toolResultChars,
 						nativeResultChars: parsed.nativeResultChars,
+						otherResultChars: parsed.otherResultChars,
 						copyCalls: parsed.copyCalls,
 						nativeWriteSuspects: parsed.nativeWriteSuspects,
 						contamination: parsed.contamination,

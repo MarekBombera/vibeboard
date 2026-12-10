@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, test } from 'vite-plus/test';
 
 import { readCommentsFile } from '../disk/commentsFile';
+import { singleCommentPrompt } from '../host/commentPrompt';
 import { FIRST_PAGE_ID, artboardHtmlPathSegments } from '../disk/layout';
 import {
 	BENCH_EDITS,
@@ -11,6 +12,7 @@ import {
 	type BenchSeed,
 	benchBodyText,
 	benchFixtureHtml,
+	benchIdealPath,
 	benchMetaMatchesHtml,
 	benchPrompt,
 	benchRunChecks,
@@ -110,9 +112,71 @@ test('fix-comment seeds one open comment with a target fingerprint', async () =>
 });
 
 test('prompts start with "Using Vibeboard," and name frames by title, never by path', () => {
-	const prompt = benchPrompt('small-change', 'obchod');
+	const prompt = benchPrompt({
+		flow: 'small-change',
+		variant: 'obchod',
+		seed: { workspace: '/ws', seeded: new Map(), commentId: null, comment: null },
+	});
 	assert.ok(prompt.startsWith('Using Vibeboard,'));
 	assert.match(prompt, /Obchod frame/);
 	assert.ok(prompt.includes(`"${BENCH_EDITS.obchod.find}"`));
 	assert.doesNotMatch(prompt, /\.vibeboard|\.html/);
+});
+
+test('fix-comment:copy prompts with the real Copy for Agent text of the seeded comment', async () => {
+	const seed = await benchSeedWorkspace('fix-comment');
+	seeds.push(seed);
+	assert.ok(seed.comment !== null);
+	assert.equal(seed.comment.id, seed.commentId);
+	assert.equal(
+		benchPrompt({ flow: 'fix-comment', variant: 'copy', seed }),
+		singleCommentPrompt(seed.comment),
+	);
+});
+
+test('small-change:vague passes a shorter headline only, nothing else changed', async () => {
+	const seed = await benchSeedWorkspace('small-change');
+	seeds.push(seed);
+	const landingPath = join(seed.workspace, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'landing'));
+	const catalogPath = join(seed.workspace, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'catalog'));
+	const landing = await readFile(landingPath, 'utf8');
+	const catalog = await readFile(catalogPath, 'utf8');
+	const outcome = async (): Promise<boolean> =>
+		(
+			await benchRunChecks({
+				seed,
+				flow: 'small-change',
+				variant: 'vague',
+				nativeWriteSuspects: [],
+			})
+		)
+			.filter(({ name }) => name !== 'metaMatchesHtml')
+			.every(({ pass }) => pass);
+
+	assert.equal(await outcome(), false, 'unchanged headline fails');
+	await writeFile(landingPath, landing.replace('Plan together, ship sooner', 'Plan, then ship'));
+	assert.equal(await outcome(), true, 'shortened headline passes');
+	await writeFile(
+		landingPath,
+		landing
+			.replace('Plan together, ship sooner', 'Plan, then ship')
+			.replace('Get started', 'Go now'),
+	);
+	assert.equal(await outcome(), false, 'a change outside the h1 fails');
+	await writeFile(landingPath, landing.replace('Plan together, ship sooner', 'Plan, then ship'));
+	await writeFile(catalogPath, catalog.replace('Walnut desk lamp', 'Oak desk lamp'));
+	assert.equal(await outcome(), false, 'a change to another frame fails');
+});
+
+test('each scripted ideal path passes its flow checks with the expected call count', async () => {
+	const expected = { 'small-change:catalog': 2, 'fix-comment': 4, 'fix-comment:copy': 3 } as const;
+	for (const [cell, count] of Object.entries(expected) as [keyof typeof expected, number][]) {
+		const path = await benchIdealPath(cell);
+		assert.equal(path.calls.length, count, cell);
+		assert.deepEqual(
+			path.checks.filter(({ pass }) => !pass),
+			[],
+			cell,
+		);
+	}
 });

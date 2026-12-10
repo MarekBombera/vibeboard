@@ -495,3 +495,19 @@
 **Why it matters:** D1 requires `path` on `set_artboard` "also with `placementError` (the file exists)". Only the `frame` branch is tested; dropping `path` from the catch branch would pass.
 **Suggested fix:** in the corrupt-canvas test, assert `body.path` equals the new artboard's file path and that file holds the posted HTML.
 **Resolution:** 2026-12-10: src/mcp/artboardTools.test.ts corrupt-canvas test asserts `body.path` is the new artboard's file. Bombic declined a re-review.
+
+### F-483 [P2] fixed - Grok denied calls use `spawnError`, not `permissionDenied`, so they count as native reads
+
+**File:** src/bench/benchAgents.ts:523
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: reviewer, Sonnet 5.5 high)
+**Why it matters:** Real Grok transcripts mark a denied call as `result.spawnError` ("Denied by permission policy"; 2026-12-10T09-59-41 changelog runs 1-2, obchod run 2) and never `permissionDenied`. A denied `shellToolCall` therefore stays `denied: false` and its result JSON is counted in `nativeResultChars`; the spec's "a denied call is other" fails on real data. The test passes on an invented `permissionDenied` fixture.
+**Suggested fix:** `denied: 'spawnError' in result || 'permissionDenied' in result`; use a `spawnError` result shaped like the transcript in the test.
+**Resolution:** 2026-12-10: benchAgents.ts `denied` = `'spawnError' in result || 'permissionDenied' in result`; the test uses the real `spawnError` shape from 2026-12-10T09-59-41 changelog run 1 on a `shellToolCall`. No re-review (Bombic: no new audit).
+
+### F-484 [P2] fixed - The other-metric clause of `benchVerdict` is untested
+
+**File:** src/bench/benchReport.ts:269
+**Found:** 2026-12-10 by /audit (scope: current; lens: tests) (found by: reviewer)
+**Why it matters:** Deleting `otherOk` leaves every test green, yet this clause is what flipped the 14b follow-up Claude `fix-comment` verdict that benchmark.md explains.
+**Suggested fix:** One case: output 500-530 wholly below, totalInput 11,000-11,200 (median above the reference's highest), expect `no clear win`.
+**Resolution:** 2026-12-10: benchReport.test.ts "the other metric blocks a win" case (output wholly below, totalInput median above); probe dropping `otherOk` fails it. No re-review (Bombic: no new audit).
