@@ -359,14 +359,14 @@
 	.field input.inherited {
 		color: var(--cd-fg-2);
 	}
+	/* Multi-line text: the label on top, the value under it at full width. */
 	.control-textarea {
-		align-items: flex-start;
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--cd-space-2);
 		height: auto;
 		padding-top: var(--cd-space-4);
 		padding-bottom: var(--cd-space-4);
-	}
-	.control-textarea .label {
-		padding-top: 1px;
 	}
 	.field textarea {
 		display: block;
