@@ -55,29 +55,58 @@ test('no section returns exactly the instructions initialize sent', async () => 
 	});
 });
 
-test('each section runs from its heading to the line before the next heading', async () => {
+test('each section runs from its heading to the line before the next heading of its level', async () => {
 	await withClient(repoBundleDir, async (client) => {
 		const instructions = client.getInstructions() ?? '';
 		for (const section of SECTIONS) {
 			const text = textOf(await callGuide(client, { section }));
-			const heading = `## ${GUIDE_HEADINGS[section]}`;
+			const heading = GUIDE_HEADINGS[section];
+			const stop = heading.startsWith('### ') ? '\n#{2,3} ' : '\n## ';
 			assert.ok(text.startsWith(`${heading}\n`), `${section} starts at its heading`);
-			assert.ok(!text.slice(heading.length).includes('\n## '), `${section} stops at the next ##`);
+			assert.ok(
+				!new RegExp(stop).test(text.slice(heading.length)),
+				`${section} stops at the next heading`,
+			);
 			const after = instructions.slice(instructions.indexOf(text) + text.length);
-			assert.ok(after === '' || /^\s*\n## /.test(after), `${section} ends right before a ##`);
+			assert.ok(
+				after === '' || new RegExp(`^\\s*${stop}`).test(after),
+				`${section} ends right before a heading of its level`,
+			);
 		}
 	});
 });
 
-test('every ## heading of the guide but Essentials is a section key', async () => {
+test('edit and comments are workflows subsections, workflows keeps them all', async () => {
 	await withClient(repoBundleDir, async (client) => {
-		const headings = [...(client.getInstructions() ?? '').matchAll(/^## (.+)$/gm)].map(
-			(match) => match[1],
-		);
+		const edit = textOf(await callGuide(client, { section: 'edit' }));
+		const comments = textOf(await callGuide(client, { section: 'comments' }));
+		const workflows = textOf(await callGuide(client, { section: 'workflows' }));
+		assert.ok(edit.startsWith('### Edit an artboard\n'));
+		assert.ok(!edit.includes('### Act on comments'));
+		assert.ok(comments.startsWith('### Act on comments\n'));
+		assert.ok(comments.includes('Rules:'), 'comments keeps its Rules list');
+		assert.ok(!comments.includes('### Hand off to code'));
+		assert.ok(workflows.includes(edit) && workflows.includes(comments));
+		assert.ok(workflows.includes('### Hand off to code'));
+		assert.ok(textOf(await callGuide(client, {})).endsWith('End of guide.'));
+		assert.ok(textOf(await callGuide(client, { section: 'errors' })).endsWith('End of guide.'));
+	});
+});
+
+test('the guide ## headings but Essentials are the ## keys; each ### key is a guide line', async () => {
+	await withClient(repoBundleDir, async (client) => {
+		const instructions = client.getInstructions() ?? '';
+		const values = Object.values(GUIDE_HEADINGS);
 		assert.deepEqual(
-			headings.filter((heading) => heading !== 'Essentials'),
-			Object.values(GUIDE_HEADINGS),
+			[...instructions.matchAll(/^## .+$/gm)]
+				.map((match) => match[0])
+				.filter((heading) => heading !== '## Essentials'),
+			values.filter((heading) => heading.startsWith('## ')),
 		);
+		const lines = instructions.split(/\r?\n/);
+		for (const heading of values.filter((value) => value.startsWith('### '))) {
+			assert.ok(lines.includes(heading), `${heading} is a line of the guide`);
+		}
 	});
 });
 
@@ -89,6 +118,25 @@ test('guideSection slices CRLF text like LF and misses an absent heading', () =>
 	assert.equal(guideSection(lf, 'html'), undefined);
 	// `### Tools` and a heading with a suffix are not the section.
 	assert.equal(guideSection('### Tools\n## Tools extra\n', 'tools'), undefined);
+	// A ### section ends at the next ### or ##, never at ####.
+	const nested =
+		'## Workflows\n\n### Edit an artboard\n\na\n#### deep\n\n### Act on comments\n\nb\n\n## Errors\n';
+	assert.equal(guideSection(nested, 'edit'), '### Edit an artboard\n\na\n#### deep');
+	assert.equal(guideSection(nested, 'comments'), '### Act on comments\n\nb');
+	assert.equal(
+		guideSection(nested, 'workflows'),
+		'## Workflows\n\n### Edit an artboard\n\na\n#### deep\n\n### Act on comments\n\nb',
+	);
+});
+
+test('the get_guide description says when it is not needed and names edit and comments', async () => {
+	await withClient(repoBundleDir, async (client) => {
+		const { tools } = await client.listTools();
+		const description = tools.find((tool) => tool.name === GET_GUIDE_TOOL)?.description ?? '';
+		for (const phrase of ['not needed', 'End of guide.', 'edit', 'comments']) {
+			assert.ok(description.includes(phrase), phrase);
+		}
+	});
 });
 
 test('a bad section or an unknown key is INVALID_ARGS with our message', async () => {
@@ -96,7 +144,7 @@ test('a bad section or an unknown key is INVALID_ARGS with our message', async (
 		assert.deepEqual(errorOf(await callGuide(client, { section: 'nope' })), {
 			code: 'INVALID_ARGS',
 			message:
-				'section must be one of background, tools, html, workflows, errors. Fix args and retry.',
+				'section must be one of background, tools, html, workflows, edit, comments, errors. Fix args and retry.',
 		});
 		assert.deepEqual(errorOf(await callGuide(client, { rootPath: '/' })), {
 			code: 'INVALID_ARGS',

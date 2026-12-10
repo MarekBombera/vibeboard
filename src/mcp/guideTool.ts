@@ -10,20 +10,30 @@ import {
 } from './mcpToolResult';
 import { GET_GUIDE_TOOL } from './toolNames';
 
-const GUIDE_SECTION_KEYS = ['background', 'tools', 'html', 'workflows', 'errors'] as const;
+const GUIDE_SECTION_KEYS = [
+	'background',
+	'tools',
+	'html',
+	'workflows',
+	'edit',
+	'comments',
+	'errors',
+] as const;
 
 /** @internal */
 export type GuideSection = (typeof GUIDE_SECTION_KEYS)[number];
 
-// Section keys → the skill's own `## ` headings, so a section can never drift from the skill
-// (guideTool.test.ts fails when the skill gains a `##` heading without a key).
+// Section keys → the skill's own heading lines, so a section can never drift from the skill
+// (guideTool.test.ts fails when the skill gains a `##` heading without a key or renames a mapped `###`).
 /** @internal */
 export const GUIDE_HEADINGS: Readonly<Record<GuideSection, string>> = {
-	background: 'Background',
-	tools: 'Tools',
-	html: 'Writing artboard HTML',
-	workflows: 'Workflows',
-	errors: 'Errors',
+	background: '## Background',
+	tools: '## Tools',
+	html: '## Writing artboard HTML',
+	workflows: '## Workflows',
+	edit: '### Edit an artboard',
+	comments: '### Act on comments',
+	errors: '## Errors',
 };
 
 const GUIDE_MISSING_MESSAGE =
@@ -37,7 +47,7 @@ const getGuideInputSchema = z.strictObject({
 			})
 			.check(
 				z.describe(
-					'Optional. One section: background, tools, html, workflows or errors. Omitted returns the whole guide.',
+					'Optional. One section: background, tools, html, workflows, edit, comments or errors. edit and comments are those workflows. Omitted returns the whole guide.',
 				),
 			),
 	),
@@ -48,16 +58,19 @@ const getGuideInputSchema = z.strictObject({
 export const guideToolInputSchemas = { [GET_GUIDE_TOOL]: getGuideInputSchema };
 
 /**
- * One `## ` section of the guide, heading line included; `undefined` when the heading is absent.
+ * One section of the guide, heading line included, up to the next heading of its level or higher;
+ * `undefined` when the heading is absent.
  * @internal
  */
 export const guideSection = (instructions: string, section: GuideSection): string | undefined => {
+	const heading = GUIDE_HEADINGS[section];
 	const lines = instructions.split(/\r?\n/);
-	const start = lines.indexOf(`## ${GUIDE_HEADINGS[section]}`);
+	const start = lines.indexOf(heading);
 	if (start === -1) {
 		return undefined;
 	}
-	const next = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+	const end = new RegExp(`^#{1,${heading.indexOf(' ')}} `);
+	const next = lines.findIndex((line, index) => index > start && end.test(line));
 	return lines
 		.slice(start, next === -1 ? undefined : next)
 		.join('\n')
@@ -71,7 +84,7 @@ export const registerGuideTool = (server: McpServer, instructions: string | unde
 		{
 			title: 'Get guide',
 			description:
-				'Vibeboard design canvas: the full Vibeboard guide (tools, HTML rules, workflows, errors) as markdown. Call it before your first design when the server instructions you got are cut off, or pass section for one part.',
+				'Vibeboard design canvas: the Vibeboard guide as markdown, whole or one section. It is not needed when the server instructions you got end with the line End of guide. When they are cut off or missing, call it before your first design, or pass section for one part (edit or comments for those workflows).',
 			inputSchema: zodToolInput(getGuideInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},

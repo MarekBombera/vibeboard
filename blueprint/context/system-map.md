@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-10, 14d2c guide sections and shorter descriptions: no cross-process or disk flow changed. MCP `get_guide` takes sections `edit` and `comments` (`### ` subsections of Workflows; `guideSection` ends a section at the next heading of its level or higher), the shipped skill ends with `End of guide.`, and `resolve_comment`'s result is only `id`, `status` and `page` (disk `resolveComment` unchanged).
+
 **Last verified against code:** 2026-12-10, 14d2b comment fix resolves on edit: MCP `edit_artboard` takes optional `resolve: { commentId, note }`; `checkEditResolve` (`checkResolvable`, lock-free, sharing `assertResolvable` with `resolveComment`; another page named via `findCommentPage`; same frame) runs before `patchArtboard` and refuses with nothing written; after the write `resolveAfterEdit` calls `resolveComment` (its own lock hold, never nested) only when `changed`, and the result carries `resolved: true` or `resolveError` (`NOTHING_CHANGED` result-only), never an error. Copy for Agent prompts name it; `resolve_comment` unchanged. No message, panel, CSP or disk-schema change.
 
 **Last verified against code:** 2026-12-10, 14d2a benchmark method: dev-only `src/bench/` changes (prompt variants, Claude warm-up, verdicts in code, `static` mode over the in-process server); no message, MCP, disk, lock, CSP or Runtime map change.

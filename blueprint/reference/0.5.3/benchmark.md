@@ -337,6 +337,31 @@ The ideal `edit_artboard` result grows from 311 to 327 characters (`resolved: tr
 
 Paid rerun (§ Run recipes, 17 runs): not run. It needs Bombic's separate yes; without it there are no Verdicts for this candidate.
 
+### 14d2c
+
+Candidate: `get_guide` sections `edit` and `comments`, the end marker `End of guide.` (the `get_guide` description says the call is not needed when the instructions end with it), the Essentials scope "Start designs and edits with `list_artboards()`", shorter `get_comment` and `edit_artboard` descriptions, and a `resolve_comment` result of `id`, `status` and `page` only. Benchmark version stays 3.
+
+Static report (`VIBEBOARD_BENCH_MODE=static`, 2026-12-10, on the 14d2c branch before its commit), against § 14d2b:
+
+| Measure | 14d2b | 14d2c |
+| --- | --- | --- |
+| initialize instructions | 30753 | 30858 |
+| Essentials end | 3517 | 3515 |
+| tools/list result | 27833 | 26662 |
+| `edit_artboard` description | 1054 | 550 |
+| `edit_artboard` input schema | 1784 | 1499 |
+| `get_comment` description | 1120 | 548 |
+| `get_guide` description | 214 | 302 |
+| `resolve_comment` description | 363 | 392 |
+| `set_artboard` description / schema | 1493 / 2842 | 1493 / 2842 |
+| ideal paths (calls, result chars) | unchanged | unchanged |
+
+The three ideal paths are unchanged (`small-change:catalog` 2 / 1481, `fix-comment` 3 / 1680, `fix-comment:copy` 2 / 1118; checks pass): none calls `get_guide` or `resolve_comment`. The prefix every session pays drops by 1,066 characters (instructions +105 for the end marker and the section names, `tools/list` −1,171). The `resolve_comment` result for the contract-test fixture (`seedHeroComment`, note `Bolded the heading`) goes from 618 to 105 characters, measured by hand once.
+
+Grok `initialize` probe: probe not run. It needs Bombic's yes.
+
+Paid rerun (§ Run recipes, 22 runs): not run. It needs Bombic's separate yes; without it there are no Verdicts for this candidate.
+
 ### Static report
 
 Benchmark version 3, `VIBEBOARD_BENCH_MODE=static` at `d8275eb` (the 14d2a harness, product unchanged): characters, not tokens. A later candidate compares its own static report with this one.

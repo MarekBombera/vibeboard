@@ -681,10 +681,14 @@ test('resolveAfterEdit never throws: a comment resolved or deleted meanwhile is 
 test('resolveErrorOf adds the next step and never leaks a foreign message', () => {
 	const busy = resolveErrorOf(new LockTimeoutError());
 	assert.equal(busy.code, 'WORKSPACE_BUSY');
-	assert.match(busy.message, /edit is saved; call resolve_comment with the same commentId/);
+	// F-487: the saved-edit step leads, before the lock's own "Retry in a moment".
+	assert.match(busy.message, /^The edit is saved; call resolve_comment with the same commentId/);
 	const full = resolveErrorOf(new InvalidArgsError("This comment's thread is full."));
 	assert.equal(full.code, 'INVALID_ARGS');
-	assert.match(full.message, /resolve it in the panel\.$/);
+	assert.match(
+		full.message,
+		/^The edit is saved; tell the user, who can resolve it in the panel\./,
+	);
 	const foreign = resolveErrorOf(new Error('secret /Users/x'));
 	assert.doesNotMatch(foreign.message, /secret|\/Users/);
 	assert.equal(foreign.code, 'DISK_ERROR');

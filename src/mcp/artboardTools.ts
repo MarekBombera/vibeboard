@@ -230,7 +230,7 @@ const updateArtboardInputSchema = z.strictObject({
 });
 
 const editArtboardInputSchema = z.strictObject({
-	artboardId: stringArg('artboardId', 'Required string. Existing artboard id.'),
+	artboardId: stringArg('artboardId', 'Artboard id.'),
 	baseHash: z.optional(
 		z
 			.string({ error: 'baseHash must be sha256: plus 64 hex characters. Fix args and retry.' })
@@ -238,14 +238,10 @@ const editArtboardInputSchema = z.strictObject({
 				z.refine(isArtboardHash, {
 					error: 'baseHash must be sha256: plus 64 hex characters. Fix args and retry.',
 				}),
-				z.describe(
-					'Optional string. When sent, a mismatch returns conflict. Omit it after reading the file yourself: the edits apply to the bytes on disk now.',
-				),
+				z.describe('Sent: mismatch is conflict, nothing written. Omitted: the bytes on disk now.'),
 			),
 	),
-	edits: editsArg(
-		`Required array of 1 to ${MAX_PATCH_EDITS} { find, replace } objects, applied in order; all or nothing.`,
-	),
+	edits: editsArg('Required.'),
 	resolve: z.optional(
 		z
 			.strictObject({
@@ -254,20 +250,12 @@ const editArtboardInputSchema = z.strictObject({
 						error:
 							'resolve.commentId must be a comment id string from get_comment. Fix args and retry.',
 					})
-					.check(
-						z.describe('Required string. The id of the comment this edit fixes, from get_comment.'),
-					),
-				note: z
-					.string({ error: NOTE_MESSAGE })
-					.check(
-						z.describe(
-							'Required string. One line saying what you changed (stored as an agent reply).',
-						),
-					),
+					.check(z.describe('From get_comment.')),
+				note: z.string({ error: NOTE_MESSAGE }).check(z.describe('One line: what you changed.')),
 			})
 			.check(
 				z.describe(
-					'Optional object. After this edit writes, resolves that comment of this frame, as the resolve_comment tool does.',
+					"After the write, resolves this frame's comment: resolved: true, or resolveError { code, message }.",
 				),
 			),
 	),
@@ -318,7 +306,8 @@ const checkEditResolve = async ({
 };
 
 // edit_artboard's resolveError: the code and message toMcpToolError would give, plus the next step
-// now that the edit is saved (never "retry edit_artboard": its edits already landed).
+// now that the edit is saved (never "retry edit_artboard": its edits already landed). The saved
+// step leads, so a lock message's "Retry in a moment" never reads as "repeat the edit" (F-487).
 /** @internal */
 export const resolveErrorOf = (error: unknown): { code: string; message: string } => {
 	const { code, message } = mcpErrorBody(error);
@@ -332,7 +321,10 @@ export const resolveErrorOf = (error: unknown): { code: string; message: string 
 					: code === 'WORKSPACE_BUSY' || code === 'DISK_ERROR'
 						? 'The edit is saved; call resolve_comment with the same commentId as id and the same note.'
 						: 'The edit is saved; tell the user the comment could not be resolved.';
-	return { code, message: `${message} ${next}` };
+	return {
+		code,
+		message: code === 'COMMENT_RESOLVED' ? `${message} ${next}` : `${next} ${message}`,
+	};
 };
 
 // After patchArtboard released its lock: resolves only when the edit wrote, and never throws.
@@ -592,7 +584,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		EDIT_ARTBOARD_TOOL,
 		{
 			title: 'Edit artboard',
-			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees the change live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order; each find is exact text (whitespace and line endings count) that must occur exactly once in the document as it stands after the edits before it (overlaps count). Any miss (FIND_NOT_FOUND) or repeat (FIND_AMBIGUOUS) writes nothing. replace is literal ($ has no meaning). baseHash optional: when sent, a mismatch returns conflict without writing; when omitted, the edits apply to the bytes on disk now. Returns generation, hash and path (the artboard file's absolute path, for your own read and search tools), never the HTML. Copy exact text first from the file at path with your own tools, or read_artboard (slices for a big frame). resolve: { commentId, note } optional: after the edit writes, resolves that comment of this frame, like the resolve_comment tool; the result then has resolved: true, or resolveError { code, message } saying what to do. WORKSPACE_BUSY: retry.`,
+			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees it live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order, all or nothing; each find is exact text (whitespace and line endings count) that occurs exactly once in the document after the edits before it. FIND_NOT_FOUND or FIND_AMBIGUOUS writes nothing. replace is literal ($ has no meaning). Returns generation, hash and path (the artboard file's absolute path, for your own read and search tools), never the HTML. WORKSPACE_BUSY: retry.`,
 			inputSchema: zodToolInput(editArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},

@@ -271,8 +271,8 @@ test('happy paths: list, get, stale after update, resolve', async () => {
 		const resolved = assertSuccess(
 			await callTool(client, RESOLVE_COMMENT_TOOL, { id: commentId, note: 'Bolded the heading' }),
 		);
-		assert.equal(resolved.status, 'resolved');
-		assert.deepEqual(resolved.page, PAGE_ONE);
+		// D8 (14d2c): the result is only id, status and page.
+		assert.deepEqual(resolved, { id: commentId, status: 'resolved', page: PAGE_ONE });
 		// D1 (14b): get_comment's path is the one workspace path a result carries on purpose.
 		const heroPath = join(workspaceRoot, ...artboardHtmlPathSegments('page-1', 'hero'));
 		const { path: gotPath, ...gotRest } = got;
@@ -613,7 +613,11 @@ test('get_comment and resolve_comment act on the page holding a comment missing 
 		const resolved = assertSuccess(
 			await callTool(client, RESOLVE_COMMENT_TOOL, { id: commentId, note: 'done' }),
 		);
-		assert.deepEqual(resolved.page, { id: 'page-2', title: 'Page 2' });
+		assert.deepEqual(resolved, {
+			id: commentId,
+			status: 'resolved',
+			page: { id: 'page-2', title: 'Page 2' },
+		});
 		const page2Comments = JSON.parse(
 			await readFile(join(workspaceRoot, ...commentsPathSegments('page-2')), 'utf8'),
 		) as { comments: { id: string; status: string }[] };

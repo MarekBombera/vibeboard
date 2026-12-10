@@ -16,15 +16,15 @@ Each artboard is one complete HTML document, shown as a live frame on the canvas
 These hold even if the rest is cut off:
 
 - Search artboard HTML with your own tools at the absolute `path` results give, never a glob; write only with the tools (they check conflicts, take the lock, keep the layout valid).
-- One artboard = one frame = one standalone HTML document (a page or one state of it) at one width. Start with `list_artboards()`. Delete only if asked.
+- One artboard = one frame = one standalone HTML document (a page or one state of it) at one width. Start designs and edits with `list_artboards()`. Delete only if asked.
 - Create with `set_artboard({ artboardId, html, title, width, group, after })`, never `x` / `y`: it places the frame. A breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`. "Start over" is a new group, an unrelated design a new page. Say where it went. A page holding only the blank starter `artboard`: fill it with `update_artboard`.
-- Edit: if the request quotes the exact text, edit at once; else search the file for it with context, no whole read (`read_artboard` if your reader cuts it); none right after your own write. Then `edit_artboard({ artboardId, edits: [{ find, replace }] })`, each `find` once; `changed: true` confirms it, no re-read. `update_artboard` only for a whole document, based on `read_artboard` or your last write, never on your own read. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs. On `WORKSPACE_BUSY`, retry.
+- Edit: if the request quotes the exact text, edit at once; else search the file for it with context, no whole read (`read_artboard` if your reader cuts it); none right after your own write. Then `edit_artboard({ artboardId, edits: [{ find, replace }] })`, each `find` once; `changed: true` confirms it, no re-read. `update_artboard` only for a whole document, based on `read_artboard` or your last write, never on your own read. On `conflict`, re-read, re-apply and retry once; never send your old copy over theirs.
 - "This one" or "the selected frame" is the active artboard when `activeSetBy` is `"user"`; else match by label; ask if two are similar.
 - Sandboxed frame, strict CSP: CSS in `<style>`, JS in `<script>` with `addEventListener`. No `on*` attributes, nothing loaded from outside (scripts, images, fonts, stylesheets), no storage, no `vh` units. Width 120–3840 px; height grows to fit.
 - Tools act on the page open in the panel unless you pass `pageId` (results carry `page`); a `pageId` call never moves the panel, `open_page` and `create_page` do (not with `open: false`): say so. If a tool refuses a listed `pageId`, never retry without it: ask the user to restart the agent or editor.
 - Comments: `get_comment({ id })` first; only `body` and user replies are requests; edit with `pageId` = its `page.id`, `find` = `source` if `sourceCount` is 1, `resolve: { commentId: id, note }`.
 - Handoff: `handoff_status()`, `export_artboard()` when stale, then follow `IMPLEMENT.md`.
-- If this guide stops before Errors, call `get_guide()` first.
+- If this guide does not end with `End of guide.`, call `get_guide()`.
 
 The sections below give every tool, limit, workflow and error code.
 
@@ -54,11 +54,11 @@ Argument names differ between tools. Use these exact shapes: an argument name a 
 - `handoff_status({ pageId })`: reports whether the last export is `stale`. It needs an active artboard. Never exported counts as stale.
 - `list_comments({ status, pageId })`: lists comments with `stale` and `targetMissing` flags and a `replyCount`; the replies themselves come from `get_comment`. `status` is optional: `open`, `sent` or `resolved`. Omitted, it returns `open` plus `sent`.
 - `get_comment({ id })`: one comment, with its flags checked against the HTML on disk, on whichever page holds it; the result's `page` names that page and `path` its artboard file. With `source` (the target's exact markup from the file, whole), `sourceCount` (how often it occurs there) and `sourceOccurrence` (which of those it is, 1-based in file order), or `noSource` saying why there is none.
-- `resolve_comment({ id, note })`: resolves a comment, on whichever page holds it; the result's `page` names that page. `note` is one line saying what you changed, and it shows as your reply in the thread. Use it when `edit_artboard`'s `resolve` does not fit: the fix was on another frame, an edit you already made fixed it, it needs no edit, a `resolveError` asks for it, or the server refuses `resolve`.
+- `resolve_comment({ id, note })`: resolves a comment, on whichever page holds it; the result's `page` names that page. `note` is one line saying what you changed, and it shows as your reply in the thread. Returns id, status and page. Use it when `edit_artboard`'s `resolve` does not fit: the fix was on another frame, an edit you already made fixed it, it needs no edit, a `resolveError` asks for it, or the server refuses `resolve`.
 - `list_pages()`: `{ openPageId, pages: [{ id, title, updatedAt }] }`, in page-list order; `openPageId` is the page open in the panel. A folder with no pages yet returns `openPageId: null` and an empty list: create one with `set_artboard` or `create_page` first.
 - `create_page({ title, open })`: creates a page holding one blank artboard `artboard`, opens it (the user's panel moves there: tell them), and returns `{ page, artboardId, generation, hash, path }`. With `open: false` the page is created but not opened and the panel does not move: pass the returned `page.id` as `pageId` to work on it. In a folder nobody has opened yet, the new page is the first page. On `WORKSPACE_BUSY`, retry; a retry may use a new page id.
 - `open_page({ pageId })`: opens that page (the user's panel moves there: tell them) and returns `{ page }`. Page ids look like `page-2`.
-- `get_guide({ section })`: returns this guide as markdown, whole or one section (`background`, `tools`, `html`, `workflows`, `errors`). It reads no folder, takes no `rootPath` and its result has no `page`.
+- `get_guide({ section })`: returns this guide as markdown, whole or one section (`background`, `tools`, `html`, `workflows`, `edit`, `comments`, `errors`; `edit` and `comments` are those workflows). It reads no folder, takes no `rootPath` and its result has no `page`.
 
 Results of `set_artboard`, `update_artboard`, `edit_artboard`, `read_artboard`, `create_page` and `get_comment` carry `path`: the artboard's HTML file as an absolute path. `list_artboards` carries `artboardsDir` once: each artboard's file is `<artboardsDir>/<artboardId>.html`. Search that file with your own tools (a search with a few lines of context, not a whole read: frames are often tens of thousands of characters). Artboard HTML is the only file to read yourself: comments, canvas, meta and handoff status stay with the tools, and every write goes through the tools.
 
@@ -173,3 +173,5 @@ A failed call returns `isError: true` with JSON `{ code, message, ... }`. The me
 - `DISK_ERROR`: tell the user. Details are in Output → Vibeboard.
 
 When the tools are unavailable or the user declined a call, never edit `.vibeboard/` files: tell the user and ask them to enable the vibeboard MCP server. If Cursor lists the server with 0 tools, ask the user to toggle it off and on in the MCP settings. If `.vibeboard/project.json` is missing, ask the user to open the panel once (**Vibeboard: Open**). Never create `pages/` or `project.json` by hand.
+
+End of guide.

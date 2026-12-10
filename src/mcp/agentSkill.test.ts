@@ -299,6 +299,7 @@ test('the server advertises the skill body as MCP instructions, essentials first
 			`essentials end at ${essentialsEnd}`,
 		);
 		assert.ok(instructions.includes('`DISK_ERROR`'), 'the full skill follows the essentials');
+		assert.ok(instructions.endsWith('\nEnd of guide.'), 'the guide ends with its end marker');
 	});
 });
 
