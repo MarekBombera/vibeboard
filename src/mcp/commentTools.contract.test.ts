@@ -289,6 +289,100 @@ test('happy paths: list, get, stale after update, resolve', async () => {
 	});
 });
 
+// 14d: get_comment, edit_artboard with find = source, resolve_comment; no read_artboard.
+test('a leaf comment is fixed from its source alone', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const { commentId } = await seedHeroComment(client, workspaceRoot);
+		const got = assertSuccess(await callTool(client, GET_COMMENT_TOOL, { id: commentId }));
+		assert.equal(got.source, '<h1>Hello</h1>');
+		assert.equal(got.sourceCount, 1);
+		assert.equal(got.sourceOccurrence, 1);
+		assert.equal('noSource' in got, false);
+		const edited = assertSuccess(
+			await callTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				pageId: PAGE_ONE.id,
+				edits: [{ find: got.source, replace: '<h1><b>Hello</b></h1>' }],
+			}),
+		);
+		assert.equal(edited.changed, true);
+		assertSuccess(await callTool(client, RESOLVE_COMMENT_TOOL, { id: commentId, note: 'Bolded' }));
+	});
+});
+
+test('a CRLF source sent back through JSON applies as find', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const html = '<!DOCTYPE html>\r\n<html><body>\r\n<p>\r\n  Hello\r\n</p>\r\n</body></html>';
+		const set = assertSuccess(
+			await callTool(client, SET_ARTBOARD_TOOL, { artboardId: 'hero', html }),
+		);
+		const comment = await addComment({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			comment: {
+				frameId: 'hero',
+				generation: set.generation as number,
+				hash: set.hash as string,
+				selector: 'p',
+				tagName: 'p',
+				text: 'Hello',
+				rect: { x: 0, y: 0, width: 10, height: 10 },
+				pin: { x: 0.5, y: 0.5 },
+				styles: {},
+				body: 'Shorter',
+				isPage: false,
+			},
+		});
+		const got = assertSuccess(await callTool(client, GET_COMMENT_TOOL, { id: comment.id }));
+		assert.equal(got.source, '<p>\r\n  Hello\r\n</p>');
+		assert.equal(got.sourceCount, 1);
+		const edited = assertSuccess(
+			await callTool(client, EDIT_ARTBOARD_TOOL, {
+				artboardId: 'hero',
+				pageId: PAGE_ONE.id,
+				edits: [{ find: got.source, replace: '<p>Hi</p>' }],
+			}),
+		);
+		assert.equal(edited.changed, true);
+		assertSuccess(
+			await callTool(client, RESOLVE_COMMENT_TOOL, { id: comment.id, note: 'Shorter' }),
+		);
+	});
+});
+
+test('a page comment has noSource and no source keys', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const set = assertSuccess(
+			await callTool(client, SET_ARTBOARD_TOOL, { artboardId: 'hero', html: HERO_HTML }),
+		);
+		const comment = await addComment({
+			page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+			comment: {
+				frameId: 'hero',
+				generation: set.generation as number,
+				hash: set.hash as string,
+				selector: 'body',
+				tagName: 'body',
+				text: '',
+				rect: null,
+				pin: { x: 0.5, y: 0.5 },
+				styles: {},
+				body: 'Whole frame',
+				isPage: true,
+			},
+		});
+		const got = assertSuccess(await callTool(client, GET_COMMENT_TOOL, { id: comment.id }));
+		assert.equal(typeof got.noSource, 'string');
+		assert.equal('source' in got, false);
+		assert.equal('sourceCount' in got, false);
+	});
+});
+
 test('COMMENT_NOT_FOUND and COMMENT_RESOLVED', async () => {
 	const workspaceRoot = await makeTempRoot();
 	await withWorkspaceEnv(workspaceRoot, async () => {

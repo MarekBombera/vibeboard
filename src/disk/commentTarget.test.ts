@@ -184,6 +184,14 @@ test('editing a namespaced SVG attribute inside the target changes the fingerpri
 	);
 });
 
+test('a one-match result carries the element; zero and many matches do not', () => {
+	const document = parseArtboardDocument('<p>one</p><a>x</a><a>y</a>');
+	const one = matchCommentTarget({ document, selector: 'p' });
+	assert.equal(one.checkable && one.element?.tagName, 'p');
+	const many = matchCommentTarget({ document, selector: 'a' });
+	assert.deepEqual(many, { checkable: true, matches: 2 });
+});
+
 test('match results are cached per document and selector, never shared across documents', () => {
 	const first = parseArtboardDocument('<p>one</p>');
 	const second = parseArtboardDocument('<p>two</p>');

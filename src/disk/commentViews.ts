@@ -1,15 +1,18 @@
+import { elementOwnRange } from './artboardEdit';
 import {
 	type ArtboardDocument,
+	type ArtboardElement,
 	type CommentDocument,
 	type CommentFlags,
 	CHECK_BUDGET_MS,
 	HINT_CHECK_BUDGET,
 	commentFlags,
+	matchCommentTarget,
 	parseArtboardDocument,
 } from './commentTarget';
 import type { Comment } from './commentsFile';
 import { DiskError, logStderr } from './errors';
-import { artboardHtmlPathSegments } from './layout';
+import { MAX_COMMENT_SOURCE_CHARS, artboardHtmlPathSegments } from './layout';
 import {
 	type PageLocation,
 	layoutEntryKind,
@@ -163,4 +166,137 @@ export const withCommentViews = async (
 		}
 		return { ...comment, ...commentFlags({ target: comment, document }) };
 	});
+};
+
+// get_comment's (MCP) target markup: whole or absent, never cut short.
+export type CommentSource =
+	| { source: string; sourceCount: number; sourceOccurrence: number }
+	| { noSource: string };
+
+const NO_SOURCE_PAGE = 'The comment is on the whole frame. Search the file at path.';
+
+const NO_SOURCE_UNCONFIRMED =
+	'The target is not confirmed on disk; see stale, targetMissing and hint.';
+
+const NO_SOURCE_NO_RANGE =
+	"The target's markup has no exact range in the file now. Search the file at path.";
+
+const NO_SOURCE_FRAME_GONE = 'The frame file is gone or unreadable now; call get_comment again.';
+
+const NO_SOURCE_CONTAINER =
+	'The target contains other elements. Search the file at path for the part to change.';
+
+const NO_SOURCE_TOO_LONG = `The target's markup is over ${MAX_COMMENT_SOURCE_CHARS} characters. Search the file at path.`;
+
+// How often `text` occurs in `html` (overlaps counted, as edit_artboard's "find occurs once" rule
+// counts them) and which of those, 1-based in file order, starts at `start`.
+const occurrences = ({
+	html,
+	text,
+	start,
+}: {
+	html: string;
+	text: string;
+	start: number;
+}): { count: number; occurrence: number } => {
+	let count = 0;
+	let occurrence = 0;
+	for (let index = html.indexOf(text); index !== -1; index = html.indexOf(text, index + 1)) {
+		count += 1;
+		if (index === start) {
+			occurrence = count;
+		}
+	}
+	return { count, occurrence };
+};
+
+// The element's children cover exactly the file text between its tags. A misnested tag the parser
+// repaired (`<b>one<p>two</b>`) or a template's content leaves a gap: its tags enclose markup of
+// another element, so a find on that span would rewrite it too. No end tag: nothing between.
+// ponytail: a `pre` / `textarea` whose first newline the parser drops also fails, so it gets no
+// source. Upgrade path: allow that one leading newline for those tags.
+// ponytail: stray markup the parser drops or merges (`<p>a<body onload=x>b</p>`) sits inside a text
+// child's range, so it passes and a find on it drops that attribute from body. Upgrade path:
+// refuse a text child whose source holds a `<` its value does not.
+const childrenFillTags = (element: ArtboardElement): boolean => {
+	const location = element.sourceCodeLocation;
+	const startTag = location?.startTag;
+	const endTag = location?.endTag;
+	if (startTag === undefined || endTag === undefined) {
+		return true;
+	}
+	let offset = startTag.endOffset;
+	for (const child of element.childNodes) {
+		const childLocation = child.sourceCodeLocation;
+		if (childLocation === undefined || childLocation === null) {
+			return false;
+		}
+		if (childLocation.startOffset !== offset) {
+			return false;
+		}
+		offset = childLocation.endOffset;
+	}
+	return offset === endTag.startOffset;
+};
+
+const readFrameHtml = async (page: PageLocation, frameId: string): Promise<string | undefined> => {
+	try {
+		return await readUtf8IfExists(
+			workspaceLayoutFile(page.workspaceRoot, artboardHtmlPathSegments(page.pageId, frameId)),
+		);
+	} catch (error: unknown) {
+		if (error instanceof DiskError) {
+			logStderr('comment source read', error);
+			return undefined;
+		}
+		throw error;
+	}
+};
+
+// Re-reads the frame and re-matches, so a source never comes from bytes the flags did not approve.
+export const commentSource = async ({
+	page,
+	comment,
+}: {
+	page: PageLocation;
+	comment: CommentView;
+}): Promise<CommentSource> => {
+	if (comment.isPage) {
+		return { noSource: NO_SOURCE_PAGE };
+	}
+	if (comment.stale !== false || comment.targetMissing !== false) {
+		return { noSource: NO_SOURCE_UNCONFIRMED };
+	}
+	const html = await readFrameHtml(page, comment.frameId);
+	if (html === undefined) {
+		return { noSource: NO_SOURCE_FRAME_GONE };
+	}
+	const document = cachedArtboardDocument({
+		workspaceRoot: page.workspaceRoot,
+		pageId: page.pageId,
+		frameId: comment.frameId,
+		html,
+	});
+	const match = matchCommentTarget({ document, selector: comment.selector });
+	if (
+		!match.checkable ||
+		match.matches !== 1 ||
+		match.element === undefined ||
+		match.fingerprint !== comment.targetFingerprint
+	) {
+		return { noSource: NO_SOURCE_NO_RANGE };
+	}
+	if (match.hasElementChildren === true) {
+		return { noSource: NO_SOURCE_CONTAINER };
+	}
+	const range = elementOwnRange({ html, element: match.element });
+	if (range === undefined || !childrenFillTags(match.element)) {
+		return { noSource: NO_SOURCE_NO_RANGE };
+	}
+	if (range.end - range.start > MAX_COMMENT_SOURCE_CHARS) {
+		return { noSource: NO_SOURCE_TOO_LONG };
+	}
+	const source = html.slice(range.start, range.end);
+	const { count, occurrence } = occurrences({ html, text: source, start: range.start });
+	return { source, sourceCount: count, sourceOccurrence: occurrence };
 };

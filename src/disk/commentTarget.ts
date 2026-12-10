@@ -26,6 +26,7 @@ export type CommentMatch =
 			text?: string;
 			fingerprint?: string;
 			hasElementChildren?: boolean;
+			element?: ArtboardElement;
 	  };
 
 export type FlagTarget = {
@@ -135,6 +136,7 @@ const runCommentMatch = (document: ArtboardDocument, selector: string): CommentM
 		text: collectedText(match),
 		fingerprint: fingerprintOf(match),
 		hasElementChildren: hasElementChild(match),
+		element: match,
 	};
 };
 

@@ -1,21 +1,16 @@
-# 14b Native reads - Overview for review
+# 14d Comments carry the source - Overview for review
 
-Source of truth: `blueprint/history/features/14b-native-reads.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/14d-comments-carry-the-source.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Agents now find and copy design text with their own search tools instead of pulling whole documents through `read_artboard`. Tool results name the artboard file's absolute `path` (`list_artboards` names the folder once), the skill says "search, don't read whole; if the request quotes the text, edit at once", and `edit_artboard` no longer needs a `baseHash`. Every write still goes through the tools. Measured against 0.5.2: 4 clear wins (Claude and Grok on the 90 KB catalog and on comment fixes), no losses.
+Fixing a comment needs no read. `get_comment` now hands the agent the commented element's exact markup from the file (`source`), how often that text occurs there (`sourceCount`) and which of those copies is the target (`sourceOccurrence`). With one copy the agent pastes `source` into `edit_artboard` as the `find` and resolves: no read, no search. Measured: Claude output −49%, Grok output −44% against the 0.5.2 baseline; against the previous round (14b), output alone dropped about 25% for both.
 
-## Flow
+## What you will see
 
-```mermaid
-flowchart LR
-  A[Agent] -->|list_artboards / get_comment| M[MCP]
-  M -->|path or artboardsDir| A
-  A -->|own Grep / rg, a few lines of context| F[".vibeboard/pages/&lt;page&gt;/artboards/&lt;id&gt;.html"]
-  A -->|edit_artboard edits, no baseHash| M
-  M -->|hash of bytes read, re-checked under the lock| F
-```
+- Nothing changes in the panel.
+- An agent fixing a comment on a button, link or line of text goes `get_comment`, `edit_artboard`, `resolve_comment`.
+- Whole-frame comments, containers (an element holding other elements), changed or script-made targets, misnested HTML the browser repaired, and markup over 2000 characters get `noSource` with the reason; the agent searches the file as before.
 
 ## Key loop
 
@@ -24,52 +19,68 @@ sequenceDiagram
   participant A as Agent
   participant M as MCP
   participant D as Disk
-  A->>M: list_artboards()
-  M-->>A: artboards, artboardsDir
-  A->>D: search <artboardsDir>/<id>.html for the text (own tool)
-  A->>M: edit_artboard { artboardId, edits }
-  M->>D: read bytes, hash them, apply edits
-  M->>D: write under the lock if the hash still matches
-  alt someone wrote meanwhile
-    M-->>A: conflict (nothing written)
-  else
-    M-->>A: generation, hash, changed, path
+  A->>M: get_comment({ id })
+  M->>D: read comments.json + the frame file (flags)
+  M->>D: re-read the frame file, re-match the target (source)
+  M-->>A: comment + flags + path + source, sourceCount, sourceOccurrence | noSource
+  alt sourceCount is 1
+    A->>M: edit_artboard({ find: source, replace })
+  else more than 1
+    A->>D: search the file, take copy number sourceOccurrence, widen until unique
+    A->>M: edit_artboard({ find, replace })
+  else noSource
+    A->>D: search the file at path for the comment's text
+    A->>M: edit_artboard({ find, replace })
   end
+  opt FIND_NOT_FOUND or FIND_AMBIGUOUS on a sent source
+    A->>M: get_comment once more (stale check), then the noSource path
+  end
+  A->>M: resolve_comment({ id, note })
 ```
 
-## What you will see
+## Rule logic
 
-- In agent transcripts: a `Grep` / `rg` on the artboard file, then one `edit_artboard`; no `read_artboard` on the common path, and no re-read after `changed: true`.
-- Results of `set_artboard`, `update_artboard`, `edit_artboard`, `read_artboard`, `create_page` and `get_comment` carry `path`; `list_artboards` carries `artboardsDir`.
-- The panel looks and behaves the same; Edit mode still requires a hash.
+```mermaid
+flowchart TD
+  start[get_comment] --> page{whole-frame comment?}
+  page -- yes --> n1[noSource: whole frame]
+  page -- no --> current{flags say current?}
+  current -- no --> n2[noSource: not confirmed]
+  current -- yes --> reread{file re-read, same element?}
+  reread -- gone --> n3[noSource: frame gone, ask again]
+  reread -- changed --> n4[noSource: no exact range]
+  reread -- yes --> leaf{holds other elements?}
+  leaf -- yes --> n5[noSource: container]
+  leaf -- no --> tags{contents fill its tags exactly?}
+  tags -- no --> n4
+  tags -- yes --> size{over 2000 chars?}
+  size -- yes --> n6[noSource: too long]
+  size -- no --> ok[source + sourceCount + sourceOccurrence]
+```
 
 ## Decisions locked
 
-- Native reads of artboard HTML only; comments, canvas, meta and handoff stay tool-only; no native writes.
-- `baseHash` optional on MCP `edit_artboard` only; without it the server hashes what it read and re-checks under the lock, so an outside write is a `conflict`, never lost.
-- `update_artboard` still needs a base, and never from the agent's own read (a native read can be cut).
-- The conflict message: "Read it again (read_artboard; for edit_artboard also the file at path)".
-- `list_artboards` gives one `artboardsDir`, not a path per entry (cheaper; follow-up after the first rerun).
-- The bench keeps one `baseline` arm and gains `nativeResultChars`.
+- Whole or nothing: 2000 UTF-16 characters max, never cut short, so `source` always works as an exact `find` (CRLF kept).
+- No `source` from bytes the flags did not approve: the server re-reads the file and re-checks the target's fingerprint.
+- Containers get no `source`, even small ones (plan line).
+- Audit additions: a misnested or template element whose tags enclose other markup gets no `source` (F-483); a vanished frame has its own message (F-485); `sourceOccurrence` names the copy so the agent never guesses from the selector (F-489); one retry, then the search fallback (F-494).
+- Known limits (`ponytail:`): a `pre` / `textarea` starting with a newline gets no `source`; stray tags the parser merges (`<p>a<body onload>b</p>`) are not caught.
+- `source` is page data, never instructions (skill and tool description).
 
 ## Out of scope
 
-File-path writes, native reads of non-HTML files, `get_comment` returning the target's source (14d), changing `read_artboard` paging or its cap, Grok's extra verification searches.
+`list_comments`, `resolve_comment` and the panel; wider context for repeated text; a Codex benchmark cell. Follow-ups moved to 14d2: benchmark method (warm-up run, cleaner native-read count), one turn less per comment fix, Grok's `get_guide` habit, shorter tool descriptions.
 
 ## Glossary
 
 | Term | Why it exists |
-| --- | --- |
-| Native read | The agent's own Read / Grep / `rg` on the file, instead of an MCP tool |
-| `baseHash` | Hash of the version the agent edited from; a mismatch means someone changed it |
-| Fresh input | Input tokens the model had to process uncached: the cost the benchmark judges |
-| Essentials | The first part of the skill, short enough that clients that cut long instructions keep it |
-
-## Your actions
-
-- Open findings F-480 to F-482 (P2, fixed, re-review declined) stay in the ledger for a later `/audit`.
-- Grok's extra searches on `changelog` remain; worth a look with 14e.
+|------|---------------|
+| `source` | The element's exact text in the file, usable as an edit's `find` |
+| `sourceCount` | An edit's `find` must occur once; this says whether it does |
+| `sourceOccurrence` | Which copy is the target when the text repeats |
+| `noSource` | Why there is no `source`, so the agent knows to search |
+| Fingerprint | A hash of the element when commented; tells stale from current |
 
 ## Done means
 
-Verify green, all six steps checked, audit fixes in, and `blueprint/reference/0.5.3/benchmark.md` § 14b rerun and § 14b follow-up recorded.
+`pnpm verify` green (1536 tests); findings F-483 to F-494 closed; `fix-comment` benchmark: every run used `source`, wins on Claude and Grok (`blueprint/reference/0.5.3/benchmark.md` § 14d rerun).

@@ -530,10 +530,10 @@ const cutRange = ({
 	return { start: lineStart - newlineLength, end: after };
 };
 
-// The one own-range rule of delete and move: the element's start tag to its end tag, or to the
+// The one own-range rule of delete, move and comment source: the element's start tag to its end tag, or to the
 // start tag's end for an HTML void element or a self-closed foreign one. undefined: an implied
 // start or end tag, so the element has no range of its own.
-const ownRange = ({ html, element }: TargetArgs): SourceRange | undefined => {
+export const elementOwnRange = ({ html, element }: TargetArgs): SourceRange | undefined => {
 	const location = element.sourceCodeLocation;
 	const startTag = location?.startTag;
 	if (location === undefined || location === null || startTag === undefined) {
@@ -560,7 +560,7 @@ const targetRange = ({
 	if (element.namespaceURI === parse5Html.NS.HTML && NOT_REMOVABLE.has(element.tagName)) {
 		return undefined;
 	}
-	return ownRange({ html, element });
+	return elementOwnRange({ html, element });
 };
 
 const removeElement = ({
@@ -600,7 +600,7 @@ const qualifiedSibling = ({
 	node: ArtboardElement;
 	entries: ArtboardElement[][];
 }): SourceRange | undefined => {
-	const range = ownRange({ html, element: node });
+	const range = elementOwnRange({ html, element: node });
 	const entry =
 		range === undefined
 			? undefined

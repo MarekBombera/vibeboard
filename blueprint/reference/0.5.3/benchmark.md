@@ -259,6 +259,26 @@ Against the 14a baseline (§ Win threshold), with § 14b rerun's medians for ref
 
 What changed in the transcripts: Claude `fix-comment` now runs one `Grep` of the comment's text (235 characters back, `nativeResultChars`) instead of a whole `Read` of `landing.html` (33,606), and `changelog` edits straight after `list_artboards` with no read at all, as 14a did. Grok `fix-comment` greps once or twice; Grok `changelog` run 1 edited with no read, runs 2 and 3 still searched 4 to 5 times (with a whole-guide or Notion call), so that cell stays noisy. Claude's `changelog` fresh input sits about 75 tokens over the baseline: the instructions are about 2.4k characters longer than 14a's (14b and 14c), paid once per run.
 
+### 14d rerun
+
+2026-12-10, 14d comments carry the source: `get_comment` returns `source` (the target's exact markup, whole) and `sourceCount`, or `noSource`; skill step 5 uses `source` as the `find` when `sourceCount` is 1. Label `run`, `baseline` arm, `fix-comment`, Claude Code (`claude-sonnet-5-5`, high) and Grok Build (`grok-4.6`, high), 3 runs each. Commit `f49008c` plus the uncommitted 14d tree after the audit fixes (`dirty`; mcp `8fe36954ce45`, skill `e34e2933fa5e`). Session 2026-12-10T12-22-54.735Z; all 6 runs have a record, every check passed, no native-write suspect, no contamination.
+
+| Group (commit, mcp, skill, model, effort, arm, agent, flow, variant) | Runs | Successes | Contaminated | inputUncached | cacheRead | cacheWrite | output | turns | vibeboardCalls | htmlCharsPosted | toolResultChars | nativeResultChars | wallMs | First run (input / output) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| f49008c, 8fe36954ce45, e34e2933fa5e, claude-sonnet-5-5, high, baseline, claude, fix-comment, - | 3 | 3 | 0 | 1196 (1196-1196) | 86995 (73459-87039) | 6136 (6118-19452) | 501 (495-520) | 5 (5-5) | 4 (4-4) | 119 (119-119) | 2345 (2345-2345) | 0 (0-0) | 6239 (6052-6867) | 1196 / 501 |
+| f49008c, 8fe36954ce45, e34e2933fa5e, grok-4.6, high, baseline, grok, fix-comment, - | 3 | 3 | 0 | 25935 (25544-30354) | 160640 (138880-163200) | 0 (0-0) | 886 (844-900) | n/a | 6 (5-7) | 119 (119-119) | 12738 (11568-33132) | 16057 (10869-17533) | 27947 (16991-56445) | 25544 / 844 |
+
+Against the 14a baseline (§ Win threshold), with § 14b follow-up's medians for reference:
+
+| Agent | Cell | Verdict vs 14a | Output: 14a → 14b follow-up → now | Fresh input: 14a → 14b follow-up → now | Total input (uncached + cache), median |
+| --- | --- | --- | --- | --- | --- |
+| Claude | fix-comment | win (output) | 992 → 675 → 501, −49% (highest 520 below the baseline's lowest 873) | 7921 → 7576 → 7332, −7% (median under the baseline's highest; run 1 paid a 19.5k cache write, so the ranges overlap) | 110k → 113k → 94k |
+| Grok | fix-comment | win (output and fresh input) | 1580 → 1160 → 886, −44% | 32694 → 27147 → 25935, −21% (highest 30354 below the baseline's lowest 32453) | 245k → 220k → 189k |
+
+Did the agents use `source`: yes, every run. Claude ran `list_comments`, `get_comment`, `edit_artboard` with `find` = the `source` (`<a class="btn btn-primary" href="#signup">Get started</a>`), `resolve_comment`: four Vibeboard calls, no `Read` or `Grep` (`nativeResultChars` 0, down from 235 in § 14b follow-up; 14a records predate the field, its transcripts show one `Grep` of 113 to 235 characters). Grok went from `get_comment` straight to `edit_artboard` with no `read_artboard` or file search in all three runs; its `nativeResultChars` (about 16k) is its `search_tool` tool lookups (the harness counts every non-Vibeboard tool), present in every Grok run since 14a, not an artboard read. Run 2's outlier (`toolResultChars` 33k, the highest fresh input) is a whole-guide `get_guide` fetch (29.4k characters) instead of the `workflows` section. Grok's extra calls are `get_guide` (all runs) and, in runs 2 and 3, `list_artboards` / `handoff_status`.
+
+Caveats (Opus re-analysis, 2026-12-10): the verdicts compare the whole stack since 14a (14b, 14c, the 14b follow-up and 14d). Against § 14b follow-up alone, output separates for both agents (Claude 661–686 → 495–520, Grok 1125–1247 → 844–900): that is 14d's own win; fresh input overlaps for both. Claude's fresh input is in effect cache write, and the first run of every Claude session pays about 13k extra cold-cache write (14d run 1: 19.5k), so where that run lands decides the fresh-input verdict; Claude's total input is flat at 94.1k–94.4k across the three runs. The fixture is the best case, a leaf with `sourceCount` 1: container targets get `noSource` and keep the 14b search. The benchmark prompt names no comment id, so the flow makes four Vibeboard calls; a Copy for Agent prompt carries the id and makes three.
+
 ## Findings
 
 - **Claude Code** searched the gitignored folder with `Grep` by exact path in both arms (one call in most edit runs) and never used `Read` on an artboard file. In native-read it found the line with `Grep` and edited through `edit_artboard` without `read_artboard` in every `small-change` run; in `fix-comment` it still called `read_artboard` once. Native search on `.vibeboard/` works when the path is named.

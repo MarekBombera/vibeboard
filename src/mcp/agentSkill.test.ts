@@ -20,6 +20,7 @@ import {
 	VIBEBOARD_README_TEXT,
 } from '../disk/layout';
 import { MAX_READ_TEXT } from '../disk/readSlice';
+import type { CommentSource } from '../disk/commentViews';
 import { artboardToolInputSchemas } from './artboardTools';
 import { commentToolInputSchemas } from './commentTools';
 import { guideToolInputSchemas } from './guideTool';
@@ -121,6 +122,26 @@ test('every snake_case name in the README and the agent rule is a real tool', ()
 		for (const word of text.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) {
 			assert.ok(DOCUMENTED_TOOLS.has(word), `unknown tool \`${word}\``);
 		}
+	}
+});
+
+// Typed against CommentSource: renaming a result key fails the type check, dropping it from the skill
+// fails the test.
+type CommentSourceKey =
+	| keyof Extract<CommentSource, { source: string }>
+	| keyof Extract<CommentSource, { noSource: string }>;
+const COMMENT_SOURCE_KEYS = {
+	source: true,
+	sourceCount: true,
+	sourceOccurrence: true,
+	noSource: true,
+} satisfies Record<CommentSourceKey, true>;
+
+test('the get_comment bullet names every source key its result carries', () => {
+	const bullet = skill.split('\n').find((line) => line.startsWith('- `get_comment({ id })`'));
+	assert.ok(bullet, 'no get_comment bullet');
+	for (const key of Object.keys(COMMENT_SOURCE_KEYS)) {
+		assert.ok(bullet.includes(`\`${key}\``), `get_comment bullet does not name \`${key}\``);
 	}
 });
 

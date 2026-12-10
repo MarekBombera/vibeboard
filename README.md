@@ -108,7 +108,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
 - In the popover, Shift+Enter adds a newline and Esc cancels.
 - **Comments** in the toolbar opens the panel: Reply, Resolve, Reopen, and click a comment's target to jump to its pin.
 - Comments are saved to `.vibeboard/pages/<pageId>/comments.json`. Copied comments are marked `sent`.
-- The agent calls `get_comment`, changes the target with `edit_artboard`, then `resolve_comment`.
+- The agent calls `get_comment`, changes the target with `edit_artboard` (with `find` set to the comment's `source` when its `sourceCount` is 1), then `resolve_comment`.
 
 </details>
 
@@ -358,7 +358,7 @@ Server name: `vibeboard`, 17 tools. Exact arguments and error codes are in the [
 | `export_artboard`     | Write the handoff to `.vibeboard/handoff/<exportId>/`                                                  |
 | `handoff_status`      | Report whether the last handoff is stale                                                               |
 | `list_comments`       | List comments on the open page, or the page `pageId` names (every unresolved one unless `status` set)  |
-| `get_comment`         | Read one comment with its replies                                                                      |
+| `get_comment`         | Read one comment with its replies and its target's markup                                              |
 | `resolve_comment`     | Resolve a comment with a one-line note, shown as the agent's reply                                     |
 | `list_pages`          | List the pages and which one is open in the panel                                                      |
 | `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                         |

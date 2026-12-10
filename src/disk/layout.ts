@@ -193,6 +193,9 @@ export const MAX_COMMENT_BODY_CHARS = 2000;
 
 export const MAX_COMMENTS = 500;
 
+// get_comment source cap (UTF-16 units): a leaf fits; past it a file search costs the same.
+export const MAX_COMMENT_SOURCE_CHARS = 2000;
+
 // Comment and reply ids in comments.json, and the comment ids cd:anchors / cd:anchor-rects carry.
 export const COMMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
