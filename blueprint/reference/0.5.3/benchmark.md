@@ -335,7 +335,7 @@ Static report (`VIBEBOARD_BENCH_MODE=static`, 2026-12-10, on the 14d2b branch be
 
 The ideal `edit_artboard` result grows from 311 to 327 characters (`resolved: true`); the 666-character `resolve_comment` result is gone. Checks pass in both ideal paths (comment resolved, only the label changed). The prefix grows by about 1.8k characters (the skill's `resolve` text and the arg's schema), paid by every session; the fix saves 650 result characters and one round trip, each carrying the whole context.
 
-Paid rerun (§ Run recipes, 17 runs): not run. It needs Bombic's separate yes; without it there are no Verdicts for this candidate.
+Paid rerun: run together with 14d2c at one commit, § 14d2b + 14d2c rerun.
 
 ### 14d2c
 
@@ -360,7 +360,48 @@ The three ideal paths are unchanged (`small-change:catalog` 2 / 1481, `fix-comme
 
 Grok `initialize` probe: probe not run. It needs Bombic's yes.
 
-Paid rerun (§ Run recipes, 22 runs): not run. It needs Bombic's separate yes; without it there are no Verdicts for this candidate.
+Paid rerun: run together with 14d2b at one commit, § 14d2b + 14d2c rerun.
+
+### 14d2b + 14d2c rerun
+
+2026-12-10, Bombic's yes. The 14d2b and 14d2c recipes merged into one candidate at one commit, so the two effects do not separate; the static report already isolates 14d2c's prefix cut (−1,066 characters). Label `run`, benchmark version 3, `baseline` arm. Commit `ef71339`, clean tree (mcp `29e9b7f475d4`, skill `c2f61f85906f`); static report at the same commit matches § 14d2c. Claude Code (`claude-sonnet-5-5`, high): `fix-comment`, `fix-comment:copy`, `small-change:catalog`, `small-change:vague`, 3 runs + 1 warm-up (13). Grok Build (`grok-4.6`, high): `small-change` (catalog, obchod, changelog) and `small-change:vague`, 3 runs (12); `fix-comment` and `fix-comment:copy`, 5 runs (10). Sessions `2026-12-10T15-11-30.338Z` (Claude), `2026-12-10T15-11-35.421Z` and `2026-12-10T15-17-48.427Z` (Grok). All 35 runs have a record, every check passed, no native-write suspect, no contamination, no provider failure.
+
+Medians (range in `report` output):
+
+| Agent | Cell | totalInput | output | Vibeboard calls | nativeResultChars |
+| --- | --- | --- | --- | --- | --- |
+| Claude | fix-comment | 74,469 | 459 | 3 | 0 |
+| Claude | fix-comment:copy | 56,826 | 415 | 2 | 0 |
+| Claude | small-change:catalog | 56,028 | 233 | 2 | 0 |
+| Claude | small-change:vague | 75,207 | 571 | 2 | 460 |
+| Grok | fix-comment | 156,586 | 988 | 5 | 0 |
+| Grok | fix-comment:copy | 95,390 | 621 | 2 | 0 |
+| Grok | small-change:catalog | 147,321 | 671 | 2 | 336 |
+| Grok | small-change:changelog | 122,120 | 493 | 3 | 0 |
+| Grok | small-change:obchod | 125,413 | 1,021 | 4 | 0 |
+| Grok | small-change:vague | 236,096 | 2,195 | 5 | 24,938 |
+
+Claude's warm-up (`fix-comment` run 0) paid a cold premium of 13,272 cache-write tokens.
+
+Verdicts (`benchVerdict`). "Previous" is the last session holding the cell at another build: § 14d rerun for `fix-comment`, § 14b follow-up for Grok `changelog`, § 14b rerun for `catalog` and `obchod`. `copy` and `vague` have no earlier record: this session is their reference.
+
+| Agent | Cell | Tokens vs 14a | Calls vs 14a | Tokens vs previous | Calls vs previous |
+| --- | --- | --- | --- | --- | --- |
+| Claude | fix-comment | win (output, −533, −53.7%) | win (−2, −40%) | win (output, −42, −8.4%) | win (−1, −25%) |
+| Claude | small-change:catalog | win (output, −422, −64.4%) | no clear win | win (output, −257, −52.4%) | no clear win |
+| Grok | fix-comment | win (output, −592, −37.5%) | win (−2, −28.6%) | no clear win | no clear win |
+| Grok | small-change:catalog | win (output, −812, −54.8%) | no clear win | no clear win | no clear win |
+| Grok | small-change:changelog | win (output, −423, −46.2%) | win (−2, −40%) | no clear win | no clear win |
+| Grok | small-change:obchod | win (totalInput, −105,320, −45.6%) | win (−1, −20%) | win (totalInput, −85,176, −40.4%) | no clear win |
+
+Findings:
+
+- **Every cell with a 14a reference wins on tokens** (6 of 6), 4 of 6 on calls as well. No loss anywhere.
+- **14d2b's own effect:** Claude drops `resolve_comment` (4 → 3 calls, output −8.4% against § 14d rerun). Grok spends the saved call elsewhere: `get_guide` in 5 of 5 `fix-comment` runs, `list_artboards` in 5 of 5, `list_pages` in 2 of 5, so its call count stays 5–6 and the cell is "no clear win" against § 14d.
+- **The 14d2c end marker does not stop Grok:** it called `get_guide` in 11 of 22 runs (`fix-comment` 5/5, `vague` 3/3, `obchod` 2/3, `catalog` 1/3), Claude in none. `list_pages` came in 7 of 22 Grok runs, always beside `list_artboards`: evidence for 14e's `list_pages` merge.
+- **Copy for Agent is the cheap real path:** the id in the prompt saves one call and the search; `fix-comment:copy` costs Claude 24% and Grok 39% less `totalInput` than `fix-comment`, at the ideal 2 calls in every run.
+- **`vague` is the costly real path for Grok:** median 236k `totalInput` and 2.2k output, the highest of any edit cell. Grok read the Landing file whole in 3 of 3 runs (`nativeResultChars` 16.7k–25.2k) against the skill's "search, do not read whole", and added `list_comments` and `set_active_artboard`. Claude used one `Grep` (460 characters) and stayed at 2 Vibeboard calls.
+- **Grok overhead outside Vibeboard:** `search_tool` runs 2–8 times per session (`otherResultChars` 6.8k–20k) and the denied Notion `get-context` was attempted in 6 runs. Neither is ours to cut, but both inflate every Grok cell.
 
 ### Static report
 
