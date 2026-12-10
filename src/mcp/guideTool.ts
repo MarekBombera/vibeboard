@@ -45,11 +45,7 @@ const getGuideInputSchema = z.strictObject({
 			.enum(GUIDE_SECTION_KEYS, {
 				error: `section must be one of ${GUIDE_SECTION_KEYS.join(', ')}. Fix args and retry.`,
 			})
-			.check(
-				z.describe(
-					'Optional. One section: background, tools, html, workflows, edit, comments or errors. edit and comments are those workflows. Omitted returns the whole guide.',
-				),
-			),
+			.check(z.describe('One section; omitted: the whole guide.')),
 	),
 });
 
@@ -84,7 +80,7 @@ export const registerGuideTool = (server: McpServer, instructions: string | unde
 		{
 			title: 'Get guide',
 			description:
-				'Vibeboard design canvas: the Vibeboard guide as markdown, whole or one section. It is not needed when the server instructions you got end with the line End of guide. When they are cut off or missing, call it before your first design, or pass section for one part (edit or comments for those workflows).',
+				'Vibeboard design canvas: the guide, whole or one section. It is not needed when your server instructions end with End of guide. When they are cut off or missing, call it before your first design, or pass section (edit or comments for those workflows).',
 			inputSchema: zodToolInput(getGuideInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},

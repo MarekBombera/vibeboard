@@ -246,9 +246,9 @@ test('buildCanvasImplementMarkdown orders sections and frames, collapses newline
 		`- A - id \`a\`, width 1280, hash \`${hash}\`, file \`desk-top/a/index.html\``,
 		`- B - id \`b\`, width 1280, hash \`${hash}\`, file \`desk-top/b/index.html\``,
 	]);
-	for (const path of ['ungrouped/c', 'desk-top/a', 'ungrouped/d', 'desk-top/b']) {
-		assert.ok(markdown.includes(`- ${path}/index.html - one complete document per frame`));
-	}
+	assert.ok(markdown.includes('- `<folder>/<id>/index.html` - one complete document per frame'));
+	// Each frame's file is listed once, in Frames.
+	assert.equal(markdown.split('desk-top/a/index.html').length - 1, 1);
 	assert.ok(markdown.includes('- canvas.html - view-only preview'));
 	assert.ok(markdown.includes('call `export_artboard` again (it exports the whole canvas)'));
 	const instructionsStart = markdown.indexOf('## Instructions\n');
@@ -261,10 +261,11 @@ test('buildCanvasImplementMarkdown orders sections and frames, collapses newline
 			'1. Call `handoff_status` first. If `stale` is true, call `export_artboard` again (it exports the whole canvas) before implementing.',
 			"2. If MCP is unavailable, compare each frame's `hash` above with `.vibeboard/pages/page-1/artboards/<id>.meta.json` `hash`, and the frame list with `.vibeboard/pages/page-1/artboards/*.html`. On any difference, re-export, or ask the user to run **Export Handoff**.",
 			'3. Implement each frame from its own `index.html` (HTML+CSS+JS inline), not from screenshots or `canvas.html`.',
-			"4. Each frame is a complete design at its `width`. In the implemented app, frames that show the same page at different widths (for example desktop and mobile, usually in the same `group`) are variants: build one responsive page that matches each frame at its width, combining their styles with media queries instead of pasting each frame's CSS and JS side by side, and keep each frame's classes and JS behavior. If it is unclear which frames are variants of one page, ask the user. Frames with no narrow variant should adapt to small screens in the implemented app. Never hard-code a frame's width on `body`.",
+			"4. Each frame is a complete design at its `width`. Frames that show one page at different widths (usually one `group`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on `body`.",
 			"5. Target the user's app entry files. Never copy `.vibeboard/` into the app.",
 			'6. Keep semantic structure, classes, and behavior.',
 			'7. Assets referenced as `assets/...` resolve against `.vibeboard/assets/`. Copy them manually.',
+			"8. System fonts, inline icons and placeholder boxes are there only because of the design sandbox: use the project's real fonts, images and icons.",
 			'',
 		].join('\n'),
 	);

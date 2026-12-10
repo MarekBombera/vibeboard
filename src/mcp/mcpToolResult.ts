@@ -30,8 +30,7 @@ type McpErrorBody = {
 	message: string;
 };
 
-const ROOT_PATH_DESCRIPTION =
-	'Optional string. Workspace folder fsPath. Pass when more than one folder is open; error roots lists valid values.';
+const ROOT_PATH_DESCRIPTION = 'Workspace folder path; only when more than one folder is open.';
 
 export const rootPathArg = z.optional(
 	z
@@ -39,8 +38,7 @@ export const rootPathArg = z.optional(
 		.check(z.describe(ROOT_PATH_DESCRIPTION)),
 );
 
-const PAGE_ID_DESCRIPTION =
-	"Optional string. Page id from list_pages, e.g. page-2. The tool acts on that page; the user's panel does not move. Omitted: the open page.";
+const PAGE_ID_DESCRIPTION = 'Page id (page-2). Default: the open page. The panel does not move.';
 
 // Malformed is INVALID_ARGS here, before roots or disk; an unknown id is PAGE_NOT_FOUND from the
 // resolver (open_page's codes for the same inputs). The message never echoes the value.
@@ -71,8 +69,15 @@ type AnyToolArgsSchema = z.ZodMiniType<object, unknown>;
 export const zodToolInput = (
 	schema: AnyToolArgsSchema,
 ): StandardSchemaWithJSON<Record<string, unknown>, Record<string, unknown>> => {
-	const jsonSchema = (): Record<string, unknown> =>
-		z.toJSONSchema(schema, { io: 'input', target: 'draft-2020-12' });
+	// No `$schema` key: MCP reads an input schema as 2020-12 by default, and the key would repeat
+	// in every tool of every session's tools/list.
+	const jsonSchema = (): Record<string, unknown> => {
+		const { $schema: _dialect, ...rest } = z.toJSONSchema(schema, {
+			io: 'input',
+			target: 'draft-2020-12',
+		});
+		return rest;
+	};
 	return {
 		'~standard': {
 			version: 1,

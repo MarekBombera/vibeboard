@@ -56,12 +56,12 @@ import {
 } from './toolNames';
 
 // Mirrors skills/vibeboard/SKILL.md § Layout (13f1); no client cuts tool descriptions.
-const LAYOUT_RULES = `It places the frame itself and never moves another: never send x / y. after (an artboard id on this page): the frame goes at the end of that frame's row, with its width and group unless given. group alone: the end of that group's row, or a new row. Neither: a new row ${ROW_GAP} px below every frame. Frames sit ${FRAME_GAP} px apart; unmeasured frames count as ${UNMEASURED_FRAME_HEIGHT} px tall. A page is one topic; a group is one screen or flow, one row. Versions oldest first, each after the last; breakpoints widest first, each with its width; flow steps in order; a state goes after its frame. "Start over" is a new group, an unrelated design a new page. Labels: <Screen> v<N>, plus " / <State>" for a state, unique on the page (title is the label). Returns frame { x, y, width, label, group }, or placementError { code, message } when the artboard was created but not placed. Tell the user where it went.`;
+const LAYOUT_RULES = `It places the frame and never moves another: never send x / y. after: the end of that frame's row, with its width and group unless given; group alone: the end of that group's row, or a new row; neither: a new row ${ROW_GAP} px below every frame. Gap ${FRAME_GAP} px; unmeasured frames count ${UNMEASURED_FRAME_HEIGHT} px tall. A page is one topic; a group one screen or flow, one row. Versions oldest first, each after the last; breakpoints widest first, each with its width; a state after its frame. "Start over" is a new group, an unrelated design a new page. Labels: <Screen> v<N>, plus " / <State>", unique (title is the label). Returns frame, or placementError { code, message } when created but not placed. Tell the user where it went.`;
 
 // Mirrors skills/vibeboard/SKILL.md § Writing artboard HTML; both change with the frame CSPs
 // (artboardChromeHtml.ts, FRAME_CSP).
 const ARTBOARD_HTML_RULES =
-	'The panel renders it in a sandbox: put CSS in <style> and JS in <script> (addEventListener). style="" attributes work: keep any already in the file (the user may have set them in the panel) and prefer classes for your own CSS. Inline on* handlers and anything loaded from outside the document (images, fonts, stylesheets, CDN scripts) do not work. Avoid vh units: frame height follows the content.';
+	'Sandboxed: CSS in <style>, JS in <script> (addEventListener); no on* handlers, nothing loaded from outside (images, fonts, stylesheets, scripts), no vh units. style="" works: keep any already in the file (the user\'s edits); use classes for your own CSS.';
 
 const stringArg = (field: string, description: string): z.ZodMiniString<string> =>
 	z
@@ -128,45 +128,43 @@ const editsArg = (description: string) =>
 const setArtboardInputSchema = z.strictObject({
 	artboardId: stringArg(
 		'artboardId',
-		'Required string. New artboard id (letters, digits, dot, underscore, hyphen).',
+		'New artboard id: letters, digits, dot, underscore, hyphen (max 64).',
 	),
 	html: z.optional(
 		stringArg(
 			'html',
-			`Optional string. Full standalone HTML document for a new artboard. Empty string allowed. Pass exactly one of html or from. ${ARTBOARD_HTML_RULES}`,
+			`Whole HTML document (may be empty); html or from, not both. ${ARTBOARD_HTML_RULES}`,
 		),
 	),
 	from: z.optional(
 		stringArg(
 			'from',
-			'Optional string. Id of an existing artboard to copy instead of posting html (on fromPageId, or this page). Only its HTML is copied.',
+			'Artboard id to copy instead of html (on fromPageId, or this page). Only its HTML is copied.',
 		),
 	),
 	fromPageId: pageIdArgWith(
 		'fromPageId must be a page id such as page-2. Call list_pages for the page ids.',
-		'Optional string. Page that holds the from artboard; default: the page the copy goes to. Only with from.',
+		'Page holding the from artboard; default: the target page. Only with from.',
 	),
 	edits: z.optional(
-		editsArg(
-			`Optional array. Only with from: 1 to ${MAX_PATCH_EDITS} { find, replace } edits applied to the copy, as in edit_artboard; all or nothing.`,
-		),
+		editsArg(`Only with from: edits to the copy, as in edit_artboard; all or nothing.`),
 	),
-	title: z.optional(stringArg('title', 'Optional string title.')),
-	viewport: viewportArg('Optional string viewport label, e.g. 1280x800.'),
+	title: z.optional(stringArg('title', 'Title; also the frame label.')),
+	viewport: viewportArg('Viewport label, e.g. 1280x800.'),
 	width: finiteNumberArg(
 		'width',
-		`Optional finite number. Frame width in px, clamped to ${MIN_FRAME_WIDTH}..${MAX_FRAME_WIDTH}. Default: the after frame's width, else ${DEFAULT_FRAME_WIDTH}.`,
+		`Frame width px, ${MIN_FRAME_WIDTH}..${MAX_FRAME_WIDTH}. Default: the after frame's, else ${DEFAULT_FRAME_WIDTH}.`,
 	),
 	group: z.optional(
 		stringArg(
 			'group',
-			"Optional string group: one screen or flow, one row. The frame goes at the end of that group's row, or starts it as a new row. Empty string: no group. Default: the after frame's group.",
+			"Group (one screen or flow, one row); empty: none. Default: the after frame's.",
 		),
 	),
 	after: z.optional(
 		stringArg(
 			'after',
-			"Optional string. An artboard id on the same page: the frame goes at the end of that frame's row. For another version or a state of it.",
+			'Artboard id on this page: the frame goes at the end of its row (a version or state of it).',
 		),
 	),
 	pageId: pageIdArg,
@@ -199,16 +197,13 @@ const placementErrorOf = ({
 
 const updateArtboardInputSchema = z.strictObject({
 	artboardId: stringArg('artboardId', 'Required string. Existing artboard id.'),
-	html: stringArg(
-		'html',
-		`Required string. Replacement HTML document (the whole document). ${ARTBOARD_HTML_RULES}`,
-	),
+	html: stringArg('html', `The whole replacement document. ${ARTBOARD_HTML_RULES}`),
 	baseGeneration: z.optional(
 		z
 			.int({ error: 'baseGeneration must be an integer >= 1. Fix args and retry.' })
 			.check(
 				z.gte(1),
-				z.describe('Integer generation from read_artboard. Required unless baseHash is sent.'),
+				z.describe('Generation you based this on. Required unless baseHash is sent.'),
 			),
 	),
 	baseHash: z.optional(
@@ -217,14 +212,12 @@ const updateArtboardInputSchema = z.strictObject({
 			.check(
 				z.refine(isArtboardHash),
 				z.describe(
-					'String hash from read_artboard (sha256: plus 64 hex characters). Required unless baseGeneration is sent.',
+					'Hash you based this on (sha256:<64 hex>). Required unless baseGeneration is sent.',
 				),
 			),
 	),
-	title: z.optional(
-		stringArg('title', 'Optional string title. Keeps the stored title when omitted.'),
-	),
-	viewport: viewportArg('Optional string viewport label. Keeps the stored viewport when omitted.'),
+	title: z.optional(stringArg('title', 'Title; omitted keeps it.')),
+	viewport: viewportArg('Viewport label; omitted keeps it.'),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
@@ -356,19 +349,14 @@ export const resolveAfterEdit = async ({
 };
 
 const readArtboardInputSchema = z.strictObject({
-	artboardId: z.optional(
-		stringArg(
-			'artboardId',
-			'Optional string artboard id. Defaults to the active artboard when omitted.',
-		),
-	),
+	artboardId: z.optional(stringArg('artboardId', 'Artboard id; default: the active one.')),
 	offset: z.optional(
 		z
 			.int({ error: 'offset must be an integer >= 0. Fix args and retry.' })
 			.check(
 				z.gte(0),
 				z.describe(
-					'Optional integer >= 0. Start of the slice in UTF-16 units (default 0). Needs limit; pass the previous nextOffset.',
+					'Slice start in UTF-16 units (default 0); needs limit. Pass the previous nextOffset.',
 				),
 			),
 	),
@@ -379,7 +367,7 @@ const readArtboardInputSchema = z.strictObject({
 				z.gte(1),
 				z.lte(MAX_READ_UNITS),
 				z.describe(
-					`Optional integer 1..${MAX_READ_TEXT}. Slice length in UTF-16 units; the slice may end a little earlier, at a newline or before a surrogate pair.`,
+					`Slice length in UTF-16 units, 1..${MAX_READ_TEXT}; it may end a little early, at a newline.`,
 				),
 			),
 	),
@@ -390,31 +378,20 @@ const readArtboardInputSchema = z.strictObject({
 const pageOnlyInputSchema = z.strictObject({ pageId: pageIdArg, rootPath: rootPathArg });
 
 const setActiveArtboardInputSchema = z.strictObject({
-	artboardId: stringArg('artboardId', 'Required string. Existing artboard id to make active.'),
+	artboardId: stringArg('artboardId', 'Artboard id to make active.'),
 	pageId: pageIdArg,
 	rootPath: rootPathArg,
 });
 
 const placeFrameInputSchema = z.strictObject({
-	id: stringArg(
-		'id',
-		'Required string. Existing artboard id to place on the stage (named id here, artboardId in the other tools).',
-	),
-	x: finiteNumberArg(
-		'x',
-		'Optional finite number. Stage x in px. Keeps the current value when omitted.',
-	),
-	y: finiteNumberArg(
-		'y',
-		'Optional finite number. Stage y in px. Keeps the current value when omitted.',
-	),
+	id: stringArg('id', 'Artboard id (named id here, artboardId elsewhere).'),
+	x: finiteNumberArg('x', 'Stage x px; omitted keeps it.'),
+	y: finiteNumberArg('y', 'Stage y px; omitted keeps it.'),
 	width: finiteNumberArg(
 		'width',
-		`Optional finite number. Frame width in px, clamped to ${MIN_FRAME_WIDTH}..${MAX_FRAME_WIDTH}. Keeps the current value when omitted.`,
+		`Width px, ${MIN_FRAME_WIDTH}..${MAX_FRAME_WIDTH}; omitted keeps it.`,
 	),
-	label: z.optional(
-		stringArg('label', 'Optional string label. Keeps the current label when omitted.'),
-	),
+	label: z.optional(stringArg('label', 'Label; omitted keeps it.')),
 	group: z.optional(
 		stringArg(
 			'group',
@@ -457,7 +434,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		SET_ARTBOARD_TOOL,
 		{
 			title: 'Set artboard',
-			description: `Vibeboard design canvas: create a new design frame the user sees live in the Vibeboard panel. Create a new artboard HTML id on disk: pass html (empty string allowed) or from, not both. To make a breakpoint, a version or a copy on another page, copy an existing artboard with from (and fromPageId for another page) plus optional edits instead of posting its HTML again; only the HTML is copied, so pass title, width and group as for any new frame. Does not overwrite an existing id. Returns path: the new artboard file's absolute path, for your own read and search tools. Pass rootPath when more than one folder is open. ${LAYOUT_RULES}`,
+			description: `Vibeboard design canvas: create a design frame the user sees live in the panel, from html or as a copy of an artboard (from, plus optional edits): copy for a breakpoint, a version or another page instead of posting its HTML again, and pass title, width and group as for any frame. Never overwrites an id. Returns path (the absolute file). ${LAYOUT_RULES}`,
 			inputSchema: zodToolInput(setArtboardInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
@@ -551,7 +528,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Update artboard',
 			description:
-				"Vibeboard design canvas: replace a design frame's HTML; the user sees the change live. Replace HTML for an existing artboard. Requires baseGeneration and/or baseHash from read_artboard. Mismatch returns conflict without clobbering HTML. title also renames the frame's label while the label still equals the old title (an empty title means the id); the result then carries label. Returns path: the artboard file's absolute path, for your own read and search tools. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s.",
+				"Vibeboard design canvas: replace a design frame's whole HTML; the user sees it live. Only when most of the document changes (else edit_artboard). Needs baseGeneration or baseHash from read_artboard or your last write; a mismatch is conflict, nothing written. title also renames the label while it equals the old title (the result then carries label). Returns path (the absolute file). WORKSPACE_BUSY: retry; up to 30 s after a crashed write.",
 			inputSchema: zodToolInput(updateArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
@@ -584,7 +561,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		EDIT_ARTBOARD_TOOL,
 		{
 			title: 'Edit artboard',
-			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees it live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, applied in order, all or nothing; each find is exact text (whitespace and line endings count) that occurs exactly once in the document after the edits before it. FIND_NOT_FOUND or FIND_AMBIGUOUS writes nothing. replace is literal ($ has no meaning). Returns generation, hash and path (the artboard file's absolute path, for your own read and search tools), never the HTML. WORKSPACE_BUSY: retry.`,
+			description: `Vibeboard design canvas: change part of a design frame's HTML without sending the whole document; the user sees it live. edits: 1 to ${MAX_PATCH_EDITS} { find, replace }, in order, all or nothing; each find is exact text (whitespace and line endings count) occurring once in the document the edits before it left. FIND_NOT_FOUND or FIND_AMBIGUOUS writes nothing. replace is literal. Returns changed, generation, hash and path, never the HTML. WORKSPACE_BUSY: retry.`,
 			inputSchema: zodToolInput(editArtboardInputSchema),
 			annotations: { destructiveHint: true, openWorldHint: false },
 		},
@@ -618,7 +595,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		READ_ARTBOARD_TOOL,
 		{
 			title: 'Read artboard',
-			description: `Vibeboard design canvas: read a design frame's HTML and meta. artboardId optional (defaults to active). size is the HTML length in UTF-16 units. With limit (at most ${MAX_READ_TEXT}), returns the slice from offset (default 0) and nextOffset (null at the end); a slice never splits a surrogate pair. offset needs limit. Without limit, a frame over ${MAX_READ_TEXT} units returns no html, only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice and compare hash between slices to catch a change. activeSetBy is who set the active artboard last ("user": their click or pick in the panel; "agent") when this frame is the active one, else null. Returns path in every shape: the artboard file's absolute path, for your own read and search tools. Does not bump generation. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.`,
+			description: `Vibeboard design canvas: read a design frame's HTML, generation and hash. Use it when you have no file access or your reader cuts the file (path). size counts UTF-16 units. With limit (at most ${MAX_READ_TEXT}): the slice from offset and nextOffset (null at the end). Without limit, a frame over ${MAX_READ_TEXT} units returns only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice; hash must match across slices. activeSetBy ("user" or "agent") when this frame is active, else null.`,
 			inputSchema: zodToolInput(readArtboardInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -645,7 +622,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'List artboards',
 			description:
-				'Vibeboard design canvas: list the design frames on the open page of the user\'s Vibeboard panel, or the page pageId names. List artboards/*.html ids on that page. Generation matches read_artboard when stored meta is usable. Omits generation when meta is unreadable or id-mismatched. Also returns frames: the stage layout from that page (.vibeboard/pages/<pageId>/canvas.json), with artboards missing from it auto-placed to the right; a frame carries height when the panel has measured it. Each artboard carries size (UTF-16 units) and hash, as read_artboard returns them, Returns artboardsDir, the absolute folder of the artboard files: each file is <artboardsDir>/<artboardId>.html, for your own search tools. activeSetBy is who set activeArtboardId last: "user" (their click or pick in the panel), "agent", or null when none is active. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write.',
+				'Vibeboard design canvas: list the design frames on the page: each artboard id with generation, size (UTF-16 units) and hash; frames (x, y, width, label, group, and height once measured); artboardsDir, the absolute folder (each file is <artboardsDir>/<artboardId>.html, for your own search tools); activeArtboardId and activeSetBy ("user" for their click or pick, "agent", or null). Call it first for a design or an edit.',
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -669,7 +646,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Place frame',
 			description:
-				"Place one frame (x, y, width, label, group) in the open page, or the page pageId names (.vibeboard/pages/<pageId>/canvas.json), and return every frame plus overlaps: the ids of frames it now overlaps. It never moves another frame: frames never placed are pinned where they stand. Omitted fields keep their current value; place_frame({ id }) pins an auto-placed frame. after (another artboard id, not with x / y) moves it to the end of that frame's row, keeping its own group. Use x / y only when the user asks for a position. Pass rootPath when more than one folder is open.",
+				"Move one frame (x, y, width, label, group); never moves another (never-placed frames are pinned where they stand). Omitted fields keep their value. after (not with x / y): the end of that frame's row, keeping its group. x / y only when the user asks for a position. Returns every frame and overlaps (ids it now overlaps).",
 			inputSchema: zodToolInput(placeFrameInputSchema),
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
@@ -690,7 +667,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Delete artboard',
 			description:
-				'Delete one artboard from a page: its HTML and meta move to .vibeboard/deleted/<name>/ and its frame leaves the canvas. Only when the user asks for a delete. Comments on it stay, flagged targetMissing. There is no restore tool: tell the user the folder name. Pass pageId for a page that is not open; rootPath when more than one folder is open. WORKSPACE_BUSY: retry.',
+				'Only when the user asks: moves an artboard to .vibeboard/deleted/<name>/ and takes its frame off the canvas; its comments stay, flagged targetMissing. No restore tool: tell the user the folder. WORKSPACE_BUSY: retry.',
 			inputSchema: zodToolInput(deleteArtboardInputSchema),
 			annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
 		},
@@ -718,7 +695,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Set active artboard',
 			description:
-				"Set manifest activeArtboardId to an id whose HTML exists. The user's click on a frame title or pick in the panel also sets it. Does not open the panel. Host watcher reloads if the panel is already open on the first folder. WORKSPACE_BUSY: retry.",
+				"Make an artboard active: the default for read_artboard and handoff_status (the user's click on a frame also sets it). WORKSPACE_BUSY: retry.",
 			inputSchema: zodToolInput(setActiveArtboardInputSchema),
 			annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
 		},
@@ -745,7 +722,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Export artboard',
 			description:
-				'Export every frame on the canvas to .vibeboard/handoff/<exportId>/ (IMPLEMENT.md, canvas.html, tokens.json, <group>/<id>/index.html) and record lastExport. Takes no artboardId. Call this before implementing from a handoff. Does not bump generation. Pass rootPath when more than one folder is open. WORKSPACE_BUSY when another Vibeboard write holds the lock: retry; after a crashed write it can last up to 30 s. The handoff folder is still written; a retry writes a new one.',
+				'Export every frame on the page to .vibeboard/handoff/<exportId>/ for implementing; returns exportId and handoffPath. Then follow its IMPLEMENT.md. WORKSPACE_BUSY: retry (a retry writes a new folder).',
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},
@@ -765,7 +742,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Handoff status',
 			description:
-				"Read whether the recorded handoff is stale: any frame's HTML changed, or a frame was added or removed since the last export. Call this before implementing; if stale is true, call export_artboard again. May first settle the design folder (move an older one into pages once, or restore a missing project.json, artboards file or README.md); otherwise does not write. Pass rootPath when more than one folder is open.",
+				'Whether the last export is stale (a frame changed, came or went since; never exported counts). Call it before implementing; if stale, call export_artboard.',
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},

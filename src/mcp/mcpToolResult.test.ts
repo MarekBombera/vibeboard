@@ -217,10 +217,11 @@ test('zodToolInput advertises the strict JSON Schema and never rejects', () => {
 		id: { type: 'string', description: 'Required id.' },
 		rootPath: {
 			type: 'string',
-			description:
-				'Optional string. Workspace folder fsPath. Pass when more than one folder is open; error roots lists valid values.',
+			description: 'Workspace folder path; only when more than one folder is open.',
 		},
 	});
+	// No $schema key: 2020-12 is the MCP default, and the key would repeat in every tool.
+	assert.equal('$schema' in json, false);
 	assert.equal(
 		'required' in
 			zodToolInput(z.strictObject({ rootPath: rootPathArg }))['~standard'].jsonSchema.input({
