@@ -37,6 +37,10 @@ type HarnessRecord = {
 	posted: unknown[];
 	state: unknown;
 	frameMessages: FrameMessageRecord[];
+	// The stub host's .vibeboard/assets/: asset:read answers from it (serveAsset fills it).
+	assets: Record<string, string>;
+	// holdAssetAnswers: the stub host never answers asset:read (a host that hangs).
+	holdAssets: boolean;
 };
 
 type SidebarHarnessRecord = {
@@ -64,29 +68,13 @@ const CHROME_CSP = [
 	"style-src-attr 'unsafe-inline'",
 	`script-src 'nonce-${HARNESS_NONCE}' ${HARNESS_ORIGIN}`,
 	'frame-src blob:',
-	`connect-src ${HARNESS_ORIGIN}`,
 	'img-src data: blob:',
 	'media-src data: blob:',
 ].join('; ');
 
-// canvasUpdated's assetsBase: the harness route serves what serveAsset put here, per page.
-const ASSETS_PATH = '/ws/.vibeboard/assets/';
-
-type ServedAssets = {
-	files: Map<string, { contentType: string; body: string }>;
-	requests: string[];
-};
-
-const servedAssets = new WeakMap<Page, ServedAssets>();
-
-const assetsOf = (page: Page): ServedAssets => {
-	const assets = servedAssets.get(page) ?? { files: new Map(), requests: [] };
-	servedAssets.set(page, assets);
-	return assets;
-};
-
-// One file under .vibeboard/assets/, served to the chrome's fetch; generated in the test.
-export const serveAsset = ({
+// One file under .vibeboard/assets/ for the stub host's asset:read answer, as the host's readAsset
+// would send it; generated in the test. Call after openHarness.
+export const serveAsset = async ({
 	page,
 	name,
 	contentType,
@@ -96,12 +84,37 @@ export const serveAsset = ({
 	name: string;
 	contentType: string;
 	body: string;
-}): void => {
-	assetsOf(page).files.set(name, { contentType, body });
+}): Promise<void> => {
+	const dataUrl = `data:${contentType};base64,${Buffer.from(body).toString('base64')}`;
+	await page.evaluate(
+		({ assetName, assetDataUrl }) => {
+			window.__cdHarness.assets[assetName] = assetDataUrl;
+		},
+		{ assetName: name, assetDataUrl: dataUrl },
+	);
 };
 
-// Every asset file name requested, in order.
-export const assetRequests = (page: Page): string[] => [...assetsOf(page).requests];
+// From now on the stub host never answers asset:read, like a host that hangs.
+export const holdAssetAnswers = async (page: Page): Promise<void> => {
+	await page.evaluate(() => {
+		window.__cdHarness.holdAssets = true;
+	});
+};
+
+// Every asset:read name the chrome posted, in order.
+export const assetRequests = async (page: Page): Promise<string[]> =>
+	page.evaluate(() =>
+		window.__cdHarness.posted.flatMap((message) =>
+			typeof message === 'object' &&
+			message !== null &&
+			'type' in message &&
+			message.type === 'asset:read' &&
+			'name' in message &&
+			typeof message.name === 'string'
+				? [message.name]
+				: [],
+		),
+	);
 
 const WEBVIEW_DIST = join(__dirname, '..', '..', 'dist', 'webview');
 
@@ -145,10 +158,18 @@ const harnessPage = ({
 <body${vscodeHost === undefined ? '' : ` class="vscode-${vscodeHost}"`}>
 	<div id="svelte-root"></div>
 	<script nonce="${HARNESS_NONCE}">
-		const record = { posted: [], state: ${JSON.stringify(initialState) ?? 'undefined'}, frameMessages: [] };
+		const record = { posted: [], state: ${JSON.stringify(initialState) ?? 'undefined'}, frameMessages: [], assets: {}, holdAssets: false };
 		window.__cdHarness = record;
 		window.acquireVsCodeApi = () => ({
-			postMessage: (message) => { record.posted.push(structuredClone(message)); },
+			postMessage: (message) => {
+				record.posted.push(structuredClone(message));
+				// The host's asset:read answer, async like a real round trip; unknown: refused (null).
+				if (message.type === 'asset:read' && !record.holdAssets) {
+					setTimeout(() => {
+						window.postMessage({ type: 'asset:loaded', requestId: message.requestId, dataUrl: record.assets[message.name] ?? null }, '*');
+					}, 0);
+				}
+			},
 			// VS Code serializes webview state as JSON, so a Map, undefined or proxy bug shows here too.
 			getState: () => (record.state === undefined ? undefined : JSON.parse(JSON.stringify(record.state))),
 			setState: (state) => { record.state = JSON.parse(JSON.stringify(state)); },
@@ -225,16 +246,6 @@ export const openHarness = async (
 		if (url.origin !== HARNESS_ORIGIN) {
 			aborted += 1;
 			await route.abort();
-			return;
-		}
-		if (url.pathname.startsWith(ASSETS_PATH)) {
-			const name = url.pathname.slice(ASSETS_PATH.length);
-			const assets = assetsOf(page);
-			assets.requests.push(name);
-			const file = assets.files.get(name);
-			await route.fulfill(
-				file === undefined ? { status: 404 } : { contentType: file.contentType, body: file.body },
-			);
 			return;
 		}
 		if (url.pathname === '/') {
@@ -388,7 +399,6 @@ export const canvasUpdated = (frames: PostedCanvasFrame[]): CanvasUpdatedMessage
 	activeArtboardId: frames[0]?.id ?? '',
 	generation: 1,
 	cspNonce: HARNESS_NONCE,
-	assetsBase: `${HARNESS_ORIGIN}${ASSETS_PATH}`,
 	frames,
 	pages: [{ id: 'page-1', title: 'Page 1', updatedAt: null }],
 });

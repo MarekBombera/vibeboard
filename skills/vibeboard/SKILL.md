@@ -64,9 +64,9 @@ Each frame renders in a sandboxed iframe (`sandbox="allow-scripts"`, opaque orig
 
 - Frames share nothing: a desktop, tablet and mobile set repeats its tokens and CSS in each, and a change for every breakpoint is one edit per copy.
 - A `style="..."` already in the file may be the user's own panel edit: keep it and its value. Use classes for your own CSS. No `javascript:` URLs.
-- Images and video: copy or download the file into `<workspace>/.vibeboard/assets/` with your own tools first, then write `src="assets/<file>"` in `<img>`, `<picture><source>`, `<video>` (and `poster`), or `url(assets/<file>)` inside `<style>`. Static markup only: a path set from script or in a `style="..."` attribute does not load. `data:` images work but cost tokens.
+- Images and video: copy or download the file into `<workspace>/.vibeboard/assets/` with your own tools first, then write `src="assets/<file>"` in `<img>`, `<picture><source>`, `<video>` (and `poster`), or `url(assets/<file>)` inside `<style>`. Static markup only: a path set from script or in a `style="..."` attribute does not load. `data:` images work but cost tokens. Copy a real file, never a symlink; these types load: png, apng, jpg, jpeg, jfif, gif, webp, avif, svg, ico, bmp, webm, mp4, m4v, ogv.
 - Use an image only when the user gave one or asked for one; otherwise show photos as plain placeholder boxes with a label.
-- Video: use WebM (VP9); MP4 (H.264) may not play in the editor. A file loads up to 64 MB.
+- Video: use WebM (VP9); MP4 (H.264) may not play in the editor. A file loads up to 64 MB, and a frame loads at most 256 different asset files.
 - Blocked: remote URLs (`http`, `https`), `<script src>`, `<link rel="stylesheet">`, `@import`, web fonts, `fetch`. Draw icons as inline `<svg>` and use system fonts (`system-ui, -apple-system, "Segoe UI", sans-serif`).
 - `localStorage`, `sessionStorage`, `indexedDB` and cookies throw: keep state in variables. Dialogs, popups and links that leave the page fail: use `href="#"` plus a click handler.
 - Width: default 1280; media queries see the frame width, so a 390 px frame is a phone layout. Height grows up to 20000 px; no `vh`, `dvh`, `svh` or `lvh` (they freeze the frame): use px, as `min-height: 800px`. Inner scroll boxes work.

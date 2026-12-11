@@ -260,6 +260,15 @@ const frameRestoreSchema = z.strictObject({
 	deletionId: z.string().check(z.regex(DELETED_FRAME_NAME_PATTERN)),
 });
 
+// An image or video under .vibeboard/assets/ for a frame (panelAssets.ts). Not page-bound: assets
+// are a root folder. Answered once: asset:loaded, with a null dataUrl on any failure. `name` is
+// shape and size only; readAsset owns the path rules.
+const assetReadSchema = z.strictObject({
+	type: z.literal('asset:read'),
+	requestId: requestIdField,
+	name: z.string().check(z.maxLength(1024)),
+});
+
 // Both edit variants share `type`, so they sit beside the discriminated union (zod throws on a
 // union nested inside one). Both are strict, so a message with the text fields and `styles` fails
 // both and is malformed.
@@ -291,6 +300,7 @@ export const chromeMessageSchema = z.union([
 		frameRenameSchema,
 		frameDeleteSchema,
 		frameRestoreSchema,
+		assetReadSchema,
 	]),
 	artboardEditTextSchema,
 	artboardEditStylesSchema,

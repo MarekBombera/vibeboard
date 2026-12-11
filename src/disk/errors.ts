@@ -425,6 +425,17 @@ export class EditRefusedError extends VibeboardError {
 	}
 }
 
+// A frame's asset the host will not read (asset:read): a bad name or type, a symlink, too big, or
+// unreadable. Host log only; the frame shows a broken image.
+export class AssetRefusedError extends VibeboardError {
+	readonly code = 'ASSET_REFUSED' as const;
+
+	constructor(message: string, options?: { cause?: unknown }) {
+		super(message, options);
+		this.name = 'AssetRefusedError';
+	}
+}
+
 export class PageNotFoundError extends VibeboardError {
 	readonly code = 'PAGE_NOT_FOUND' as const;
 

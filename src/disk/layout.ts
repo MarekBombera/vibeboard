@@ -2,11 +2,35 @@ export const VIBEBOARD_DIR = '.vibeboard' as const;
 
 export const ARTBOARDS_DIR = 'artboards' as const;
 
-// Shared images and videos; agents and users write it, only the chrome reads it (through the webview).
+// Shared images and videos; agents and users write it, the host reads it for the frames (readAsset),
+// never the webview.
 export const ASSETS_DIR = 'assets' as const;
 
 // A bigger asset does not load in a frame: each frame that uses one holds it as base64 text.
 export const MAX_ASSET_MB = 64;
+
+// Distinct asset files one frame loads; the rest show broken. Bounds the host reads (and their log
+// lines) one hostile design can ask for per stamp.
+export const MAX_FRAME_ASSETS = 256;
+
+// The only asset types a frame loads, by lower-cased extension; the skill lists every key.
+export const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {
+	png: 'image/png',
+	apng: 'image/apng',
+	jpg: 'image/jpeg',
+	jpeg: 'image/jpeg',
+	jfif: 'image/jpeg',
+	gif: 'image/gif',
+	webp: 'image/webp',
+	avif: 'image/avif',
+	svg: 'image/svg+xml',
+	ico: 'image/x-icon',
+	bmp: 'image/bmp',
+	webm: 'video/webm',
+	mp4: 'video/mp4',
+	m4v: 'video/mp4',
+	ogv: 'video/ogg',
+};
 
 const MANIFEST_FILE = 'manifest.json' as const;
 

@@ -540,13 +540,6 @@
 			"label": "prompt"
 		},
 		{
-			"id": "disk-serves-assets",
-			"from": "disk",
-			"to": "chrome",
-			"label": "assets/ (read)",
-			"variant": "dashed"
-		},
-		{
 			"id": "chrome-saves-state",
 			"from": "chrome",
 			"to": "webview-state",
@@ -641,7 +634,7 @@
 			"dot": "rose",
 			"title": "Webview and frames",
 			"items": [
-				"The chrome never writes disk or calls MCP; it talks to the host (postMessage, getState and setState) and to its frames, and reads only .vibeboard/assets/ through the webview",
+				"The chrome never reads or writes disk or calls MCP; it talks to the host (postMessage, getState and setState) and to its frames, and gets .vibeboard/assets/ files only as the host's asset:read answer (the webview serves no workspace folder)",
 				"Each frame is a sandboxed blob iframe whose CSP allows inline script and style, and images and media only as data: or blob:; nothing loads from outside, and assets/ references arrive as data: copies",
 				"Host to chrome, chrome to host and frame to chrome are strict zod schemas: an unknown key rejects the message",
 				"Chrome to frame (cd:mode, picking, anchors, the Edit-mode preview) goes through the runtime's hand guard, accepted only from the parent it captured"

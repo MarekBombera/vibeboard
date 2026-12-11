@@ -12,7 +12,6 @@ import { createPanelOutbox } from './panelOutbox';
 const setup = () => {
 	const posted: HostMessage[] = [];
 	const nonce = { value: 'nonce-1' };
-	const assetsBase: { value: string | null } = { value: 'webview:/w/.vibeboard/assets/' };
 	// A stand-in for the history store: flags per `pageId/frameId`, and every page and frame list
 	// it was asked to check.
 	const flags = new Map<string, HistoryFlags>();
@@ -20,7 +19,6 @@ const setup = () => {
 	const outbox = createPanelOutbox({
 		post: (message) => posted.push(message),
 		readCspNonce: () => nonce.value,
-		readAssetsBase: () => assetsBase.value,
 		readHistoryFlags: ({ pageId, frameId }) =>
 			flags.get(`${pageId}/${frameId}`) ?? { canUndo: false, canRedo: false },
 		keepUnchangedHistories: ({ pageId, frames }) => {
@@ -28,7 +26,7 @@ const setup = () => {
 		},
 	});
 	const types = (): string[] => posted.map(({ type }) => type);
-	return { outbox, posted, nonce, assetsBase, types, flags, checked };
+	return { outbox, posted, nonce, types, flags, checked };
 };
 
 const frame = (id: string, hash: string): CanvasSnapshot['frames'][number] => ({
@@ -92,7 +90,6 @@ test('a second artboard:ready (webview reload) re-sends the last view, error and
 			frames: [],
 			pages,
 			cspNonce: 'nonce-1',
-			assetsBase: 'webview:/w/.vibeboard/assets/',
 		},
 		{ type: 'artboard:error', message: 'broken' },
 		{ type: 'ui:status', mcpAvailable: true, handoffStale: true, agentStatus: null },
@@ -124,18 +121,6 @@ test('reads the CSP nonce at flush time, not when the view was queued', () => {
 	nonce.value = 'nonce-2';
 	outbox.markReady();
 	assert.equal(posted[0]?.type === 'canvas:updated' && posted[0].cspNonce, 'nonce-2');
-});
-
-test('every canvas:updated carries the assets base, a string or null', () => {
-	const { outbox, posted, assetsBase } = setup();
-	outbox.markReady();
-	outbox.postSnapshot(snapshot());
-	assetsBase.value = null;
-	outbox.postSnapshot(snapshot());
-	assert.deepEqual(
-		posted.map((message) => message.type === 'canvas:updated' && message.assetsBase),
-		['webview:/w/.vibeboard/assets/', null],
-	);
 });
 
 test('withholds ui:status until mcpAvailable is known, then sends the latest stale flag', () => {

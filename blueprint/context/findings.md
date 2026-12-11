@@ -407,7 +407,6 @@
 **Suggested fix:** clear the stored point on leaving the document (`pointerout` with no `relatedTarget` / `pointerleave` on documentElement) and re-seed on the next move.
 **Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.
 
-
 ### F-448 [P2] open - A forged cd:pick can retarget which element a real Backspace deletes
 
 **File:** src/webview/editState.svelte.ts:161 (`handleDelete`: `deleteRefusal(pick)`, `pick.edit?.sourceNumber`, then `enqueueEdit({ key: { frameId, sourceNumber, documentVersion }, field: 'delete', tagName: pick.tagName })`)
@@ -543,3 +542,59 @@
 **Why it matters:** `iframe.src` used to change synchronously; now the previous document keeps posting (`cd:frame-height`, picks) until the new stamp resolves, and the chrome reads them as the new version's. Only matters on a cache miss; no wrong save shown yet.
 **Suggested fix:** Note it in the effect comment, or set `about:blank` before the await on a re-run.
 **Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path.
+
+### F-515 [P3] unverified - Webview `postMessage` with an ~85 MB string
+
+**File:** blueprint/context/current-feature.md:39
+**Found:** 2026-12-11 by /audit (scope: current; lens: performance) (found by: literalist, Sonnet 5.5 high)
+**Why it matters:** The old path read the file inside the renderer. The new one posts the whole base64 copy over webview IPC, and its practical size limit is unknown.
+**Suggested fix:** Run one F5 check with a 64 MB asset; lower the cap if it fails (see F-502).
+**Resolution:**
+
+### F-533 [P3] open - Abandoned reads and repeated refusal logs per restamp
+
+**File:** src/host/panelAssets.ts:11
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `779a2fe`, Sonnet 5.5 high)
+**Why it matters:** A read the host gave up on (30 s) keeps running and posts an unmatched `asset:loaded`. Refused and timed-out loads are not cached, so each restamp asks again: one 64 MB blob under 256 names in a hostile repo costs CPU, disk and IPC per restamp, and each refusal logs again. Bounded per stamp by `MAX_FRAME_ASSETS`; both ceilings are named in `ponytail:` comments.
+**Suggested fix:** Keep as documented, or abort an abandoned read and dedupe the log per name. Bombic's call.
+**Resolution:**
+
+### F-534 [P3] open - The refusal paths can still reject or post twice when a post throws
+
+**File:** src/host/panelAssets.ts:61
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
+**Why it matters:** F-531 guarded only the success post. If `postAnswer` throws synchronously inside `refuse` (untrusted, no folder, malformed, or a refused read), the outer `catch` calls `refuse` again, and a second throw rejects `void answerAssetRequest(...)`. Rule 05: handlers never reject and answer once. Unreachable unless a post to a disposed webview throws synchronously (unverified in Cursor).
+**Suggested fix:** One `answer` helper (`try { postAnswer } catch { log }`) for all three posts, plus a test where `postAnswer` throws on an untrusted request.
+**Resolution:**
+
+### F-535 [P3] open - The cap test does not assert that repeats of a capped-in file are rewritten
+
+**File:** src/webview/stampArtboardHtml.test.ts
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
+**Why it matters:** The code rewrites every repeat (`copies` is keyed by reference), but a filter that dropped repeats would still pass the test.
+**Suggested fix:** Assert `data:0.png` for both `assets/0.png` and `./assets/0.png?v=2`.
+**Resolution:**
+
+### F-536 [P3] open - `quoteAssetName` misses some format characters
+
+**File:** src/disk/assets.ts:46
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
+**Why it matters:** U+061C, U+00AD, U+034F, U+180E and tag characters pass through unescaped. They spoof how a log line reads; they cannot break it.
+**Suggested fix:** Escape `\p{Cf}` plus the C1 and separator ranges.
+**Resolution:**
+
+### F-537 [P3] open - The system map's message table does not state the asset cap
+
+**File:** blueprint/context/system-map.md (`asset:read` row)
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
+**Why it matters:** The table is normative; rule 02, the skill and `docs/limits.md` name `MAX_FRAME_ASSETS`, the table does not.
+**Suggested fix:** Add "a frame asks for at most `MAX_FRAME_ASSETS` distinct files" to the row, then `pnpm architecture:reviewed`.
+**Resolution:**
+
+### F-538 [P3] open - No comment says the asset cap bounds count, not bytes
+
+**File:** src/disk/layout.ts (`MAX_FRAME_ASSETS`)
+**Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
+**Why it matters:** 256 files at 64 MB is about 16 GB of base64 in the chrome cache. `assetUrls.ts` already names the memory ceiling and an LRU upgrade path; the constant does not point at it.
+**Suggested fix:** One line by the constant: bounds the count, not bytes; see the `assetUrls.ts` `ponytail:`.
+**Resolution:**

@@ -211,6 +211,26 @@ export const postStartAction = (action: StartAction): void => {
 	vscodeApi.postMessage({ type: 'start:action', action });
 };
 
+// A frame's asset as a data: URL from the host's read (panelAssets.ts); undefined on a refusal or
+// after 30 s without an answer. Every asset:loaded is consumed here, matched or not.
+const ASSET_TIMEOUT_MS = 30_000;
+const pendingAssets = new Map<string, (dataUrl: string | undefined) => void>();
+
+export const requestAsset = (name: string): Promise<string | undefined> =>
+	new Promise((resolve) => {
+		const requestId = crypto.randomUUID();
+		const timer = setTimeout(() => {
+			pendingAssets.delete(requestId);
+			resolve(undefined);
+		}, ASSET_TIMEOUT_MS);
+		pendingAssets.set(requestId, (dataUrl) => {
+			clearTimeout(timer);
+			pendingAssets.delete(requestId);
+			resolve(dataUrl);
+		});
+		vscodeApi.postMessage({ type: 'asset:read', requestId, name });
+	});
+
 // The only chrome → frame send. '*' because a sandboxed frame has an opaque origin; the frame can
 // only navigate to blob: (chrome CSP frame-src), a document its own script made. The payload is a
 // command or this frame's own data (its comment ids and selectors, its element's edit preview),
@@ -238,7 +258,8 @@ export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => 
 type HostBridgeArgs = {
 	// Read at message time (the mounted page's iframes), so a page change needs no new subscription.
 	iframes: () => ReadonlyMap<string, HTMLIFrameElement>;
-	onHostMessage: (message: HostMessage) => void;
+	// Never an asset:loaded: the bridge consumes every one (requestAsset), so the type rules it out.
+	onHostMessage: (message: Exclude<HostMessage, { type: 'asset:loaded' }>) => void;
 	onFrameMessage: (frameId: string, message: FrameMessage) => void;
 };
 
@@ -298,6 +319,10 @@ export const connectHostBridge = ({
 				return;
 			}
 			const message = parseHostMessage(event.data);
+			if (message?.type === 'asset:loaded') {
+				pendingAssets.get(message.requestId)?.(message.dataUrl ?? undefined);
+				return;
+			}
 			if (message !== undefined) {
 				onHostMessage(message);
 			}

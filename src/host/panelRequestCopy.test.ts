@@ -199,8 +199,13 @@ test('toPanelErrorMessage names no artboard and no tool for any disk error', () 
 		new diskErrors.MigrationConflictError({ ...page, names: ['artboards'] }),
 	];
 	// ConflictError and the two Find errors are never shown through it (edit_artboard raises the
-	// last two; every panel path maps conflict itself).
-	const unmapped = ['ConflictError', 'FindNotFoundError', 'FindAmbiguousError'];
+	// last two; every panel path maps conflict itself); AssetRefusedError is host log only.
+	const unmapped = [
+		'ConflictError',
+		'FindNotFoundError',
+		'FindAmbiguousError',
+		'AssetRefusedError',
+	];
 	const covered = new Set<unknown>(instances.map((error) => error.constructor));
 	for (const value of Object.values(diskErrors)) {
 		if (typeof value === 'function' && value.prototype instanceof diskErrors.VibeboardError) {

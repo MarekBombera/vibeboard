@@ -14,6 +14,7 @@ import {
 	enterEditMode,
 	frameElementBox,
 	frameOf,
+	holdAssetAnswers,
 	inspector,
 	messagesOfType,
 	openHarness,
@@ -277,8 +278,8 @@ test('under the chrome CSP, style attributes render, inline handlers and style u
 	expect(styleViolations).toEqual([]);
 });
 
-// Images and videos: the chrome fetches .vibeboard/assets/ files and the frame gets data: copies;
-// data: works; a remote URL never leaves the frame.
+// Images and videos: the chrome asks the host for .vibeboard/assets/ files (asset:read) and the frame
+// gets data: copies; data: works; a remote URL never leaves the frame.
 const TALL_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="1000"/>';
 const DATA_SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>')}`;
 
@@ -307,16 +308,21 @@ const assetFrame = (id: string, x = 0): PostedCanvasFrame => ({
 	html: sourceTaggedHtml({ html: ASSET_PAGE, document: parseArtboardDocument(ASSET_PAGE) }),
 });
 
-const serveTestAssets = (page: Parameters<typeof serveAsset>[0]['page']): void => {
-	serveAsset({ page, name: 'tall.svg', contentType: 'image/svg+xml', body: TALL_SVG });
-	serveAsset({ page, name: 'clip.webm', contentType: 'video/webm', body: '\u001aE\u00df\u00a3' });
+const serveTestAssets = async (page: Parameters<typeof serveAsset>[0]['page']): Promise<void> => {
+	await serveAsset({ page, name: 'tall.svg', contentType: 'image/svg+xml', body: TALL_SVG });
+	await serveAsset({
+		page,
+		name: 'clip.webm',
+		contentType: 'video/webm',
+		body: '\u001aE\u00df\u00a3',
+	});
 };
 
 test('under the chrome CSP, assets/ images and videos load as data: copies, data: loads, remote stays blocked', async ({
 	page,
 }) => {
 	const harness = await openHarness(page, { chromeCsp: true });
-	serveTestAssets(page);
+	await serveTestAssets(page);
 	await postToChrome(page, canvasUpdated([assetFrame('a'), assetFrame('b', 600)]));
 	await untilHeightReported(page, 'a');
 	await untilHeightReported(page, 'b');
@@ -346,8 +352,8 @@ test('under the chrome CSP, assets/ images and videos load as data: copies, data
 			}),
 		)
 		.toMatch(/^url\("data:image\/svg\+xml;base64,/);
-	// The img, the <style> url() and the second frame share one fetch.
-	expect(assetRequests(page).filter((name) => name === 'tall.svg')).toEqual(['tall.svg']);
+	// The img, the <style> url() and the second frame share one host read.
+	expect((await assetRequests(page)).filter((name) => name === 'tall.svg')).toEqual(['tall.svg']);
 	expect(harness.abortedRequests()).toBe(0);
 	// The height report follows the image's load past 1000 px.
 	await expect
@@ -361,11 +367,11 @@ test('under the chrome CSP, assets/ images and videos load as data: copies, data
 		.toBeGreaterThan(1000);
 });
 
-test('edit and comment posts from a page with an assets/ image carry no data: copy or assets base', async ({
+test('edit and comment posts from a page with an assets/ image carry no data: copy', async ({
 	page,
 }) => {
 	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 0.5 }, chromeCsp: true });
-	serveTestAssets(page);
+	await serveTestAssets(page);
 	await postToChrome(page, canvasUpdated([assetFrame('a')]));
 	await untilHeightReported(page, 'a');
 	const frame = await frameOf(page, 'a');
@@ -395,20 +401,76 @@ test('edit and comment posts from a page with an assets/ image carry no data: co
 
 	const hostPosts = JSON.stringify(await posted(page));
 	expect(hostPosts).not.toContain(';base64,');
-	expect(hostPosts).not.toContain('/ws/.vibeboard/assets');
 });
 
 // Reload from disk shows a replaced asset: the reload post clears the chrome's copies.
-test('a reload post fetches every asset again', async ({ page }) => {
+test('a reload post asks the host for every asset again', async ({ page }) => {
 	await openHarness(page, { chromeCsp: true });
-	serveTestAssets(page);
+	await serveTestAssets(page);
 	await postToChrome(page, canvasUpdated([assetFrame('a')]));
 	await expect
-		.poll(() => assetRequests(page).filter((name) => name === 'tall.svg'))
+		.poll(async () => (await assetRequests(page)).filter((name) => name === 'tall.svg'))
 		.toHaveLength(1);
 	await postToChrome(page, canvasUpdated([assetFrame('a')]));
 	await postToChrome(page, { ...canvasUpdated([assetFrame('a')]), reload: true });
 	await expect
-		.poll(() => assetRequests(page).filter((name) => name === 'tall.svg'))
+		.poll(async () => (await assetRequests(page)).filter((name) => name === 'tall.svg'))
 		.toHaveLength(2);
+});
+
+// A refused asset (a symlink, an unknown type, a missing file): the host answers null, the image
+// stays broken, and the rest of the frame renders.
+test('an asset the host refuses leaves a broken image and the frame renders', async ({ page }) => {
+	await openHarness(page, { chromeCsp: true });
+	await postToChrome(page, canvasUpdated([assetFrame('a')]));
+	await untilHeightReported(page, 'a');
+	await expect
+		.poll(async () => (await assetRequests(page)).filter((name) => name === 'tall.svg'))
+		.toHaveLength(1);
+	const frame = await frameOf(page, 'a');
+	await expect
+		.poll(() =>
+			frame.evaluate(() => {
+				const image = document.querySelector<HTMLImageElement>('#tall');
+				return image?.complete === true;
+			}),
+		)
+		.toBe(true);
+	const state = await frame.evaluate(() => ({
+		src: document.querySelector('#tall')?.getAttribute('src') ?? '',
+		width: document.querySelector<HTMLImageElement>('#tall')?.naturalWidth ?? -1,
+		text: document.querySelector('#text')?.textContent ?? '',
+	}));
+	expect(state).toEqual({ src: 'assets/tall.svg', width: 0, text: 'Caption' });
+});
+
+// A host that never answers: the bridge gives up after 30 s, the frame renders with a broken image,
+// and a late or unmatched asset:loaded is consumed without effect.
+test('an unanswered asset request gives up after 30 s, and a late answer is ignored', async ({
+	page,
+}) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await openHarness(page, { chromeCsp: true });
+	await holdAssetAnswers(page);
+	await page.clock.install();
+	await postToChrome(page, canvasUpdated([assetFrame('a')]));
+	await expect.poll(async () => (await requestsOf(page, 'asset:read')).length).toBeGreaterThan(0);
+	const iframe = page.locator('[data-cd-frame-id="a"] iframe');
+	await expect(iframe).not.toHaveAttribute('src', /^blob:/);
+	await page.clock.runFor(30_000);
+	await expect(iframe).toHaveAttribute('src', /^blob:/);
+	for (const request of await requestsOf(page, 'asset:read')) {
+		await postToChrome(page, {
+			type: 'asset:loaded',
+			requestId: String(request.requestId),
+			dataUrl: 'data:image/png;base64,eA==',
+		});
+	}
+	await postToChrome(page, { type: 'asset:loaded', requestId: 'unknown', dataUrl: null });
+	const frame = await frameOf(page, 'a');
+	expect(
+		await frame.evaluate(() => document.querySelector('#tall')?.getAttribute('src') ?? ''),
+	).toBe('assets/tall.svg');
+	expect(errors).toEqual([]);
 });

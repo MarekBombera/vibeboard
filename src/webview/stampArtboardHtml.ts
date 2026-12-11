@@ -1,3 +1,5 @@
+import { MAX_FRAME_ASSETS } from '../disk/layout';
+import { assetName } from './assetUrls';
 import {
 	CANVAS_RUNTIME_ATTRIBUTE,
 	FRAME_MODE_ATTRIBUTE,
@@ -65,8 +67,19 @@ const loadReferences = async ({
 			refs.add(cssUrlValue(match.slice(1)));
 		}
 	}
+	// The cap counts asset files, so a remote or data: reference, or a repeat of one file
+	// (`./assets/a.png?v=2`), takes no slot; a reference past it stays as written (broken).
+	const names = new Set<string>();
+	const assetRefs = [...refs].filter((ref) => {
+		const name = assetName(ref);
+		if (name === undefined || (!names.has(name) && names.size >= MAX_FRAME_ASSETS)) {
+			return false;
+		}
+		names.add(name);
+		return true;
+	});
 	const loaded = await Promise.all(
-		[...refs].map(async (ref) => [ref, await loadAsset(ref)] as const),
+		assetRefs.map(async (ref) => [ref, await loadAsset(ref)] as const),
 	);
 	return new Map(
 		loaded.filter((entry): entry is readonly [string, string] => entry[1] !== undefined),

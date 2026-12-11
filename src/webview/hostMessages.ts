@@ -32,6 +32,8 @@ export type CommentSavedMessage = HostMessageOf<'comment:saved'>;
 
 export type PageSavedMessage = HostMessageOf<'page:saved'>;
 
+export type AssetLoadedMessage = HostMessageOf<'asset:loaded'>;
+
 export type FrameSavedMessage = HostMessageOf<'frame:saved'>;
 
 export type FrameActionMessage = HostMessageOf<'frame:action'>;

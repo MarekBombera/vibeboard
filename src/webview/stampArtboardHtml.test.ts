@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
-import { assetUrl } from './assetUrls';
+import { MAX_FRAME_ASSETS } from '../disk/layout';
+import { assetName } from './assetUrls';
 import { CANVAS_RUNTIME_ATTRIBUTE, FRAME_MODE_ATTRIBUTE } from './frame/frameMessages';
 import runtimeSource from './frame/runtime.ts?iife';
 import { stampArtboardHtml } from './stampArtboardHtml';
@@ -15,15 +16,13 @@ const runtimeSelector = `script[${CANVAS_RUNTIME_ATTRIBUTE}]`;
 
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 
-const ASSETS_BASE = 'https://file%2B.vscode-resource.vscode-cdn.net/w/.vibeboard/assets/';
-
-// Frame.svelte's loader, with a fake fetch: every asset under the base gets `data:<file>`, except
-// `missing.png`, whose load fails.
+// Frame.svelte's loader, with a fake host: every asset gets `data:<file>`, except `missing.png`,
+// which the host refuses.
 const fakeLoad = async (ref: string): Promise<string | undefined> => {
-	const url = assetUrl(ref, ASSETS_BASE);
-	return url === undefined || url.endsWith('missing.png')
+	const name = assetName(ref);
+	return name === undefined || name.endsWith('missing.png')
 		? undefined
-		: `data:${url.slice(url.lastIndexOf('/') + 1)}`;
+		: `data:${name.slice(name.lastIndexOf('/') + 1)}`;
 };
 
 const stampText = async (html: string): Promise<string> =>
@@ -179,4 +178,31 @@ test('everything else stays as written', async () => {
 test('stamping the same html twice gives the same document', async () => {
 	const html = '<img src="assets/a.png"><style>p{background:url(assets/a.png)}</style>';
 	assert.equal(await stampText(html), await stampText(html));
+});
+
+test(`a frame loads at most ${MAX_FRAME_ASSETS} asset files; other references and repeats take no slot`, async () => {
+	const requested: string[] = [];
+	const others = Array.from(
+		{ length: MAX_FRAME_ASSETS },
+		(_, index) =>
+			`<img src="https://example.com/${index}.png"><img src="data:image/png;base64,${index}">`,
+	);
+	const images = Array.from(
+		{ length: MAX_FRAME_ASSETS + 2 },
+		(_, index) => `<img src="assets/${index}.png"><img src="./assets/${index}.png?v=2">`,
+	);
+	const output = await stampArtboardHtml({
+		html: `<body>${others.join('')}${images.join('')}</body>`,
+		nonce: 'N',
+		runtimeSource: 'window.runtime = 1;',
+		mode: 'comment',
+		loadAsset: async (ref) => {
+			requested.push(ref);
+			return fakeLoad(ref);
+		},
+	});
+	// Every repeat of a file still gets its copy; the chrome's cache reads each file once.
+	assert.equal(new Set(requested.map(assetName)).size, MAX_FRAME_ASSETS);
+	assert.ok(requested.every((ref) => assetName(ref) !== undefined));
+	assert.ok(output.includes(`src="assets/${MAX_FRAME_ASSETS}.png"`));
 });

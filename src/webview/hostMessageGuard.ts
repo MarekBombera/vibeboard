@@ -96,8 +96,6 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		activeArtboardId: z.string(),
 		generation,
 		cspNonce: z.string(),
-		// The webview URI of .vibeboard/assets/ ending in '/'; null with no folder open.
-		assetsBase: z.nullable(z.string()),
 		frames: z.array(postedFrameSchema),
 		pages: z.array(postedPageSchema),
 		// Reload from disk: every iframe frame reloads, even an unchanged one.
@@ -128,6 +126,12 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('comment:added'), requestId }),
 	// Success answer to comment:reply and comment:set-status.
 	z.strictObject({ type: z.literal('comment:saved'), requestId }),
+	// The answer to asset:read: the asset as a data: URL, null on any failure (never a ui:error).
+	z.strictObject({
+		type: z.literal('asset:loaded'),
+		requestId,
+		dataUrl: z.nullable(z.string().check(z.startsWith('data:'))),
+	}),
 	// Success answer to any page:* request, a cancelled delete included.
 	z.strictObject({ type: z.literal('page:saved'), requestId }),
 	// 13l: success answer to frame:rename, frame:delete (with the deleted/ folder its Undo restores)

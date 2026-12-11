@@ -233,6 +233,7 @@ const HOST_TO_CHROME: Record<HostMessage['type'], true> = {
 	'ui:copied': true,
 	'artboard:edited': true,
 	'page:saved': true,
+	'asset:loaded': true,
 	'frame:saved': true,
 	'frame:action': true,
 	'panel:reveal-frame': true,
@@ -261,6 +262,7 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'panel:reload': true,
 	'panel:go-to': true,
 	'start:action': true,
+	'asset:read': true,
 };
 
 test('system map message contract names exactly the host and chrome messages', () => {

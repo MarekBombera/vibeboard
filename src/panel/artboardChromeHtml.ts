@@ -36,8 +36,7 @@ export const buildArtboardChromeHtml = ({
 		"style-src-attr 'unsafe-inline'",
 		`script-src 'nonce-${nonce}' ${webview.cspSource}`,
 		'frame-src blob:',
-		// The chrome fetches .vibeboard/assets/ files and hands frames data: copies (assetUrls.ts).
-		`connect-src ${webview.cspSource}`,
+		// Frames get .vibeboard/assets/ files as data: copies the host read (panelAssets.ts).
 		'img-src data: blob:',
 		'media-src data: blob:',
 	].join('; ');

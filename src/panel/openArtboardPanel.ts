@@ -6,13 +6,13 @@ import {
 	frameRequestType,
 	isArtboardEditAttempt,
 	isArtboardHistoryAttempt,
+	isAssetReadAttempt,
 	isFrameActivateAttempt,
 	isFrameHeightsAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
 	parseChromeMessage,
 } from '../host/chromeMessages';
-import { ASSETS_DIR, VIBEBOARD_DIR } from '../disk/layout';
 import { clearEditHistories, historyFlags, keepUnchangedHistories } from '../host/editHistory';
 import {
 	chromeLoadErrorMessage,
@@ -47,6 +47,7 @@ type ArtboardPanelHandlers = {
 	onCommentRequest: (value: unknown) => void;
 	onPageRequest: (value: unknown) => void;
 	onFrameRequest: (value: unknown) => void;
+	onAssetRequest: (value: unknown) => void;
 	// panel:reload, Reload from disk in the chrome: not a request, no answer.
 	onReload: () => void;
 	// panel:go-to, G in the chrome (13g2): runs Go to, no answer.
@@ -57,15 +58,12 @@ type ArtboardPanelHandlers = {
 
 let handlers: ArtboardPanelHandlers | undefined;
 let chromeCspNonce = '';
-// The panel's asset folder as a webview URI ending in '/' (assetUrls.ts); null with no folder.
-let assetsBase: string | null = null;
 
 const outbox = createPanelOutbox({
 	post: (message) => {
 		void currentPanel?.webview.postMessage(message);
 	},
 	readCspNonce: () => chromeCspNonce,
-	readAssetsBase: () => assetsBase,
 	readHistoryFlags: historyFlags,
 	keepUnchangedHistories,
 });
@@ -165,23 +163,12 @@ export const openArtboardPanel = ({
 	const showOptions = preserveFocus
 		? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
 		: vscode.ViewColumn.One;
-	// The one workspace path the webview may serve: the chrome fetches assets from it for the frames.
-	// ponytail: localResourceRoots is fixed at creation, so a folder change while the panel is open
-	// keeps the old root until it reopens (upgrade: reassign panel.webview.options on
-	// onDidChangeWorkspaceFolders); and the roots check is path-based, so a symlink inside assets/
-	// that points elsewhere is served.
-	const folder = firstWorkspaceFolder();
-	const assetsRoot =
-		folder === undefined ? undefined : vscode.Uri.joinPath(folder.uri, VIBEBOARD_DIR, ASSETS_DIR);
+	// Extension files only, never the workspace: the host reads .vibeboard/assets/ (panelAssets.ts),
+	// because this roots check is path-based and follows symlinks.
 	const panel = vscode.window.createWebviewPanel(ARTBOARD_VIEW_TYPE, 'Vibeboard', showOptions, {
 		enableScripts: true,
-		localResourceRoots: [
-			vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview'),
-			...(assetsRoot === undefined ? [] : [assetsRoot]),
-		],
+		localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist', 'webview')],
 	});
-	assetsBase =
-		assetsRoot === undefined ? null : `${panel.webview.asWebviewUri(assetsRoot).toString()}/`;
 	panel.iconPath = vscode.Uri.joinPath(context.extensionUri, 'media', 'logo.svg');
 	const chrome = buildArtboardChromeHtml({
 		webview: panel.webview,
@@ -225,6 +212,10 @@ export const openArtboardPanel = ({
 		}
 		if (frameRequestType(message) !== undefined) {
 			handlers?.onFrameRequest(message);
+			return;
+		}
+		if (isAssetReadAttempt(message)) {
+			handlers?.onAssetRequest(message);
 			return;
 		}
 		const parsed = parseChromeMessage(message);

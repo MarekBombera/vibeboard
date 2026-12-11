@@ -133,7 +133,10 @@
 	// Every host message but ui:status and page:saved (App holds them). Answers to another page's
 	// requests match no requestId here and are dropped.
 	export const handleHostMessage = (
-		message: Exclude<HostMessage, { type: 'ui:status' | 'page:saved' | 'panel:reveal-frame' }>,
+		message: Exclude<
+			HostMessage,
+			{ type: 'ui:status' | 'page:saved' | 'panel:reveal-frame' | 'asset:loaded' }
+		>,
 	): void => {
 		if (message.type === 'canvas:updated') {
 			applyCanvas(message);
@@ -502,7 +505,6 @@
 		headings={canvas.layout.headings}
 		activeId={canvas.artboardId}
 		nonce={canvas.nonce}
-		assetsBase={canvas.assetsBase}
 		{runtimeSource}
 		transform={canvas.transform}
 		zoom={canvas.committedView?.zoom ?? 1}

@@ -18,6 +18,7 @@ import {
 	frameRequestType,
 	isFrameActivateAttempt,
 	isFrameHeightsAttempt,
+	isAssetReadAttempt,
 	isFramePlaceAttempt,
 	pageRequestType,
 	parseChromeMessage,
@@ -179,6 +180,17 @@ test('panel:reload parses; any other key is refused', () => {
 	assert.deepEqual(parsed({ type: 'panel:reload' }), { type: 'panel:reload' });
 	assert.equal(parsed({ type: 'panel:reload', requestId: 'r-1' }), undefined);
 	assert.equal(parsed({ type: 'panel:reload', pageId: 'page-1' }), undefined);
+});
+
+test('asset:read parses; a long name, a bad requestId or an extra key is refused', () => {
+	const read = { type: 'asset:read', requestId: 'r-1', name: 'img/hero.png' };
+	assert.deepEqual(parsed(read), read);
+	assert.equal(parsed({ ...read, name: 'x'.repeat(1025) }), undefined);
+	assert.equal(parsed({ ...read, requestId: 'a b' }), undefined);
+	assert.equal(parsed({ ...read, pageId: 'page-1' }), undefined);
+	// Claimed malformed or not, so every attempt gets its asset:loaded.
+	assert.equal(isAssetReadAttempt({ type: 'asset:read' }), true);
+	assert.equal(isAssetReadAttempt({ type: 'frame:place' }), false);
 });
 
 const validReply = {

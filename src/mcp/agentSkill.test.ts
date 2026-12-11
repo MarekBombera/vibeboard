@@ -12,7 +12,9 @@ import {
 	FRAME_GAP,
 	ROW_GAP,
 	UNMEASURED_FRAME_HEIGHT,
+	ASSET_MIME_TYPES,
 	MAX_ASSET_MB,
+	MAX_FRAME_ASSETS,
 	MAX_FRAME_HEIGHT,
 	MAX_FRAME_WIDTH,
 	MAX_PATCH_EDITS,
@@ -79,7 +81,7 @@ const TRIGGER_WORDS = [
 ];
 
 // Panel-only codes: no MCP tool returns them.
-const HOST_ONLY_CODES = new Set(['FRAME_MOVED', 'PICK_OUTDATED', 'EDIT_REFUSED']);
+const HOST_ONLY_CODES = new Set(['FRAME_MOVED', 'PICK_OUTDATED', 'EDIT_REFUSED', 'ASSET_REFUSED']);
 
 // Result-only codes: carried in a success result (edit_artboard's resolveError), never thrown.
 const RESULT_ONLY_CODES = new Set(['NOTHING_CHANGED']);
@@ -175,6 +177,13 @@ test('the skill states the current frame limits', () => {
 	assert.ok(skill.includes(`${UNMEASURED_FRAME_HEIGHT} px`));
 	assert.ok(skill.includes(`up to ${MAX_FRAME_HEIGHT} px`));
 	assert.ok(skill.includes(`loads up to ${MAX_ASSET_MB} MB`));
+	assert.ok(skill.includes(`at most ${MAX_FRAME_ASSETS} different asset files`));
+	// readAsset refuses a symlink and any type outside ASSET_MIME_TYPES: the skill names both.
+	assert.ok(skill.includes('never a symlink'));
+	assert.ok(
+		skill.includes(`these types load: ${Object.keys(ASSET_MIME_TYPES).join(', ')}.`),
+		'the skill lists every ASSET_MIME_TYPES key, in order',
+	);
 	assert.ok(
 		skill.includes(`under ${MAX_POSTED_ARTBOARD_HTML_CHARS.toLocaleString('en-US')} characters`),
 	);

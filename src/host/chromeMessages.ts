@@ -44,6 +44,9 @@ export const isArtboardEditAttempt = (value: unknown): boolean =>
 export const isArtboardHistoryAttempt = (value: unknown): boolean =>
 	claimsType(value, 'artboard:history');
 
+// Valid or not: every claimed attempt gets one asset:loaded.
+export const isAssetReadAttempt = (value: unknown): boolean => claimsType(value, 'asset:read');
+
 // Read before any parse, so a request that fails it can still be answered. Undefined: nothing to
 // answer to.
 export const claimedRequestId = (value: unknown): string | undefined => {

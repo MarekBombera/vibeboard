@@ -42,6 +42,7 @@ import { migrateLegacyDesignFolders } from './host/hostFs';
 import { clearEditHistories } from './host/editHistory';
 import { answerCommentRequest } from './host/panelComments';
 import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
+import { answerAssetRequest } from './host/panelAssets';
 import { answerFrameRequest } from './host/panelFrames';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
@@ -182,6 +183,9 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		},
 		onFrameRequest: (value) => {
 			void answerFrameRequest({ value, ports });
+		},
+		onAssetRequest: (value) => {
+			void answerAssetRequest({ value, ports });
 		},
 		onReload: () => {
 			void reloadFromDisk({ context, ports });

@@ -79,7 +79,7 @@
 		stage = { ...stage, canvas: undefined, comments: undefined };
 	};
 
-	const handleHostMessage = (message: HostMessage): void => {
+	const handleHostMessage = (message: Exclude<HostMessage, { type: 'asset:loaded' }>): void => {
 		if (message.type === 'ui:status') {
 			mcpUnavailable = !message.mcpAvailable;
 			handoffStale = message.handoffStale;

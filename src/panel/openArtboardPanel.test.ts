@@ -111,6 +111,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onCommentRequest: handler('onCommentRequest'),
 		onPageRequest: handler('onPageRequest'),
 		onFrameRequest: handler('onFrameRequest'),
+		onAssetRequest: handler('onAssetRequest'),
 		onReload: () => {
 			calls.push(['onReload', { type: 'panel:reload' }]);
 		},
@@ -137,6 +138,8 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		['onCommentRequest', { type: 'comment:reply' }],
 		['onPageRequest', { type: 'page:open' }],
 		['onFrameRequest', { type: 'frame:restore' }],
+		// Claimed before the parse: a malformed asset:read still gets its asset:loaded.
+		['onAssetRequest', { type: 'asset:read' }],
 		['onReload', { type: 'panel:reload' }],
 		['onGoTo', { type: 'panel:go-to' }],
 		['onStartAction', { type: 'start:action', action: 'tour' }],
@@ -222,36 +225,19 @@ test('a posted snapshot retitles the panel tab', () => {
 	assert.equal(titleFor('page-2'), 'Vibeboard');
 });
 
-// Images and videos: the webview may serve the first folder's .vibeboard/assets/, and every
-// canvas:updated names it; with no folder, only the chrome's own files and a null base.
-test('the panel serves .vibeboard/assets/ only with a folder open, and posts its base', () => {
-	const context = { extensionUri: { path: '/ext' } } as unknown as vscode.ExtensionContext;
-	const open = (): { localResourceRoots: { path: string }[]; base: unknown } => {
-		panelMock.dispose?.();
-		panelMock.panelOptions = [];
-		openArtboardPanel({ context });
-		panelMock.receive?.({ type: 'artboard:ready' });
-		panelMock.posted = [];
-		createPanelPorts(fake<vscode.OutputChannel>({})).postSnapshot(emptyArtboardSnapshot());
-		const updated = panelMock.posted.find(
-			(message) => (message as { type: string }).type === 'canvas:updated',
-		) as { assetsBase: unknown } | undefined;
-		return {
-			...(panelMock.panelOptions[0] as { localResourceRoots: { path: string }[] }),
-			base: updated?.assetsBase,
-		};
-	};
-	const withFolder = open();
+// The webview serves extension files only, never the workspace, even with a folder open: its roots
+// check follows symlinks, so the host reads .vibeboard/assets/ (panelAssets.ts).
+test('the panel serves only dist/webview, with a folder open', () => {
+	panelMock.dispose?.();
+	panelMock.panelOptions = [];
+	openArtboardPanel({
+		context: { extensionUri: { path: '/ext' } } as unknown as vscode.ExtensionContext,
+	});
+	assert.equal(panelMock.root, '/a');
 	assert.deepEqual(
-		withFolder.localResourceRoots.map(({ path }) => path),
-		['/ext/dist/webview', '/a/.vibeboard/assets'],
-	);
-	assert.equal(withFolder.base, 'webview:/a/.vibeboard/assets/');
-	panelMock.root = undefined;
-	const noFolder = open();
-	assert.deepEqual(
-		noFolder.localResourceRoots.map(({ path }) => path),
+		(
+			panelMock.panelOptions[0] as { localResourceRoots: { path: string }[] }
+		).localResourceRoots.map(({ path }) => path),
 		['/ext/dist/webview'],
 	);
-	assert.equal(noFolder.base, null);
 });

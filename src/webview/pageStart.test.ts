@@ -11,7 +11,6 @@ const canvasOf = (pageId: string): CanvasUpdatedMessage => ({
 	activeArtboardId: 'hero',
 	generation: 1,
 	cspNonce: 'nonce',
-	assetsBase: null,
 	frames: [],
 	pages: [],
 });

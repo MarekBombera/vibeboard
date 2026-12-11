@@ -22,7 +22,6 @@ const validUpdate = {
 	activeArtboardId: 'a',
 	generation: 3,
 	cspNonce: 'n',
-	assetsBase: 'https://file%2B.vscode-resource.vscode-cdn.net/w/.vibeboard/assets/',
 	frames: [validFrame],
 	pages: [{ id: 'page-1', title: 'Page 1', updatedAt: '2026-11-21T10:00:00.000Z' }],
 };
@@ -34,16 +33,6 @@ test('a valid canvas:updated parses with its frames', () => {
 		...validUpdate,
 		frames: [withOptional],
 	});
-});
-
-test('canvas:updated takes a string or null assetsBase, and needs the key', () => {
-	assert.deepEqual(parseHostMessage({ ...validUpdate, assetsBase: null }), {
-		...validUpdate,
-		assetsBase: null,
-	});
-	const { assetsBase: _omitted, ...missing } = validUpdate;
-	assert.equal(parseHostMessage(missing), undefined);
-	assert.equal(parseHostMessage({ ...validUpdate, assetsBase: 1 }), undefined);
 });
 
 test('canvas:updated takes reload: true only', () => {
@@ -329,6 +318,22 @@ test('comment:saved needs a string requestId', () => {
 	});
 	assert.equal(parseHostMessage({ type: 'comment:saved' }), undefined);
 	assert.equal(parseHostMessage({ type: 'comment:saved', requestId: 7 }), undefined);
+});
+
+test('asset:loaded takes a data: URL or null, nothing else', () => {
+	for (const dataUrl of ['data:image/png;base64,cG5n', null]) {
+		const answer = { type: 'asset:loaded', requestId: 'r1', dataUrl };
+		assert.deepEqual(parseHostMessage(answer), answer);
+	}
+	assert.equal(
+		parseHostMessage({ type: 'asset:loaded', requestId: 'r1', dataUrl: 'https://x/a.png' }),
+		undefined,
+	);
+	assert.equal(parseHostMessage({ type: 'asset:loaded', requestId: 'r1' }), undefined);
+	assert.equal(
+		parseHostMessage({ type: 'asset:loaded', requestId: 'r1', dataUrl: null, extra: 1 }),
+		undefined,
+	);
 });
 
 test('page:saved needs a string requestId', () => {
