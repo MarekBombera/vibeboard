@@ -13,10 +13,14 @@ const READ_TIMEOUT_MS = 30_000;
 
 // ponytail: one read at a time, so the host holds one asset's copies at a time (file, base64 and
 // data URL: about 250 MB at the 64 MB cap, plus the IPC copy); a page with many large assets loads
-// them in turn. A read the chrome already gave up on (its own 30 s, queue wait included) still runs,
-// and a timed-out read keeps running in the background. Upgrade path: a small pool and a
-// superseded-request drop.
+// them in turn. A read the chrome already gave up on (its own 30 s, queue wait included) still runs;
+// a timed-out read is aborted, but only between steps (an fs call in flight finishes). Upgrade
+// path: a small pool and a superseded-request drop.
 let readQueue: Promise<void> = Promise.resolve();
+
+// Names whose refusal is already in the Output channel; cleared when full, so it stays small.
+const loggedRefusals = new Set<string>();
+const MAX_LOGGED_REFUSALS = 1024;
 
 const readWithTimeout = async ({
 	workspaceRoot,
@@ -26,8 +30,10 @@ const readWithTimeout = async ({
 	name: string;
 }): ReturnType<typeof readAsset> => {
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	const abandon = new AbortController();
 	const timeout = new Promise<Awaited<ReturnType<typeof readAsset>>>((resolve) => {
 		timer = setTimeout(() => {
+			abandon.abort();
 			resolve({
 				refused: new AssetRefusedError(
 					`Asset ${quoteAssetName(name)} refused: not read within ${READ_TIMEOUT_MS / 1000} s.`,
@@ -36,7 +42,10 @@ const readWithTimeout = async ({
 		}, READ_TIMEOUT_MS);
 	});
 	try {
-		return await Promise.race([readAsset({ workspaceRoot, name }), timeout]);
+		return await Promise.race([
+			readAsset({ workspaceRoot, name, signal: abandon.signal }),
+			timeout,
+		]);
 	} finally {
 		clearTimeout(timer);
 	}
@@ -44,8 +53,9 @@ const readWithTimeout = async ({
 
 // Answered exactly once by asset:loaded, a null dataUrl on any failure (never a ui:error banner),
 // unless it has no usable requestId.
-// ponytail: a refused asset is not cached by the chrome, so each restamp asks and logs again; a
-// hostile design can repeat lines in the Output channel. Upgrade path: dedupe the log per name.
+// ponytail: a refused asset is not cached by the chrome (a file added later should load), so each
+// restamp asks and reads again; its refusal is logged once per name per extension host. Upgrade
+// path: cache refusals until Reload from disk.
 export const answerAssetRequest = async ({
 	value,
 	ports,
@@ -63,6 +73,7 @@ export const answerAssetRequest = async ({
 		ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl: null });
 	};
 	let result: Awaited<ReturnType<typeof readAsset>>;
+	let name = '';
 	try {
 		const checked = checkedPanelMessage({
 			value,
@@ -74,8 +85,9 @@ export const answerAssetRequest = async ({
 		if (checked === undefined) {
 			return;
 		}
+		({ name } = checked.message);
 		const read = readQueue.then(async () =>
-			readWithTimeout({ workspaceRoot: checked.workspaceRoot, name: checked.message.name }),
+			readWithTimeout({ workspaceRoot: checked.workspaceRoot, name }),
 		);
 		// Settles to undefined either way, so the queue never holds the last data URL.
 		readQueue = read.then(
@@ -88,6 +100,14 @@ export const answerAssetRequest = async ({
 		return;
 	}
 	if ('refused' in result) {
+		if (loggedRefusals.has(name)) {
+			ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl: null });
+			return;
+		}
+		if (loggedRefusals.size >= MAX_LOGGED_REFUSALS) {
+			loggedRefusals.clear();
+		}
+		loggedRefusals.add(name);
 		refuse('', result.refused);
 		return;
 	}

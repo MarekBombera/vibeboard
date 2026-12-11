@@ -108,9 +108,12 @@ const readCapped = async (filePath: string, assetsPath: string): Promise<Buffer>
 export const readAsset = async ({
 	workspaceRoot,
 	name,
+	signal,
 }: {
 	workspaceRoot: string;
 	name: string;
+	// Aborted when the caller gave up: the read stops before its next costly step.
+	signal?: AbortSignal;
 }): Promise<{ dataUrl: string } | { refused: AssetRefusedError }> => {
 	try {
 		const segments = nameSegments(name) ?? refuse('not a plain path under assets/');
@@ -132,10 +135,12 @@ export const readAsset = async ({
 		if (fileStats?.isFile() !== true) {
 			refuse('missing, a symlink or not a regular file');
 		}
+		signal?.throwIfAborted();
 		const bytes = await readCapped(
 			filePath,
 			workspaceJoin(workspaceRoot, [VIBEBOARD_DIR, ASSETS_DIR]),
 		);
+		signal?.throwIfAborted();
 		return { dataUrl: `data:${mimeType};base64,${bytes.toString('base64')}` };
 	} catch (error: unknown) {
 		const reason = error instanceof AssetRefusedError ? error.message : 'it could not be read';

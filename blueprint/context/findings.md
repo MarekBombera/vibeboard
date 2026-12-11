@@ -551,13 +551,13 @@
 **Suggested fix:** Run one F5 check with a 64 MB asset; lower the cap if it fails (see F-502).
 **Resolution:**
 
-### F-533 [P3] open - Abandoned reads and repeated refusal logs per restamp
+### F-533 [P3] closed - Abandoned reads and repeated refusal logs per restamp
 
 **File:** src/host/panelAssets.ts:11
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `779a2fe`, Sonnet 5.5 high)
 **Why it matters:** A read the host gave up on (30 s) keeps running and posts an unmatched `asset:loaded`. Refused and timed-out loads are not cached, so each restamp asks again: one 64 MB blob under 256 names in a hostile repo costs CPU, disk and IPC per restamp, and each refusal logs again. Bounded per stamp by `MAX_FRAME_ASSETS`; both ceilings are named in `ponytail:` comments.
 **Suggested fix:** Keep as documented, or abort an abandoned read and dedupe the log per name. Bombic's call.
-**Resolution:**
+**Resolution:** 2026-12-11 /fix (Bombic: no audit): a timed-out read is aborted (`readAsset` `signal`, checked before the read and before the base64 encode), and a refused name is logged once per extension host (`loggedRefusals`, cleared at 1024). Tests and probes for both. P3, no re-review.
 
 ### F-534 [P3] open - The refusal paths can still reject or post twice when a post throws
 

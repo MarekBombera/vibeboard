@@ -191,3 +191,13 @@ test('refuses a file that shrinks or grows while it is read', async () => {
 	await assertRefused('a.png');
 	assert.ok('dataUrl' in (await read('a.png')));
 });
+
+test('a read whose caller gave up is refused, not encoded', async () => {
+	await writeFile(join(assetsDir, 'a.png'), 'a');
+	const result = await readAsset({
+		workspaceRoot: root,
+		name: 'a.png',
+		signal: AbortSignal.abort(),
+	});
+	assert.ok('refused' in result);
+});

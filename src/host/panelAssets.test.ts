@@ -101,6 +101,8 @@ test('a read that never ends answers null after 30 s, and the queue moves on', a
 			ports.log.mock.calls.map(([scope]) => scope),
 			['panel.asset'],
 		);
+		// The abandoned read is told to stop.
+		assert.equal(vi.mocked(readAsset).mock.calls[0]?.[0].signal?.aborted, true);
 	} finally {
 		vi.useRealTimers();
 	}
@@ -137,5 +139,16 @@ test('a post that throws is not answered a second time', async () => {
 	});
 	await answerAssetRequest({ value: request(), ports });
 	assert.equal(ports.postAnswer.mock.calls.length, 1);
+	assert.equal(ports.log.mock.calls.length, 1);
+});
+
+test('a refused name is logged once, and answered every time', async () => {
+	const ports = makePorts(root);
+	await answerAssetRequest({ value: request('logged-once.png'), ports });
+	await answerAssetRequest({ value: request('logged-once.png'), ports });
+	assert.deepEqual(answers(ports), [
+		{ type: 'asset:loaded', requestId: 'r-1', dataUrl: null },
+		{ type: 'asset:loaded', requestId: 'r-1', dataUrl: null },
+	]);
 	assert.equal(ports.log.mock.calls.length, 1);
 });
