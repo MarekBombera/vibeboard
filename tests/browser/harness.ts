@@ -56,14 +56,52 @@ const HARNESS_ORIGIN = 'https://cd-harness.test';
 
 const HARNESS_NONCE = 'harness-nonce';
 
-// The policy buildArtboardChromeHtml sets (artboardChromeHtml.test.ts pins the original).
+// The policy buildArtboardChromeHtml sets (artboardChromeHtml.test.ts pins the original), with
+// the harness origin as cspSource.
 const CHROME_CSP = [
 	"default-src 'none'",
 	`style-src 'nonce-${HARNESS_NONCE}' ${HARNESS_ORIGIN}`,
 	"style-src-attr 'unsafe-inline'",
 	`script-src 'nonce-${HARNESS_NONCE}' ${HARNESS_ORIGIN}`,
 	'frame-src blob:',
+	`connect-src ${HARNESS_ORIGIN}`,
+	'img-src data: blob:',
+	'media-src data: blob:',
 ].join('; ');
+
+// canvasUpdated's assetsBase: the harness route serves what serveAsset put here, per page.
+const ASSETS_PATH = '/ws/.vibeboard/assets/';
+
+type ServedAssets = {
+	files: Map<string, { contentType: string; body: string }>;
+	requests: string[];
+};
+
+const servedAssets = new WeakMap<Page, ServedAssets>();
+
+const assetsOf = (page: Page): ServedAssets => {
+	const assets = servedAssets.get(page) ?? { files: new Map(), requests: [] };
+	servedAssets.set(page, assets);
+	return assets;
+};
+
+// One file under .vibeboard/assets/, served to the chrome's fetch; generated in the test.
+export const serveAsset = ({
+	page,
+	name,
+	contentType,
+	body,
+}: {
+	page: Page;
+	name: string;
+	contentType: string;
+	body: string;
+}): void => {
+	assetsOf(page).files.set(name, { contentType, body });
+};
+
+// Every asset file name requested, in order.
+export const assetRequests = (page: Page): string[] => [...assetsOf(page).requests];
 
 const WEBVIEW_DIST = join(__dirname, '..', '..', 'dist', 'webview');
 
@@ -187,6 +225,16 @@ export const openHarness = async (
 		if (url.origin !== HARNESS_ORIGIN) {
 			aborted += 1;
 			await route.abort();
+			return;
+		}
+		if (url.pathname.startsWith(ASSETS_PATH)) {
+			const name = url.pathname.slice(ASSETS_PATH.length);
+			const assets = assetsOf(page);
+			assets.requests.push(name);
+			const file = assets.files.get(name);
+			await route.fulfill(
+				file === undefined ? { status: 404 } : { contentType: file.contentType, body: file.body },
+			);
 			return;
 		}
 		if (url.pathname === '/') {
@@ -340,6 +388,7 @@ export const canvasUpdated = (frames: PostedCanvasFrame[]): CanvasUpdatedMessage
 	activeArtboardId: frames[0]?.id ?? '',
 	generation: 1,
 	cspNonce: HARNESS_NONCE,
+	assetsBase: `${HARNESS_ORIGIN}${ASSETS_PATH}`,
 	frames,
 	pages: [{ id: 'page-1', title: 'Page 1', updatedAt: null }],
 });

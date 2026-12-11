@@ -2,6 +2,12 @@ export const VIBEBOARD_DIR = '.vibeboard' as const;
 
 export const ARTBOARDS_DIR = 'artboards' as const;
 
+// Shared images and videos; agents and users write it, only the chrome reads it (through the webview).
+export const ASSETS_DIR = 'assets' as const;
+
+// A bigger asset does not load in a frame: each frame that uses one holds it as base64 text.
+export const MAX_ASSET_MB = 64;
+
 const MANIFEST_FILE = 'manifest.json' as const;
 
 export const SCHEMA_VERSION = 1 as const;

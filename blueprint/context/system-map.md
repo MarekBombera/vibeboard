@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-11, images and videos in frames: the panel's `localResourceRoots` add the first folder's `.vibeboard/assets/` (none without a folder); `canvas:updated` carries `assetsBase` (that folder's webview URI ending in `/`, or `null`); the chrome fetches each static `assets/` reference once per panel (`assetUrls.ts`: `cache: 'no-store'`, 30 s timeout, at most `MAX_ASSET_MB`; Reload from disk clears the cache) and `stampArtboardHtml` (now async) rewrites it in the frame copy to a `data:` URL (a chrome-made `blob:` does not load in the opaque-origin frame). Chrome CSP adds `connect-src cspSource; img-src data: blob:; media-src data: blob:`; `FRAME_CSP` adds `img-src data: blob:; media-src data: blob:`, so the frame still requests nothing. Disk, export and every chrome → host message keep the written `assets/…` text.
+
 **Last verified against code:** 2026-12-10, themed colour picker: chrome only. The inspector's colour fields open `ColorPicker` (a `popover`, drawn in the panel theme) instead of the native input; it previews through the shipped `cd:edit-apply` path (at most one per animation frame while dragging) and saves once per open through the shipped `artboard:edit` (Edit fields + save (9e) updated: the picker closing commits). Recent colours live in webview state (`recentColors`). No message, MCP, disk, lock or CSP change.
 
 **Last verified against code:** 2026-12-10, 14e slimmer surface: MCP `list_artboards` returns one `frames` list plus `openPageId` and `pages` (`list_pages` removed; disk `listPages` stays for host and sidebar); `export_artboard` returns the last export (`reused: true`, nothing written) while its leaf holds byte for byte what `buildLeafFiles` would write now, else writes as before (`handoff_status` removed); `viewport` leaves tool args and results (disk meta keeps it). No message, panel, CSP, lock or disk-schema change.
@@ -74,7 +76,7 @@ flowchart LR
   end
   subgraph Webview["Webview (chrome CSP, nonce)"]
     Chrome["Svelte chrome<br/>hostBridge.svelte.ts"]
-    Frames["one sandboxed blob iframe per artboard<br/>head: charset, FRAME_CSP, runtime (frame/runtime.ts)<br/>body: disk HTML + data-cd-src numbers (9a)"]
+    Frames["one sandboxed blob iframe per artboard<br/>head: charset, FRAME_CSP, runtime (frame/runtime.ts)<br/>body: disk HTML + data-cd-src numbers (9a), assets/ refs as data: copies"]
   end
   Disk[(".vibeboard/<br/>project.json (openPageId, pages), artboards (tombstone file), README.md (13a, never overwritten),<br/>pages/id/: manifest.json (activeArtboardId, activeSetBy 13f2, lastExport), canvas.json, comments.json, frame-heights.json (13f1 hint),<br/>artboards/id.html + meta<br/>root: .ensure-panel, .lock, handoff/, tokens.json, assets/")]
   Home[("~/.cursor/skills/vibeboard/SKILL.md")]
@@ -122,17 +124,21 @@ flowchart LR
   ServerCopy -->|"node dist/mcp.cjs, started by a connected agent CLI from its entry"| Tools
   Chrome -->|"getState on load (parseSavedCommentUi), setState: each save keeps the other keys"| State
   Chrome -->|blob URL: stamped HTML + runtime| Frames
+  Disk -->|"assets/ files, read only: the chrome's fetch through the webview (localResourceRoots .vibeboard/assets), once per panel; Reload from disk refetches"| Chrome
   Frames -->|cd:frame-height, cd:frame-wheel, cd:pan,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:drop-indicator, cd:drop, cd:anchor-rects| Chrome
   Chrome -->|"postToFrame: cd:mode (interact, comment, edit),<br/>cd:pick-parent, cd:pick-child, cd:pick-first,<br/>cd:anchors, cd:pick-refresh, cd:edit-apply (Edit mode, 9e),<br/>cd:pick-source (re-pick after an undone delete, 13m),<br/>cd:pan-release, cd:zoom, cd:drop-release (13n2)"| Frames
 ```
 
 Each blob frame's head starts with the artboard's `<meta charset>`, then `FRAME_CSP` (inline
-script and style only, no sources), then the runtime: a nonce'd `<script src>`, even one injected
+script and style; images and media only from `data:` and `blob:`, no origin, so the frame requests
+nothing), then the runtime: a nonce'd `<script src>`, even one injected
 at runtime or by a script placed before `<meta charset>`, never loads. Style attributes render: the
 chrome CSP allows them (`style-src-attr 'unsafe-inline'`, 9a); inline `on*` handlers stay blocked, and a
-`url(…)` inside a style is still a blocked subresource. Chrome → frame messages (8d1) go only through `postToFrame`, to registered iframes; the frame
+`url(…)` inside a style attribute loads nothing (a remote one is blocked; an `assets/` one is never
+rewritten, because Edit saves that attribute's text). Static `assets/` references (`src`, `srcset`,
+`poster`, `url()` in `<style>`) arrive as `data:` copies the chrome fetched (`assetUrls.ts`). Chrome → frame messages (8d1) go only through `postToFrame`, to registered iframes; the frame
 runtime accepts them only from the parent it captured at load; its one write to the design DOM is
-`cd:edit-apply`'s Edit-mode preview (9e). Chrome never touches disk or MCP. The MCP
+`cd:edit-apply`'s Edit-mode preview (9e). Chrome never writes disk or calls MCP; its one disk read is the `assets/` fetch through the webview. The MCP
 process never touches the panel; it reaches the user only through disk and the watcher.
 
 Sidebar (12b, 12f; `sidebarHome.ts`, `sidebarHomeView.ts`, `sidebarPages.ts`, `sidebarView.ts`,
@@ -395,7 +401,7 @@ sequenceDiagram
   H->>D: delete .ensure-panel
   C->>H: artboard:ready (after the message listener exists)
   H->>H: panelFrames (9a): cap on disk HTML, tag changed frames with data-cd-src (memo)
-  H->>C: canvas:updated {pageId, activeArtboardId, generation, cspNonce, frames[{id, label, x, y, width, group?, generation, hash, html, errorMessage?, canUndo, canRedo}], pages[{id, title, updatedAt}]}
+  H->>C: canvas:updated {pageId, activeArtboardId, generation, cspNonce, assetsBase, frames[{id, label, x, y, width, group?, generation, hash, html, errorMessage?, canUndo, canRedo}], pages[{id, title, updatedAt}]}
   opt snapshot has an error
     H->>C: artboard:error {message}
   end
@@ -1476,7 +1482,7 @@ settles the gesture to disk (the Agent wins).
 | chrome → host | `panel:reload` | none (13h; the popover's Reload from disk; not a request: no `requestId`, no `pageId`, no answer; handled whatever the trust state; runs `reloadFromDisk`, the same as the **Vibeboard: Reload from Disk** command) |
 | chrome → host | `panel:go-to` | none (13g2; `G` in the chrome, or Cmd/Ctrl+Shift+O / `G` forwarded from an Edit or Comment frame; not page-bound, no answer; runs `runGoTo`, which owns the folder and trust checks) |
 | chrome → host | `start:action` | `{action: 'connect' \| 'copy-prompt' \| 'tour'}` (13p; fire-and-forget, runs one command) |
-| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, frames[], pages[], reload?}` (`reload` 13h: `true` only on the post of a refresh started with `reload` (Reload from Disk, `panel:reload`, a `PICK_OUTDATED` answer) or of the refresh that superseded it; the chrome then reloads every iframe frame, even an unchanged one, past `isStalePreWrite`, and clears each record's `replacedHashes`; any other value is rejected; `pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed; 11g2: one bad frame or page entry rejects the whole message; frame `x` / `y` any finite number, `width` `MIN_FRAME_WIDTH`..`MAX_FRAME_WIDTH`, `generation` an integer ≥ 0) |
+| host → chrome | `canvas:updated` | `{pageId, activeArtboardId, generation, cspNonce, assetsBase, frames[], pages[], reload?}` (`assetsBase`: the webview URI of `.vibeboard/assets/` ending in `/`, or `null` with no folder; constant for a panel's life) (`reload` 13h: `true` only on the post of a refresh started with `reload` (Reload from Disk, `panel:reload`, a `PICK_OUTDATED` answer) or of the refresh that superseded it; the chrome then reloads every iframe frame, even an unchanged one, past `isStalePreWrite`, and clears each record's `replacedHashes`; any other value is rejected; `pageId` 10b: the page the snapshot was read from, `''` when no page resolved, else a valid page id; each frame's `html` is the disk HTML with host-added `data-cd-src="N"` numbers, 9a; each frame's `hash` is `hashHtml` of the disk HTML, `''` when unreadable, 9c; each frame's `canUndo` / `canRedo` is read from the undo history when the outbox sends, 9f; `pages` 10d: required, `[{id, title, updatedAt}]` in `project.json` order, `updatedAt` ISO 8601 or `null` when unreadable, `[]` when no page resolved or the list read failed; 11g2: one bad frame or page entry rejects the whole message; frame `x` / `y` any finite number, `width` `MIN_FRAME_WIDTH`..`MAX_FRAME_WIDTH`, `generation` an integer ≥ 0) |
 | host → chrome | `artboard:error` | `{message}` (safe copy; a missing or non-string `message` is rejected, 11g2) |
 | host → chrome | `ui:status` | `{mcpAvailable, handoffStale, agentStatus}` (`agentStatus`, 13p: `{editor, connected}` or `null`, from the sidebar's status store through `panelAgentStatus`; `null` before the MCP report and outside a trusted folder; kept across panel close like `mcpAvailable`) |
 | host → chrome | `comments:updated` | `{pageId, comments[], error?}` (`pageId` 10b: as on `canvas:updated`, `''` always with no comments; each comment has `stale` and `targetMissing`, `true`, `false` or `null` = unchecked, both required; 11g2: each comment is checked field by field with the `comments.json` rules (`commentFields.ts`), and one bad entry rejects the whole message) |

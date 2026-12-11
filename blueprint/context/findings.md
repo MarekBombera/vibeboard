@@ -535,3 +535,11 @@
 **Why it matters:** The F-487 repair clears `changed` before the pick-change `hide()`, assuming `#settleDrafts` committed the old element's draft. `draftFate` returns `keep` for an undefined pick or another element's repost; then the picker closes without a commit and the draft waits for the next blur, pick or input. No reachable trigger found (Escape and focus-out commit first; a reload drops the draft).
 **Suggested fix:** If a trigger is found: in the effect, call `oncommit()` when `changed` instead of clearing it (`handleFieldCommit` is a no-op without a draft).
 **Resolution:**
+
+### F-500 [P3] unverified - The old document stays live through the asset fetch
+
+**File:** src/webview/Frame.svelte:86
+**Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** `iframe.src` used to change synchronously; now the previous document keeps posting (`cd:frame-height`, picks) until the new stamp resolves, and the chrome reads them as the new version's. Only matters on a cache miss; no wrong save shown yet.
+**Suggested fix:** Note it in the effect comment, or set `about:blank` before the await on a re-run.
+**Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path.

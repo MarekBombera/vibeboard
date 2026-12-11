@@ -25,6 +25,7 @@
 		headings: GroupHeadingBox[];
 		activeId: string;
 		nonce: string;
+		assetsBase: string | null;
 		runtimeSource: string;
 		transform: string | undefined;
 		zoom: number;
@@ -81,6 +82,7 @@
 		headings,
 		activeId,
 		nonce,
+		assetsBase,
 		runtimeSource,
 		transform,
 		zoom,
@@ -389,6 +391,7 @@
 				documentVersion={frame.documentVersion}
 				revealed={frame.kind !== 'iframe' || frame.heightReported}
 				{nonce}
+				{assetsBase}
 				{runtimeSource}
 				{mode}
 				lifted={gestures.captured?.id === frame.id}

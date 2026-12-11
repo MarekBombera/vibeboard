@@ -49,7 +49,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Quick start
 
-1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.0.vsix`.
+1. **Install.** Vibeboard is not on the Marketplace yet. Run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** in Cursor or VS Code and pick `vibeboard-0.5.3.vsix`.
 2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
    - Cursor: allowlist `vibeboard` in Settings → MCP.
@@ -82,7 +82,7 @@ The sidebar is a launcher only: the canvas, the frames and the Pages menu stay i
 
 - **Disk is the source of truth.** Everything lives in `.vibeboard/` in your workspace, with a short `README.md` that tells agents to use the Vibeboard tools (written once; delete it and it comes back). Add the folder to `.gitignore` unless you want designs in git.
 - **The agent is the brain.** The panel has no chat, and the extension never calls a model.
-- **Frames are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from outside.
+- **Frames are sandboxed.** Each frame runs in an `allow-scripts` iframe under a strict CSP: inline CSS and JS only, nothing loaded from the network. Images and videos come from `.vibeboard/assets/` (`src="assets/photo.png"`) or `data:` URLs.
 - **Agent work never steals focus.** Vibeboard never moves your view and never brings an open panel forward on its own; with no panel open, an Agent's first frame opens one beside your editor without taking focus. You find the new work in one step:
   - **Chip.** While Agent frames on this page are off screen, a chip at the bottom of the stage says what changed ("Agent added Pricing v4"). **Show** centres the newest one and flashes it; the close button hides the chip until the next change.
   - **Title dots.** A frame the Agent added or changed has a dot on its label until you have seen it (on screen while the panel has focus).
@@ -406,7 +406,7 @@ Facts, not a roadmap. The ones you are most likely to meet:
 - **Install from `.vsix`.** Vibeboard is not on the Marketplace yet.
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
-- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`; a reference set from script or in a `style="..."` attribute does not load.
 - **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 

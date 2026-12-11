@@ -19,9 +19,9 @@ import type { CanvasViewFrame } from '../disk/canvasView';
 import { type CanvasSnapshot, postedFrameFromSnapshot } from './canvasSnapshot';
 import type * as editHistory from './editHistory';
 
-// The nonce and the history flags are added at send time.
+// The nonce, the assets base and the history flags are added at send time.
 type CanvasHostView = {
-	updated: Omit<CanvasUpdatedMessage, 'type' | 'cspNonce' | 'frames' | 'reload'> & {
+	updated: Omit<CanvasUpdatedMessage, 'type' | 'cspNonce' | 'assetsBase' | 'frames' | 'reload'> & {
 		frames: CanvasViewFrame[];
 	};
 	errorMessage?: string;
@@ -62,11 +62,14 @@ type PanelOutbox = {
 export const createPanelOutbox = ({
 	post,
 	readCspNonce,
+	readAssetsBase,
 	readHistoryFlags,
 	keepUnchangedHistories,
 }: {
 	post: (message: HostMessage) => void;
 	readCspNonce: () => string;
+	// The webview URI of .vibeboard/assets/ with a trailing slash; null with no folder open.
+	readAssetsBase: () => string | null;
 	// Injected so the outbox stays testable without editHistory's module store.
 	readHistoryFlags: typeof editHistory.historyFlags;
 	keepUnchangedHistories: typeof editHistory.keepUnchangedHistories;
@@ -98,6 +101,7 @@ export const createPanelOutbox = ({
 				...readHistoryFlags({ pageId: updated.pageId, frameId: frame.id }),
 			})),
 			cspNonce: readCspNonce(),
+			assetsBase: readAssetsBase(),
 		});
 		if (pendingView.errorMessage !== undefined) {
 			post({ type: 'artboard:error', message: pendingView.errorMessage });

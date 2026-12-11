@@ -1,3 +1,4 @@
+import { clearAssets } from './assetUrls';
 import {
 	adoptEditAnswer,
 	applyFrameHeight,
@@ -83,6 +84,8 @@ export class CanvasState {
 	artboardId = $state('');
 	generation = $state('');
 	nonce = $state('');
+	// The webview URI of .vibeboard/assets/; null until the first canvas:updated or with no folder.
+	assetsBase: string | null = $state(null);
 	errorMessage: string | undefined = $state();
 	committedView: StageView | undefined = $state.raw();
 	gesture: FrameGesture | undefined = $state.raw();
@@ -255,6 +258,11 @@ export class CanvasState {
 	applyCanvasUpdated = (message: CanvasUpdatedMessage): void => {
 		this.artboardId = message.activeArtboardId;
 		this.nonce = message.cspNonce;
+		this.assetsBase = message.assetsBase;
+		// Reload from disk shows a replaced asset: drop every cached copy before the frames re-stamp.
+		if (message.reload === true) {
+			clearAssets();
+		}
 		this.frames = mergeCanvasFrames({
 			records: this.frames,
 			frames: message.frames,

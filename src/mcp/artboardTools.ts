@@ -65,7 +65,7 @@ const LAYOUT_RULES = `It places the frame and never moves another: never send x 
 // Mirrors skills/vibeboard/SKILL.md § Writing artboard HTML; both change with the frame CSPs
 // (artboardChromeHtml.ts, FRAME_CSP).
 const ARTBOARD_HTML_RULES =
-	'Sandboxed: CSS in <style>, JS in <script> (addEventListener); no on* handlers, nothing loaded from outside (images, fonts, stylesheets, scripts), no vh units. style="" works: keep any already in the file (the user\'s edits); use classes for your own CSS.';
+	'Sandboxed: CSS in <style>, JS in <script> (addEventListener); no on* handlers, nothing from the network (scripts, images, fonts, stylesheets), no vh units. Local images and videos: copy the file into .vibeboard/assets/ first, then src="assets/<file>" (static markup only; not from script or style=""). style="" works: keep any already in the file (the user\'s edits); use classes for your own CSS.';
 
 const stringArg = (field: string, description: string): z.ZodMiniString<string> =>
 	z

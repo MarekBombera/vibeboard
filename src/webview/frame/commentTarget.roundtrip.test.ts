@@ -18,13 +18,14 @@ const taggedHtml = sourceTaggedHtml({
 	document: parseArtboardDocument(fixtureHtml),
 });
 
-const stampedDocument = (): Document =>
+const stampedDocument = async (): Promise<Document> =>
 	new DOMParser().parseFromString(
-		stampArtboardHtml({
+		await stampArtboardHtml({
 			html: taggedHtml,
 			nonce: 'test-nonce',
 			runtimeSource: 'void 0;',
 			mode: 'interact',
+			loadAsset: async () => undefined,
 		}),
 		'text/html',
 	);
@@ -48,16 +49,16 @@ const assertDiskAgrees = (element: Element): void => {
 	assert.equal(buildSelector(element), description.selector);
 };
 
-test('nested section, third card, scroll item and a selector trap agree on disk', () => {
-	const doc = stampedDocument();
+test('nested section, third card, scroll item and a selector trap agree on disk', async () => {
+	const doc = await stampedDocument();
 	assertDiskAgrees(at(doc, 'section.inner p'));
 	assertDiskAgrees(at(doc, '.card', 2));
 	assertDiskAgrees(at(doc, '.scroll-box li', 6));
 	assertDiskAgrees(at(doc, '.card-title'));
 });
 
-test('picks in a tagged frame never put the source number in a selector', () => {
-	const doc = stampedDocument();
+test('picks in a tagged frame never put the source number in a selector', async () => {
+	const doc = await stampedDocument();
 	const picked = [
 		at(doc, 'section.inner p'),
 		at(doc, '.card', 2),

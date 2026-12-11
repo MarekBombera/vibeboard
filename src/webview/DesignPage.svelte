@@ -502,6 +502,7 @@
 		headings={canvas.layout.headings}
 		activeId={canvas.artboardId}
 		nonce={canvas.nonce}
+		assetsBase={canvas.assetsBase}
 		{runtimeSource}
 		transform={canvas.transform}
 		zoom={canvas.committedView?.zoom ?? 1}

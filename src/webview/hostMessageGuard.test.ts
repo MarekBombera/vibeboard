@@ -22,6 +22,7 @@ const validUpdate = {
 	activeArtboardId: 'a',
 	generation: 3,
 	cspNonce: 'n',
+	assetsBase: 'https://file%2B.vscode-resource.vscode-cdn.net/w/.vibeboard/assets/',
 	frames: [validFrame],
 	pages: [{ id: 'page-1', title: 'Page 1', updatedAt: '2026-11-21T10:00:00.000Z' }],
 };
@@ -33,6 +34,16 @@ test('a valid canvas:updated parses with its frames', () => {
 		...validUpdate,
 		frames: [withOptional],
 	});
+});
+
+test('canvas:updated takes a string or null assetsBase, and needs the key', () => {
+	assert.deepEqual(parseHostMessage({ ...validUpdate, assetsBase: null }), {
+		...validUpdate,
+		assetsBase: null,
+	});
+	const { assetsBase: _omitted, ...missing } = validUpdate;
+	assert.equal(parseHostMessage(missing), undefined);
+	assert.equal(parseHostMessage({ ...validUpdate, assetsBase: 1 }), undefined);
 });
 
 test('canvas:updated takes reload: true only', () => {

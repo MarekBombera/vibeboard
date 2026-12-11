@@ -96,6 +96,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		activeArtboardId: z.string(),
 		generation,
 		cspNonce: z.string(),
+		// The webview URI of .vibeboard/assets/ ending in '/'; null with no folder open.
+		assetsBase: z.nullable(z.string()),
 		frames: z.array(postedFrameSchema),
 		pages: z.array(postedPageSchema),
 		// Reload from disk: every iframe frame reloads, even an unchanged one.

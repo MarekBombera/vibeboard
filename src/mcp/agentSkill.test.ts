@@ -12,6 +12,7 @@ import {
 	FRAME_GAP,
 	ROW_GAP,
 	UNMEASURED_FRAME_HEIGHT,
+	MAX_ASSET_MB,
 	MAX_FRAME_HEIGHT,
 	MAX_FRAME_WIDTH,
 	MAX_PATCH_EDITS,
@@ -173,6 +174,7 @@ test('the skill states the current frame limits', () => {
 	assert.ok(skill.includes(`${ROW_GAP} px`));
 	assert.ok(skill.includes(`${UNMEASURED_FRAME_HEIGHT} px`));
 	assert.ok(skill.includes(`up to ${MAX_FRAME_HEIGHT} px`));
+	assert.ok(skill.includes(`loads up to ${MAX_ASSET_MB} MB`));
 	assert.ok(
 		skill.includes(`under ${MAX_POSTED_ARTBOARD_HTML_CHARS.toLocaleString('en-US')} characters`),
 	);

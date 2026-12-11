@@ -28,7 +28,7 @@ alwaysApply: false
 
 ## Webview host
 
-- `enableScripts: true` for chrome. `localResourceRoots` = extension resources only, never the workspace (artboards are nested iframes): the panel `dist/webview`; the sidebar webview view `dist/sidebar` and `media` (the logo), from `sidebarResourceRoots`.
+- `enableScripts: true` for chrome. `localResourceRoots` = extension resources, plus only the first folder's `.vibeboard/assets/` for the panel (the chrome fetches assets for the frames): the panel `dist/webview`; the sidebar webview view `dist/sidebar` and `media` (the logo), from `sidebarResourceRoots`.
 - `vscode.Uri.joinPath` + `webview.asWebviewUri`. Never string-concat paths or put `file://` in webview HTML.
 - Prefer `getState` / `setState` over `retainContextWhenHidden` (high memory); retain only if iframe state cannot be restored from disk SoT.
 

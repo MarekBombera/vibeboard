@@ -2,24 +2,43 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
+import { assetUrl } from './assetUrls';
 import { CANVAS_RUNTIME_ATTRIBUTE, FRAME_MODE_ATTRIBUTE } from './frame/frameMessages';
 import runtimeSource from './frame/runtime.ts?iife';
 import { stampArtboardHtml } from './stampArtboardHtml';
 
 // Pinned values: the module keeps these private.
-const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'";
+const FRAME_CSP =
+	"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:";
 
 const runtimeSelector = `script[${CANVAS_RUNTIME_ATTRIBUTE}]`;
 
 const parse = (html: string): Document => new DOMParser().parseFromString(html, 'text/html');
 
-const stamp = (html: string): Document =>
-	parse(
-		stampArtboardHtml({ html, nonce: 'N', runtimeSource: 'window.runtime = 1;', mode: 'comment' }),
-	);
+const ASSETS_BASE = 'https://file%2B.vscode-resource.vscode-cdn.net/w/.vibeboard/assets/';
 
-test('the artboard meta http-equiv is replaced by FRAME_CSP and every script and style carries the nonce', () => {
-	const stamped = stamp(
+// Frame.svelte's loader, with a fake fetch: every asset under the base gets `data:<file>`, except
+// `missing.png`, whose load fails.
+const fakeLoad = async (ref: string): Promise<string | undefined> => {
+	const url = assetUrl(ref, ASSETS_BASE);
+	return url === undefined || url.endsWith('missing.png')
+		? undefined
+		: `data:${url.slice(url.lastIndexOf('/') + 1)}`;
+};
+
+const stampText = async (html: string): Promise<string> =>
+	stampArtboardHtml({
+		html,
+		nonce: 'N',
+		runtimeSource: 'window.runtime = 1;',
+		mode: 'comment',
+		loadAsset: fakeLoad,
+	});
+
+const stamp = async (html: string): Promise<Document> => parse(await stampText(html));
+
+test('the artboard meta http-equiv is replaced by FRAME_CSP and every script and style carries the nonce', async () => {
+	const stamped = await stamp(
 		'<html><head><meta http-equiv="Content-Security-Policy" content="default-src *"><style>p{}</style></head><body><script>1</script><script nonce="old">2</script></body></html>',
 	);
 	const policies = stamped.querySelectorAll('meta[http-equiv]');
@@ -35,27 +54,31 @@ test('the artboard meta http-equiv is replaced by FRAME_CSP and every script and
 
 const policySelector = 'meta[http-equiv="Content-Security-Policy"]';
 
-test('head starts with charset (when present), FRAME_CSP, then the runtime', () => {
-	const withCharset = stamp('<head><title>t</title><meta charset="utf-8"><style>x</style></head>');
+test('head starts with charset (when present), FRAME_CSP, then the runtime', async () => {
+	const withCharset = await stamp(
+		'<head><title>t</title><meta charset="utf-8"><style>x</style></head>',
+	);
 	const first = withCharset.head.firstElementChild;
 	assert.ok(first?.matches('meta[charset]'));
 	assert.ok(first?.nextElementSibling?.matches(policySelector));
 	assert.ok(first?.nextElementSibling?.nextElementSibling?.matches(runtimeSelector));
 
-	const withoutCharset = stamp('<head><title>t</title></head><p>x</p>');
+	const withoutCharset = await stamp('<head><title>t</title></head><p>x</p>');
 	// No stray text node (a prepended null) before the policy.
 	assert.equal(withoutCharset.head.firstChild?.nodeName, 'META');
 	assert.ok(withoutCharset.head.firstElementChild?.matches(policySelector));
 	assert.ok(withoutCharset.head.firstElementChild?.nextElementSibling?.matches(runtimeSelector));
 
-	const fragment = stamp('<p>only body</p>');
+	const fragment = await stamp('<p>only body</p>');
 	assert.ok(fragment.head.firstElementChild?.matches(policySelector));
 	assert.ok(fragment.head.firstElementChild?.nextElementSibling?.matches(runtimeSelector));
 });
 
 // A script parsed before the policy would run unrestricted and could inject a nonce'd remote script.
-test('FRAME_CSP precedes every artboard script, even one placed before meta charset', () => {
-	const stamped = stamp('<head><script>early()</script><meta charset="utf-8"></head><body></body>');
+test('FRAME_CSP precedes every artboard script, even one placed before meta charset', async () => {
+	const stamped = await stamp(
+		'<head><script>early()</script><meta charset="utf-8"></head><body></body>',
+	);
 	const policy = stamped.querySelector(policySelector);
 	assert.ok(policy);
 	for (const script of stamped.querySelectorAll('script')) {
@@ -67,8 +90,8 @@ test('FRAME_CSP precedes every artboard script, even one placed before meta char
 });
 
 // The parse is a fragment parse, which drops the <html> tag; only the DOMParser step keeps these.
-test('the html element keeps its attributes, including a value containing >', () => {
-	const stamped = stamp(
+test('the html element keeps its attributes, including a value containing >', async () => {
+	const stamped = await stamp(
 		'<!doctype html><html lang="cs" data-x="a>b"><head><style>p{}</style></head><body class="b">x</body></html>',
 	);
 	assert.equal(stamped.documentElement.getAttribute('lang'), 'cs');
@@ -76,8 +99,8 @@ test('the html element keeps its attributes, including a value containing >', ()
 	assert.equal(stamped.body.getAttribute('class'), 'b');
 });
 
-test('a pre-existing runtime script is replaced, not duplicated', () => {
-	const stamped = stamp(
+test('a pre-existing runtime script is replaced, not duplicated', async () => {
+	const stamped = await stamp(
 		`<head><meta charset="utf-8"></head><body><script ${CANVAS_RUNTIME_ATTRIBUTE}>evil()</script></body>`,
 	);
 	const runtimes = stamped.querySelectorAll(runtimeSelector);
@@ -86,20 +109,74 @@ test('a pre-existing runtime script is replaced, not duplicated', () => {
 	assert.equal(runtimes[0]?.getAttribute('nonce'), 'N');
 });
 
-test('the runtime script carries the mode the new document starts in (F-383)', () => {
-	const runtime = stamp('<p>x</p>').querySelector(runtimeSelector);
+test('the runtime script carries the mode the new document starts in (F-383)', async () => {
+	const runtime = (await stamp('<p>x</p>')).querySelector(runtimeSelector);
 	assert.equal(runtime?.getAttribute(FRAME_MODE_ATTRIBUTE), 'comment');
 });
 
-test('output starts with a doctype and re-parses with the real runtime exactly once', () => {
-	const output = stampArtboardHtml({
+test('output starts with a doctype and re-parses with the real runtime exactly once', async () => {
+	const output = await stampArtboardHtml({
 		html: '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>a</p></body></html>',
 		nonce: 'N',
 		runtimeSource,
 		mode: 'interact',
+		loadAsset: fakeLoad,
 	});
 	assert.ok(output.startsWith('<!DOCTYPE html><html'));
 	const runtimes = parse(output).querySelectorAll(runtimeSelector);
 	assert.equal(runtimes.length, 1);
 	assert.equal(runtimes[0]?.textContent, runtimeSource);
+});
+
+test('static asset references in src, srcset and poster become data: URLs', async () => {
+	const stamped = await stamp(`<body>
+		<img id="a" src="assets/a.png">
+		<img id="b" srcset=" assets/b.png 1x ,./assets/b2.png  2x, https://x.test/c.png 3x">
+		<picture><source id="c" src="assets/c.webp" srcset="assets/c.webp 480w"></picture>
+		<video id="d" src="assets/d.webm" poster="assets/d.png"><source id="e" src="./assets/e.webm"></video>
+	</body>`);
+	const attribute = (id: string, name: string): string | null =>
+		stamped.getElementById(id)?.getAttribute(name) ?? null;
+	assert.equal(attribute('a', 'src'), 'data:a.png');
+	assert.equal(attribute('b', 'srcset'), 'data:b.png 1x, data:b2.png 2x, https://x.test/c.png 3x');
+	assert.equal(attribute('c', 'src'), 'data:c.webp');
+	assert.equal(attribute('c', 'srcset'), 'data:c.webp 480w');
+	assert.equal(attribute('d', 'src'), 'data:d.webm');
+	assert.equal(attribute('d', 'poster'), 'data:d.png');
+	assert.equal(attribute('e', 'src'), 'data:e.webm');
+});
+
+test('<style> url() in every quote form becomes a quoted data: URL', async () => {
+	const stamped = await stamp(
+		`<style>a{background:url(assets/a.png)} b{background:url( "assets/b.png" )} i{background:URL('./assets/c.png')} s{background:url(assets/missing.png)}</style>`,
+	);
+	assert.equal(
+		stamped.querySelector('style')?.textContent,
+		`a{background:url("data:a.png")} b{background:url("data:b.png")} i{background:url("data:c.png")} s{background:url(assets/missing.png)}`,
+	);
+});
+
+test('everything else stays as written', async () => {
+	const untouched = [
+		'<div id="x" style="background:url(assets/a.png)"></div>',
+		'<a id="x" href="assets/a.png">a</a>',
+		'<audio id="x" src="assets/a.png"></audio>',
+		'<audio id="x"><source src="assets/a.png"></audio>',
+		'<img id="x" src="/assets/a.png">',
+		'<img id="x" src="Assets/a.png">',
+		'<img id="x" src="https://x.test/assets/a.png">',
+		'<img id="x" src="data:image/png;base64,AAAA">',
+		'<img id="x" src="assets/../pages/x.html">',
+		'<img id="x" src="assets/missing.png">',
+		'<img id="x" srcset="https://x.test/a.png 1x,  /b.png 2x">',
+	];
+	for (const html of untouched) {
+		const original = (await stamp(`<body>${html}</body>`)).getElementById('x')?.outerHTML;
+		assert.equal(original, parse(html).getElementById('x')?.outerHTML, html);
+	}
+});
+
+test('stamping the same html twice gives the same document', async () => {
+	const html = '<img src="assets/a.png"><style>p{background:url(assets/a.png)}</style>';
+	assert.equal(await stampText(html), await stampText(html));
 });

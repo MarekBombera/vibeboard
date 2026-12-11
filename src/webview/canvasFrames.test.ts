@@ -337,6 +337,17 @@ test('a stale tile post and an outside change merge as before; the change ends t
 	assert.deepEqual(outside.replacedHashes, []);
 });
 
+// A copy into .vibeboard/assets/ fires the watcher, and its canvas:updated must not re-stamp a frame
+// (a re-stamp refetches nothing, but it reloads the document).
+test('an identical post without reload keeps every iframe document', () => {
+	const records = [measured('a'), measured('b')];
+	const same = mergeCanvasFrames({ records, frames: [posted('a'), posted('b')] });
+	assert.deepEqual(
+		same.map((record) => [record.documentHtml, record.documentVersion]),
+		records.map((record) => [record.documentHtml, record.documentVersion]),
+	);
+});
+
 test('a reload post reloads every iframe, even identical, takes a stale pre-write read, keeps a tile', () => {
 	const records = [measured('a'), measured('b')];
 	const identical = mergeCanvasFrames({

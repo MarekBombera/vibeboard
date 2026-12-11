@@ -14,30 +14,42 @@ const panelMock = vi.hoisted(() => ({
 	warnings: [] as unknown[][],
 	choice: undefined as string | undefined,
 	clipboardError: undefined as Error | undefined,
+	panelOptions: [] as unknown[],
+	dispose: undefined as (() => void) | undefined,
 }));
 
 vi.mock('vscode', () => ({
 	ViewColumn: { One: 1, Beside: -2 },
-	Uri: { joinPath: (base: unknown) => base },
-	window: {
-		createWebviewPanel: () => ({
-			visible: true,
-			webview: {
-				html: '',
-				postMessage: (message: unknown) => {
-					panelMock.posted.push(message);
-					return Promise.resolve(true);
-				},
-				onDidReceiveMessage: (listener: (message: unknown) => void) => {
-					panelMock.receive = listener;
-				},
-			},
-			reveal: () => {},
-			onDidChangeViewState: (listener: () => void) => {
-				panelMock.viewState = listener;
-			},
-			onDidDispose: () => {},
+	Uri: {
+		joinPath: (base: { path?: string }, ...segments: string[]) => ({
+			path: [base.path ?? '', ...segments].join('/'),
 		}),
+	},
+	window: {
+		createWebviewPanel: (...args: unknown[]) => {
+			panelMock.panelOptions.push(args[3]);
+			return {
+				visible: true,
+				webview: {
+					html: '',
+					asWebviewUri: (uri: { path: string }) => ({ toString: () => `webview:${uri.path}` }),
+					postMessage: (message: unknown) => {
+						panelMock.posted.push(message);
+						return Promise.resolve(true);
+					},
+					onDidReceiveMessage: (listener: (message: unknown) => void) => {
+						panelMock.receive = listener;
+					},
+				},
+				reveal: () => {},
+				onDidChangeViewState: (listener: () => void) => {
+					panelMock.viewState = listener;
+				},
+				onDidDispose: (listener: () => void) => {
+					panelMock.dispose = listener;
+				},
+			};
+		},
 		showErrorMessage: () => Promise.resolve(undefined),
 		showWarningMessage: (...args: unknown[]) => {
 			panelMock.warnings.push(args);
@@ -63,7 +75,9 @@ vi.mock('../host/hostFs', () => ({
 	missingChromeAssets: () => Promise.resolve([]),
 	chromeLoadErrorMessage: () => '',
 	firstWorkspaceFolder: () =>
-		panelMock.root === undefined ? undefined : { uri: { fsPath: panelMock.root } },
+		panelMock.root === undefined
+			? undefined
+			: { uri: { fsPath: panelMock.root, path: panelMock.root } },
 }));
 
 const { createPanelPorts, openArtboardPanel, setArtboardPanelHandlers } =
@@ -206,4 +220,38 @@ test('a posted snapshot retitles the panel tab', () => {
 	assert.equal(titleFor(''), 'Vibeboard');
 	assert.equal(titleFor('page-9'), 'Vibeboard');
 	assert.equal(titleFor('page-2'), 'Vibeboard');
+});
+
+// Images and videos: the webview may serve the first folder's .vibeboard/assets/, and every
+// canvas:updated names it; with no folder, only the chrome's own files and a null base.
+test('the panel serves .vibeboard/assets/ only with a folder open, and posts its base', () => {
+	const context = { extensionUri: { path: '/ext' } } as unknown as vscode.ExtensionContext;
+	const open = (): { localResourceRoots: { path: string }[]; base: unknown } => {
+		panelMock.dispose?.();
+		panelMock.panelOptions = [];
+		openArtboardPanel({ context });
+		panelMock.receive?.({ type: 'artboard:ready' });
+		panelMock.posted = [];
+		createPanelPorts(fake<vscode.OutputChannel>({})).postSnapshot(emptyArtboardSnapshot());
+		const updated = panelMock.posted.find(
+			(message) => (message as { type: string }).type === 'canvas:updated',
+		) as { assetsBase: unknown } | undefined;
+		return {
+			...(panelMock.panelOptions[0] as { localResourceRoots: { path: string }[] }),
+			base: updated?.assetsBase,
+		};
+	};
+	const withFolder = open();
+	assert.deepEqual(
+		withFolder.localResourceRoots.map(({ path }) => path),
+		['/ext/dist/webview', '/a/.vibeboard/assets'],
+	);
+	assert.equal(withFolder.base, 'webview:/a/.vibeboard/assets/');
+	panelMock.root = undefined;
+	const noFolder = open();
+	assert.deepEqual(
+		noFolder.localResourceRoots.map(({ path }) => path),
+		['/ext/dist/webview'],
+	);
+	assert.equal(noFolder.base, null);
 });
