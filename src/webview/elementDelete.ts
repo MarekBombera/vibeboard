@@ -4,16 +4,19 @@
 import {
 	FRAME_DROP_MESSAGE,
 	FRAME_KEY_MESSAGE,
+	FRAME_TEXT_COMMIT_MESSAGE,
 	type FrameMessage,
 	type FrameRect,
 } from './frame/frameMessages';
 import { PORT_ONLY_KEYS } from './frame/forwardKeys';
 
-// element-delete, element-move-earlier, element-move-later and a drag's cd:drop (13n2) are accepted
-// only over the frame's key port, never as a window message (a design's script can post those).
+// element-delete, element-move-earlier, element-move-later, a drag's cd:drop (13n2) and an in-place
+// text edit's cd:text-commit are accepted only over the frame's key port, never as a window message
+// (a design's script can post those).
 // runtime.ts sends them on its key channel; hostBridge.svelte.ts routes both.
 export const isPortOnlyMessage = (message: FrameMessage): boolean =>
 	message.type === FRAME_DROP_MESSAGE ||
+	message.type === FRAME_TEXT_COMMIT_MESSAGE ||
 	(message.type === FRAME_KEY_MESSAGE && PORT_ONLY_KEYS.has(message.key));
 
 // The host's not-removable copy (EDIT_REFUSED_MESSAGES), pinned equal by the test.

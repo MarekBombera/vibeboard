@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-11, fix/rich-text-edit: typing in place in Edit mode. Frame → chrome `cd:text-commit` (port-only), chrome → frame `cd:edit-text`, `cd:pick` `textState: 'inline'`, chrome → host `artboard:edit` `field: 'inline'` (`editInline`, `src/disk/artboardEditInline.ts`; rules in `src/disk/textRuns.ts`), host → chrome `artboard:edited` `removed`. The frame sets `contenteditable` only on the panel's copy; disk, export and MCP unchanged.
+
 **Last verified against code:** 2026-12-11, assets symlink escape (fix): the webview serves no workspace folder again (`localResourceRoots` = `dist/webview`; chrome CSP drops `connect-src`; `canvas:updated` drops `assetsBase`). The chrome asks the host for each asset: `asset:read {requestId, name}` (claimed before the parse) is answered once by `asset:loaded {requestId, dataUrl | null}` on the answer path. `panelAssets.ts` reads one asset at a time (giving up on one after 30 s) through `readAsset` (`src/disk/assets.ts`), which refuses an odd name, a type outside `ASSET_MIME_TYPES`, a symlink at any level under `.vibeboard/` (lstat walk, `O_NOFOLLOW`, a `realpath` and dev/ino check), a control character in the name, a file over `MAX_ASSET_MB` and one that changes while it is read; a failure is `null` plus a `panel.asset` log (the name quoted by `quoteAssetName`). `stampArtboardHtml` asks for at most `MAX_FRAME_ASSETS` (256) distinct asset files per frame. The chrome's cache and `FRAME_CSP` are unchanged.
 
 **Last verified against code:** 2026-12-11, images and videos in frames: the panel's `localResourceRoots` add the first folder's `.vibeboard/assets/` (none without a folder); `canvas:updated` carries `assetsBase` (that folder's webview URI ending in `/`, or `null`); the chrome fetches each static `assets/` reference once per panel (`assetUrls.ts`: `cache: 'no-store'`, 30 s timeout, at most `MAX_ASSET_MB`; Reload from disk clears the cache) and `stampArtboardHtml` (now async) rewrites it in the frame copy to a `data:` URL (a chrome-made `blob:` does not load in the opaque-origin frame). Chrome CSP adds `connect-src cspSource; img-src data: blob:; media-src data: blob:`; `FRAME_CSP` adds `img-src data: blob:; media-src data: blob:`, so the frame still requests nothing. Disk, export and every chrome → host message keep the written `assets/…` text.
@@ -126,8 +128,8 @@ flowchart LR
   ServerCopy -->|"node dist/mcp.cjs, started by a connected agent CLI from its entry"| Tools
   Chrome -->|"getState on load (parseSavedCommentUi), setState: each save keeps the other keys"| State
   Chrome -->|blob URL: stamped HTML + runtime| Frames
-  Frames -->|cd:frame-height, cd:frame-wheel, cd:pan,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:drop-indicator, cd:drop, cd:anchor-rects| Chrome
-  Chrome -->|"postToFrame: cd:mode (interact, comment, edit),<br/>cd:pick-parent, cd:pick-child, cd:pick-first,<br/>cd:anchors, cd:pick-refresh, cd:edit-apply (Edit mode, 9e),<br/>cd:pick-source (re-pick after an undone delete, 13m),<br/>cd:pan-release, cd:zoom, cd:drop-release (13n2)"| Frames
+  Frames -->|cd:frame-height, cd:frame-wheel, cd:pan,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:drop-indicator, cd:drop, cd:text-commit, cd:anchor-rects| Chrome
+  Chrome -->|"postToFrame: cd:mode (interact, comment, edit),<br/>cd:pick-parent, cd:pick-child, cd:pick-first,<br/>cd:anchors, cd:pick-refresh, cd:edit-apply (Edit mode, 9e),<br/>cd:pick-source (re-pick after an undone delete, 13m),<br/>cd:pan-release, cd:zoom, cd:drop-release (13n2),<br/>cd:edit-text (type in place)"| Frames
 ```
 
 Each blob frame's head starts with the artboard's `<meta charset>`, then `FRAME_CSP` (inline
@@ -138,8 +140,9 @@ chrome CSP allows them (`style-src-attr 'unsafe-inline'`, 9a); inline `on*` hand
 `url(…)` inside a style attribute loads nothing (a remote one is blocked; an `assets/` one is never
 rewritten, because Edit saves that attribute's text). Static `assets/` references (`src`, `srcset`,
 `poster`, `url()` in `<style>`) arrive as `data:` copies the host read (`asset:read`, `assetUrls.ts`). Chrome → frame messages (8d1) go only through `postToFrame`, to registered iframes; the frame
-runtime accepts them only from the parent it captured at load; its one write to the design DOM is
-`cd:edit-apply`'s Edit-mode preview (9e). Chrome never reads or writes disk or calls MCP; `assets/` files reach it only through the host's `asset:read` answer. The MCP
+runtime accepts them only from the parent it captured at load; its writes to the design DOM are
+`cd:edit-apply`'s Edit-mode preview (9e) and typing in place (`contenteditable="plaintext-only"` on
+the panel's copy only, 9d). Chrome never reads or writes disk or calls MCP; `assets/` files reach it only through the host's `asset:read` answer. The MCP
 process never touches the panel; it reaches the user only through disk and the watcher.
 
 Sidebar (12b, 12f; `sidebarHome.ts`, `sidebarHomeView.ts`, `sidebarPages.ts`, `sidebarView.ts`,
@@ -860,7 +863,7 @@ sequenceDiagram
   `getComputedStyle` only (`editTarget.ts`); a page pick edits `body`. The exported `canvas.html` never sends `cd:mode`, so
   this code stays dormant there.
 - Inspector sections (`editableSections`, 9i) follow the selection: Text (with Content) for plain
-  text, Typography plus an "ask the Agent" hint for mixed content, no text section for a container
+  text, Text with **Edit text** in place of Content for `'inline'`, Typography plus an "ask the Agent" hint for mixed content, no text section for a container
   or a void / raw-text element; then Appearance, Spacing (Gap for flex / grid, or when set or
   drafted) and Border (its fields when bordered, else Add border). A text box shows the inline
   value as typed (`inlineValue`: the last declaration, read after the tokenizer's own colon) and
@@ -869,6 +872,45 @@ sequenceDiagram
   (`clearedProperties`; border parents count for border fields). Not editable for no source number
   or a number shared by two live elements; text over the cap shows a message in place of Content,
   and `style: null` keeps Content beside a style-too-long message.
+- `textState: 'inline'` (fix/rich-text-edit): an element that can be typed in place
+  (`inPlaceRuns`, `editTarget.ts`): its own number, text and numbered inline elements
+  (`INLINE_EDIT_TAGS`) with visible text that pass `checkTextRuns`, not the page, not in a button
+  or form control (`NO_IN_PLACE`), not the design's own editable field. The Inspector shows
+  **Edit text** in place of Content. Inline content that fails any of these is `'mixed'`, so
+  Edit text never shows where it would do nothing.
+
+### Typing in place
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant C as Chrome (Inspector, EditState)
+  participant F as Frame runtime (inlineEdit.ts)
+  participant H as Host
+  participant D as Disk
+  alt double-click
+    U->>F: dblclick on 'plain' or 'inline' text (inPlaceTarget walks up from a link to its sentence)
+    F->>C: cd:pick {..., edit} (the target, picked first)
+  else Edit text
+    U->>C: Edit text (Inspector)
+    C->>F: cd:edit-text {sourceNumber} (iframe focused first)
+  end
+  F->>F: snapshot runs + clones, contenteditable="plaintext-only", focus, caret
+  U->>F: typing (design listeners silenced inside; pick rect re-posted)
+  alt Esc
+    F->>F: restore clones, nothing sent
+  else Enter, press outside, blur, cd:mode, a chrome pick message, another cd:edit-text
+    F->>F: flatten strays, typed U+00A0 to space, read runs, drop contenteditable
+    F->>C: cd:text-commit {sourceNumber, runs, liveRuns} (key port, only when changed)
+    F->>C: cd:pick {..., repost} (refreshed)
+    C->>H: artboard:edit {field: 'inline', runs, liveRuns} (the 9e queue)
+    H->>D: editInline → updateArtboard (9c)
+    H->>C: artboard:edited {..., removed?}
+    opt removed > 0
+      C->>F: reloadFrame, then cd:pick-source {sourceNumber} on cd:ready
+    end
+  end
+```
 
 ## Edit fields + save (9e)
 
@@ -1471,7 +1513,7 @@ settles the gesture to disk (the Agent wins).
 | chrome → host | `comment:set-status` | `{requestId, pageId, id, status: 'open' \| 'resolved'}` |
 | chrome → host | `comment:copy` | `{requestId, pageId, id}` (8h) |
 | chrome → host | `comment:copy-open` | `{requestId, pageId}` (8h) |
-| chrome → host | `artboard:edit` | `{requestId, pageId, frameId, sourceNumber, hash}` plus either `{field: 'text', value, liveText}`, `{styles: StyleChange[]}` or `{field: 'delete', tagName}` (13m: remove the whole element, its source range and its own line when it stood alone on it; `tagName` the pick's, re-checked against the source; any other key is malformed) or `{field: 'move', tagName, direction: 'earlier' \| 'later'}` (13n1: swap the element's source range with its adjacent element sibling's; `tagName` re-checked; any other key is malformed) or `{field: 'move', tagName, targetNumber, position: 'before' \| 'after'}` (13n2, a drop: move the element to before or after the element sibling numbered `targetNumber`, the run between them rotating and the gaps staying; `targetNumber` the `sourceNumber` integer rule; `direction` together with `targetNumber` is malformed), `StyleChange` `{field, value}` with `field` in `EDIT_STYLE_FIELDS` (9c; `styles` 9h: 1..`EDIT_STYLE_FIELDS.length` distinct fields set or cleared together, one write and one undo step; a message with the text fields and `styles` is malformed, 11g2; the pre-9h single-style shape is malformed; sent by the Edit-mode inspector since 9e, one in flight per panel; a choice sends one change, a section Reset or Add border several, 9i) |
+| chrome → host | `artboard:edit` | `{requestId, pageId, frameId, sourceNumber, hash}` plus either `{field: 'text', value, liveText}`, `{styles: StyleChange[]}` or `{field: 'delete', tagName}` (13m: remove the whole element, its source range and its own line when it stood alone on it; `tagName` the pick's, re-checked against the source; any other key is malformed) or `{field: 'move', tagName, direction: 'earlier' \| 'later'}` (13n1: swap the element's source range with its adjacent element sibling's; `tagName` re-checked; any other key is malformed) or `{field: 'inline', runs, liveRuns}` (fix/rich-text-edit: typing in place; both trees pass `checkTextRuns`; `editInline` in `src/disk/artboardEditInline.ts` rewrites only the changed gaps between and inside the kept inline elements, `liveRuns` must equal the source runs, else `text-changed`; an inline element emptied of its text is removed; anything else refused `not-inline-text`) or `{field: 'move', tagName, targetNumber, position: 'before' \| 'after'}` (13n2, a drop: move the element to before or after the element sibling numbered `targetNumber`, the run between them rotating and the gaps staying; `targetNumber` the `sourceNumber` integer rule; `direction` together with `targetNumber` is malformed), `StyleChange` `{field, value}` with `field` in `EDIT_STYLE_FIELDS` (9c; `styles` 9h: 1..`EDIT_STYLE_FIELDS.length` distinct fields set or cleared together, one write and one undo step; a message with the text fields and `styles` is malformed, 11g2; the pre-9h single-style shape is malformed; sent by the Edit-mode inspector since 9e, one in flight per panel; a choice sends one change, a section Reset or Add border several, 9i) |
 | chrome → host | `artboard:history` | `{requestId, pageId, frameId, step: 'undo' \| 'redo'}` (9f; the inspector's Undo / Redo or Cmd/Ctrl+Z; one in flight per panel, shared with `artboard:edit`) |
 | chrome → host | `page:open` | `{requestId, pageId}` (10d; `openPage`, no write when already open) |
 | chrome → host | `page:create` | `{requestId}` (10d; `createPage`: `page-<n>`, "Page <n>", default artboard, opened) |
@@ -1491,7 +1533,7 @@ settles the gesture to disk (the Agent wins).
 | host → chrome | `comment:added` | `{requestId}` |
 | host → chrome | `comment:saved` | `{requestId}` (answer to `comment:reply` / `comment:set-status`, posted before the `comments:updated` it causes) |
 | host → chrome | `ui:copied` | `{requestId, count}` (answer to `comment:copy` / `comment:copy-open`; `count` = comments moved open → sent; posted before the `comments:updated` it causes) |
-| host → chrome | `artboard:edited` | `{requestId, frameId, hash, generation, html, canUndo, canRedo}` plus optional `lostComments` (13m: only on a written delete's answer, when `comments.json` was read and the count finished within `CHECK_BUDGET_MS`: open, non-page comments of that frame whose selector matched the deleted element or something inside it) and optional `movedTo` (13n1: an integer >= 0, the moved element's source number in the new document, on every successful move answer, same bytes included; absent on every other answer) (9c answer to `artboard:edit`, 9f also to `artboard:history`; `html` = the tagged copy the echo will post; the chrome adopts it without a reload, 9e, and reloads the frame after a step, 9f) |
+| host → chrome | `artboard:edited` | `{requestId, frameId, hash, generation, html, canUndo, canRedo}` plus optional `lostComments` (13m: only on a written delete's answer, when `comments.json` was read and the count finished within `CHECK_BUDGET_MS`: open, non-page comments of that frame whose selector matched the deleted element or something inside it) and optional `movedTo` (13n1: an integer >= 0, the moved element's source number in the new document, on every successful move answer, same bytes included; absent on every other answer) and optional `removed` (fix/rich-text-edit: an integer >= 0, the numbered elements an inline save dropped, descendants included; the chrome reloads the frame and re-picks the target when it is above 0) (9c answer to `artboard:edit`, 9f also to `artboard:history`; `html` = the tagged copy the echo will post; the chrome adopts it without a reload, 9e, and reloads the frame after a step, 9f) |
 | host → chrome | `asset:loaded` | `{requestId, dataUrl}` (assets fix; the one answer to `asset:read`: a `data:` URL, or `null` for untrusted, no folder, malformed or refused, logged as `panel.asset`, never a `ui:error`; answer path, never held; the bridge consumes every one, matched or not, and a request unanswered after 30 s resolves as missing) |
 | host → chrome | `page:saved` | `{requestId}` (10d answer to any `page:*`, a cancelled delete modal included; posted before the refresh it causes, never held or replayed) |
 | host → chrome | `frame:saved` | `{requestId, deletionId?}` (13l answer to any `frame:*`; `deletionId` only on a delete's; posted only while ready, never held or replayed) |
@@ -1502,12 +1544,13 @@ settles the gesture to disk (the Agent wins).
 | frame → chrome | `cd:frame-height` | `{height, width}` |
 | frame → chrome | `cd:frame-wheel` | `{deltaX, deltaY, ctrlKey, x, y}` (frame-local CSS px) |
 | frame → chrome | `cd:pan` | `{deltaX, deltaY}` (screen px, drag-pan sign; a middle-button drag in the frame, 13j) |
-| frame → chrome | `cd:ready` | none, or `{url}` (13m, F-447: the runtime's `location.href`, a string of at most 2048 units; a forged one may omit it); transfers one `MessagePort`, the runtime's key port (`runtime.ts` posts it before any design script; `hostBridge.svelte.ts` takes it only when `url` is the blob URL `Frame.svelte` armed the iframe with right before it set `src`, once per arm; any other `cd:ready`'s port is ignored; only a port-only `cd:key` (`PORT_ONLY_KEYS`) or a `cd:drop` is accepted on it (`isPortOnlyMessage`), parsed by `parseFrameMessage`) |
+| frame → chrome | `cd:ready` | none, or `{url}` (13m, F-447: the runtime's `location.href`, a string of at most 2048 units; a forged one may omit it); transfers one `MessagePort`, the runtime's key port (`runtime.ts` posts it before any design script; `hostBridge.svelte.ts` takes it only when `url` is the blob URL `Frame.svelte` armed the iframe with right before it set `src`, once per arm; any other `cd:ready`'s port is ignored; only a port-only `cd:key` (`PORT_ONLY_KEYS`), a `cd:drop` or a `cd:text-commit` is accepted on it (`isPortOnlyMessage`), parsed by `parseFrameMessage`) |
 | frame → chrome | `cd:hover` | `{rect \| null}` (frame-local CSS px) |
-| frame → chrome | `cd:pick` | `{selector \| null, tagName, text, rect \| null, point, box, styles, isPage, repost, edit?}` (selector from finder inside the frame; `point` relative to the target's box, `box` its unclipped size; `repost` true for a scroll or resize re-post; `edit` `{sourceNumber \| null, sharedNumber, textState, text, style \| null, computed}` only in Edit mode, 9d; `style` `''` when absent, `null` only over the cap, 9e; `textState` `'plain' \| 'mixed' \| 'elements' \| 'too-long'` and `computed` (the edit target's computed value per `EDIT_STYLE_FIELDS` key, empty and unsafe values omitted), 9h) |
+| frame → chrome | `cd:pick` | `{selector \| null, tagName, text, rect \| null, point, box, styles, isPage, repost, edit?}` (selector from finder inside the frame; `point` relative to the target's box, `box` its unclipped size; `repost` true for a scroll or resize re-post; `edit` `{sourceNumber \| null, sharedNumber, textState, text, style \| null, computed}` only in Edit mode, 9d; `style` `''` when absent, `null` only over the cap, 9e; `textState` `'plain' \| 'inline' \| 'mixed' \| 'elements' \| 'too-long'` and `computed` (the edit target's computed value per `EDIT_STYLE_FIELDS` key, empty and unsafe values omitted), 9h) |
 | frame → chrome | `cd:key` | `{key: FrameForwardId}` (13g1: a key table row id from `FRAME_FORWARD_IDS`, `src/webview/frame/forwardKeys.ts`: `mode-interact`, `mode-edit`, `mode-comment`, `comments-panel`, `fit-all`, `zoom-selection`, `zoom-100`, `zoom-in`, `zoom-out`, `next-frame`, `prev-frame`, `shortcuts`, `undo`, `redo`, `escape`, `go-to`, `element-delete` (13m, Edit only: Backspace / Delete), `element-move-earlier` / `element-move-later` (13n1, Edit only: Alt+↑ / Alt+↓); the three port-only keys (`PORT_ONLY_KEYS`: `element-delete`, `element-move-earlier`, `element-move-later`) are sent only for a trusted keydown, only over the frame's key port, and the bridge drops them from a window `cd:key`; frame focus, not from an editable origin, never while composing, on a repeat only for rows that allow it, and only the rows the frame's current mode forwards (an Interact frame: `mode-comment` and `escape`); in Edit and Comment the design is blocked from a forwarded key other than undo / redo. The chrome acts only when the sender holds focus and the current mode is in the row's forwarded set, and ignores every `cd:key` while the add-comment popover is open) |
 | frame → chrome | `cd:drop-indicator` | `{rect \| null, refused}` (13n2, Edit mode only; window `postMessage`, geometry only: `rect` is the drop line in frame-local CSS px, zero thickness on the drop axis, clamped and limited to the target's visible extent, `null` clears it; `refused: true` only with `rect: null`, once per drag whose siblings' visual order CSS decouples from the source order, and the chrome then shows `DRAG_REFUSED_COPY`; a forged one draws a line or shows that copy, nothing else; the chrome ignores it outside Edit mode and clears the line on that frame's `cd:ready`, `cd:drop`, a mode change, a primary chrome-window `pointerup` in Edit mode (`releaseDrop`) and an Edit `cd:hover` from another frame than the pick's (F-481)) |
 | frame → chrome | `cd:drop` | `{sourceNumber, targetNumber, position: 'before' \| 'after'}` (13n2, Edit mode only; from `frame/dragMove.ts`, sent only after a trusted primary-button pointer drag of the current pick over 4 screen px and its release, only over the frame's key port; the bridge drops one that arrives on the window; `targetNumber` differs from `sourceNumber`; the chrome acts only when `sourceNumber` is its pick's number and sends the target move `artboard:edit`) |
+| frame → chrome | `cd:text-commit` | `{sourceNumber, runs, liveRuns}` (fix/rich-text-edit, Edit mode only; from `frame/inlineEdit.ts` when typing in place ends with changed runs; port-only: only over the frame's key port, the bridge drops one that arrives on the window (`isPortOnlyMessage`); both trees pass `checkTextRuns` (`src/disk/textRuns.ts`): `TextRun = string \| {src, runs}`, canonical, depth at most `MAX_INLINE_DEPTH`, at most `MAX_INLINE_ELEMENTS`, text at most `MAX_EDIT_TEXT_CHARS`, no lone surrogate or refused control; the chrome saves it as `artboard:edit` `field: 'inline'` for the frame whose port carried it, keyed to that frame's `documentVersion` on arrival) |
 | frame → chrome | `cd:anchor-rects` | `{anchors: [{id, box \| null, visible \| null}]}` (frame-local CSS px; `box` unclipped, `visible` clipped by every ancestor whose overflow is not visible (html and body excluded) and the frame viewport; `box: null` requires `visible: null`) |
 | chrome → frame | `cd:mode` | `{mode: 'interact' \| 'comment' \| 'edit'}` |
 | chrome → frame | `cd:pick-parent`, `cd:pick-child` | none |
@@ -1516,6 +1559,7 @@ settles the gesture to disk (the Agent wins).
 | chrome → frame | `cd:anchors` | `{anchors: [{id, selector}]}` (the frame's element comments, every status; replaces its previous list) |
 | chrome → frame | `cd:pick-refresh` | none (9e, Edit mode only; sent when focus enters any inspector control, 9i; the frame re-describes its pick, selector reused, and re-posts it with `repost: true`) |
 | chrome → frame | `cd:edit-apply` | `{sourceNumber, text}` or `{sourceNumber, style}` (9e, Edit mode only; the live preview of the one element with that number; display only) |
+| chrome → frame | `cd:edit-text` | `{sourceNumber}` (fix/rich-text-edit, Edit mode only; the Inspector's **Edit text**, after the chrome focused the iframe; the frame starts typing in place in the one element with that number when it can, the caret at the end of its text; exactly these two keys) |
 | chrome → frame | `cd:pan-release` | `{screenX, screenY}` (F-429; a middle `pointerup` the stage viewport received while not dragging, sent to the frame that last posted `cd:pan`, then forgotten, F-436; the exported `canvas.html` viewer relays the same to the frame that last posted `cd:pan`, F-430; a frame mid middle drag pans to that point by `cd:pan` and ends the drag, else ignores it) |
 | chrome → frame | `cd:drop-release` | none (13n2, F-480; extra keys ignored: a primary release the frame never sees, delivered to the chrome instead (over the toolbar, the stage or the iframe element; it ends neither the frame's pointer capture nor its drag). `commentPicker.svelte.ts` `releaseDrop`, on the chrome window's capture `pointerup` (primary button, Edit mode), clears the drop line and sends it to the current pick's frame. F-481: a release over another frame reaches only that frame, and the pick's frame gets no event when the pointer leaves it with the button down (measured in Chromium), so `applyPickMessage` also clears the line and sends it to the pick's frame on every Edit `cd:hover` from another frame (that frame posts its hover at once on a primary press (F-487) and forgets its last hover on a button-down move after a pause of over 100 ms (F-488: a pointer back from another frame with the button down gets no boundary event), so it posts even over an unchanged element; it never re-posts a hover on scroll while its last pointer event had the button down (F-489)); a forged hover only ends a drag; a trusted one from the captured parent ends that frame's element drag with no drop, else it is ignored) |
 | chrome → frame | `cd:zoom` | `{zoom}` (13n2 Step 7; a finite number > 0, no other key: the committed stage zoom, sent by `canvasState.svelte.ts` to a frame on its `cd:ready` and to every live frame when the zoom changes; the frame keeps it in `frame/stageZoom.ts`, clamped to the stage zoom range (`MIN_STAGE_ZOOM`..`MAX_STAGE_ZOOM`), 1 until the first. Chromium reports `screenX` inside the CSS-scaled iframe as the iframe's screen origin plus `clientX` in frame px, so `screenPoint` (origin + `clientX · zoom`) gives the pointer in screen px for the drag's 4 px start threshold and the middle pan's `cd:pan` deltas. Taken only as a trusted message from the host (`isTrusted`, F-471), so a design script cannot change that threshold or pan speed) |

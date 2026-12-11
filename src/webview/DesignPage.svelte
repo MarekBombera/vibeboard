@@ -229,6 +229,11 @@
 			edit.handleDrop(frameId, message);
 			return;
 		}
+		if (message.type === 'cd:text-commit') {
+			// Key port only (hostBridge): a person's in-place text edit.
+			edit.handleTextCommit(frameId, message);
+			return;
+		}
 		if (message.type === 'cd:pan') {
 			// A middle-button drag inside the frame, in every mode: the one drag-pan path.
 			canvas.handleFramePan(frameId, message.deltaX, message.deltaY);
@@ -466,6 +471,7 @@
 					edit.handleDelete(pick.frameId);
 				}
 			}}
+			onEditText={edit.handleEditText}
 			onMove={(direction) => {
 				if (pick !== undefined) {
 					edit.handleMove(pick.frameId, direction);

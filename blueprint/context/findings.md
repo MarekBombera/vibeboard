@@ -407,6 +407,7 @@
 **Suggested fix:** clear the stored point on leaving the document (`pointerout` with no `relatedTarget` / `pointerleave` on documentElement) and re-seed on the next move.
 **Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.
 
+
 ### F-448 [P2] open - A forged cd:pick can retarget which element a real Backspace deletes
 
 **File:** src/webview/editState.svelte.ts:161 (`handleDelete`: `deleteRefusal(pick)`, `pick.edit?.sourceNumber`, then `enqueueEdit({ key: { frameId, sourceNumber, documentVersion }, field: 'delete', tagName: pick.tagName })`)
@@ -542,6 +543,7 @@
 **Why it matters:** `iframe.src` used to change synchronously; now the previous document keeps posting (`cd:frame-height`, picks) until the new stamp resolves, and the chrome reads them as the new version's. Only matters on a cache miss; no wrong save shown yet.
 **Suggested fix:** Note it in the effect comment, or set `about:blank` before the await on a re-run.
 **Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path.
+
 
 ### F-515 [P3] unverified - Webview `postMessage` with an ~85 MB string
 

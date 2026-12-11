@@ -2,6 +2,7 @@ import { untrack } from 'svelte';
 
 import type { CanvasState } from './canvasState.svelte';
 import { COLOR_FIELDS, type StyleChange, type StyleField } from '../disk/editValues';
+import type { TextRun } from '../disk/textRuns';
 import { canonicalHex, pushRecent } from './colorMath';
 import type { ChromePick } from './commentPick';
 import type { CommentPicker } from './commentPicker.svelte';
@@ -223,6 +224,39 @@ export class EditState {
 	// Focus is not moved: the frame, stop or button keeps it for the next press.
 	handleMove = (frameId: string, direction: MoveDirection): boolean =>
 		this.#move(frameId, { direction });
+
+	// A person's in-place text edit (key port only), taken for the frame that sent it whatever the mode
+	// or pick is now: the typing is already in its DOM. Keyed to the frame's document now, so a commit
+	// waiting behind a save that reloads the frame is dropped with "Not saved".
+	// ponytail: that drop loses the typing. Upgrade path: block a new edit start while a removing
+	// save is in flight.
+	handleTextCommit = (
+		frameId: string,
+		commit: { sourceNumber: number; runs: TextRun[]; liveRuns: TextRun[] },
+	): void => {
+		const frame = this.#canvas.frames.find((candidate) => candidate.id === frameId);
+		if (frame?.kind !== 'iframe') {
+			return;
+		}
+		this.requests = enqueueEdit(this.requests, {
+			key: { frameId, sourceNumber: commit.sourceNumber, documentVersion: frame.documentVersion },
+			field: 'inline',
+			runs: commit.runs,
+			liveRuns: commit.liveRuns,
+		});
+		this.#pump();
+	};
+
+	// Inspector Edit text: focus goes into the frame, which starts typing in place.
+	handleEditText = (): void => {
+		const pick = this.#picker.picking.pick;
+		const sourceNumber = pick?.edit?.sourceNumber;
+		if (this.#picker.picking.mode !== 'edit' || pick === undefined || sourceNumber == null) {
+			return;
+		}
+		this.#canvas.iframes.get(pick.frameId)?.focus();
+		this.#canvas.sendToFrame(pick.frameId, { type: 'cd:edit-text', sourceNumber });
+	};
 
 	// 13n2: a trusted drag's cd:drop (key port only) moves the pick to before or after the target.
 	// A drop for another element than the pick (the pick changed under the drag) is ignored.
@@ -727,6 +761,20 @@ export class EditState {
 			}
 			if (step.moveDone !== undefined) {
 				this.#moveDone(step.moveDone, answer.hash, adopted);
+			}
+			if (step.textDone !== undefined && step.textDone.removed > 0 && adopted) {
+				// An emptied link or bold went: every later number shifted. The edited sentence is picked
+				// again only when it still held the pick, never over the user's newer pick.
+				const { frameId, sourceNumber } = step.textDone;
+				const pick = this.#picker.picking.pick;
+				const ownPick =
+					pick === undefined ||
+					(pick.frameId === frameId && pick.edit?.sourceNumber === sourceNumber);
+				this.#canvas.reloadFrame(frameId);
+				this.#clearFramePick(frameId);
+				if (ownPick) {
+					this.#pendingRepick = { frameId, sourceNumber, hash: answer.hash };
+				}
 			}
 		}
 		for (const frameId of step.reloadFrameIds) {

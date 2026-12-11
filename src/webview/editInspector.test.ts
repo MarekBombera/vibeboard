@@ -165,14 +165,16 @@ test('the selection kind picks the sections; the tag rule wins over every text s
 	const long = sectionsOf({ textState: 'too-long', text: '' });
 	assert.equal(long.selection, 'text');
 	assert.deepEqual(long.content, { state: 'too-long' });
+	// Text with links or bold: Text, its Content an Edit text button.
+	const inline = sectionsOf({ textState: 'inline', text: '' });
+	assert.equal(inline.selection, 'text');
+	assert.deepEqual(inline.content, { state: 'inline' });
+	assert.deepEqual(titles(inline), ['Text', 'Appearance', 'Spacing', 'Border']);
 	const mixed = sectionsOf({ textState: 'mixed', text: '' });
 	assert.equal(mixed.selection, 'mixed');
 	assert.equal(mixed.content, undefined);
 	assert.deepEqual(titles(mixed), ['Typography', 'Appearance', 'Spacing', 'Border']);
-	assert.equal(
-		sectionOf(mixed, 'text')?.hint,
-		'To change these words, ask the Agent or select a part that holds only text.',
-	);
+	assert.equal(sectionOf(mixed, 'text')?.hint, 'To change these words, ask the Agent.');
 	const container = sectionsOf({ textState: 'elements', text: '' });
 	assert.equal(container.selection, 'container');
 	assert.deepEqual(titles(container), ['Appearance', 'Spacing', 'Border']);

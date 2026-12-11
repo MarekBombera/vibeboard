@@ -11,6 +11,7 @@ import {
 	selectorString,
 	tagNameString,
 } from '../disk/commentFields';
+import { checkTextRuns, type TextRun } from '../disk/textRuns';
 import {
 	EDIT_STYLE_FIELDS,
 	HISTORY_STEPS,
@@ -158,6 +159,17 @@ const artboardEditTextSchema = z.strictObject({
 	liveText: editValue,
 });
 
+// An in-place text edit (typed in the frame): the target's new runs and the runs it started from.
+// z.custom passes the array through; the edit core re-checks and canonicalizes it.
+const textRuns = z.custom<TextRun[]>((value) => checkTextRuns(value) !== undefined);
+
+const artboardEditInlineSchema = z.strictObject({
+	...artboardEditShape,
+	field: z.literal('inline'),
+	runs: textRuns,
+	liveRuns: textRuns,
+});
+
 // A styles change is one write, one undo step.
 const artboardEditStylesSchema = z.strictObject({
 	...artboardEditShape,
@@ -303,6 +315,7 @@ export const chromeMessageSchema = z.union([
 		assetReadSchema,
 	]),
 	artboardEditTextSchema,
+	artboardEditInlineSchema,
 	artboardEditStylesSchema,
 	artboardEditDeleteSchema,
 	artboardEditMoveSchema,

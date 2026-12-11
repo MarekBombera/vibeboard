@@ -408,6 +408,31 @@ test('cd:drop-indicator carries a line or none; refused only without a line', ()
 	}
 });
 
+const nestRuns = (depth: number): unknown[] =>
+	depth === 0 ? ['x'] : [{ src: depth, runs: nestRuns(depth - 1) }];
+const wideRuns = (count: number): unknown[] =>
+	Array.from({ length: count }, (_, src) => ({ src, runs: [] }));
+
+test('cd:text-commit carries a number and two run trees within the caps', () => {
+	const commit = {
+		type: 'cd:text-commit',
+		sourceNumber: 1,
+		runs: ['a ', { src: 2, runs: ['b'] }],
+		liveRuns: ['a ', { src: 2, runs: ['c'] }],
+	};
+	assert.deepEqual(parseFrameMessage(commit), commit);
+	assert.ok(parseFrameMessage({ ...commit, runs: nestRuns(8) }) !== undefined);
+	for (const broken of [
+		{ extra: 1 },
+		{ sourceNumber: -1 },
+		{ runs: nestRuns(9) },
+		{ liveRuns: wideRuns(257) },
+		{ runs: [{ src: 1 }] },
+	]) {
+		assert.equal(parseFrameMessage({ ...commit, ...broken }), undefined, JSON.stringify(broken));
+	}
+});
+
 test('cd:drop names two different non-negative integers and before or after', () => {
 	const drop = { type: FRAME_DROP_MESSAGE, sourceNumber: 3, targetNumber: 0, position: 'before' };
 	assert.deepEqual(parseFrameMessage(drop), drop);

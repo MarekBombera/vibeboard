@@ -240,7 +240,8 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 };
 
 // 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
-// delete, move earlier, move later) and a trusted drag's cd:drop (13n2) on a MessagePort it
+// delete, move earlier, move later), a trusted drag's cd:drop (13n2) and a typed-in-place
+// cd:text-commit on a MessagePort it
 // transfers with its cd:ready, posted before any design script runs, with its location.href.
 // Frame.svelte arms the iframe with the blob URL right before it sets src (dropping the old load's
 // port); only a cd:ready carrying that URL takes the arm and its port. The previous document

@@ -6,11 +6,11 @@ import {
 	parseArtboardDocument,
 } from './commentTarget';
 import { leadingWhitespaceLength, trailingWhitespaceLength } from './inlineStyle';
+import { editInline, encodeText } from './artboardEditInline';
 import {
 	applyStyleChanges,
 	type EditChange,
 	type EditRefusal,
-	hasLoneSurrogate,
 	isRefusedEditText,
 	normalizeEditText,
 	type StyleChange,
@@ -18,6 +18,7 @@ import {
 import { EDIT_STYLE_FIELDS, MAX_EDIT_TEXT_CHARS, RAW_TEXT_ELEMENTS, VOID_ELEMENTS } from './layout';
 import { isJsonRecord } from './parse';
 import { entryOffset, numberedElements, tagNameEnd } from './sourceTags';
+import { checkTextRuns, hasLoneSurrogate, type TextRun } from './textRuns';
 
 // One Edit-mode change to disk HTML, by source number: string splices at parse5 offsets change
 // only the element's text or its inline style properties, or remove the whole element (its range),
@@ -26,9 +27,10 @@ import { entryOffset, numberedElements, tagNameEnd } from './sourceTags';
 
 export type ArtboardEdit = { sourceNumber: number } & EditChange;
 
-// movedTo: only a move sets it, the element's source number in the new document.
+// movedTo: only a move sets it, the element's source number in the new document. removed: only an
+// inline text edit sets it, the numbered elements it removed (descendants included).
 export type EditResult =
-	| { ok: true; html: string; movedTo?: number }
+	| { ok: true; html: string; movedTo?: number; removed?: number }
 	| { ok: false; refusal: EditRefusal };
 
 type MoveDirection = 'earlier' | 'later';
@@ -50,9 +52,6 @@ const ASCII_WHITESPACE_ONLY = /^[\t\n\f\r ]*$/;
 
 const EMPTY_VALUE = /[\t\n\f\r ]*=/y;
 
-// Spelled as a code point: the formatter would turn a \u00a0 escape into an invisible character.
-const NO_BREAK_SPACE = String.fromCodePoint(0xa0);
-
 const refuse = (refusal: EditRefusal): EditResult => ({ ok: false, refusal });
 
 const isStyleChange = (entry: unknown): entry is StyleChange => {
@@ -70,11 +69,19 @@ const checkedEdit = (
 	edit: Record<string, unknown>,
 ):
 	| { value: string; liveText: string }
+	| { inline: { runs: TextRun[]; liveRuns: TextRun[] } }
 	| { styles: readonly StyleChange[] }
 	| { remove: { tagName: string } }
 	| { move: { tagName: string } & MoveTo }
 	| undefined => {
 	const { field, value, liveText, styles, tagName, direction, targetNumber, position } = edit;
+	if (field === 'inline') {
+		const runs = checkTextRuns(edit.runs);
+		const liveRuns = checkTextRuns(edit.liveRuns);
+		return runs !== undefined && liveRuns !== undefined
+			? { inline: { runs, liveRuns } }
+			: undefined;
+	}
 	if (field === 'delete') {
 		return typeof tagName === 'string' ? { remove: { tagName } } : undefined;
 	}
@@ -123,13 +130,6 @@ const assertParsedFrom = (html: string, element: ArtboardElement): void => {
 		throw new Error('Edit core: the document was not parsed from this HTML.');
 	}
 };
-
-const encodeText = (text: string): string =>
-	text
-		.replaceAll('&', '&amp;')
-		.replaceAll('<', '&lt;')
-		.replaceAll('>', '&gt;')
-		.replaceAll(NO_BREAK_SPACE, '&nbsp;');
 
 const normalizeNewlines = (text: string): string => text.replaceAll(/\r\n?/g, '\n');
 
@@ -844,6 +844,9 @@ export const editArtboardHtml = ({
 	if ('move' in checked) {
 		const { tagName, ...to } = checked.move;
 		return moveElement({ html, document, entries, element, sourceNumber, tagName, to });
+	}
+	if ('inline' in checked) {
+		return editInline({ html, element, sourceNumber, entries, ...checked.inline });
 	}
 	return 'styles' in checked
 		? editStyle({ html, element, changes: checked.styles })

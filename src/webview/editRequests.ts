@@ -182,7 +182,9 @@ export const nextSend = ({
 							}
 					: 'styles' in commit
 						? { ...base, styles: commit.styles }
-						: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
+						: commit.field === 'inline'
+							? { ...base, field: 'inline', runs: commit.runs, liveRuns: commit.liveRuns }
+							: { ...base, field: 'text', value: commit.value, liveText: commit.liveText };
 		return {
 			state: {
 				...next,
@@ -241,6 +243,9 @@ export type EditAnswerStep = {
 				label: string;
 		  }
 		| undefined;
+	// Every adopted in-place text answer. `removed`: the numbered elements it removed (later numbers
+	// shifted, so the caller reloads the frame when it is over 0).
+	textDone: { frameId: string; sourceNumber: number; removed: number } | undefined;
 };
 
 const deleteOf = (request: QueuedRequest): Extract<EditCommit, { field: 'delete' }> | undefined =>
@@ -281,6 +286,15 @@ const moveDoneOf = (
 			};
 };
 
+const textDoneOf = (inFlight: InFlight, removed: number | undefined): EditAnswerStep['textDone'] =>
+	inFlight.kind === 'edit' && 'field' in inFlight.commit && inFlight.commit.field === 'inline'
+		? {
+				frameId: inFlight.commit.key.frameId,
+				sourceNumber: inFlight.commit.key.sourceNumber,
+				removed: removed ?? 0,
+			}
+		: undefined;
+
 const deleteDoneOf = (
 	inFlight: InFlight,
 	lostComments: number | undefined,
@@ -309,6 +323,7 @@ export const answerEdit = (
 		stepDone: undefined,
 		deleteDone: undefined,
 		moveDone: undefined,
+		textDone: undefined,
 	};
 	const inFlight = state.inFlight;
 	if (inFlight === undefined || message.requestId !== inFlight.requestId) {
@@ -335,6 +350,7 @@ export const answerEdit = (
 					: undefined,
 			deleteDone: deleteDoneOf(inFlight, message.lostComments),
 			moveDone: moveDoneOf(inFlight, message.movedTo),
+			textDone: textDoneOf(inFlight, message.removed),
 		};
 	}
 	// Every waiting request is dropped: steps silently (no preview), edits by reloading their frames;
@@ -358,6 +374,7 @@ export const answerEdit = (
 		stepDone: undefined,
 		deleteDone: undefined,
 		moveDone: undefined,
+		textDone: undefined,
 	};
 };
 

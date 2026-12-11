@@ -119,6 +119,7 @@ const REFUSAL_REASONS: Record<EditRefusedReason, true> = {
 	'unknown-number': true,
 	'shared-number': true,
 	'not-plain-text': true,
+	'not-inline-text': true,
 	'text-changed': true,
 	'invalid-value': true,
 	'unsupported-style': true,

@@ -1,5 +1,6 @@
 import { dropAxis, dropSlot, orderDecoupled } from './dropTarget';
-import { describeEditTarget, NOT_ASCII_WHITESPACE } from './editTarget';
+import { NOT_ASCII_WHITESPACE } from '../../disk/textRuns';
+import { describeEditTarget } from './editTarget';
 import {
 	DROP_RELEASE_MESSAGE,
 	FRAME_DROP_INDICATOR_MESSAGE,

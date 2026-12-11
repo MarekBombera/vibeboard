@@ -73,6 +73,10 @@ test('isPortOnlyMessage: cd:key delete and the moves, and cd:drop; the bridge dr
 		isPortOnlyMessage({ type: 'cd:drop', sourceNumber: 3, targetNumber: 1, position: 'before' }),
 		true,
 	);
+	assert.equal(
+		isPortOnlyMessage({ type: 'cd:text-commit', sourceNumber: 1, runs: ['a'], liveRuns: ['b'] }),
+		true,
+	);
 	assert.equal(isPortOnlyMessage({ type: 'cd:key', key: 'undo' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:key', key: 'redo' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:ready' }), false);

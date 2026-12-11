@@ -12,6 +12,7 @@ import {
 	selectorString,
 	tagNameString,
 } from '../../disk/commentFields';
+import { checkTextRuns, type TextRun } from '../../disk/textRuns';
 import {
 	EDIT_STYLE_FIELDS,
 	MAX_COMMENTS,
@@ -22,6 +23,7 @@ import {
 	FRAME_ANCHOR_RECTS_MESSAGE,
 	FRAME_DROP_INDICATOR_MESSAGE,
 	FRAME_DROP_MESSAGE,
+	FRAME_TEXT_COMMIT_MESSAGE,
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
@@ -162,6 +164,13 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 			position: z.enum(['before', 'after']),
 		})
 		.check(z.refine((message) => message.targetNumber !== message.sourceNumber)),
+	// Port only: an in-place text edit. The edit core re-checks and canonicalizes the runs.
+	z.strictObject({
+		type: z.literal(FRAME_TEXT_COMMIT_MESSAGE),
+		sourceNumber,
+		runs: z.custom<TextRun[]>((value) => checkTextRuns(value) !== undefined),
+		liveRuns: z.custom<TextRun[]>((value) => checkTextRuns(value) !== undefined),
+	}),
 	// zod checks the maxLength cap before parsing any entry, so an oversized list costs nothing.
 	z.strictObject({
 		type: z.literal(FRAME_ANCHOR_RECTS_MESSAGE),

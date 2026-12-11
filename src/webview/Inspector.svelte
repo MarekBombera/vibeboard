@@ -55,6 +55,8 @@
 		onRedo: () => void;
 		// 13m: delete the picked element.
 		onDelete: () => void;
+		// Start typing in place in the frame (text with links, bold or code).
+		onEditText: () => void;
 		// 13n1: move the picked element past its adjacent element sibling.
 		onMove: (direction: MoveDirection) => void;
 		platform: Platform;
@@ -84,6 +86,7 @@
 		onUndo,
 		onRedo,
 		onDelete,
+		onEditText,
 		onMove,
 		platform,
 		resize,
@@ -192,6 +195,10 @@
 			value={shown('text', content.value)}
 		/>
 		{@render errorRow('text', error)}
+	{:else if content.state === 'inline'}
+		<div class="wide">
+			<Button size="sm" onclick={onEditText}>Edit text</Button>
+		</div>
 	{:else}
 		<div class="wide">
 			<Message tone="info">{TEXT_TOO_LONG_COPY}</Message>

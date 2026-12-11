@@ -45,6 +45,28 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		&quot;border-color&quot;
 	];
 	var SOURCE_TAG_ATTRIBUTE = &quot;data-cd-src&quot;;
+	var INLINE_EDIT_TAGS = /* @__PURE__ */ new Set([
+		&quot;a&quot;,
+		&quot;abbr&quot;,
+		&quot;b&quot;,
+		&quot;br&quot;,
+		&quot;cite&quot;,
+		&quot;code&quot;,
+		&quot;em&quot;,
+		&quot;i&quot;,
+		&quot;kbd&quot;,
+		&quot;mark&quot;,
+		&quot;q&quot;,
+		&quot;s&quot;,
+		&quot;small&quot;,
+		&quot;span&quot;,
+		&quot;strong&quot;,
+		&quot;sub&quot;,
+		&quot;sup&quot;,
+		&quot;time&quot;,
+		&quot;u&quot;,
+		&quot;var&quot;
+	]);
 	var COMMENT_STYLE_KEYS = [
 		&quot;font-family&quot;,
 		&quot;font-size&quot;,
@@ -81,6 +103,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
 	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
+	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
+	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -150,6 +174,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				const { sourceNumber } = data;
 				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
 					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
+			case EDIT_TEXT_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: EDIT_TEXT_MESSAGE,
 					sourceNumber
 				} : void 0;
 			}
@@ -245,6 +276,68 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			position,
 			line
 		};
+	};
+	// src/disk/textRuns.ts
+	var LONE_SURROGATE = /\\p{Cs}/u;
+	var hasLoneSurrogate = (text) =&gt; LONE_SURROGATE.test(text);
+	var hasRefusedControl = (text) =&gt; {
+		for (let index = 0; index &lt; text.length; index += 1) {
+			const code = text.charCodeAt(index);
+			if (code &lt; 32 &amp;&amp; code !== 9 || code === 127) return true;
+		}
+		return false;
+	};
+	var NO_BREAK_SPACE = String.fromCodePoint(160);
+	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var canonicalRuns = (runs) =&gt; {
+		const out = [];
+		for (const run of runs) {
+			const last = out.at(-1);
+			if (typeof run !== &quot;string&quot;) out.push({
+				src: run.src,
+				runs: canonicalRuns(run.runs)
+			});
+			else if (typeof last === &quot;string&quot;) out[out.length - 1] = \`\${last}\${run}\`;
+			else if (run !== &quot;&quot;) out.push(run);
+		}
+		return out;
+	};
+	var runsText = (runs) =&gt; runs.map((run) =&gt; typeof run === &quot;string&quot; ? run : runsText(run.runs)).join(&quot;&quot;);
+	var holdsText = (runs) =&gt; NOT_ASCII_WHITESPACE.test(runsText(runs));
+	var sameRuns = (left, right) =&gt; JSON.stringify(left) === JSON.stringify(right);
+	var isRunElement = (value) =&gt; {
+		if (typeof value !== &quot;object&quot; || value === null || Array.isArray(value)) return false;
+		const keys = Object.keys(value);
+		const { src } = value;
+		return keys.length === 2 &amp;&amp; keys.includes(&quot;src&quot;) &amp;&amp; keys.includes(&quot;runs&quot;) &amp;&amp; typeof src === &quot;number&quot; &amp;&amp; Number.isSafeInteger(src) &amp;&amp; src &gt;= 0;
+	};
+	var hasRefusedRunControl = (text) =&gt; text.split(&quot;\\n&quot;).some((line) =&gt; hasRefusedControl(line));
+	var textsOk = (runs) =&gt; runs.every((run) =&gt; typeof run === &quot;string&quot; ? !hasLoneSurrogate(run) &amp;&amp; !hasRefusedRunControl(run) : textsOk(run.runs));
+	var checkTextRuns = (value) =&gt; {
+		let elements = 0;
+		const walk = (list, depth) =&gt; {
+			if (!Array.isArray(list)) return;
+			const out = [];
+			for (const item of Array.from(list)) {
+				if (typeof item === &quot;string&quot;) {
+					out.push(item);
+					continue;
+				}
+				elements += 1;
+				if (!isRunElement(item) || depth &gt; 8 || elements &gt; 256) return;
+				const runs = walk(item.runs, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src: item.src,
+					runs
+				});
+			}
+			return out;
+		};
+		const runs = walk(value, 1);
+		if (runs === void 0) return;
+		const canonical = canonicalRuns(runs);
+		return runsText(canonical).length &lt;= 5e3 &amp;&amp; textsOk(canonical) ? canonical : void 0;
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -562,7 +655,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	// src/webview/frame/editTarget.ts
 	var CANONICAL_NUMBER = /^(?:0|[1-9]\\d*)$/;
-	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var NO_IN_PLACE = &quot;button, summary, option, select, label, textarea, input&quot;;
 	var sourceNumberOf = (element) =&gt; {
 		const value = element.getAttribute(SOURCE_TAG_ATTRIBUTE);
 		if (value === null || !CANONICAL_NUMBER.test(value)) return null;
@@ -574,11 +667,53 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const [only] = children;
 		return children.length &gt; 1 || only !== void 0 &amp;&amp; !(only instanceof Text);
 	};
-	var textOf = (element) =&gt; {
-		if (hasOtherContent(element)) return {
-			textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
-			text: &quot;&quot;
+	var XHTML_NAMESPACE = &quot;http://www.w3.org/1999/xhtml&quot;;
+	var uniqueSourceNumber = (element) =&gt; {
+		const sourceNumber = element.isConnected ? sourceNumberOf(element) : null;
+		return sourceNumber !== null &amp;&amp; element.ownerDocument.querySelectorAll(\`[data-cd-src=&quot;\${sourceNumber}&quot;]\`).length === 1 ? sourceNumber : void 0;
+	};
+	var isInlineTag = (element) =&gt; element.namespaceURI === XHTML_NAMESPACE &amp;&amp; INLINE_EDIT_TAGS.has(element.localName);
+	var inlineRunsOf = (element) =&gt; {
+		let count = 0;
+		const walk = (parent, depth) =&gt; {
+			const out = [];
+			for (const child of parent.childNodes) {
+				if (child instanceof Text) {
+					out.push(child.data);
+					continue;
+				}
+				count += 1;
+				const src = child instanceof Element ? uniqueSourceNumber(child) : void 0;
+				if (!(child instanceof Element) || src === void 0 || !isInlineTag(child) || depth &gt; 8 || count &gt; 256 || child.localName === &quot;br&quot; &amp;&amp; child.childNodes.length &gt; 0) return;
+				const runs = walk(child, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src,
+					runs
+				});
+			}
+			return out;
 		};
+		const runs = walk(element, 1);
+		return runs === void 0 ? void 0 : canonicalRuns(runs);
+	};
+	var typingIn = /* @__PURE__ */ new WeakSet();
+	var inPlaceRuns = (element) =&gt; {
+		if (!(element instanceof HTMLElement) || element.isContentEditable &amp;&amp; !typingIn.has(element) || element.closest(NO_IN_PLACE) !== null || element === element.ownerDocument.body || element === element.ownerDocument.documentElement || uniqueSourceNumber(element) === void 0) return;
+		const runs = inlineRunsOf(element);
+		return runs !== void 0 &amp;&amp; holdsText(runs) &amp;&amp; checkTextRuns(runs) !== void 0 ? runs : void 0;
+	};
+	var textOf = (element) =&gt; {
+		if (hasOtherContent(element)) {
+			if (inPlaceRuns(element) !== void 0) return {
+				textState: &quot;inline&quot;,
+				text: &quot;&quot;
+			};
+			return {
+				textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
+				text: &quot;&quot;
+			};
+		}
 		const [only] = element.childNodes;
 		const text = only instanceof Text ? only.data : &quot;&quot;;
 		return text.length &gt; 5e3 ? {
@@ -1126,6 +1261,149 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/inlineEdit.ts
+	var SILENCED = [
+		&quot;keydown&quot;,
+		&quot;keyup&quot;,
+		&quot;keypress&quot;,
+		&quot;beforeinput&quot;,
+		&quot;input&quot;,
+		&quot;pointerdown&quot;,
+		&quot;pointerup&quot;,
+		&quot;mousedown&quot;,
+		&quot;mouseup&quot;,
+		&quot;click&quot;,
+		&quot;dblclick&quot;,
+		&quot;auxclick&quot;,
+		&quot;contextmenu&quot;,
+		&quot;paste&quot;,
+		&quot;cut&quot;,
+		&quot;copy&quot;,
+		&quot;drop&quot;,
+		&quot;dragstart&quot;,
+		&quot;compositionstart&quot;,
+		&quot;compositionupdate&quot;,
+		&quot;compositionend&quot;
+	];
+	var canEditInPlace = (element) =&gt; inPlaceRuns(element) !== void 0;
+	var inPlaceTarget = (hit) =&gt; {
+		let element = hit;
+		while (isInlineTag(element) &amp;&amp; element.parentElement !== null &amp;&amp; canEditInPlace(element.parentElement)) element = element.parentElement;
+		return element;
+	};
+	var flattenStrays = (element) =&gt; {
+		for (const child of Array.from(element.childNodes)) {
+			if (child instanceof Text) continue;
+			if (child instanceof Element &amp;&amp; isInlineTag(child) &amp;&amp; uniqueSourceNumber(child) !== void 0) {
+				flattenStrays(child);
+				continue;
+			}
+			const text = child instanceof Element ? child.localName === &quot;br&quot; ? &quot; &quot; : child.textContent ?? &quot;&quot; : &quot;&quot;;
+			child.replaceWith(element.ownerDocument.createTextNode(text));
+		}
+	};
+	var plainTypedSpaces = (element, live) =&gt; {
+		if (runsText(live).includes(NO_BREAK_SPACE)) return;
+		const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) if (node instanceof Text &amp;&amp; node.data.includes(NO_BREAK_SPACE)) node.data = node.data.replaceAll(NO_BREAK_SPACE, &quot; &quot;);
+	};
+	var installInlineEdit = ({ sendTrusted, onInput, onEnd }) =&gt; {
+		let current;
+		const end = () =&gt; {
+			const element = current?.element;
+			current = void 0;
+			if (element !== void 0) typingIn.delete(element);
+			element?.removeAttribute(&quot;contenteditable&quot;);
+			window.getSelection()?.removeAllRanges();
+			onEnd();
+		};
+		const commit = () =&gt; {
+			if (current === void 0) return;
+			const { element, sourceNumber, live, children } = current;
+			flattenStrays(element);
+			plainTypedSpaces(element, live);
+			const typed = inlineRunsOf(element);
+			const runs = typed === void 0 ? void 0 : checkTextRuns(typed);
+			if (runs === void 0) {
+				element.replaceChildren(...children);
+				end();
+				return;
+			}
+			end();
+			if (!sameRuns(runs, live)) sendTrusted({
+				type: FRAME_TEXT_COMMIT_MESSAGE,
+				sourceNumber,
+				runs,
+				liveRuns: live
+			});
+		};
+		const cancel = () =&gt; {
+			if (current !== void 0) {
+				current.element.replaceChildren(...current.children);
+				end();
+			}
+		};
+		const start = (element, point) =&gt; {
+			if (current?.element === element) return;
+			commit();
+			const sourceNumber = uniqueSourceNumber(element);
+			const live = inPlaceRuns(element);
+			if (!(element instanceof HTMLElement) || sourceNumber === void 0 || live === void 0) return;
+			current = {
+				element,
+				sourceNumber,
+				live,
+				children: [...element.childNodes].map((child) =&gt; child.cloneNode(true))
+			};
+			typingIn.add(element);
+			element.setAttribute(&quot;contenteditable&quot;, &quot;plaintext-only&quot;);
+			element.focus({ preventScroll: true });
+			const selection = window.getSelection();
+			const range = point === void 0 ? null : document.caretRangeFromPoint(point.x, point.y);
+			if (range !== null &amp;&amp; element.contains(range.startContainer)) {
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			} else {
+				selection?.selectAllChildren(element);
+				selection?.collapseToEnd();
+			}
+		};
+		const inside = (event) =&gt; current !== void 0 &amp;&amp; event.target instanceof Node &amp;&amp; current.element.contains(event.target);
+		const onKey = (event) =&gt; {
+			if (!event.isTrusted || event.isComposing) return;
+			if (event.key === &quot;Enter&quot;) {
+				event.preventDefault();
+				if (!event.shiftKey) {
+					commit();
+					window.focus();
+				}
+			} else if (event.key === &quot;Escape&quot;) {
+				event.preventDefault();
+				cancel();
+			}
+		};
+		for (const type of SILENCED) window.addEventListener(type, (event) =&gt; {
+			if (!inside(event)) {
+				if (type === &quot;pointerdown&quot; &amp;&amp; event.isTrusted) commit();
+				return;
+			}
+			if (event instanceof KeyboardEvent &amp;&amp; type === &quot;keydown&quot;) onKey(event);
+			else if (type === &quot;click&quot; || type === &quot;auxclick&quot;) event.preventDefault();
+			else if (type === &quot;input&quot;) onInput();
+			event.stopImmediatePropagation();
+		}, { capture: true });
+		window.addEventListener(&quot;focusout&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; current !== void 0 &amp;&amp; event.target === current.element) commit();
+		}, { capture: true });
+		window.addEventListener(&quot;blur&quot;, (event) =&gt; {
+			if (event.isTrusted) commit();
+		});
+		return {
+			editing: () =&gt; current?.element,
+			start,
+			commit
+		};
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -1383,12 +1661,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const inline = installInlineEdit({
+			sendTrusted,
+			onInput: () =&gt; {
+				repostRects();
+			},
+			onEnd: () =&gt; {
+				refreshCurrent();
+				postPick({
+					force: true,
+					repost: true
+				});
+			}
+		});
+		const startInPlace = (element, point) =&gt; {
+			if (mode !== &quot;edit&quot; || !canEditInPlace(element)) return;
+			if (path.at(-1) !== element) pickNew(element);
+			inline.start(element, point);
+		};
 		const drag = installDragMove({
 			host,
 			sendTrusted,
 			dragged: () =&gt; {
 				const current = path.at(-1);
-				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current) || inline.editing() !== void 0) return;
 				const element = editTargetOf(current);
 				const sourceNumber = uniqueNumber(element);
 				return sourceNumber === void 0 ? void 0 : {
@@ -1456,6 +1752,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					});
 					window.focus();
 				}
+			} else if (event.type === &quot;dblclick&quot; &amp;&amp; event instanceof MouseEvent &amp;&amp; event.detail &gt; 0) {
+				const hit = document.elementFromPoint(event.clientX, event.clientY);
+				if (hit !== null) startInPlace(inPlaceTarget(resolve(hit)), {
+					x: event.clientX,
+					y: event.clientY
+				});
 			}
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -1540,9 +1842,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		window.addEventListener(&quot;scroll&quot;, repostRects, { capture: true });
 		window.addEventListener(&quot;resize&quot;, repostRects);
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message === void 0) return;
+			if (message.type === &quot;cd:mode&quot; || message.type === &quot;cd:pick-parent&quot; || message.type === &quot;cd:pick-child&quot; || message.type === &quot;cd:pick-first&quot; || message.type === &quot;cd:pick-source&quot;) inline.commit();
 			if (message.type === &quot;cd:mode&quot;) {
 				setMode(message.mode);
 				return;
@@ -1563,7 +1866,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
-			else if (message.type === &quot;cd:pick-source&quot;) {
+			else if (message.type === &quot;cd:edit-text&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) startInPlace(target, void 0);
+			} else if (message.type === &quot;cd:pick-source&quot;) {
 				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
 				const [target] = matches;
 				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
@@ -1928,6 +2235,28 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		&quot;border-color&quot;
 	];
 	var SOURCE_TAG_ATTRIBUTE = &quot;data-cd-src&quot;;
+	var INLINE_EDIT_TAGS = /* @__PURE__ */ new Set([
+		&quot;a&quot;,
+		&quot;abbr&quot;,
+		&quot;b&quot;,
+		&quot;br&quot;,
+		&quot;cite&quot;,
+		&quot;code&quot;,
+		&quot;em&quot;,
+		&quot;i&quot;,
+		&quot;kbd&quot;,
+		&quot;mark&quot;,
+		&quot;q&quot;,
+		&quot;s&quot;,
+		&quot;small&quot;,
+		&quot;span&quot;,
+		&quot;strong&quot;,
+		&quot;sub&quot;,
+		&quot;sup&quot;,
+		&quot;time&quot;,
+		&quot;u&quot;,
+		&quot;var&quot;
+	]);
 	var COMMENT_STYLE_KEYS = [
 		&quot;font-family&quot;,
 		&quot;font-size&quot;,
@@ -1964,6 +2293,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
 	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
+	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
+	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -2033,6 +2364,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				const { sourceNumber } = data;
 				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
 					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
+			case EDIT_TEXT_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: EDIT_TEXT_MESSAGE,
 					sourceNumber
 				} : void 0;
 			}
@@ -2128,6 +2466,68 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			position,
 			line
 		};
+	};
+	// src/disk/textRuns.ts
+	var LONE_SURROGATE = /\\p{Cs}/u;
+	var hasLoneSurrogate = (text) =&gt; LONE_SURROGATE.test(text);
+	var hasRefusedControl = (text) =&gt; {
+		for (let index = 0; index &lt; text.length; index += 1) {
+			const code = text.charCodeAt(index);
+			if (code &lt; 32 &amp;&amp; code !== 9 || code === 127) return true;
+		}
+		return false;
+	};
+	var NO_BREAK_SPACE = String.fromCodePoint(160);
+	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var canonicalRuns = (runs) =&gt; {
+		const out = [];
+		for (const run of runs) {
+			const last = out.at(-1);
+			if (typeof run !== &quot;string&quot;) out.push({
+				src: run.src,
+				runs: canonicalRuns(run.runs)
+			});
+			else if (typeof last === &quot;string&quot;) out[out.length - 1] = \`\${last}\${run}\`;
+			else if (run !== &quot;&quot;) out.push(run);
+		}
+		return out;
+	};
+	var runsText = (runs) =&gt; runs.map((run) =&gt; typeof run === &quot;string&quot; ? run : runsText(run.runs)).join(&quot;&quot;);
+	var holdsText = (runs) =&gt; NOT_ASCII_WHITESPACE.test(runsText(runs));
+	var sameRuns = (left, right) =&gt; JSON.stringify(left) === JSON.stringify(right);
+	var isRunElement = (value) =&gt; {
+		if (typeof value !== &quot;object&quot; || value === null || Array.isArray(value)) return false;
+		const keys = Object.keys(value);
+		const { src } = value;
+		return keys.length === 2 &amp;&amp; keys.includes(&quot;src&quot;) &amp;&amp; keys.includes(&quot;runs&quot;) &amp;&amp; typeof src === &quot;number&quot; &amp;&amp; Number.isSafeInteger(src) &amp;&amp; src &gt;= 0;
+	};
+	var hasRefusedRunControl = (text) =&gt; text.split(&quot;\\n&quot;).some((line) =&gt; hasRefusedControl(line));
+	var textsOk = (runs) =&gt; runs.every((run) =&gt; typeof run === &quot;string&quot; ? !hasLoneSurrogate(run) &amp;&amp; !hasRefusedRunControl(run) : textsOk(run.runs));
+	var checkTextRuns = (value) =&gt; {
+		let elements = 0;
+		const walk = (list, depth) =&gt; {
+			if (!Array.isArray(list)) return;
+			const out = [];
+			for (const item of Array.from(list)) {
+				if (typeof item === &quot;string&quot;) {
+					out.push(item);
+					continue;
+				}
+				elements += 1;
+				if (!isRunElement(item) || depth &gt; 8 || elements &gt; 256) return;
+				const runs = walk(item.runs, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src: item.src,
+					runs
+				});
+			}
+			return out;
+		};
+		const runs = walk(value, 1);
+		if (runs === void 0) return;
+		const canonical = canonicalRuns(runs);
+		return runsText(canonical).length &lt;= 5e3 &amp;&amp; textsOk(canonical) ? canonical : void 0;
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -2445,7 +2845,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	// src/webview/frame/editTarget.ts
 	var CANONICAL_NUMBER = /^(?:0|[1-9]\\d*)$/;
-	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var NO_IN_PLACE = &quot;button, summary, option, select, label, textarea, input&quot;;
 	var sourceNumberOf = (element) =&gt; {
 		const value = element.getAttribute(SOURCE_TAG_ATTRIBUTE);
 		if (value === null || !CANONICAL_NUMBER.test(value)) return null;
@@ -2457,11 +2857,53 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const [only] = children;
 		return children.length &gt; 1 || only !== void 0 &amp;&amp; !(only instanceof Text);
 	};
-	var textOf = (element) =&gt; {
-		if (hasOtherContent(element)) return {
-			textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
-			text: &quot;&quot;
+	var XHTML_NAMESPACE = &quot;http://www.w3.org/1999/xhtml&quot;;
+	var uniqueSourceNumber = (element) =&gt; {
+		const sourceNumber = element.isConnected ? sourceNumberOf(element) : null;
+		return sourceNumber !== null &amp;&amp; element.ownerDocument.querySelectorAll(\`[data-cd-src=&quot;\${sourceNumber}&quot;]\`).length === 1 ? sourceNumber : void 0;
+	};
+	var isInlineTag = (element) =&gt; element.namespaceURI === XHTML_NAMESPACE &amp;&amp; INLINE_EDIT_TAGS.has(element.localName);
+	var inlineRunsOf = (element) =&gt; {
+		let count = 0;
+		const walk = (parent, depth) =&gt; {
+			const out = [];
+			for (const child of parent.childNodes) {
+				if (child instanceof Text) {
+					out.push(child.data);
+					continue;
+				}
+				count += 1;
+				const src = child instanceof Element ? uniqueSourceNumber(child) : void 0;
+				if (!(child instanceof Element) || src === void 0 || !isInlineTag(child) || depth &gt; 8 || count &gt; 256 || child.localName === &quot;br&quot; &amp;&amp; child.childNodes.length &gt; 0) return;
+				const runs = walk(child, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src,
+					runs
+				});
+			}
+			return out;
 		};
+		const runs = walk(element, 1);
+		return runs === void 0 ? void 0 : canonicalRuns(runs);
+	};
+	var typingIn = /* @__PURE__ */ new WeakSet();
+	var inPlaceRuns = (element) =&gt; {
+		if (!(element instanceof HTMLElement) || element.isContentEditable &amp;&amp; !typingIn.has(element) || element.closest(NO_IN_PLACE) !== null || element === element.ownerDocument.body || element === element.ownerDocument.documentElement || uniqueSourceNumber(element) === void 0) return;
+		const runs = inlineRunsOf(element);
+		return runs !== void 0 &amp;&amp; holdsText(runs) &amp;&amp; checkTextRuns(runs) !== void 0 ? runs : void 0;
+	};
+	var textOf = (element) =&gt; {
+		if (hasOtherContent(element)) {
+			if (inPlaceRuns(element) !== void 0) return {
+				textState: &quot;inline&quot;,
+				text: &quot;&quot;
+			};
+			return {
+				textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
+				text: &quot;&quot;
+			};
+		}
 		const [only] = element.childNodes;
 		const text = only instanceof Text ? only.data : &quot;&quot;;
 		return text.length &gt; 5e3 ? {
@@ -3009,6 +3451,149 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/inlineEdit.ts
+	var SILENCED = [
+		&quot;keydown&quot;,
+		&quot;keyup&quot;,
+		&quot;keypress&quot;,
+		&quot;beforeinput&quot;,
+		&quot;input&quot;,
+		&quot;pointerdown&quot;,
+		&quot;pointerup&quot;,
+		&quot;mousedown&quot;,
+		&quot;mouseup&quot;,
+		&quot;click&quot;,
+		&quot;dblclick&quot;,
+		&quot;auxclick&quot;,
+		&quot;contextmenu&quot;,
+		&quot;paste&quot;,
+		&quot;cut&quot;,
+		&quot;copy&quot;,
+		&quot;drop&quot;,
+		&quot;dragstart&quot;,
+		&quot;compositionstart&quot;,
+		&quot;compositionupdate&quot;,
+		&quot;compositionend&quot;
+	];
+	var canEditInPlace = (element) =&gt; inPlaceRuns(element) !== void 0;
+	var inPlaceTarget = (hit) =&gt; {
+		let element = hit;
+		while (isInlineTag(element) &amp;&amp; element.parentElement !== null &amp;&amp; canEditInPlace(element.parentElement)) element = element.parentElement;
+		return element;
+	};
+	var flattenStrays = (element) =&gt; {
+		for (const child of Array.from(element.childNodes)) {
+			if (child instanceof Text) continue;
+			if (child instanceof Element &amp;&amp; isInlineTag(child) &amp;&amp; uniqueSourceNumber(child) !== void 0) {
+				flattenStrays(child);
+				continue;
+			}
+			const text = child instanceof Element ? child.localName === &quot;br&quot; ? &quot; &quot; : child.textContent ?? &quot;&quot; : &quot;&quot;;
+			child.replaceWith(element.ownerDocument.createTextNode(text));
+		}
+	};
+	var plainTypedSpaces = (element, live) =&gt; {
+		if (runsText(live).includes(NO_BREAK_SPACE)) return;
+		const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) if (node instanceof Text &amp;&amp; node.data.includes(NO_BREAK_SPACE)) node.data = node.data.replaceAll(NO_BREAK_SPACE, &quot; &quot;);
+	};
+	var installInlineEdit = ({ sendTrusted, onInput, onEnd }) =&gt; {
+		let current;
+		const end = () =&gt; {
+			const element = current?.element;
+			current = void 0;
+			if (element !== void 0) typingIn.delete(element);
+			element?.removeAttribute(&quot;contenteditable&quot;);
+			window.getSelection()?.removeAllRanges();
+			onEnd();
+		};
+		const commit = () =&gt; {
+			if (current === void 0) return;
+			const { element, sourceNumber, live, children } = current;
+			flattenStrays(element);
+			plainTypedSpaces(element, live);
+			const typed = inlineRunsOf(element);
+			const runs = typed === void 0 ? void 0 : checkTextRuns(typed);
+			if (runs === void 0) {
+				element.replaceChildren(...children);
+				end();
+				return;
+			}
+			end();
+			if (!sameRuns(runs, live)) sendTrusted({
+				type: FRAME_TEXT_COMMIT_MESSAGE,
+				sourceNumber,
+				runs,
+				liveRuns: live
+			});
+		};
+		const cancel = () =&gt; {
+			if (current !== void 0) {
+				current.element.replaceChildren(...current.children);
+				end();
+			}
+		};
+		const start = (element, point) =&gt; {
+			if (current?.element === element) return;
+			commit();
+			const sourceNumber = uniqueSourceNumber(element);
+			const live = inPlaceRuns(element);
+			if (!(element instanceof HTMLElement) || sourceNumber === void 0 || live === void 0) return;
+			current = {
+				element,
+				sourceNumber,
+				live,
+				children: [...element.childNodes].map((child) =&gt; child.cloneNode(true))
+			};
+			typingIn.add(element);
+			element.setAttribute(&quot;contenteditable&quot;, &quot;plaintext-only&quot;);
+			element.focus({ preventScroll: true });
+			const selection = window.getSelection();
+			const range = point === void 0 ? null : document.caretRangeFromPoint(point.x, point.y);
+			if (range !== null &amp;&amp; element.contains(range.startContainer)) {
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			} else {
+				selection?.selectAllChildren(element);
+				selection?.collapseToEnd();
+			}
+		};
+		const inside = (event) =&gt; current !== void 0 &amp;&amp; event.target instanceof Node &amp;&amp; current.element.contains(event.target);
+		const onKey = (event) =&gt; {
+			if (!event.isTrusted || event.isComposing) return;
+			if (event.key === &quot;Enter&quot;) {
+				event.preventDefault();
+				if (!event.shiftKey) {
+					commit();
+					window.focus();
+				}
+			} else if (event.key === &quot;Escape&quot;) {
+				event.preventDefault();
+				cancel();
+			}
+		};
+		for (const type of SILENCED) window.addEventListener(type, (event) =&gt; {
+			if (!inside(event)) {
+				if (type === &quot;pointerdown&quot; &amp;&amp; event.isTrusted) commit();
+				return;
+			}
+			if (event instanceof KeyboardEvent &amp;&amp; type === &quot;keydown&quot;) onKey(event);
+			else if (type === &quot;click&quot; || type === &quot;auxclick&quot;) event.preventDefault();
+			else if (type === &quot;input&quot;) onInput();
+			event.stopImmediatePropagation();
+		}, { capture: true });
+		window.addEventListener(&quot;focusout&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; current !== void 0 &amp;&amp; event.target === current.element) commit();
+		}, { capture: true });
+		window.addEventListener(&quot;blur&quot;, (event) =&gt; {
+			if (event.isTrusted) commit();
+		});
+		return {
+			editing: () =&gt; current?.element,
+			start,
+			commit
+		};
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -3266,12 +3851,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const inline = installInlineEdit({
+			sendTrusted,
+			onInput: () =&gt; {
+				repostRects();
+			},
+			onEnd: () =&gt; {
+				refreshCurrent();
+				postPick({
+					force: true,
+					repost: true
+				});
+			}
+		});
+		const startInPlace = (element, point) =&gt; {
+			if (mode !== &quot;edit&quot; || !canEditInPlace(element)) return;
+			if (path.at(-1) !== element) pickNew(element);
+			inline.start(element, point);
+		};
 		const drag = installDragMove({
 			host,
 			sendTrusted,
 			dragged: () =&gt; {
 				const current = path.at(-1);
-				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current) || inline.editing() !== void 0) return;
 				const element = editTargetOf(current);
 				const sourceNumber = uniqueNumber(element);
 				return sourceNumber === void 0 ? void 0 : {
@@ -3339,6 +3942,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					});
 					window.focus();
 				}
+			} else if (event.type === &quot;dblclick&quot; &amp;&amp; event instanceof MouseEvent &amp;&amp; event.detail &gt; 0) {
+				const hit = document.elementFromPoint(event.clientX, event.clientY);
+				if (hit !== null) startInPlace(inPlaceTarget(resolve(hit)), {
+					x: event.clientX,
+					y: event.clientY
+				});
 			}
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -3423,9 +4032,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		window.addEventListener(&quot;scroll&quot;, repostRects, { capture: true });
 		window.addEventListener(&quot;resize&quot;, repostRects);
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message === void 0) return;
+			if (message.type === &quot;cd:mode&quot; || message.type === &quot;cd:pick-parent&quot; || message.type === &quot;cd:pick-child&quot; || message.type === &quot;cd:pick-first&quot; || message.type === &quot;cd:pick-source&quot;) inline.commit();
 			if (message.type === &quot;cd:mode&quot;) {
 				setMode(message.mode);
 				return;
@@ -3446,7 +4056,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
-			else if (message.type === &quot;cd:pick-source&quot;) {
+			else if (message.type === &quot;cd:edit-text&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) startInPlace(target, void 0);
+			} else if (message.type === &quot;cd:pick-source&quot;) {
 				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
 				const [target] = matches;
 				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
@@ -3811,6 +4425,28 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		&quot;border-color&quot;
 	];
 	var SOURCE_TAG_ATTRIBUTE = &quot;data-cd-src&quot;;
+	var INLINE_EDIT_TAGS = /* @__PURE__ */ new Set([
+		&quot;a&quot;,
+		&quot;abbr&quot;,
+		&quot;b&quot;,
+		&quot;br&quot;,
+		&quot;cite&quot;,
+		&quot;code&quot;,
+		&quot;em&quot;,
+		&quot;i&quot;,
+		&quot;kbd&quot;,
+		&quot;mark&quot;,
+		&quot;q&quot;,
+		&quot;s&quot;,
+		&quot;small&quot;,
+		&quot;span&quot;,
+		&quot;strong&quot;,
+		&quot;sub&quot;,
+		&quot;sup&quot;,
+		&quot;time&quot;,
+		&quot;u&quot;,
+		&quot;var&quot;
+	]);
 	var COMMENT_STYLE_KEYS = [
 		&quot;font-family&quot;,
 		&quot;font-size&quot;,
@@ -3847,6 +4483,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
 	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
+	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
+	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -3916,6 +4554,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				const { sourceNumber } = data;
 				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
 					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
+			case EDIT_TEXT_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: EDIT_TEXT_MESSAGE,
 					sourceNumber
 				} : void 0;
 			}
@@ -4011,6 +4656,68 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			position,
 			line
 		};
+	};
+	// src/disk/textRuns.ts
+	var LONE_SURROGATE = /\\p{Cs}/u;
+	var hasLoneSurrogate = (text) =&gt; LONE_SURROGATE.test(text);
+	var hasRefusedControl = (text) =&gt; {
+		for (let index = 0; index &lt; text.length; index += 1) {
+			const code = text.charCodeAt(index);
+			if (code &lt; 32 &amp;&amp; code !== 9 || code === 127) return true;
+		}
+		return false;
+	};
+	var NO_BREAK_SPACE = String.fromCodePoint(160);
+	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var canonicalRuns = (runs) =&gt; {
+		const out = [];
+		for (const run of runs) {
+			const last = out.at(-1);
+			if (typeof run !== &quot;string&quot;) out.push({
+				src: run.src,
+				runs: canonicalRuns(run.runs)
+			});
+			else if (typeof last === &quot;string&quot;) out[out.length - 1] = \`\${last}\${run}\`;
+			else if (run !== &quot;&quot;) out.push(run);
+		}
+		return out;
+	};
+	var runsText = (runs) =&gt; runs.map((run) =&gt; typeof run === &quot;string&quot; ? run : runsText(run.runs)).join(&quot;&quot;);
+	var holdsText = (runs) =&gt; NOT_ASCII_WHITESPACE.test(runsText(runs));
+	var sameRuns = (left, right) =&gt; JSON.stringify(left) === JSON.stringify(right);
+	var isRunElement = (value) =&gt; {
+		if (typeof value !== &quot;object&quot; || value === null || Array.isArray(value)) return false;
+		const keys = Object.keys(value);
+		const { src } = value;
+		return keys.length === 2 &amp;&amp; keys.includes(&quot;src&quot;) &amp;&amp; keys.includes(&quot;runs&quot;) &amp;&amp; typeof src === &quot;number&quot; &amp;&amp; Number.isSafeInteger(src) &amp;&amp; src &gt;= 0;
+	};
+	var hasRefusedRunControl = (text) =&gt; text.split(&quot;\\n&quot;).some((line) =&gt; hasRefusedControl(line));
+	var textsOk = (runs) =&gt; runs.every((run) =&gt; typeof run === &quot;string&quot; ? !hasLoneSurrogate(run) &amp;&amp; !hasRefusedRunControl(run) : textsOk(run.runs));
+	var checkTextRuns = (value) =&gt; {
+		let elements = 0;
+		const walk = (list, depth) =&gt; {
+			if (!Array.isArray(list)) return;
+			const out = [];
+			for (const item of Array.from(list)) {
+				if (typeof item === &quot;string&quot;) {
+					out.push(item);
+					continue;
+				}
+				elements += 1;
+				if (!isRunElement(item) || depth &gt; 8 || elements &gt; 256) return;
+				const runs = walk(item.runs, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src: item.src,
+					runs
+				});
+			}
+			return out;
+		};
+		const runs = walk(value, 1);
+		if (runs === void 0) return;
+		const canonical = canonicalRuns(runs);
+		return runsText(canonical).length &lt;= 5e3 &amp;&amp; textsOk(canonical) ? canonical : void 0;
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -4328,7 +5035,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	// src/webview/frame/editTarget.ts
 	var CANONICAL_NUMBER = /^(?:0|[1-9]\\d*)$/;
-	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var NO_IN_PLACE = &quot;button, summary, option, select, label, textarea, input&quot;;
 	var sourceNumberOf = (element) =&gt; {
 		const value = element.getAttribute(SOURCE_TAG_ATTRIBUTE);
 		if (value === null || !CANONICAL_NUMBER.test(value)) return null;
@@ -4340,11 +5047,53 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const [only] = children;
 		return children.length &gt; 1 || only !== void 0 &amp;&amp; !(only instanceof Text);
 	};
-	var textOf = (element) =&gt; {
-		if (hasOtherContent(element)) return {
-			textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
-			text: &quot;&quot;
+	var XHTML_NAMESPACE = &quot;http://www.w3.org/1999/xhtml&quot;;
+	var uniqueSourceNumber = (element) =&gt; {
+		const sourceNumber = element.isConnected ? sourceNumberOf(element) : null;
+		return sourceNumber !== null &amp;&amp; element.ownerDocument.querySelectorAll(\`[data-cd-src=&quot;\${sourceNumber}&quot;]\`).length === 1 ? sourceNumber : void 0;
+	};
+	var isInlineTag = (element) =&gt; element.namespaceURI === XHTML_NAMESPACE &amp;&amp; INLINE_EDIT_TAGS.has(element.localName);
+	var inlineRunsOf = (element) =&gt; {
+		let count = 0;
+		const walk = (parent, depth) =&gt; {
+			const out = [];
+			for (const child of parent.childNodes) {
+				if (child instanceof Text) {
+					out.push(child.data);
+					continue;
+				}
+				count += 1;
+				const src = child instanceof Element ? uniqueSourceNumber(child) : void 0;
+				if (!(child instanceof Element) || src === void 0 || !isInlineTag(child) || depth &gt; 8 || count &gt; 256 || child.localName === &quot;br&quot; &amp;&amp; child.childNodes.length &gt; 0) return;
+				const runs = walk(child, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src,
+					runs
+				});
+			}
+			return out;
 		};
+		const runs = walk(element, 1);
+		return runs === void 0 ? void 0 : canonicalRuns(runs);
+	};
+	var typingIn = /* @__PURE__ */ new WeakSet();
+	var inPlaceRuns = (element) =&gt; {
+		if (!(element instanceof HTMLElement) || element.isContentEditable &amp;&amp; !typingIn.has(element) || element.closest(NO_IN_PLACE) !== null || element === element.ownerDocument.body || element === element.ownerDocument.documentElement || uniqueSourceNumber(element) === void 0) return;
+		const runs = inlineRunsOf(element);
+		return runs !== void 0 &amp;&amp; holdsText(runs) &amp;&amp; checkTextRuns(runs) !== void 0 ? runs : void 0;
+	};
+	var textOf = (element) =&gt; {
+		if (hasOtherContent(element)) {
+			if (inPlaceRuns(element) !== void 0) return {
+				textState: &quot;inline&quot;,
+				text: &quot;&quot;
+			};
+			return {
+				textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
+				text: &quot;&quot;
+			};
+		}
 		const [only] = element.childNodes;
 		const text = only instanceof Text ? only.data : &quot;&quot;;
 		return text.length &gt; 5e3 ? {
@@ -4892,6 +5641,149 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/inlineEdit.ts
+	var SILENCED = [
+		&quot;keydown&quot;,
+		&quot;keyup&quot;,
+		&quot;keypress&quot;,
+		&quot;beforeinput&quot;,
+		&quot;input&quot;,
+		&quot;pointerdown&quot;,
+		&quot;pointerup&quot;,
+		&quot;mousedown&quot;,
+		&quot;mouseup&quot;,
+		&quot;click&quot;,
+		&quot;dblclick&quot;,
+		&quot;auxclick&quot;,
+		&quot;contextmenu&quot;,
+		&quot;paste&quot;,
+		&quot;cut&quot;,
+		&quot;copy&quot;,
+		&quot;drop&quot;,
+		&quot;dragstart&quot;,
+		&quot;compositionstart&quot;,
+		&quot;compositionupdate&quot;,
+		&quot;compositionend&quot;
+	];
+	var canEditInPlace = (element) =&gt; inPlaceRuns(element) !== void 0;
+	var inPlaceTarget = (hit) =&gt; {
+		let element = hit;
+		while (isInlineTag(element) &amp;&amp; element.parentElement !== null &amp;&amp; canEditInPlace(element.parentElement)) element = element.parentElement;
+		return element;
+	};
+	var flattenStrays = (element) =&gt; {
+		for (const child of Array.from(element.childNodes)) {
+			if (child instanceof Text) continue;
+			if (child instanceof Element &amp;&amp; isInlineTag(child) &amp;&amp; uniqueSourceNumber(child) !== void 0) {
+				flattenStrays(child);
+				continue;
+			}
+			const text = child instanceof Element ? child.localName === &quot;br&quot; ? &quot; &quot; : child.textContent ?? &quot;&quot; : &quot;&quot;;
+			child.replaceWith(element.ownerDocument.createTextNode(text));
+		}
+	};
+	var plainTypedSpaces = (element, live) =&gt; {
+		if (runsText(live).includes(NO_BREAK_SPACE)) return;
+		const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) if (node instanceof Text &amp;&amp; node.data.includes(NO_BREAK_SPACE)) node.data = node.data.replaceAll(NO_BREAK_SPACE, &quot; &quot;);
+	};
+	var installInlineEdit = ({ sendTrusted, onInput, onEnd }) =&gt; {
+		let current;
+		const end = () =&gt; {
+			const element = current?.element;
+			current = void 0;
+			if (element !== void 0) typingIn.delete(element);
+			element?.removeAttribute(&quot;contenteditable&quot;);
+			window.getSelection()?.removeAllRanges();
+			onEnd();
+		};
+		const commit = () =&gt; {
+			if (current === void 0) return;
+			const { element, sourceNumber, live, children } = current;
+			flattenStrays(element);
+			plainTypedSpaces(element, live);
+			const typed = inlineRunsOf(element);
+			const runs = typed === void 0 ? void 0 : checkTextRuns(typed);
+			if (runs === void 0) {
+				element.replaceChildren(...children);
+				end();
+				return;
+			}
+			end();
+			if (!sameRuns(runs, live)) sendTrusted({
+				type: FRAME_TEXT_COMMIT_MESSAGE,
+				sourceNumber,
+				runs,
+				liveRuns: live
+			});
+		};
+		const cancel = () =&gt; {
+			if (current !== void 0) {
+				current.element.replaceChildren(...current.children);
+				end();
+			}
+		};
+		const start = (element, point) =&gt; {
+			if (current?.element === element) return;
+			commit();
+			const sourceNumber = uniqueSourceNumber(element);
+			const live = inPlaceRuns(element);
+			if (!(element instanceof HTMLElement) || sourceNumber === void 0 || live === void 0) return;
+			current = {
+				element,
+				sourceNumber,
+				live,
+				children: [...element.childNodes].map((child) =&gt; child.cloneNode(true))
+			};
+			typingIn.add(element);
+			element.setAttribute(&quot;contenteditable&quot;, &quot;plaintext-only&quot;);
+			element.focus({ preventScroll: true });
+			const selection = window.getSelection();
+			const range = point === void 0 ? null : document.caretRangeFromPoint(point.x, point.y);
+			if (range !== null &amp;&amp; element.contains(range.startContainer)) {
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			} else {
+				selection?.selectAllChildren(element);
+				selection?.collapseToEnd();
+			}
+		};
+		const inside = (event) =&gt; current !== void 0 &amp;&amp; event.target instanceof Node &amp;&amp; current.element.contains(event.target);
+		const onKey = (event) =&gt; {
+			if (!event.isTrusted || event.isComposing) return;
+			if (event.key === &quot;Enter&quot;) {
+				event.preventDefault();
+				if (!event.shiftKey) {
+					commit();
+					window.focus();
+				}
+			} else if (event.key === &quot;Escape&quot;) {
+				event.preventDefault();
+				cancel();
+			}
+		};
+		for (const type of SILENCED) window.addEventListener(type, (event) =&gt; {
+			if (!inside(event)) {
+				if (type === &quot;pointerdown&quot; &amp;&amp; event.isTrusted) commit();
+				return;
+			}
+			if (event instanceof KeyboardEvent &amp;&amp; type === &quot;keydown&quot;) onKey(event);
+			else if (type === &quot;click&quot; || type === &quot;auxclick&quot;) event.preventDefault();
+			else if (type === &quot;input&quot;) onInput();
+			event.stopImmediatePropagation();
+		}, { capture: true });
+		window.addEventListener(&quot;focusout&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; current !== void 0 &amp;&amp; event.target === current.element) commit();
+		}, { capture: true });
+		window.addEventListener(&quot;blur&quot;, (event) =&gt; {
+			if (event.isTrusted) commit();
+		});
+		return {
+			editing: () =&gt; current?.element,
+			start,
+			commit
+		};
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -5149,12 +6041,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const inline = installInlineEdit({
+			sendTrusted,
+			onInput: () =&gt; {
+				repostRects();
+			},
+			onEnd: () =&gt; {
+				refreshCurrent();
+				postPick({
+					force: true,
+					repost: true
+				});
+			}
+		});
+		const startInPlace = (element, point) =&gt; {
+			if (mode !== &quot;edit&quot; || !canEditInPlace(element)) return;
+			if (path.at(-1) !== element) pickNew(element);
+			inline.start(element, point);
+		};
 		const drag = installDragMove({
 			host,
 			sendTrusted,
 			dragged: () =&gt; {
 				const current = path.at(-1);
-				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current) || inline.editing() !== void 0) return;
 				const element = editTargetOf(current);
 				const sourceNumber = uniqueNumber(element);
 				return sourceNumber === void 0 ? void 0 : {
@@ -5222,6 +6132,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					});
 					window.focus();
 				}
+			} else if (event.type === &quot;dblclick&quot; &amp;&amp; event instanceof MouseEvent &amp;&amp; event.detail &gt; 0) {
+				const hit = document.elementFromPoint(event.clientX, event.clientY);
+				if (hit !== null) startInPlace(inPlaceTarget(resolve(hit)), {
+					x: event.clientX,
+					y: event.clientY
+				});
 			}
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -5306,9 +6222,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		window.addEventListener(&quot;scroll&quot;, repostRects, { capture: true });
 		window.addEventListener(&quot;resize&quot;, repostRects);
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message === void 0) return;
+			if (message.type === &quot;cd:mode&quot; || message.type === &quot;cd:pick-parent&quot; || message.type === &quot;cd:pick-child&quot; || message.type === &quot;cd:pick-first&quot; || message.type === &quot;cd:pick-source&quot;) inline.commit();
 			if (message.type === &quot;cd:mode&quot;) {
 				setMode(message.mode);
 				return;
@@ -5329,7 +6246,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
-			else if (message.type === &quot;cd:pick-source&quot;) {
+			else if (message.type === &quot;cd:edit-text&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) startInPlace(target, void 0);
+			} else if (message.type === &quot;cd:pick-source&quot;) {
 				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
 				const [target] = matches;
 				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));
@@ -5694,6 +6615,28 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		&quot;border-color&quot;
 	];
 	var SOURCE_TAG_ATTRIBUTE = &quot;data-cd-src&quot;;
+	var INLINE_EDIT_TAGS = /* @__PURE__ */ new Set([
+		&quot;a&quot;,
+		&quot;abbr&quot;,
+		&quot;b&quot;,
+		&quot;br&quot;,
+		&quot;cite&quot;,
+		&quot;code&quot;,
+		&quot;em&quot;,
+		&quot;i&quot;,
+		&quot;kbd&quot;,
+		&quot;mark&quot;,
+		&quot;q&quot;,
+		&quot;s&quot;,
+		&quot;small&quot;,
+		&quot;span&quot;,
+		&quot;strong&quot;,
+		&quot;sub&quot;,
+		&quot;sup&quot;,
+		&quot;time&quot;,
+		&quot;u&quot;,
+		&quot;var&quot;
+	]);
 	var COMMENT_STYLE_KEYS = [
 		&quot;font-family&quot;,
 		&quot;font-size&quot;,
@@ -5730,6 +6673,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var PICK_FIRST_MESSAGE = &quot;cd:pick-first&quot;;
 	var PICK_SOURCE_MESSAGE = &quot;cd:pick-source&quot;;
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
+	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
+	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -5799,6 +6744,13 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				const { sourceNumber } = data;
 				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
 					type: PICK_SOURCE_MESSAGE,
+					sourceNumber
+				} : void 0;
+			}
+			case EDIT_TEXT_MESSAGE: {
+				const { sourceNumber } = data;
+				return isSourceNumber(sourceNumber) &amp;&amp; sourceNumber !== null &amp;&amp; Object.keys(data).length === 2 ? {
+					type: EDIT_TEXT_MESSAGE,
 					sourceNumber
 				} : void 0;
 			}
@@ -5894,6 +6846,68 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			position,
 			line
 		};
+	};
+	// src/disk/textRuns.ts
+	var LONE_SURROGATE = /\\p{Cs}/u;
+	var hasLoneSurrogate = (text) =&gt; LONE_SURROGATE.test(text);
+	var hasRefusedControl = (text) =&gt; {
+		for (let index = 0; index &lt; text.length; index += 1) {
+			const code = text.charCodeAt(index);
+			if (code &lt; 32 &amp;&amp; code !== 9 || code === 127) return true;
+		}
+		return false;
+	};
+	var NO_BREAK_SPACE = String.fromCodePoint(160);
+	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var canonicalRuns = (runs) =&gt; {
+		const out = [];
+		for (const run of runs) {
+			const last = out.at(-1);
+			if (typeof run !== &quot;string&quot;) out.push({
+				src: run.src,
+				runs: canonicalRuns(run.runs)
+			});
+			else if (typeof last === &quot;string&quot;) out[out.length - 1] = \`\${last}\${run}\`;
+			else if (run !== &quot;&quot;) out.push(run);
+		}
+		return out;
+	};
+	var runsText = (runs) =&gt; runs.map((run) =&gt; typeof run === &quot;string&quot; ? run : runsText(run.runs)).join(&quot;&quot;);
+	var holdsText = (runs) =&gt; NOT_ASCII_WHITESPACE.test(runsText(runs));
+	var sameRuns = (left, right) =&gt; JSON.stringify(left) === JSON.stringify(right);
+	var isRunElement = (value) =&gt; {
+		if (typeof value !== &quot;object&quot; || value === null || Array.isArray(value)) return false;
+		const keys = Object.keys(value);
+		const { src } = value;
+		return keys.length === 2 &amp;&amp; keys.includes(&quot;src&quot;) &amp;&amp; keys.includes(&quot;runs&quot;) &amp;&amp; typeof src === &quot;number&quot; &amp;&amp; Number.isSafeInteger(src) &amp;&amp; src &gt;= 0;
+	};
+	var hasRefusedRunControl = (text) =&gt; text.split(&quot;\\n&quot;).some((line) =&gt; hasRefusedControl(line));
+	var textsOk = (runs) =&gt; runs.every((run) =&gt; typeof run === &quot;string&quot; ? !hasLoneSurrogate(run) &amp;&amp; !hasRefusedRunControl(run) : textsOk(run.runs));
+	var checkTextRuns = (value) =&gt; {
+		let elements = 0;
+		const walk = (list, depth) =&gt; {
+			if (!Array.isArray(list)) return;
+			const out = [];
+			for (const item of Array.from(list)) {
+				if (typeof item === &quot;string&quot;) {
+					out.push(item);
+					continue;
+				}
+				elements += 1;
+				if (!isRunElement(item) || depth &gt; 8 || elements &gt; 256) return;
+				const runs = walk(item.runs, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src: item.src,
+					runs
+				});
+			}
+			return out;
+		};
+		const runs = walk(value, 1);
+		if (runs === void 0) return;
+		const canonical = canonicalRuns(runs);
+		return runsText(canonical).length &lt;= 5e3 &amp;&amp; textsOk(canonical) ? canonical : void 0;
 	};
 	// node_modules/.pnpm/@medv+finder@4.0.2/node_modules/@medv/finder/finder.js
 	var acceptedAttrNames = /* @__PURE__ */ new Set([
@@ -6211,7 +7225,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	// src/webview/frame/editTarget.ts
 	var CANONICAL_NUMBER = /^(?:0|[1-9]\\d*)$/;
-	var NOT_ASCII_WHITESPACE = /[^\\t\\n\\f\\r ]/;
+	var NO_IN_PLACE = &quot;button, summary, option, select, label, textarea, input&quot;;
 	var sourceNumberOf = (element) =&gt; {
 		const value = element.getAttribute(SOURCE_TAG_ATTRIBUTE);
 		if (value === null || !CANONICAL_NUMBER.test(value)) return null;
@@ -6223,11 +7237,53 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const [only] = children;
 		return children.length &gt; 1 || only !== void 0 &amp;&amp; !(only instanceof Text);
 	};
-	var textOf = (element) =&gt; {
-		if (hasOtherContent(element)) return {
-			textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
-			text: &quot;&quot;
+	var XHTML_NAMESPACE = &quot;http://www.w3.org/1999/xhtml&quot;;
+	var uniqueSourceNumber = (element) =&gt; {
+		const sourceNumber = element.isConnected ? sourceNumberOf(element) : null;
+		return sourceNumber !== null &amp;&amp; element.ownerDocument.querySelectorAll(\`[data-cd-src=&quot;\${sourceNumber}&quot;]\`).length === 1 ? sourceNumber : void 0;
+	};
+	var isInlineTag = (element) =&gt; element.namespaceURI === XHTML_NAMESPACE &amp;&amp; INLINE_EDIT_TAGS.has(element.localName);
+	var inlineRunsOf = (element) =&gt; {
+		let count = 0;
+		const walk = (parent, depth) =&gt; {
+			const out = [];
+			for (const child of parent.childNodes) {
+				if (child instanceof Text) {
+					out.push(child.data);
+					continue;
+				}
+				count += 1;
+				const src = child instanceof Element ? uniqueSourceNumber(child) : void 0;
+				if (!(child instanceof Element) || src === void 0 || !isInlineTag(child) || depth &gt; 8 || count &gt; 256 || child.localName === &quot;br&quot; &amp;&amp; child.childNodes.length &gt; 0) return;
+				const runs = walk(child, depth + 1);
+				if (runs === void 0) return;
+				out.push({
+					src,
+					runs
+				});
+			}
+			return out;
 		};
+		const runs = walk(element, 1);
+		return runs === void 0 ? void 0 : canonicalRuns(runs);
+	};
+	var typingIn = /* @__PURE__ */ new WeakSet();
+	var inPlaceRuns = (element) =&gt; {
+		if (!(element instanceof HTMLElement) || element.isContentEditable &amp;&amp; !typingIn.has(element) || element.closest(NO_IN_PLACE) !== null || element === element.ownerDocument.body || element === element.ownerDocument.documentElement || uniqueSourceNumber(element) === void 0) return;
+		const runs = inlineRunsOf(element);
+		return runs !== void 0 &amp;&amp; holdsText(runs) &amp;&amp; checkTextRuns(runs) !== void 0 ? runs : void 0;
+	};
+	var textOf = (element) =&gt; {
+		if (hasOtherContent(element)) {
+			if (inPlaceRuns(element) !== void 0) return {
+				textState: &quot;inline&quot;,
+				text: &quot;&quot;
+			};
+			return {
+				textState: [...element.childNodes].some((node) =&gt; node instanceof Text &amp;&amp; NOT_ASCII_WHITESPACE.test(node.data)) ? &quot;mixed&quot; : &quot;elements&quot;,
+				text: &quot;&quot;
+			};
+		}
 		const [only] = element.childNodes;
 		const text = only instanceof Text ? only.data : &quot;&quot;;
 		return text.length &gt; 5e3 ? {
@@ -6775,6 +7831,149 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const row = matchRow(FORWARD_ROWS, input);
 		return row !== void 0 &amp;&amp; row.forwardedIn.includes(mode) ? row.id : void 0;
 	};
+	// src/webview/frame/inlineEdit.ts
+	var SILENCED = [
+		&quot;keydown&quot;,
+		&quot;keyup&quot;,
+		&quot;keypress&quot;,
+		&quot;beforeinput&quot;,
+		&quot;input&quot;,
+		&quot;pointerdown&quot;,
+		&quot;pointerup&quot;,
+		&quot;mousedown&quot;,
+		&quot;mouseup&quot;,
+		&quot;click&quot;,
+		&quot;dblclick&quot;,
+		&quot;auxclick&quot;,
+		&quot;contextmenu&quot;,
+		&quot;paste&quot;,
+		&quot;cut&quot;,
+		&quot;copy&quot;,
+		&quot;drop&quot;,
+		&quot;dragstart&quot;,
+		&quot;compositionstart&quot;,
+		&quot;compositionupdate&quot;,
+		&quot;compositionend&quot;
+	];
+	var canEditInPlace = (element) =&gt; inPlaceRuns(element) !== void 0;
+	var inPlaceTarget = (hit) =&gt; {
+		let element = hit;
+		while (isInlineTag(element) &amp;&amp; element.parentElement !== null &amp;&amp; canEditInPlace(element.parentElement)) element = element.parentElement;
+		return element;
+	};
+	var flattenStrays = (element) =&gt; {
+		for (const child of Array.from(element.childNodes)) {
+			if (child instanceof Text) continue;
+			if (child instanceof Element &amp;&amp; isInlineTag(child) &amp;&amp; uniqueSourceNumber(child) !== void 0) {
+				flattenStrays(child);
+				continue;
+			}
+			const text = child instanceof Element ? child.localName === &quot;br&quot; ? &quot; &quot; : child.textContent ?? &quot;&quot; : &quot;&quot;;
+			child.replaceWith(element.ownerDocument.createTextNode(text));
+		}
+	};
+	var plainTypedSpaces = (element, live) =&gt; {
+		if (runsText(live).includes(NO_BREAK_SPACE)) return;
+		const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) if (node instanceof Text &amp;&amp; node.data.includes(NO_BREAK_SPACE)) node.data = node.data.replaceAll(NO_BREAK_SPACE, &quot; &quot;);
+	};
+	var installInlineEdit = ({ sendTrusted, onInput, onEnd }) =&gt; {
+		let current;
+		const end = () =&gt; {
+			const element = current?.element;
+			current = void 0;
+			if (element !== void 0) typingIn.delete(element);
+			element?.removeAttribute(&quot;contenteditable&quot;);
+			window.getSelection()?.removeAllRanges();
+			onEnd();
+		};
+		const commit = () =&gt; {
+			if (current === void 0) return;
+			const { element, sourceNumber, live, children } = current;
+			flattenStrays(element);
+			plainTypedSpaces(element, live);
+			const typed = inlineRunsOf(element);
+			const runs = typed === void 0 ? void 0 : checkTextRuns(typed);
+			if (runs === void 0) {
+				element.replaceChildren(...children);
+				end();
+				return;
+			}
+			end();
+			if (!sameRuns(runs, live)) sendTrusted({
+				type: FRAME_TEXT_COMMIT_MESSAGE,
+				sourceNumber,
+				runs,
+				liveRuns: live
+			});
+		};
+		const cancel = () =&gt; {
+			if (current !== void 0) {
+				current.element.replaceChildren(...current.children);
+				end();
+			}
+		};
+		const start = (element, point) =&gt; {
+			if (current?.element === element) return;
+			commit();
+			const sourceNumber = uniqueSourceNumber(element);
+			const live = inPlaceRuns(element);
+			if (!(element instanceof HTMLElement) || sourceNumber === void 0 || live === void 0) return;
+			current = {
+				element,
+				sourceNumber,
+				live,
+				children: [...element.childNodes].map((child) =&gt; child.cloneNode(true))
+			};
+			typingIn.add(element);
+			element.setAttribute(&quot;contenteditable&quot;, &quot;plaintext-only&quot;);
+			element.focus({ preventScroll: true });
+			const selection = window.getSelection();
+			const range = point === void 0 ? null : document.caretRangeFromPoint(point.x, point.y);
+			if (range !== null &amp;&amp; element.contains(range.startContainer)) {
+				selection?.removeAllRanges();
+				selection?.addRange(range);
+			} else {
+				selection?.selectAllChildren(element);
+				selection?.collapseToEnd();
+			}
+		};
+		const inside = (event) =&gt; current !== void 0 &amp;&amp; event.target instanceof Node &amp;&amp; current.element.contains(event.target);
+		const onKey = (event) =&gt; {
+			if (!event.isTrusted || event.isComposing) return;
+			if (event.key === &quot;Enter&quot;) {
+				event.preventDefault();
+				if (!event.shiftKey) {
+					commit();
+					window.focus();
+				}
+			} else if (event.key === &quot;Escape&quot;) {
+				event.preventDefault();
+				cancel();
+			}
+		};
+		for (const type of SILENCED) window.addEventListener(type, (event) =&gt; {
+			if (!inside(event)) {
+				if (type === &quot;pointerdown&quot; &amp;&amp; event.isTrusted) commit();
+				return;
+			}
+			if (event instanceof KeyboardEvent &amp;&amp; type === &quot;keydown&quot;) onKey(event);
+			else if (type === &quot;click&quot; || type === &quot;auxclick&quot;) event.preventDefault();
+			else if (type === &quot;input&quot;) onInput();
+			event.stopImmediatePropagation();
+		}, { capture: true });
+		window.addEventListener(&quot;focusout&quot;, (event) =&gt; {
+			if (event.isTrusted &amp;&amp; current !== void 0 &amp;&amp; event.target === current.element) commit();
+		}, { capture: true });
+		window.addEventListener(&quot;blur&quot;, (event) =&gt; {
+			if (event.isTrusted) commit();
+		});
+		return {
+			editing: () =&gt; current?.element,
+			start,
+			commit
+		};
+	};
 	// src/webview/frame/pickPath.ts
 	var stepToParent = ({ path, parentOf, isRoot }) =&gt; {
 		const current = path.at(-1);
@@ -7032,12 +8231,30 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				repost: false
 			});
 		};
+		const inline = installInlineEdit({
+			sendTrusted,
+			onInput: () =&gt; {
+				repostRects();
+			},
+			onEnd: () =&gt; {
+				refreshCurrent();
+				postPick({
+					force: true,
+					repost: true
+				});
+			}
+		});
+		const startInPlace = (element, point) =&gt; {
+			if (mode !== &quot;edit&quot; || !canEditInPlace(element)) return;
+			if (path.at(-1) !== element) pickNew(element);
+			inline.start(element, point);
+		};
 		const drag = installDragMove({
 			host,
 			sendTrusted,
 			dragged: () =&gt; {
 				const current = path.at(-1);
-				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current)) return;
+				if (mode !== &quot;edit&quot; || current === void 0 || isRoot(current) || inline.editing() !== void 0) return;
 				const element = editTargetOf(current);
 				const sourceNumber = uniqueNumber(element);
 				return sourceNumber === void 0 ? void 0 : {
@@ -7105,6 +8322,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					});
 					window.focus();
 				}
+			} else if (event.type === &quot;dblclick&quot; &amp;&amp; event instanceof MouseEvent &amp;&amp; event.detail &gt; 0) {
+				const hit = document.elementFromPoint(event.clientX, event.clientY);
+				if (hit !== null) startInPlace(inPlaceTarget(resolve(hit)), {
+					x: event.clientX,
+					y: event.clientY
+				});
 			}
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -7189,9 +8412,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		window.addEventListener(&quot;scroll&quot;, repostRects, { capture: true });
 		window.addEventListener(&quot;resize&quot;, repostRects);
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message === void 0) return;
+			if (message.type === &quot;cd:mode&quot; || message.type === &quot;cd:pick-parent&quot; || message.type === &quot;cd:pick-child&quot; || message.type === &quot;cd:pick-first&quot; || message.type === &quot;cd:pick-source&quot;) inline.commit();
 			if (message.type === &quot;cd:mode&quot;) {
 				setMode(message.mode);
 				return;
@@ -7212,7 +8436,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 					repost: true
 				});
 			} else if (message.type === &quot;cd:edit-apply&quot;) applyEdit(message);
-			else if (message.type === &quot;cd:pick-source&quot;) {
+			else if (message.type === &quot;cd:edit-text&quot;) {
+				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
+				const [target] = matches;
+				if (matches.length === 1 &amp;&amp; target !== void 0) startInPlace(target, void 0);
+			} else if (message.type === &quot;cd:pick-source&quot;) {
 				const matches = document.querySelectorAll(\`[\${SOURCE_TAG_ATTRIBUTE}=&quot;\${message.sourceNumber}&quot;]\`);
 				const [target] = matches;
 				if (matches.length === 1 &amp;&amp; target !== void 0) pickNew(resolve(target));

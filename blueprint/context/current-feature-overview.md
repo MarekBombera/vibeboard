@@ -1,80 +1,108 @@
-# Fix: Assets folder symlink escape - Overview for review
+# Fix: Edit text in place, links and bold included - Overview for review
 
-Source of truth: `blueprint/history/fixes/assets-symlink-escape.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/fixes/edit-text-in-place-links-and-bold-included.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Before this fix the panel's webview served `.vibeboard/assets/` directly, and it followed symlinks. A symlink committed in a cloned repo (`assets/x.png -> ~/.ssh/id_rsa`) would have put that file's bytes into a frame. Now the webview serves no workspace folder at all. The extension host reads each asset itself through the disk lib. It refuses a symlink at any level, a file type outside a fixed list, an odd name and a file over 64 MB. It reads one file at a time (giving up on one after 30 s) and sends the chrome a `data:` copy. A frame loads at most 256 different asset files. Every request gets exactly one answer, `null` on any failure. For the user nothing changes: `src="assets/hero.jpg"` still works. The agent's guide gains one sentence naming the allowed types and saying symlinks do not load.
+In Edit mode, double-click any text and type where it sits, like Claude Design. A sentence that holds a link, bold or a code chip is edited as a whole. Saving rewrites only the text that changed; every tag and attribute stays byte for byte. Emptying a link or bold removes it. No new formatting can be made.
 
 ## Key loop
 
+Shipped on `main`.
+
 ```mermaid
 sequenceDiagram
-    participant Frame as Frame (sandboxed)
-    participant Chrome
-    participant Host as Extension host
-    participant Disk as .vibeboard/assets/
-    Chrome->>Chrome: stamp finds src="assets/hero.jpg"
-    Chrome->>Host: asset:read { requestId, name: "hero.jpg" }
-    Note over Host: one read at a time
-    Host->>Disk: lstat each level, open O_NOFOLLOW, realpath inside assets/, read at most 64 MB
-    Disk-->>Host: bytes
-    Host-->>Chrome: asset:loaded { requestId, dataUrl | null }
-    Chrome->>Frame: document with the data: copy
+  participant U as User
+  participant F as Frame runtime
+  participant C as Chrome
+  participant H as Host
+  participant D as Disk
+  alt pointer
+    U->>F: double-click text (Edit mode)
+    F->>F: walk up to the sentence, re-pick it
+  else keyboard
+    U->>C: Inspector Edit text
+    C->>F: cd:edit-text {sourceNumber} (caret at the end)
+  end
+  F->>F: snapshot runs, contenteditable plaintext-only, focus
+  U->>F: type (paste is plain text, Backspace edits text, drag selects)
+  alt Esc
+    F->>F: restore snapshot, nothing sent
+  else Agent write reloads the frame
+    F->>F: typing discarded
+  else Enter, press outside, a real blur, cd:mode or a chrome pick message (trusted only)
+    F->>F: flatten unnumbered elements, typedRuns, remove contenteditable
+    alt runs fail checkTextRuns (a paste past the cap)
+      F->>F: restore snapshot, nothing sent
+    end
+    opt runs changed
+      F->>C: cd:text-commit {sourceNumber, runs, liveRuns} over the key port
+      Note over C: a window-posted copy is dropped (isPortOnlyMessage)
+      C->>H: artboard:edit {field inline, runs, liveRuns, key with documentVersion}
+      H->>D: editInline, write changed gaps verbatim, re-parse check
+      alt saved, nothing removed
+        H->>C: artboard:edited {removed 0}, no reload
+      else saved, an inline element emptied
+        H->>C: artboard:edited {removed n}
+        C->>F: reload frame, clear its pick
+        F->>C: cd:ready
+        C->>F: cd:mode {edit}
+        opt pick was still the edited target
+          C->>F: cd:pick-source {sourceNumber}
+        end
+      else refused (not-inline-text or text-changed)
+        H->>C: ui:error {requestId, message}
+        C->>F: reload from the last adopted html
+      end
+    end
+    F->>C: cd:pick (refreshed, repost)
+  end
 ```
 
 ## Rule logic
 
-```mermaid
-flowchart TD
-    A[asset:read] --> B{trusted, folder, valid message?}
-    B -- no --> N[asset:loaded null + log]
-    B -- yes --> C{safe name, known type?}
-    C -- no --> N
-    C -- yes --> D{every level a real dir, file a regular file, at most 64 MB?}
-    D -- no --> N
-    D -- yes --> E{realpath still inside assets/?}
-    E -- no --> N
-    E -- yes --> Y[asset:loaded data: URL]
-    A -. any fs error .-> N
-```
+| Element holds | Result |
+|---|---|
+| One text node | Content box and double-click |
+| Text + `a strong code br …` | Edit in place |
+| Only `<a>Docs</a>` | Edit in place |
+| A comment, `div`, `svg` or script-made child | Typography + hint |
+| Text in a `button`, `summary`, `label`, `option` | Content box, no double-click |
+| Inline content in a button, the page, or a design's own editable field | Hint, no Edit text |
 
 ## What you will see
 
-- **Normal assets:** they render exactly as before.
-- **A symlinked, oversized or slow asset, or one past a frame's 256th file:** it shows as a broken image, and the Vibeboard Output channel logs `panel.asset`. No banner.
+- Double-click a sentence: a caret appears in it. Type, then Enter or click away to save. Esc cancels.
+- Double-clicking a link's words edits the whole sentence.
+- **Edit text** in the Inspector for keyboard users; the caret starts at the end, so typing appends.
+- Emptying a bold or link removes it; the frame reloads and the sentence stays selected.
 
 ## Decisions locked
 
-- **Host reads, chrome shows:** the read moves to the host because only Node can refuse symlinks reliably (`lstat`, `O_NOFOLLOW`).
-- **Webview roots:** they go back to extension files only, and the chrome CSP drops `connect-src`.
-- **Answers:** every asset request gets exactly one answer, and any failure (even an unexpected fs error) is `null`, not an error banner.
-- **One read at a time:** each read holds about 250 MB at the 64 MB cap, plus the copy to the webview. A read that takes over 30 s is answered `null` and the queue moves on.
-- **Per-frame cap:** at most 256 different asset files per frame, counted by file, so remote, `data:` and repeated references take no slot.
-- **File types:** png, apng, jpg/jpeg/jfif, gif, webp, avif, svg, ico, bmp, webm, mp4/m4v and ogv. The skill lists them, and a test keeps the list and the skill in step.
-- **Query strings:** `assets/hero.png?v=2` loads `hero.png`.
-- **Kept as they were:** the chrome cache (one read per file, cleared on Reload from disk), `FRAME_CSP`, and disk and export keeping `assets/…`.
+- In place in the frame, not a rich Inspector field (Claude Design parity).
+- `contenteditable="plaintext-only"`: the browser blocks pasted markup and Cmd+B.
+- Every in-place commit, plain or inline, uses `field: 'inline'`. The Content box keeps `field: 'text'`.
+- The commit goes over the frame's key port, and only trusted events start or end typing, so a design's script cannot write the file.
+- A changed gap is written verbatim. An unchanged gap keeps every byte. Entities in a changed gap become characters (`ponytail:`).
+- A typed no-break space becomes a space unless the sentence already had one (`typedRuns`).
+- One save is one Undo step.
 
 ## Out of scope
 
-- **Swap race:** a swap after the final `realpath` check is still followed on any platform. A `ponytail:` comment marks it.
-- **Other folders:** assets still come only from the first workspace folder.
+- Making new bold, links or line breaks (Shift+Enter does nothing).
+- Editing across two blocks.
 
 ## Glossary
 
 | Term | Why it exists |
-|------|---------------|
-| `localResourceRoots` | The folders the webview may load files from directly; this fix removes the assets folder from it |
-| Symlink | A file that points at another path; the reason the folder check could be escaped |
-| `O_NOFOLLOW` | An open flag that fails on a symlink instead of following it |
+|---|---|
+| Runs | The sentence as text pieces and numbered inline elements. |
+| Gap | The source text between two kept inline tags. |
 
 ## Your actions
 
-- **F5 check:** a symlink in `assets/` renders broken, a normal asset still renders, and a 60 MB `.webm` plays (F-515). This joins the deferred F5 checks.
-- **Open follow-ups:** P3s F-533 to F-538 stay in the findings ledger (abandoned reads, refusal-path posts, a test assertion, format characters in the log, the map's cap note, a bytes note).
+F5: edit the FAQ answer on the landing page and check `git diff`.
 
 ## Done means
 
-- **Gates:** every Verify step and `pnpm test:browser` are green (`pnpm verify` as one command stops on the unrelated `docs/issues/` format check). An independent Sonnet 5.5 high review of the final commit passed.
-- **Leftovers:** no `assetsBase` and no `connect-src` remain in `src` or `tests/browser`.
-- **Disk tests:** they prove a symlink at every level is refused.
+The FAQ edit saves with a diff of only those words. Emptying bold removes it, and Undo restores it. Pasted HTML lands as plain text. A second edit of the same sentence saves. `pnpm verify` and `pnpm test:browser` are green.

@@ -425,6 +425,7 @@ test('artboard:edited needs every field with its canvas:updated guard', () => {
 	} as const;
 	assert.deepEqual(parseHostMessage(edited), edited);
 	assert.deepEqual(parseHostMessage({ ...edited, movedTo: 0 }), { ...edited, movedTo: 0 });
+	assert.deepEqual(parseHostMessage({ ...edited, removed: 2 }), { ...edited, removed: 2 });
 	for (const broken of [
 		{ requestId: 1 },
 		{ frameId: null },
@@ -437,6 +438,8 @@ test('artboard:edited needs every field with its canvas:updated guard', () => {
 		{ canRedo: 1 },
 		{ movedTo: -1 },
 		{ movedTo: 1.5 },
+		{ removed: -1 },
+		{ removed: '1' },
 	]) {
 		assert.equal(parseHostMessage({ ...edited, ...broken }), undefined, JSON.stringify(broken));
 	}

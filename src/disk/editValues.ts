@@ -9,6 +9,7 @@ import {
 	trailingWhitespaceLength,
 } from './inlineStyle';
 import { EDIT_STYLE_FIELDS, MAX_EDIT_TEXT_CHARS, MAX_STYLE_VALUE_CHARS } from './layout';
+import { hasLoneSurrogate, hasRefusedControl, type TextRun } from './textRuns';
 
 // Shared by the edit core (the authority on every save) and the chrome's inspector. No parse5, no
 // DOM: the webview bundle imports this file.
@@ -19,8 +20,6 @@ const ASCII_WHITESPACE_RUNS = /[\t\n\f\r ]+/g;
 
 const NEWLINES = /\r\n|\r|\n/g;
 
-const LONE_SURROGATE = /\p{Cs}/u;
-
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 // Unsigned, with a digit after any dot: `1`, `1.6`, `.5`; never `1.` or `-1`.
@@ -29,18 +28,6 @@ const UNSIGNED_NUMBER = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const LENGTH_VALUE = /^[A-Za-z0-9.%+\-*/(), ]+$/;
 
 const BARE_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
-
-export const hasLoneSurrogate = (text: string): boolean => LONE_SURROGATE.test(text);
-
-const hasRefusedControl = (text: string): boolean => {
-	for (let index = 0; index < text.length; index += 1) {
-		const code = text.charCodeAt(index);
-		if ((code < 0x20 && code !== 0x09) || code === 0x7f) {
-			return true;
-		}
-	}
-	return false;
-};
 
 export const normalizeEditText = (value: string): string =>
 	asciiTrim(value.replaceAll(NEWLINES, ' '));
@@ -147,6 +134,7 @@ export type StyleChange = { field: StyleField; value: string };
 // and the chrome's save queue all carry it.
 export type EditChange =
 	| { field: 'text'; value: string; liveText: string }
+	| { field: 'inline'; runs: TextRun[]; liveRuns: TextRun[] }
 	| { styles: readonly StyleChange[] }
 	| { field: 'delete'; tagName: string }
 	| { field: 'move'; tagName: string; direction: 'earlier' | 'later' }
@@ -156,6 +144,7 @@ export type EditRefusal =
 	| 'unknown-number'
 	| 'shared-number'
 	| 'not-plain-text'
+	| 'not-inline-text'
 	| 'text-changed'
 	| 'invalid-value'
 	| 'unsupported-style'

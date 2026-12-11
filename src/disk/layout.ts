@@ -167,6 +167,36 @@ export const MAX_PICK_STYLE_CHARS = 5000;
 // Cap on an edit's new text and its liveText.
 export const MAX_EDIT_TEXT_CHARS = 5000;
 
+// Elements text can be typed around and inside in place (HTML namespace only): a sentence holding
+// only text and these is edited as a whole, the tags kept byte for byte.
+export const INLINE_EDIT_TAGS: ReadonlySet<string> = new Set([
+	'a',
+	'abbr',
+	'b',
+	'br',
+	'cite',
+	'code',
+	'em',
+	'i',
+	'kbd',
+	'mark',
+	'q',
+	's',
+	'small',
+	'span',
+	'strong',
+	'sub',
+	'sup',
+	'time',
+	'u',
+	'var',
+]);
+
+// An in-place text edit's run tree: the target's own children are depth 1.
+export const MAX_INLINE_DEPTH = 8;
+
+export const MAX_INLINE_ELEMENTS = 256;
+
 // ponytail: caps only the disk HTML per frame; source tags add about 17+ chars per element, so the
 // posted copy can be about 8x larger (1.5M chars of bare `<p>` post about 12M), and nothing caps
 // the total across frames. Edits that start or end over it are refused. Upgrade path: cap the

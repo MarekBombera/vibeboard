@@ -122,8 +122,10 @@ export type FieldView =
 			buttons: SegmentButton[];
 	  };
 
+// 'inline': text with links, bold or code, typed in place in the frame (Edit text).
 export type ContentView =
 	| { state: 'plain'; value: string; liveText: string }
+	| { state: 'inline' }
 	| { state: 'too-long' };
 
 type SectionAction = (
@@ -158,7 +160,7 @@ type EditableSections = {
 
 type EditableView = { kind: 'editable'; target: string } & EditableSections;
 
-const MIXED_HINT = 'To change these words, ask the Agent or select a part that holds only text.';
+const MIXED_HINT = 'To change these words, ask the Agent.';
 
 // Each section's style fields in render order; Reset clears them all (Gap even while hidden).
 const SECTION_FIELDS = {
@@ -482,7 +484,9 @@ const resetAction = ({
 const contentOf = (edit: PickEditFields): ContentView =>
 	edit.textState === 'too-long'
 		? { state: 'too-long' }
-		: { state: 'plain', value: asciiTrim(edit.text), liveText: edit.text };
+		: edit.textState === 'inline'
+			? { state: 'inline' }
+			: { state: 'plain', value: asciiTrim(edit.text), liveText: edit.text };
 
 // drafted: the fields with an open draft for this element. Previewing an emptied box drops its
 // declaration from the frame, so the re-posted pick alone would unmount the field mid-typing.

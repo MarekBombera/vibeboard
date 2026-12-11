@@ -292,6 +292,7 @@ const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
 	'cd:key': true,
 	'cd:drop-indicator': true,
 	'cd:drop': true,
+	'cd:text-commit': true,
 	'cd:anchor-rects': true,
 };
 const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
@@ -300,6 +301,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:pick-child': true,
 	'cd:pick-first': true,
 	'cd:pick-source': true,
+	'cd:edit-text': true,
 	'cd:anchors': true,
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,

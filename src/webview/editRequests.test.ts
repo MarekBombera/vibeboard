@@ -591,3 +591,35 @@ test('13n1: a move queued behind a text save of the same element sends after it,
 	assert.equal(sentField(second.send), 'move');
 	assert.equal(editSent(second.send)?.hash, 'sha256:a1');
 });
+
+test('an in-place text commit is sent as field inline with both run trees; its answer carries textDone', () => {
+	const runs = ['Hi ', { src: 4, runs: ['there'] }];
+	const liveRuns = ['Hello ', { src: 4, runs: ['there'] }];
+	const inlineCommit: EditCommit = {
+		key: { frameId: 'a', sourceNumber: 3, documentVersion: 1 },
+		field: 'inline',
+		runs,
+		liveRuns,
+	};
+	for (const removed of [1, undefined]) {
+		const sent = nextSend({ state: queued(inlineCommit), frames: [frame('a')], newRequestId });
+		assert.deepEqual(sent.send, {
+			type: 'artboard:edit',
+			requestId: sent.state.inFlight?.requestId,
+			frameId: 'a',
+			sourceNumber: 3,
+			hash: 'sha256:a0',
+			field: 'inline',
+			runs,
+			liveRuns,
+		});
+		const answered = answerEdit(sent.state, {
+			...edited(sent.send?.requestId ?? ''),
+			...(removed === undefined ? {} : { removed }),
+		});
+		assert.deepEqual(answered.textDone, { frameId: 'a', sourceNumber: 3, removed: removed ?? 0 });
+	}
+	// Any other answer carries none.
+	const style = nextSend({ state: queued(commit()), frames: [frame('a')], newRequestId });
+	assert.equal(answerEdit(style.state, edited(style.send?.requestId ?? '')).textDone, undefined);
+});

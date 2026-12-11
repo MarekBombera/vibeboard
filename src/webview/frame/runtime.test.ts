@@ -14,12 +14,13 @@ import {
 	FRAME_WHEEL_MESSAGE,
 } from './frameMessages';
 
-// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 57,764-char
-// unminified baseline plus 4,096. Re-baselined in 13n2 (+11,224 over 46,540: the element drag,
-// dragMove.ts and dropTarget.ts); 13n1 grew 45,699 -> 46,540 inside 13m's budget; 13m was
-// 41,529 -> 45,699, 13g1 35,829 -> 41,529.
+// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 68,247-char
+// unminified baseline plus 4,096. Re-baselined 2026-12-11 by fix/rich-text-edit (typing text in
+// place: inlineEdit.ts, the run reader in editTarget.ts and textRuns.ts); 13n2 was +11,224 over
+// 46,540 (the element drag, dragMove.ts and dropTarget.ts); 13n1 grew 45,699 -> 46,540 inside
+// 13m's budget; 13m was 41,529 -> 45,699, 13g1 35,829 -> 41,529.
 // Re-baseline when a toolchain bump changes the unminified output.
-const RUNTIME_SIZE_BUDGET = 61_860;
+const RUNTIME_SIZE_BUDGET = 72_343;
 
 // Skipped under Stryker: instrumentation grows the bundle.
 test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
@@ -81,7 +82,6 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 		'classList.replace',
 		'classList.value',
 		'className =',
-		'removeAttribute',
 		'.dataset',
 		'innerHTML',
 		'data-dc-',
@@ -90,8 +90,11 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	]) {
 		assert.ok(!runtimeSource.includes(forbidden), forbidden);
 	}
-	// The one style write is cd:edit-apply's Edit-mode preview.
-	assert.equal(runtimeSource.split('setAttribute(').length - 1, 1);
+	// The attribute writes: cd:edit-apply's Edit-mode style preview, and contenteditable set and
+	// removed while text is typed in place (the panel's copy only).
+	assert.equal(runtimeSource.split('setAttribute(').length - 1, 2);
+	assert.equal(runtimeSource.split('removeAttribute(').length - 1, 1);
+	assert.ok(runtimeSource.includes('"contenteditable", "plaintext-only"'));
 	// Finder is bundled into the runtime string (a dropped import fails here).
 	assert.ok(runtimeSource.includes("Can't generate CSS selector"));
 });

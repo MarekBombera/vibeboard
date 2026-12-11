@@ -37,6 +37,8 @@ export type EditArtboardResult = {
 	baseHash: string;
 	// A move's element number in the new document (same bytes included); absent for other edits.
 	movedTo?: number;
+	// An in-place text edit's removed numbered elements (0 included); absent for other edits.
+	removed?: number;
 };
 
 export type PatchArtboardArgs = {
@@ -133,6 +135,7 @@ export const editArtboard = async ({
 	edit,
 }: EditArtboardArgs): Promise<EditArtboardResult> => {
 	let movedTo: number | undefined;
+	let removed: number | undefined;
 	const result = await rewriteArtboard({
 		page,
 		artboardId,
@@ -158,7 +161,7 @@ export const editArtboard = async ({
 			if (edited.html.length > MAX_POSTED_ARTBOARD_HTML_CHARS) {
 				throw new EditRefusedError('too-large');
 			}
-			({ movedTo } = edited);
+			({ movedTo, removed } = edited);
 			return edited.html;
 		},
 	});
@@ -170,6 +173,7 @@ export const editArtboard = async ({
 		baseHtml: result.baseHtml,
 		baseHash: result.baseHash,
 		...(movedTo === undefined ? {} : { movedTo }),
+		...(removed === undefined ? {} : { removed }),
 	};
 };
 

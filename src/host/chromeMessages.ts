@@ -125,6 +125,14 @@ export const toArtboardEdit = (message: ArtboardEditMessage): ArtboardEdit => {
 					position: message.position,
 				};
 	}
+	if ('field' in message && message.field === 'inline') {
+		return {
+			sourceNumber: message.sourceNumber,
+			field: 'inline',
+			runs: message.runs,
+			liveRuns: message.liveRuns,
+		};
+	}
 	return 'styles' in message
 		? { sourceNumber: message.sourceNumber, styles: message.styles }
 		: {

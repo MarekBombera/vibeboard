@@ -162,7 +162,7 @@ test("Edit mode blocks the design's own clicks; Interact mode lets them through"
 	await expect(clicks).toHaveText('1');
 });
 
-const MIXED_HINT = 'To change these words, ask the Agent or select a part that holds only text.';
+const MIXED_HINT = 'To change these words, ask the Agent.';
 
 const sectionTitles = (page: Page) => inspector(page).locator('section h3');
 
@@ -205,9 +205,10 @@ test('each selection kind shows its sections', async ({ page }) => {
 	await expect(field(page, 'text')).toHaveCount(0);
 	await expect(field(page, 'font-size')).toBeVisible();
 
-	// A flex container: no text section; Gap shows with its computed value.
+	// A flex container of spans: its words are typed in place (Text, fix/rich-text-edit); Gap shows
+	// with its computed value.
 	await clickElement(page, '#row');
-	await expect(sectionTitles(page)).toHaveText(['Appearance', 'Spacing', 'Border']);
+	await expect(sectionTitles(page)).toHaveText(['Text', 'Appearance', 'Spacing', 'Border']);
 	await expect(field(page, 'gap')).toHaveAttribute('placeholder', '12px');
 
 	// A void element: its background parent is not a set Background (D2), so the computed colour is

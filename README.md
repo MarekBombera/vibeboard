@@ -127,6 +127,8 @@ Choose **Edit** in the toolbar and click an element. The Inspector shows the sec
 | **Spacing**    | Padding, margin and gap                                                     |
 | **Border**     | Width, style and colour                                                     |
 
+Double-click any text in a frame to type in place, links and bold included; Enter or clicking away saves only the words you changed, Esc cancels.
+
 Backspace or Delete (or the Inspector's **Delete element**) removes the selected element, with an **Undo** toast.
 
 Alt+↑ / Alt+↓ (Option on macOS; or the Inspector's **Move earlier** / **Move later**) moves the selected element one place among its siblings; it stays selected. Drag the selected element to put it anywhere among its siblings: a line shows where it lands, and Undo puts it back.

@@ -371,6 +371,44 @@ test('artboard:edit parses a text and a styles edit', () => {
 	assert.equal(parsed({ ...textEdit, styles: styleEdit.styles }), undefined);
 });
 
+const inlineEdit = {
+	type: 'artboard:edit',
+	requestId: 'edit-9',
+	pageId: 'page-1',
+	frameId: 'hero',
+	sourceNumber: 1,
+	hash: HASH,
+	field: 'inline',
+	runs: ['See ', { src: 2, runs: ['the guide'] }, '.'],
+	liveRuns: ['Read ', { src: 2, runs: ['the guide'] }, '.'],
+};
+
+const nestRuns = (depth: number): unknown[] =>
+	depth === 0 ? ['x'] : [{ src: depth, runs: nestRuns(depth - 1) }];
+const wideRuns = (count: number): unknown[] =>
+	Array.from({ length: count }, (_, src) => ({ src, runs: [] }));
+
+test('artboard:edit parses an in-place text edit; bad runs or another key are malformed', () => {
+	assert.deepEqual(parsed(inlineEdit), inlineEdit);
+	assert.deepEqual(toArtboardEdit(inlineEdit as never), {
+		sourceNumber: 1,
+		field: 'inline',
+		runs: inlineEdit.runs,
+		liveRuns: inlineEdit.liveRuns,
+	});
+	for (const broken of [
+		{ extra: 1 },
+		{ runs: nestRuns(9) },
+		{ liveRuns: wideRuns(257) },
+		{ runs: [{ src: -1, runs: [] }] },
+		{ runs: 'text' },
+		{ runs: ['a\u0000'] },
+	]) {
+		assert.equal(parsed({ ...inlineEdit, ...broken }), undefined, JSON.stringify(broken));
+	}
+	assert.deepEqual(parsed({ ...inlineEdit, runs: nestRuns(8) })?.type, 'artboard:edit');
+});
+
 const deleteEdit = {
 	type: 'artboard:edit',
 	requestId: 'edit-3',

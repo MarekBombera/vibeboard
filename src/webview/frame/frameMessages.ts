@@ -69,6 +69,12 @@ export const PICK_SOURCE_MESSAGE = 'cd:pick-source';
 // Chrome → frame, Edit mode only: preview one element's whole text node or style attribute.
 export const EDIT_APPLY_MESSAGE = 'cd:edit-apply';
 
+// Chrome → frame: start typing in place in the element numbered sourceNumber (Inspector Edit text).
+export const EDIT_TEXT_MESSAGE = 'cd:edit-text';
+
+// Frame → chrome, key port only: an in-place text edit's new runs and the runs it started from.
+export const FRAME_TEXT_COMMIT_MESSAGE = 'cd:text-commit';
+
 // Chrome → frame, Edit mode only: re-describe the current pick and re-post it.
 export const PICK_REFRESH_MESSAGE = 'cd:pick-refresh';
 
@@ -115,7 +121,7 @@ export type FrameMode = (typeof FRAME_MODES)[number];
 export const isFrameMode = (value: unknown): value is FrameMode =>
 	(FRAME_MODES as readonly unknown[]).includes(value);
 
-export const PICK_TEXT_STATES = ['plain', 'mixed', 'elements', 'too-long'] as const;
+export const PICK_TEXT_STATES = ['plain', 'inline', 'mixed', 'elements', 'too-long'] as const;
 
 export type AnchorRequest = { id: string; selector: string };
 
@@ -133,6 +139,7 @@ export type ChromeFrameMessage =
 	| { type: typeof PICK_CHILD_MESSAGE }
 	| { type: typeof PICK_FIRST_MESSAGE }
 	| { type: typeof PICK_SOURCE_MESSAGE; sourceNumber: number }
+	| { type: typeof EDIT_TEXT_MESSAGE; sourceNumber: number }
 	| { type: typeof PICK_REFRESH_MESSAGE }
 	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
 	| { type: typeof DROP_RELEASE_MESSAGE }
@@ -267,6 +274,12 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 			const { sourceNumber } = data;
 			return isSourceNumber(sourceNumber) && sourceNumber !== null && Object.keys(data).length === 2
 				? { type: PICK_SOURCE_MESSAGE, sourceNumber }
+				: undefined;
+		}
+		case EDIT_TEXT_MESSAGE: {
+			const { sourceNumber } = data;
+			return isSourceNumber(sourceNumber) && sourceNumber !== null && Object.keys(data).length === 2
+				? { type: EDIT_TEXT_MESSAGE, sourceNumber }
 				: undefined;
 		}
 		case PICK_REFRESH_MESSAGE:

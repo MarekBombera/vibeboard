@@ -2,7 +2,7 @@
 
 The short version is in the [README](../README.md#edit-mode). This page has every detail.
 
-Pick **Edit** in the toolbar's mode switch or press **E** (pressing it again goes back to Interact), then click an element, or press Enter on a frame to pick its first element. Esc deselects the element first; with nothing selected it goes back to Interact. Press **?** for every shortcut.
+Pick **Edit** in the toolbar's mode switch or press **E** (pressing it again goes back to Interact), then click an element, or press Enter on a frame to pick its first element. Esc ends typing in place first, then deselects the element; with nothing selected it goes back to Interact. Press **?** for every shortcut.
 
 ## Picking an element
 
@@ -10,11 +10,15 @@ As in Comment mode, links and buttons don't fire, Alt+click or ↑ picks the par
 
 ## Inspector sections
 
-- **Text**: **Content**, **Size**, **Color**, **Weight**, **Text style** (Italic, Underline, Strikethrough), **Align** (left, center, right, justify), **Leading**, **Tracking** and **Case**. An element that mixes text with other elements gets **Typography** instead: the same fields without Content, and a hint to ask the Agent or select a part that holds only text.
+- **Text**: **Content**, **Size**, **Color**, **Weight**, **Text style** (Italic, Underline, Strikethrough), **Align** (left, center, right, justify), **Leading**, **Tracking** and **Case**. A sentence with links, bold, `<code>` or other inline elements gets an **Edit text** button in place of the Content box (see [Editing text](#editing-text)). An element that mixes text with a block element, an HTML comment, an SVG or an element a script made gets **Typography** instead: the same fields without Content, and a hint to ask the Agent.
 - **Appearance**: **Background**, **Radius**, **Overflow** and **Opacity**.
 - **Spacing**: **Padding** and **Margin**, each one shorthand box, and **Gap** when the element is a flex or grid container (or already has a gap).
 - **Border**: **Width**, **Style** and **Color** when the element has a border; otherwise **Add border**, which saves `1px` `solid` (the colour stays the text colour).
 - An element that holds only other elements, an `img` and the like get Appearance, Spacing and Border only.
+
+## Editing text
+
+Double-click text in a frame, or press **Edit text** in the Inspector (the cursor starts at the end of the text), and type where the text sits. A double-click on a link's or a bold phrase's words edits the whole sentence around it. Enter or clicking away saves; Esc cancels and puts the text back. Links, bold and the other inline tags stay exactly as they are in the file: only the words between and inside them change, and only the words you changed are rewritten. Deleting all of a link's or a bold phrase's text removes that element (the frame reloads; Undo brings it back). Pasted text arrives as plain text; text that grows past 5,000 characters goes back to how it was, unsaved; and no shortcut makes new bold, links or line breaks (Shift+Enter does nothing). Text inside a button, a label or a form control is not typed in place: use the Content box when it holds plain text. One save is one Undo step. If the Agent writes the frame while you type, the frame reloads and your typing is lost.
 
 ## Fields and saving
 
@@ -47,7 +51,7 @@ With an element selected, press Alt+↑ or Alt+↓ (Option on macOS) in the fram
 
 ## What is not editable
 
-Content is editable only when the element holds plain text. Text mixed with elements or an HTML comment gets the Typography hint, and text over 5,000 characters a hint to ask the Agent in place of Content; the style fields still work. A `style` attribute over 5,000 characters replaces the style fields with a hint. An element a script created or copied shows "Not editable": ask the Agent.
+Text is editable when the element holds plain text, or text with inline elements (links, bold, `<code>` and the like). Text mixed with a block element, an HTML comment, an SVG or an element a script made gets the Typography hint, as does text with inline elements inside a button or a form control, and text over 5,000 characters a hint to ask the Agent in place of Content; the style fields still work. A `style` attribute over 5,000 characters replaces the style fields with a hint. An element a script created or copied shows "Not editable": ask the Agent.
 
 ## Undo and Redo
 

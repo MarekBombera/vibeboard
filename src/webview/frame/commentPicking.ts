@@ -1,6 +1,7 @@
 import { MAX_FRAME_COORDINATE, SOURCE_TAG_ATTRIBUTE } from '../../disk/layout';
 import {
 	EDIT_APPLY_MESSAGE,
+	EDIT_TEXT_MESSAGE,
 	type EditApplyMessage,
 	FRAME_HOVER_MESSAGE,
 	FRAME_MODE_MESSAGE,
@@ -21,6 +22,7 @@ import {
 import { installDragMove, uniqueNumber } from './dragMove';
 import { describeEditTarget, hasOtherContent } from './editTarget';
 import { frameForwardId } from './forwardKeys';
+import { canEditInPlace, inPlaceTarget, installInlineEdit } from './inlineEdit';
 import { stepToChild, stepToParent, stepToSibling } from './pickPath';
 import {
 	clipRect,
@@ -376,6 +378,32 @@ export const installCommentPicking = (
 		postPick({ force: true, repost: false });
 	};
 
+	// Before the drag and the blocking listeners: typing in place keeps its own presses and keys, and
+	// a press elsewhere ends it before anything picks. Its end re-posts the pick, so the chrome's
+	// copy of the text is current.
+	const inline = installInlineEdit({
+		sendTrusted,
+		onInput: () => {
+			repostRects();
+		},
+		onEnd: () => {
+			refreshCurrent();
+			postPick({ force: true, repost: true });
+		},
+	});
+
+	// Typing in place in the element under a double-click (its sentence when it is a link or bold),
+	// picked first.
+	const startInPlace = (element: Element, point: FramePoint | undefined): void => {
+		if (mode !== 'edit' || !canEditInPlace(element)) {
+			return;
+		}
+		if (path.at(-1) !== element) {
+			pickNew(element);
+		}
+		inline.start(element, point);
+	};
+
 	// 13n2: before the blocking listeners below, which stop presses, releases, clicks and keys.
 	const drag = installDragMove({
 		host,
@@ -383,7 +411,13 @@ export const installCommentPicking = (
 		// The Edit pick's element and its unique number; none for a page pick.
 		dragged: () => {
 			const current = path.at(-1);
-			if (mode !== 'edit' || current === undefined || isRoot(current)) {
+			// A drag inside the text being typed selects it.
+			if (
+				mode !== 'edit' ||
+				current === undefined ||
+				isRoot(current) ||
+				inline.editing() !== undefined
+			) {
 				return undefined;
 			}
 			const element = editTargetOf(current);
@@ -449,6 +483,11 @@ export const installCommentPicking = (
 				// The blocked mousedown never moves focus, so ↑/↓ would stay in whatever had it
 				// (Cursor chat). Focus this frame's window; the design DOM is untouched.
 				window.focus();
+			}
+		} else if (event.type === 'dblclick' && event instanceof MouseEvent && event.detail > 0) {
+			const hit = document.elementFromPoint(event.clientX, event.clientY);
+			if (hit !== null) {
+				startInPlace(inPlaceTarget(resolve(hit)), { x: event.clientX, y: event.clientY });
 			}
 		}
 	};
@@ -599,12 +638,24 @@ export const installCommentPicking = (
 	// picked or blocked, and the iframe element cannot be clicked into. Upgrade: inject this
 	// runtime into nested frames.
 	window.addEventListener('message', (event) => {
-		if (event.source !== host) {
+		// A design's own dispatchEvent can fake the source, never isTrusted (F-471, F-501): a forged
+		// cd:edit-text must never start typing that a forged blur then saves.
+		if (event.source !== host || !event.isTrusted) {
 			return;
 		}
 		const message = parseChromeFrameMessage(event.data);
 		if (message === undefined) {
 			return;
+		}
+		// A mode change or a pick from the chrome ends typing in place with a save.
+		if (
+			message.type === FRAME_MODE_MESSAGE ||
+			message.type === PICK_PARENT_MESSAGE ||
+			message.type === PICK_CHILD_MESSAGE ||
+			message.type === PICK_FIRST_MESSAGE ||
+			message.type === PICK_SOURCE_MESSAGE
+		) {
+			inline.commit();
 		}
 		if (message.type === FRAME_MODE_MESSAGE) {
 			setMode(message.mode);
@@ -629,6 +680,15 @@ export const installCommentPicking = (
 			postPick({ force: true, repost: true });
 		} else if (message.type === EDIT_APPLY_MESSAGE) {
 			applyEdit(message);
+		} else if (message.type === EDIT_TEXT_MESSAGE) {
+			// The Inspector's Edit text: every word selected, ready to type over.
+			const matches = document.querySelectorAll(
+				`[${SOURCE_TAG_ATTRIBUTE}="${message.sourceNumber}"]`,
+			);
+			const [target] = matches;
+			if (matches.length === 1 && target !== undefined) {
+				startInPlace(target, undefined);
+			}
 		} else if (message.type === PICK_SOURCE_MESSAGE) {
 			// 13m: the element an undo of a delete restored; none or several: nothing.
 			const matches = document.querySelectorAll(

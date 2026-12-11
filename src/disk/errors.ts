@@ -404,6 +404,7 @@ const EDIT_REFUSED_MESSAGES: Record<EditRefusedReason, string> = {
 	'unknown-number': 'This element cannot be edited here. Ask the Agent to change it.',
 	'shared-number': 'This element cannot be edited here. Ask the Agent to change it.',
 	'not-plain-text': 'This element contains other elements. Ask the Agent to change its text.',
+	'not-inline-text': "This text can't be edited here. Ask the Agent to change it.",
 	'text-changed': 'A script on the page changed this text. Ask the Agent to change it.',
 	'invalid-value': 'That value cannot be saved. Check it and try again.',
 	'unsupported-style': "This element's style cannot be edited here. Ask the Agent to change it.",

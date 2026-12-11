@@ -197,6 +197,8 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		lostComments: z.optional(z.int().check(z.gte(0))),
 		// Only on a successful move (same bytes included): the element's number in the new document.
 		movedTo: z.optional(z.int().check(z.gte(0))),
+		// Only on an in-place text edit: the numbered elements it removed (later numbers shifted).
+		removed: z.optional(z.int().check(z.gte(0))),
 	}),
 ]);
 
