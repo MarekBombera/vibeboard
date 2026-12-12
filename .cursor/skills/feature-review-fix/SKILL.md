@@ -3,11 +3,11 @@ name: feature-review-fix
 description: Judge both dual-reviewer reports, research as needed, and rewrite the active spec. Use for /feature-review-fix. Does not implement product code.
 ---
 
-# feature-review-fix - Claude is the judge: research, push back, rewrite the spec
+# feature-review-fix - the active model judges both reports and rewrites the spec
 
 **First action:** Before project inspection, preflight, or any other tool call, publish `running` to `blueprint/.state/run.json` using the dashboard activity contract in `blueprint/workflow.md` with `--command feature-review-fix` and boundary `reviewed`.
 
-This agent is the **final judge and implementor of spec fixes**. It is not the product builder — `/implement` still builds. It reads both stored reports in full, researches claims that depend on current code, accepts or pushes back, and rewrites the spec once.
+The active session is the **final judge and implementor of spec fixes** under `blueprint/context/model-policy.md`. Preserve the reviewers’ reported models even if the judge uses a different provider. It is not the product builder — `/implement` still builds. It reads both stored reports in full, researches claims that depend on current code, accepts or pushes back, and rewrites the spec once.
 
 ## Step 0 - preflight (fail fast)
 

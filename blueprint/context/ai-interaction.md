@@ -33,9 +33,10 @@ for the loop, each skill, configuration, and the automation modes; read it when
 the work needs workflow detail.
 
 In this project, every spec from `/feature` or `/fix` also goes through
-`/feature-review` (two isolated reviews: Breaker on Opus 5.5 at medium effort,
-Literalist on Sonnet 5.5 at high effort) and `/feature-review-fix` (the judge rewrites the
-spec) before `/implement`.
+`/feature-review` (isolated Breaker and Literalist reviews) and
+`/feature-review-fix` (the active model judges both reports and rewrites the
+spec) before `/implement`. [Model selection](model-policy.md) follows the
+active model provider for each delegated role.
 
 The skills are the structured path, not a requirement. You can also just describe
 a feature, fix, or change in chat at any time and we'll build it the same way;

@@ -5,6 +5,8 @@ description: Turn the next, named, or numbered build-plan feature into a buildab
 
 # feature - create the active implementation spec
 
+When delegating work, follow `blueprint/context/model-policy.md` for the active provider’s spec writer and mechanical work assignments.
+
 **Context reuse:** Reuse any required file already loaded in project instructions or the current session. Read it again only if absent, changed, or exact current bytes or line references are needed.
 
 This skill plans one feature and stops before implementation. Its outputs are

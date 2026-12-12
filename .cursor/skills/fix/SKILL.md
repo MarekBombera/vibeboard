@@ -5,6 +5,8 @@ description: Write a current-feature.md spec for an ad-hoc bug fix or small unpl
 
 # fix - document an ad-hoc fix, then build it like anything else
 
+When delegating work, follow `blueprint/context/model-policy.md` for the active provider’s spec writer and mechanical work assignments.
+
 **Context reuse:** Reuse any required file already loaded in project instructions or the current session. Read it again only if absent, changed, or exact current bytes or line references are needed.
 
 **First action:** Before project inspection, preflight, or any other tool call,
@@ -21,7 +23,7 @@ activity contract. A missing or failing helper is a warning, not a blocker.
 Where this sits in the workflow:
 
     /fix  ->  /feature-review  ->  /feature-review-fix  ->  /implement  ->  /complete
-    (spec     (two Claude reviews,  (judge rewrites         (build it,      (log + merge)
+    (spec     (two spec reviews,    (judge rewrites         (build it,      (log + merge)
      the fix)  write reports)        the spec)               reviewed)
 
 A fix is a bug or small change that isn't a planned build-plan feature. It runs

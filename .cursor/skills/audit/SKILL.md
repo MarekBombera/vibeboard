@@ -124,13 +124,16 @@ plus uncommitted changes. The diff is **critical** when it touches any of:
   `Frame.svelte`'s `sandbox`, `package.json` `capabilities`
 - or Bombic calls the change critical.
 
-Critical: spawn two fresh, isolated reviewer subagents in parallel (one message,
-foreground), Breaker at `medium` and Literalist at `high` effort, never `xhigh`, each over the same raw diff and
-spec, never the builder's conclusions:
+Before spawning reviewers, including re-reviews, read `blueprint/context/model-policy.md`.
+Select and validate the model and effort for each role under the active provider.
+Preserve the independent review contract for any pending request.
 
-- **Breaker**: Opus 5.5, `medium`. Hunts breakage: data loss, lock and race bugs, wrong page
+Critical: spawn two fresh, isolated reviewer subagents in parallel (one message,
+foreground). Give both the same raw diff and spec without the builder's conclusions.
+
+- **Breaker** hunts breakage: data loss, lock and race bugs, wrong page
   or folder, error paths, untrusted input.
-- **Literalist**: Sonnet 5.5, `high`. Hunts drift: code vs spec, contracts and docs, missed
+- **Literalist** hunts drift: code vs spec, contracts and docs, missed
   callers, Agent skill and system map out of date.
 
 Merge before Step 4: verify each finding against the code yourself, drop the ones
@@ -140,7 +143,7 @@ fails, times out or runs on another model, stop and say so: never fall back to a
 silent single pass. In independent mode both act as the Phase B reviewer and the
 receipt names both.
 
-Not critical: one fresh reviewer subagent on Sonnet 5.5 at `high`. Test-only or
+Not critical: use the single reviewer assignment for one fresh subagent. Test-only or
 config-only work always gets one reviewer (AGENTS.md).
 
 Re-review after fixes: every finding is fixed, but a fresh re-review runs only while a

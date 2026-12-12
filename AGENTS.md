@@ -81,4 +81,4 @@ Agent test runs (keep cycles short):
 - `pnpm gallery` only when the chrome's look changed.
 - Reviewers reuse the last green full run on the same commit and only run probes. Test- or config-only work gets one reviewer.
 - Parallel agents never share one tree's `dist/`: one browser-running agent per tree, probes in a scratch copy.
-- Subagent model and effort (pass both explicitly; omitting effort inherits the session's): Opus 5.5 `medium` by default for spec writing, implementing and the Breaker; Sonnet 5.5 `high` for the Literalist, single reviewers and mechanical work; Opus `high` only when Bombic asks. Never `xhigh`; never Fable unless Bombic asks in that request.
+- Before delegating, read `blueprint/context/model-policy.md`. Select the active model provider’s column and pass the assigned model and effort explicitly. Stop if a required assignment is unavailable.

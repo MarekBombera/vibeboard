@@ -5,6 +5,8 @@ description: Start coding or resume the approved current feature or fix on its b
 
 # implement - build the approved spec
 
+When delegating work, follow `blueprint/context/model-policy.md` for the active provider’s implementer and mechanical work assignments.
+
 **Context reuse:** Reuse any required file already loaded in project instructions or the current session. Read it again only if absent, changed, or exact current bytes or line references are needed.
 
 The approved `blueprint/context/current-feature.md` is the authoritative feature

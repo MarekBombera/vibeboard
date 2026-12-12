@@ -3,20 +3,20 @@ name: feature-review
 description: Dual-subagent review of the active current-feature.md spec for bugs, edge cases, security, and plan correctness. Writes both full reports to feature-review.md and stops. Use for /feature-review or pre-implementation spec review. Does not rewrite the spec.
 ---
 
-# feature-review - two reviewers (Breaker on Opus 5.5, Literalist on Sonnet 5.5), then stop
+# feature-review - two independent reviewers, then stop
 
 **First action:** Before project inspection, preflight, or any other tool call, publish `running` to `blueprint/.state/run.json` using the dashboard activity contract in `blueprint/workflow.md` with boundary `reviewed`.
 
-This skill reviews the spec itself: `blueprint/context/current-feature.md`. It never reviews code (`/audit` does that), never rewrites the spec (`/feature-review-fix` is the judge), and never implements. Two isolated subagents review in parallel through the same four lenses (never xhigh): Breaker on Opus 5.5 at medium effort hunts breakage; Literalist on Sonnet 5.5 at high effort hunts what an Opus implementer would misread, and a model other than the implementer's is the better literal reader. After both reports validate, this skill writes them in full to `blueprint/context/feature-review.md` and stops.
+This skill reviews the spec itself: `blueprint/context/current-feature.md`. It never reviews code (`/audit` does that), never rewrites the spec (`/feature-review-fix` is the judge), and never implements. Two isolated subagents review in parallel through the same four lenses. Breaker hunts breakage. Literalist hunts what an implementer could misread. After both reports validate, write them in full to `blueprint/context/feature-review.md` and stop.
 
 ## Step 0 - preflight (fail fast)
 
 1. Read `blueprint/config.json` when present. Invalid configuration stops all mutating work and points to `/blueprint-doctor`.
 2. Require an active spec: `blueprint/context/current-feature.md` must exist and must not be the reset stub. On a stub or missing file, stop and point to `/feature` or `/fix`. Never review an empty spec.
-3. Require both reviewer files, each with its `model:` line and its `effort:` line (Breaker `medium`, Literalist `high`):
-   - `.cursor/agents/feature-review-breaker.md`: `model: claude-opus-5-5`
-   - `.cursor/agents/feature-review-literalist.md`: `model: claude-sonnet-5-5`
-   A missing file or a `model:` line pointing elsewhere stops the command: explain exactly which file and line, make no packet write. Runtimes without these subagents stop here too — never silently downgrade to a single-pass self-review.
+3. Read `blueprint/context/model-policy.md` and resolve both roles for the active provider. Require both read-only role definitions:
+   - `.cursor/agents/feature-review-breaker.md`
+   - `.cursor/agents/feature-review-literalist.md`
+4. For Claude, check both agent headers against the Claude model and effort assignments. For OpenAI, use the role bodies with the OpenAI assignments. If either role is missing, a required setting is wrong or isolated review is unavailable, stop before spawning either reviewer. Explain the problem and write no packet.
 
 ## Step 1 - gather the packet
 
@@ -32,7 +32,7 @@ Do not read source, findings, review records, or history. This review judges the
 
 ## Step 2 - spawn both reviewers in parallel
 
-One message, two subagent calls, foreground blocking. Pass the exact file paths from Step 1 to both. Do not summarize the spec for them — each reviewer reads the raw files with its own tools for an independent read. When the runtime takes a model and effort per call (Claude Code's Agent tool), pass them explicitly so a changed default cannot downgrade a reviewer: Breaker `opus` + `medium`, Literalist `sonnet` + `high`.
+One message, two subagent calls, foreground blocking. Pass the exact file paths from Step 1 to both. Do not summarize the spec for them — each reviewer reads the raw files with its own tools for an independent read. Follow the selected provider’s launch instructions in the model policy for both calls. Give each child only its own role and the Step 1 packet. Wait for both before writing.
 
 - `feature-review-breaker` agent: review the spec through your four lenses, return your report contract.
 - `feature-review-literalist` agent: review the spec through your four lenses, return your report contract.
@@ -42,7 +42,7 @@ One message, two subagent calls, foreground blocking. Pass the exact file paths 
 Each report must contain all five sections: `Model`, `Verdict`, `Findings`, `Nits`, `Not reviewed`.
 
 - Spawn error, timeout, or missing/malformed report from either reviewer: stop immediately, write no packet, and shortly explain what went wrong and which reviewer failed.
-- Breaker's `Model` must contain `opus-5-5`, Literalist's `sonnet-5-5`. Any other model (another family, an older version, or the two swapped) is a fallback: stop, write no packet, explain the fallback and the likely cause (plan or usage limits, a model override in the runtime). The exact value `unknown (runtime did not expose exact model)` is not a mismatch: continue and mark the review `model unverified` in the final report.
+- Validate each `Model` using the selected provider and role in `blueprint/context/model-policy.md`. Stop on any known mismatch and write no packet. Preserve the policy's exact unknown-model response and flag it as `model unverified`.
 - Never persist a single report. Never rewrite the spec from this skill.
 
 ## Step 4 - write both full reports
