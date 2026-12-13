@@ -1,6 +1,6 @@
 # 0.5.4 Quality of life fixes - build plan
 
-Draft 2026-12-13 against `main` at `33c54ec` (0.5.3, code as at `fd4ffd6`). Source of truth: the Notion release page https://app.notion.com/p/435500344e08816ebd38df330ca52420 (QoL items 1, 4, 5, 6, 7, 8). Background: the QoL list https://app.notion.com/p/431500344e0881d68d1dc5a1a69a872a and 0.5.2 item 13n https://app.notion.com/p/42d500344e0881879742ed643095002a. Ids 15a-15f follow the Notion page. Each item's **Done when** is quoted from Notion word for word and is its acceptance check. Product calls are marked **(Bombic)** with a recommendation; nothing here is approved until Bombic says so.
+Draft 2026-12-13 against `main` at `33c54ec` (0.5.3, code as at `fd4ffd6`). Source of truth: the Notion release page https://app.notion.com/p/435500344e08816ebd38df330ca52420 (QoL items 1, 4, 5, 6, 7, 8, plus 15g, agent feedback on frame size and edit cost, added 2026-12-13). Background: the QoL list https://app.notion.com/p/431500344e0881d68d1dc5a1a69a872a and 0.5.2 item 13n https://app.notion.com/p/42d500344e0881879742ed643095002a. Ids 15a-15g follow the Notion page; 15g's sub-ids 15g1-15g4 follow its four proposals. Each item's **Done when** is quoted from Notion word for word and is its acceptance check. Product calls are marked **(Bombic)** with a recommendation; nothing here is approved until Bombic says so.
 
 This replaces the 2026-12-12 draft of this file, which numbered the items differently (its 15a is this plan's 15b), had no panning item, and added a drag preview the Notion page does not ask for. That draft's detail for the workspace fix lives on in the spec on `feature/restore-workspace-discovery`.
 
@@ -11,12 +11,13 @@ Rules from Notion: say "frame" in the UI, never "artboard". One commit per item,
 1. **15b** first. Agents cannot use the tools without it, and 15c's MCP resize check needs a working connection. Most of it is built on its branch already.
 2. **15e** next: a bug, small, in the frame runtime. It touches the same `screenPoint` that 13n2's drag uses, so it lands before 15a's drag checks.
 3. **15c**, then **15d**: small chrome changes. 15c and 15e both touch `Stage.svelte` / `stageGestures.svelte.ts`; build them one after the other in one tree.
-4. **15a** last of the builds: the tooltip plus 13n2's open F5 checks, which then run on the fixed pan and screen math.
-5. **15f** any time, in parallel: a report, no code.
+4. **15a** last of the chrome builds: the tooltip plus 13n2's open F5 checks, which then run on the fixed pan and screen math.
+5. **15g1**, then **15g3**, after 15b: MCP and skill changes, so they need a working connection. Skill edits land one at a time.
+6. **15f** any time, in parallel: a report, no code.
 
-Cut order if it runs long: 15f, then 15a, then 15d. Never 15b.
+Cut order if it runs long: 15f, then 15a, then 15g3, then 15d. Never 15b. 15g2 and 15g4 are recommended for later and are not in the order unless Bombic keeps them (D8).
 
-Parallel lanes: 15b already has its own worktree. 15f needs none. The chrome items (15a, 15c, 15d, 15e) run serially in one tree (one browser-running agent per tree, AGENTS.md).
+Parallel lanes: 15b already has its own worktree. 15f needs none. The chrome items (15a, 15c, 15d, 15e) run serially in one tree (one browser-running agent per tree, AGENTS.md). 15g1 and 15g3 touch only `src/disk`, `src/mcp` and the skill, so they can run in a second tree beside the chrome lane once 15b has landed.
 
 ## 15a. Reorder tooltips, and drag and drop (QoL 1)
 
@@ -182,6 +183,95 @@ No code, no skill or description change, and no merge script in this item.
 
 **Risks.** None to the product: report only.
 
+## 15g. Frame size and agent edit cost (agent feedback, 13 Dec 2026)
+
+**Done when:** each proposal's acceptance check above is met for the proposals Marek keeps in scope. The plan says which proposals it recommends for 0.5.4 and which should move later, with reasons.
+
+**Evidence (Notion, from the Landing — Final page).** The desktop frame is 377,031 UTF-16 units and the mobile frame 294,247. One embedded WebP is 113,571 units in each. CSS is 126,947 and 78,195. 305 CSS rules are identical in both frames, and the desktop frame repeats 120 rules within itself. A full `read_artboard` of the desktop frame takes 17 slices. The two handoff agents cost about $26 together, mostly spent locating code and making exact-match edits.
+
+**Repo facts.**
+
+- The skill already says `data:` images "work but cost tokens" (SKILL.md, images line), but nothing checks it. No MCP tool writes `.vibeboard/assets/`: agents copy files there with their own tools (`src/disk/assets.ts` only serves them, with a size cap and a type list).
+- `read_artboard` slices at `MAX_READ_UNITS` (22,528; `src/disk/readSlice.ts`). `list_artboards` already reports each frame's size and hash.
+- A selector matcher over parse5 trees already exists (`selectMatches`, `src/disk/selectorMatch.ts`), along with source ranges per element (`src/disk/sourceTags.ts`). 14d's `get_comment` already returns an element's outer HTML with its occurrence count (`src/disk/commentViews.ts`). A section read can reuse all three.
+- 14f "Shared page layer" was cut at its gate on 2026-12-10 (build-plan.md, 0.5.3). The reasons were that frames stop being standalone documents (Pristine export), and a layer change alters every frame with no frame hash changing, so handoff staleness, panel reload, undo and native reads all miss it.
+
+### Recommendation per proposal
+
+| Proposal | Recommend | Rough effort |
+| --- | --- | --- |
+| 15g1 Embedded images: warning plus extraction | 0.5.4 | 2-3 days |
+| 15g2 Page-level stylesheet | Later (0.6) | 5-8 days |
+| 15g3 Section reads by selector | 0.5.4 | 1-2 days |
+| 15g4 Frame weight report | Later | about 1 day |
+
+### 15g1. Embedded images: a warning on write, and extraction to assets
+
+The biggest single saving (about 30% of desktop and 39% of mobile), and it needs no new concept: assets already exist.
+
+**Approach.**
+
+- Every artboard write (`set_artboard`, `update_artboard`, `edit_artboard`) scans the HTML it is about to save for `data:image/...;base64` values. Above 8 KB each (D9), the result carries a warning that names each image's size and recommends `.vibeboard/assets/` or the extraction tool. The write still succeeds; it is a warning, not a refusal.
+- A new MCP tool, `extract_images({ artboardId, pageId? })` (name and shape at `/feature`, D10), moves every embedded image above the threshold into `.vibeboard/assets/` and rewrites its reference. Only places where an asset loads are rewritten: `<img src>`, `<source srcset>`, `<video poster>` and `url(...)` in `<style>`. Others, such as a `style=""` attribute or a value set by script, are left alone and listed in the result. The base64 never passes through the agent.
+- Files are named by content hash, so the same image in two frames becomes one file. In the landing case, both frames point at one WebP.
+- Refuse an image over the asset size cap or a type the asset server does not serve, without writing anything.
+- One compare-and-write under the lock (`editArtboard`'s template), all or nothing. The asset file is written before the HTML, and a failed HTML write leaves only an unused file.
+- The skill's images line names the tool, and the 14a benchmark's large fixtures gain one embedded image so a run can show the saving (optional, local only).
+
+**Files.** `src/disk/assets.ts` (write side, next to the read side), a new pure `src/disk/embeddedImages.ts` (find, decode, rewrite), `src/disk/artboardEditFs.ts` (the write path), `src/mcp/artboardTools.ts`, `src/mcp/toolNames.ts`, `skills/vibeboard/SKILL.md`, `src/mcp/agentSkill.test.ts`, and the system map if a new disk write path counts as a flow.
+
+**Tests.** Vitest:
+
+- Warning: an image just under 8 KB gets none, one just over gets one, and the size is reported.
+- Extraction: every loading position is rewritten, a `style=""` or script position is left and listed, and two frames holding the same image produce one file.
+- Refusals: an oversize or unsupported image writes nothing, and a conflict on the hash check leaves the HTML untouched.
+- A round trip on a copy of the landing frame's structure: about 114 K units smaller.
+
+No Playwright: the panel already renders assets, and its existing asset tests cover that.
+
+**F5.** On a copy of Landing — Final, ask the agent to extract the images from both frames. Each frame drops by about 114 K units (`list_artboards` size), the footer preview renders the same, and `.vibeboard/assets/` holds one new file.
+
+**Risks.**
+
+- A new tool grows the tool surface 14e slimmed, so its description must be short and placed after the existing tools so the prompt cache holds.
+- Writing into `assets/` is a new disk write path: it needs the same symlink and path checks as the read side (`fix/assets-symlink-escape`, F-501 to F-522).
+- Export must copy the new asset (check that `export_artboard` already carries referenced assets).
+
+### 15g2. Page-level stylesheet: recommend later
+
+The 14f reasons still hold, and this feedback does not answer them:
+
+- Pristine export needs a frame to stand alone.
+- Handoff staleness, panel reload, undo and native reads all key on one frame's hash.
+
+Building it properly means a page hash folded into each of those, which is a design-system feature (0.6). The measured case is real, but 15g1 removes the largest cost first, and 14c's frame copies already cut breakpoint output. Re-measure the landing frames after 15g1, then decide with that number.
+
+**Effort:** about 5-8 days with export, staleness, reload and undo. Its acceptance check ("changing a token updates both frames in one write") is not met in 0.5.4 if it moves.
+
+### 15g3. Section reads by selector
+
+**Approach.**
+
+- `read_artboard({ artboardId, selector, pageId? })` returns the outer HTML of the one element that matches, plus its offset and how often that exact text occurs in the document. With that, an agent can follow up with `edit_artboard` without a whole read.
+- Zero matches or more than one: refuse with the match count, so the agent can narrow the selector. Elements made by script are not in the source, which the result says.
+- Scoped edits ("replace an element by selector", and `find` unique within a section) are a decision (D11). Recommend the read only for 0.5.4, since the acceptance check asks only for the read, and an agent can already make the edit unique by quoting the returned outer HTML.
+- Reuse `selectMatches`, the source ranges and 14d's outer-HTML helper; no new parser.
+
+**Files.** `src/disk/readSlice.ts` (or a sibling owner of reads), `src/disk/selectorMatch.ts` (only if the landing selectors need a selector feature it lacks), `src/disk/commentViews.ts` (share the outer-HTML helper rather than copy it), `src/mcp/artboardTools.ts`, `skills/vibeboard/SKILL.md`, `src/mcp/agentSkill.test.ts`.
+
+**Tests.** Vitest: one match returns exactly the element's source text and its occurrence count; zero and many matches refuse with the count; a selector the matcher does not support refuses clearly; a section over `MAX_READ_UNITS` still slices. Optional mutation probe on the match-count rule.
+
+**F5.** Ask an agent to read the Agents section of the desktop landing frame: one `read_artboard` call with a selector returns only that section.
+
+**Risks.**
+
+- `selectMatches` supports a subset of CSS. The skill must say which, or agents will guess.
+- Native reads (14b) already let file-capable agents search, so the win is mostly for agents without file access and for unique `find` text. The benchmark can show it, at a token cost.
+
+### 15g4. Frame weight report: recommend later
+
+`list_artboards` already reports size, and 15g1's warning names embedded images at write time, which is where the cost starts. A breakdown per frame (images, CSS, SVG, JS) is cheap, but every `list_artboards` call pays for it in tokens. Flagging duplicate CSS rules needs a CSS parser, which no dependency provides. Revisit with 15g2.
+
 ## Decisions for Bombic
 
 Recommendations first; each is cheap to reverse.
@@ -192,4 +282,8 @@ Recommendations first; each is cheap to reverse.
 - **D4 (15c) Alt+←/→ width keys follow the same rule?** Recommend yes, Edit only, so there is one rule for resizing.
 - **D5 (15d) Which modes allow text selection?** Recommend Interact only. Edit needs a click to pick and keeps selection inside in-place text editing. Comment needs a click to target.
 - **D6 (15a) Add a drag preview (a ghost of the dragged element)?** The 2026-12-12 draft proposed one; Notion's done-when does not ask for it. Recommend no for 0.5.4. If the 13n2 F5 checks show the drag feels invisible, add it to the QoL list.
+- **D8 (15g) Which 15g proposals ship in 0.5.4?** Recommend 15g1 (embedded images) and 15g3 (section reads). Move 15g2 (page stylesheet) to 0.6: the 14f reasons stand, and it should be re-measured after 15g1. Move 15g4 (weight report) to later.
+- **D9 (15g1) Warning threshold.** Recommend 8 KB per image, as the feedback suggests. A warning only, never a refused write.
+- **D10 (15g1) Extraction as a new tool or as an option on an existing write?** Recommend a new tool (`extract_images`): one job, a short description, and it works on frames that already exist without an edit.
+- **D11 (15g3) Scoped edits too?** Recommend no for 0.5.4: only the read, which is what the acceptance check asks for. Scoped `find` or replace by selector goes on the QoL list.
 - **D7 (process) Notion is stale on 13n2.** It is merged (`7de70c5`). Recommend correcting the 15a "Today" line and linking this plan from the Notion page's "Build plan" section once you approve it.
