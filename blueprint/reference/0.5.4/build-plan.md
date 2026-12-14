@@ -395,6 +395,8 @@ Building it properly means a page hash folded into each of those, which is a des
 
 In number order. "Blocks" is the item whose `/feature` waits on the decision; the default applies if there is no answer by then.
 
+Bombic accepted every default on 2026-12-13 (D1, D6, D8 and D11 included), at 15e's `/feature`.
+
 | Id | Item | Whose | Blocks | Default |
 | --- | --- | --- | --- | --- |
 | D1 | 15a | Bombic | 15a | Reorder buttons only |

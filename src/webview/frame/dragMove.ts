@@ -12,9 +12,9 @@ import {
 	postToChrome,
 } from './frameMessages';
 import { sameRect } from './pickTarget';
-import { screenPoint } from './stageZoom';
+import { scaledClient, scaleEpoch } from './stageZoom';
 
-// In the chrome's screen px (screenPoint, as middlePan.ts): it must not scale with the stage zoom.
+// The frame stays put while armed. Measure the threshold in chrome CSS px.
 const START_DISTANCE = 4;
 
 type Candidate = { element: Element; sourceNumber: number };
@@ -58,7 +58,7 @@ export const installDragMove = ({
 	onDragStart: () => void;
 	onDragEnd: () => void;
 }): { cancel: () => void } => {
-	let armed: { pointerId: number; start: FramePoint } | undefined;
+	let armed: { pointerId: number; start: FramePoint; epoch: number } | undefined;
 	let drag: Drag | undefined;
 	let swallowClick = false;
 	let pendingIndicator: number | undefined;
@@ -257,7 +257,7 @@ export const installDragMove = ({
 				target !== undefined &&
 				document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)
 			) {
-				armed = { pointerId: event.pointerId, start: screenPoint(event) };
+				armed = { pointerId: event.pointerId, start: scaledClient(event), epoch: scaleEpoch() };
 			}
 		},
 		options,
@@ -283,7 +283,11 @@ export const installDragMove = ({
 				}
 				return;
 			}
-			const point = screenPoint(event);
+			const point = scaledClient(event);
+			if (armed?.pointerId === event.pointerId && armed.epoch !== scaleEpoch()) {
+				armed = { pointerId: event.pointerId, start: point, epoch: scaleEpoch() };
+				return;
+			}
 			if (
 				armed !== undefined &&
 				event.pointerId === armed.pointerId &&

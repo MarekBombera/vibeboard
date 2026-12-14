@@ -1,3 +1,4 @@
+import { zoomMessage } from './screenRatio.svelte';
 import { clearAssets } from './assetUrls';
 import {
 	adoptEditAnswer,
@@ -21,7 +22,6 @@ import {
 	type FrameHeightMessage,
 	type FrameRect,
 	type FrameWheelMessage,
-	FRAME_ZOOM_MESSAGE,
 	PAN_RELEASE_MESSAGE,
 } from './frame/frameMessages';
 import {
@@ -42,6 +42,7 @@ import {
 	readSavedStageView,
 	saveFrameHeights,
 	saveStageView,
+	relayPanMove,
 } from './hostBridge.svelte';
 import type {
 	ArtboardEditedMessage,
@@ -158,7 +159,7 @@ export class CanvasState {
 					},
 				});
 	});
-	// A pan keeps it equal, so the cd:zoom effect below runs only on a zoom change.
+	// A pan keeps it equal, so a pan alone never resends cd:zoom.
 	readonly #zoom = $derived(this.committedView?.zoom ?? 1);
 	readonly transform = $derived(
 		this.committedView === undefined
@@ -186,12 +187,31 @@ export class CanvasState {
 			clearTimeout(this.#heightsTimer);
 		});
 
-		// 13n2 Step 7: every live frame learns the new zoom (a frame loaded later gets it on cd:ready).
+		// Every live frame learns the new zoom or calibration (a frame loaded later gets it on cd:ready).
 		$effect(() => {
-			const message: ChromeFrameMessage = { type: FRAME_ZOOM_MESSAGE, zoom: this.#zoom };
+			const message = zoomMessage(this.#zoom);
 			for (const frameId of this.iframes.keys()) {
 				this.sendToFrame(frameId, message);
 			}
+		});
+
+		$effect(() => {
+			const move = (event: PointerEvent): void => {
+				if (
+					!event.isTrusted ||
+					event.pointerType !== 'mouse' ||
+					(event.buttons & 4) === 0 ||
+					!this.#capturedFrame
+				) {
+					return;
+				}
+				const iframe = this.iframes.get(this.#capturedFrame);
+				if (iframe && event.target !== iframe) {
+					relayPanMove(iframe, event);
+				}
+			};
+			window.addEventListener('pointermove', move, true);
+			return () => window.removeEventListener('pointermove', move, true);
 		});
 
 		// Each flash restarts the timer.
@@ -309,12 +329,20 @@ export class CanvasState {
 
 	// On the frame's cd:ready: the zoom its drag threshold and middle pan scale by (13n2 Step 7).
 	sendZoom = (frameId: string): void => {
-		this.sendToFrame(frameId, { type: FRAME_ZOOM_MESSAGE, zoom: this.#zoom });
+		this.sendToFrame(frameId, zoomMessage(this.#zoom));
 	};
 
 	// The frame that last posted cd:pan, so a release misrouted to the chrome reaches the frame
 	// whose drag it ends, whatever is under the pointer (F-436).
 	#panFrameId: string | undefined;
+	#capturedFrame: string | undefined;
+	handlePanCapture = (frameId: string, active: boolean): void => {
+		if (active) {
+			this.#capturedFrame = frameId;
+		} else if (this.#capturedFrame === frameId) {
+			this.#capturedFrame = undefined;
+		}
+	};
 
 	handleFramePan = (frameId: string, deltaX: number, deltaY: number): void => {
 		this.#panFrameId = frameId;
@@ -322,8 +350,10 @@ export class CanvasState {
 	};
 
 	releaseFramePan = (screenX: number, screenY: number): void => {
-		if (this.#panFrameId !== undefined) {
-			this.sendToFrame(this.#panFrameId, { type: PAN_RELEASE_MESSAGE, screenX, screenY });
+		const target = this.#capturedFrame ?? this.#panFrameId;
+		this.#capturedFrame = undefined;
+		if (target !== undefined) {
+			this.sendToFrame(target, { type: PAN_RELEASE_MESSAGE, screenX, screenY });
 			this.#panFrameId = undefined;
 		}
 	};
@@ -601,6 +631,7 @@ export class CanvasState {
 
 	handleIframe = (id: string, iframe: HTMLIFrameElement | undefined): void => {
 		if (iframe === undefined) {
+			this.handlePanCapture(id, false);
 			this.iframes.delete(id);
 			return;
 		}

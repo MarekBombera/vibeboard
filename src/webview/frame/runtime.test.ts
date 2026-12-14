@@ -14,13 +14,14 @@ import {
 	FRAME_WHEEL_MESSAGE,
 } from './frameMessages';
 
-// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 68,247-char
-// unminified baseline plus 4,096. Re-baselined 2026-12-11 by fix/rich-text-edit (typing text in
+// ponytail: a soft ceiling on the runtime every exported canvas.html embeds: a 76,699-char
+// unminified baseline plus 4,096. Re-baselined for 15e (screen calibration and pan tracking),
+// previously 68,247 on 2026-12-11 by fix/rich-text-edit (typing text in
 // place: inlineEdit.ts, the run reader in editTarget.ts and textRuns.ts); 13n2 was +11,224 over
 // 46,540 (the element drag, dragMove.ts and dropTarget.ts); 13n1 grew 45,699 -> 46,540 inside
 // 13m's budget; 13m was 41,529 -> 45,699, 13g1 35,829 -> 41,529.
 // Re-baseline when a toolchain bump changes the unminified output.
-const RUNTIME_SIZE_BUDGET = 72_343;
+const RUNTIME_SIZE_BUDGET = 80_795;
 
 // Skipped under Stryker: instrumentation grows the bundle.
 test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
@@ -70,7 +71,7 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	// which transfers the key port (13m).
 	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 8);
 	// host.postMessage in postToChrome and for cd:ready; sendTrusted, the one key-channel send
-	// (port-only keys and the drag's cd:drop).
+	// (port-only keys, drop, text commit and pan capture).
 	assert.equal(runtimeSource.split('.postMessage(').length - 1, 3);
 	// Finder reads element.classList; only its mutators are forbidden. pinAnchors.ts is bundled
 	// into the same string, so the check covers it too.

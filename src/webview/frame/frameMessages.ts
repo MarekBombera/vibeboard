@@ -24,6 +24,9 @@ export const FRAME_HEIGHT_MESSAGE = 'cd:frame-height';
 
 // Frame → chrome: a middle-button drag inside the frame pans the stage (13j).
 export const FRAME_PAN_MESSAGE = 'cd:pan';
+// The private port pairs a real middle press with moves delivered outside that iframe.
+export const PAN_CAPTURE_MESSAGE = 'cd:pan-capture';
+export const PAN_MOVE_MESSAGE = 'cd:pan-move';
 
 // Chrome → frame: the release of that drag, at its screen point, when the browser delivered the
 // pointerup to the chrome (over the iframe element) instead of into the frame (F-429).
@@ -34,7 +37,7 @@ export const PAN_RELEASE_MESSAGE = 'cd:pan-release';
 // (the frame never sees that release, nor the pointer leaving it with the button down).
 export const DROP_RELEASE_MESSAGE = 'cd:drop-release';
 
-// Chrome → frame (13n2 Step 7): the committed stage zoom, on cd:ready and on every zoom change.
+// Chrome → frame (13n2 Step 7): stage zoom and screen calibration, on ready and change.
 // The frame takes it only as a trusted message from the host, clamped to the stage zoom range
 // (F-471), so a design script cannot change the drag threshold or the middle pan's speed.
 export const FRAME_ZOOM_MESSAGE = 'cd:zoom';
@@ -141,9 +144,17 @@ export type ChromeFrameMessage =
 	| { type: typeof PICK_SOURCE_MESSAGE; sourceNumber: number }
 	| { type: typeof EDIT_TEXT_MESSAGE; sourceNumber: number }
 	| { type: typeof PICK_REFRESH_MESSAGE }
+	| {
+			type: typeof PAN_MOVE_MESSAGE;
+			x: number;
+			y: number;
+			screenX: number;
+			screenY: number;
+			time: number;
+	  }
 	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
 	| { type: typeof DROP_RELEASE_MESSAGE }
-	| { type: typeof FRAME_ZOOM_MESSAGE; zoom: number }
+	| { type: typeof FRAME_ZOOM_MESSAGE; zoom: number; ratio: number; calibrated: boolean }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
 
@@ -284,6 +295,22 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 		}
 		case PICK_REFRESH_MESSAGE:
 			return { type: PICK_REFRESH_MESSAGE };
+		case PAN_MOVE_MESSAGE:
+			return isFiniteNumber(data.x) &&
+				isFiniteNumber(data.y) &&
+				isFiniteNumber(data.screenX) &&
+				isFiniteNumber(data.screenY) &&
+				isFiniteNumber(data.time) &&
+				Object.keys(data).length === 6
+				? {
+						type: PAN_MOVE_MESSAGE,
+						x: data.x,
+						y: data.y,
+						screenX: data.screenX,
+						screenY: data.screenY,
+						time: data.time,
+					}
+				: undefined;
 		case PAN_RELEASE_MESSAGE:
 			return isFiniteNumber(data.screenX) && isFiniteNumber(data.screenY)
 				? { type: PAN_RELEASE_MESSAGE, screenX: data.screenX, screenY: data.screenY }
@@ -291,8 +318,18 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 		case DROP_RELEASE_MESSAGE:
 			return { type: DROP_RELEASE_MESSAGE };
 		case FRAME_ZOOM_MESSAGE:
-			return isFiniteNumber(data.zoom) && data.zoom > 0 && Object.keys(data).length === 2
-				? { type: FRAME_ZOOM_MESSAGE, zoom: data.zoom }
+			return isFiniteNumber(data.zoom) &&
+				data.zoom > 0 &&
+				isFiniteNumber(data.ratio) &&
+				data.ratio > 0 &&
+				typeof data.calibrated === 'boolean' &&
+				Object.keys(data).length === 4
+				? {
+						type: FRAME_ZOOM_MESSAGE,
+						zoom: data.zoom,
+						ratio: data.ratio,
+						calibrated: data.calibrated,
+					}
 				: undefined;
 		case EDIT_APPLY_MESSAGE:
 			return parseEditApply(data);

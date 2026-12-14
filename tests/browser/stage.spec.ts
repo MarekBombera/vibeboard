@@ -1060,9 +1060,106 @@ test('a middle-button drag pans in Edit and Comment, over a frame, a title, a re
 	}
 });
 
-// 13n2 Step 7: inside the CSS-scaled iframe Chromium reports the client part of screenX / screenY
-// in frame px, so the frame converts with screenPoint (cd:zoom) before it posts cd:pan; the stage
-// moves by the hand's move at any zoom.
+const observingFrame = TALL_PAGE.replace(
+	'</body>',
+	`<script>
+window.addEventListener('message', event => {
+	if (event.source === parent && event.data?.type === 'cd:zoom') window.lastZoom = event.data;
+});
+window.middleLog = [];
+for (const type of ['pointerdown','pointermove','pointerup','mousedown','mouseup','auxclick']) {
+	window.addEventListener(type,event=>{
+		if(event.isTrusted && (event.button===1 || (event.buttons & 4))) window.middleLog.push(type);
+	},true);
+}
+</script></body>`,
+);
+
+const readZoom = async (page: Page, id: string): Promise<unknown> =>
+	(await frameOf(page, id)).evaluate((): unknown => Reflect.get(window, 'lastZoom'));
+
+const sweepStage = async (page: Page): Promise<void> => {
+	const stage = await stageBox(page);
+	for (const offset of [20, 180, 340, 500]) {
+		await page.mouse.move(stage.x + offset, stage.y + 50);
+	}
+};
+
+test('screen calibration survives remount, refreshes both frames and invalidates on a mismatched reload', async ({
+	page,
+}) => {
+	const stageView = { pageId: 'page-1', x: 400, y: 200, zoom: 0.5 };
+	const frames = canvasUpdated([
+		frameA({ html: observingFrame }),
+		frameB({ html: observingFrame }),
+	]);
+	const seed = { stageView, screenRatio: 1.2, screenRatioDpr: 1 };
+	await openHarness(page, { state: seed });
+	await postToChrome(page, frames);
+	const expected = { type: 'cd:zoom', zoom: 0.5, ratio: 1.2, calibrated: true };
+	for (const id of ['a', 'b']) {
+		await expect.poll(() => readZoom(page, id)).toEqual(expected);
+	}
+	await sweepStage(page);
+	for (const id of ['a', 'b']) {
+		await expect.poll(() => readZoom(page, id)).toEqual({ ...expected, ratio: 1 });
+	}
+	await middleDrag(page, { x: 200, y: 140 });
+	expect(await savedState(page)).toMatchObject({
+		screenRatio: 1,
+		screenRatioDpr: 1,
+		stageView: { zoom: 0.5 },
+	});
+	const previousFrame = await frameOf(page, 'a');
+	await postToChrome(page, { ...frames, pageId: 'page-2' });
+	await expect.poll(() => previousFrame.isDetached()).toBe(true);
+	await expect.poll(() => readZoom(page, 'a')).toMatchObject({ ratio: 1, calibrated: true });
+	await openHarness(page, { state: { stageView, screenRatio: 1, screenRatioDpr: 2 } });
+	await postToChrome(page, frames);
+	await expect
+		.poll(() => readZoom(page, 'a'))
+		.toEqual({ ...expected, ratio: 1, calibrated: false });
+	await sweepStage(page);
+	await expect.poll(() => readZoom(page, 'a')).toEqual({ ...expected, ratio: 1 });
+});
+
+test('page scale recalibrates the chrome to 1.25 and back to 1', async ({ page }) => {
+	await openHarness(page, { savedView: { x: 200, y: 200, zoom: 0.25 } });
+	await postToChrome(page, canvasUpdated([frameA({ html: observingFrame }), frameB()]));
+	await untilHeightReported(page, 'a');
+	const session = await page.context().newCDPSession(page);
+	await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 });
+	await sweepStage(page);
+	await expect
+		.poll(() => readZoom(page, 'a'))
+		.toEqual({ type: 'cd:zoom', zoom: 0.25, ratio: 1.25, calibrated: true });
+	// CDP page scale affects only the outer document. Check the drag before
+	// releasing so a coalesced release cannot hide an incorrect pan.
+	const before = await frameBox(page, 'a');
+	await page.mouse.move(before.x + 50, before.y + 100);
+	await page.mouse.down({ button: 'middle' });
+	for (const offset of [10, 20, 30]) {
+		// Chromium can deliver one move only to the outer iframe element while
+		// it repaints. Repeating the same point must never add another delta.
+		await expect
+			.poll(async () => {
+				await page.mouse.move(before.x + 50 - offset, before.y + 100);
+				await nextAnimationFrame(page);
+				return (await frameBox(page, 'a')).x;
+			})
+			.toBeCloseTo(before.x - offset, 0);
+	}
+	await page.mouse.up({ button: 'middle' });
+	await nextAnimationFrame(page);
+	expectBoxNear(await frameBox(page, 'a'), { ...before, x: before.x - 30 });
+	await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+	await sweepStage(page);
+	await expect
+		.poll(() => readZoom(page, 'a'))
+		.toEqual({ type: 'cd:zoom', zoom: 0.25, ratio: 1, calibrated: true });
+});
+
+// Exercise the cold path before any chrome calibration.
 for (const zoom of [0.25, 2]) {
 	test(`a middle drag over a frame at ${String(zoom * 100)} % moves the stage by the hand's move`, async ({
 		page,
@@ -1080,6 +1177,55 @@ for (const zoom of [0.25, 2]) {
 			x: before.x + MIDDLE_PAN.x,
 			y: before.y + MIDDLE_PAN.y,
 		});
+	});
+}
+
+for (const zoom of [0.25, 2]) {
+	test(`middle pan crosses a frame edge before release at ${String(zoom * 100)} %`, async ({
+		page,
+	}) => {
+		await openHarness(page, { savedView: { x: 200, y: zoom === 2 ? -800 : 200, zoom } });
+		await postToChrome(page, canvasUpdated([frameA({ html: observingFrame }), frameB()]));
+		await untilHeightReported(page, 'a');
+		const before = await frameBox(page, 'a');
+		const stage = await stageBox(page);
+		const design = await frameOf(page, 'a');
+		const start = before.x + before.width - 10;
+		const target = start + 150;
+		const middle = before.y + before.height / 2;
+		expect(target).toBeGreaterThan(before.x + before.width);
+		expect(target).toBeLessThan(stage.x + stage.width);
+		expect(middle).toBeGreaterThan(stage.y);
+		expect(middle).toBeLessThan(stage.y + stage.height);
+		expect(
+			await page.evaluate(
+				({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-cd-frame-id]') === null,
+				{ x: target, y: middle },
+			),
+		).toBe(true);
+		await page.mouse.move(start, middle);
+		await page.mouse.down({ button: 'middle' });
+		await expect
+			.poll(() => design.evaluate(() => document.documentElement.hasPointerCapture(1)))
+			.toBe(true);
+		await design.evaluate(() => {
+			window.dispatchEvent(
+				new MessageEvent('message', {
+					source: parent,
+					data: { type: 'cd:pan-release', screenX: 0, screenY: 0 },
+				}),
+			);
+		});
+		await page.mouse.move(target, middle, { steps: 1 });
+		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x + 150, 0);
+		expect(await design.evaluate(() => document.documentElement.hasPointerCapture(1))).toBe(true);
+		await page.mouse.move(start, middle);
+		await page.mouse.move(start - 60, middle, { steps: 6 });
+		await page.mouse.up({ button: 'middle' });
+		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x - 60, 0);
+		expectBoxNear(await frameBox(page, 'a'), { ...before, x: before.x - 60 });
+		await expectNoPanOnMove(page, { x: start - 60, y: middle });
+		expect(await design.evaluate((): unknown => Reflect.get(window, 'middleLog'))).toEqual([]);
 	});
 }
 

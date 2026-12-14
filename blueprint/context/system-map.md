@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-14, 15e middle-mouse pan from inside a frame: `cd:zoom` carries `{zoom, ratio, calibrated}` (the chrome measures screen px per CSS px and keeps it in webview state), `cd:pan` is chrome CSS px, and the capturing frame gets moves outside its iframe (`cd:pan-capture`, `cd:pan-move` on the private port). Cursor F5 untested.
+
 **Last verified against code:** 2026-12-11, fix/rich-text-edit: typing in place in Edit mode. Frame → chrome `cd:text-commit` (port-only), chrome → frame `cd:edit-text`, `cd:pick` `textState: 'inline'`, chrome → host `artboard:edit` `field: 'inline'` (`editInline`, `src/disk/artboardEditInline.ts`; rules in `src/disk/textRuns.ts`), host → chrome `artboard:edited` `removed`. The frame sets `contenteditable` only on the panel's copy; disk, export and MCP unchanged.
 
 **Last verified against code:** 2026-12-11, assets symlink escape (fix): the webview serves no workspace folder again (`localResourceRoots` = `dist/webview`; chrome CSP drops `connect-src`; `canvas:updated` drops `assetsBase`). The chrome asks the host for each asset: `asset:read {requestId, name}` (claimed before the parse) is answered once by `asset:loaded {requestId, dataUrl | null}` on the answer path. `panelAssets.ts` reads one asset at a time (giving up on one after 30 s) through `readAsset` (`src/disk/assets.ts`), which refuses an odd name, a type outside `ASSET_MIME_TYPES`, a symlink at any level under `.vibeboard/` (lstat walk, `O_NOFOLLOW`, a `realpath` and dev/ino check), a control character in the name, a file over `MAX_ASSET_MB` and one that changes while it is read; a failure is `null` plus a `panel.asset` log (the name quoted by `quoteAssetName`). `stampArtboardHtml` asks for at most `MAX_FRAME_ASSETS` (256) distinct asset files per frame. The chrome's cache and `FRAME_CSP` are unchanged.
@@ -87,7 +89,7 @@ flowchart LR
   ServerCopy[("~/.vibeboard/server/<br/>dist/mcp.cjs, skills/vibeboard/SKILL.md, version")]
   AgentConfigs[("agent user configs: ~/.claude.json, ~/.codex/config.toml,<br/>~/.gemini/settings.json, ~/.copilot/mcp-config.json, ~/.qwen/settings.json,<br/>~/.config/opencode/opencode.json or opencode.jsonc, ~/.grok/config.toml")]
   Term["Terminal in the first folder (the user's shell)"]
-  State[("webview state<br/>stageView, commentsPanelOpen, panelWidths, frameHeights,<br/>mode, commentDraft, openThreadId, replyDrafts,<br/>agentWork, seenPages")]
+  State[("webview state<br/>stageView, screenRatio, screenRatioDpr, commentsPanelOpen, panelWidths, frameHeights,<br/>mode, commentDraft, openThreadId, replyDrafts,<br/>agentWork, seenPages")]
   Clip[("system clipboard")]
 
   Agent -->|"MCP tool calls, prompts/list, prompts/get"| Tools
@@ -128,8 +130,8 @@ flowchart LR
   ServerCopy -->|"node dist/mcp.cjs, started by a connected agent CLI from its entry"| Tools
   Chrome -->|"getState on load (parseSavedCommentUi), setState: each save keeps the other keys"| State
   Chrome -->|blob URL: stamped HTML + runtime| Frames
-  Frames -->|cd:frame-height, cd:frame-wheel, cd:pan,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:drop-indicator, cd:drop, cd:text-commit, cd:anchor-rects| Chrome
-  Chrome -->|"postToFrame: cd:mode (interact, comment, edit),<br/>cd:pick-parent, cd:pick-child, cd:pick-first,<br/>cd:anchors, cd:pick-refresh, cd:edit-apply (Edit mode, 9e),<br/>cd:pick-source (re-pick after an undone delete, 13m),<br/>cd:pan-release, cd:zoom, cd:drop-release (13n2),<br/>cd:edit-text (type in place)"| Frames
+  Frames -->|cd:frame-height, cd:frame-wheel, cd:pan, cd:pan-capture,<br/>cd:ready, cd:hover, cd:pick, cd:key,<br/>cd:drop-indicator, cd:drop, cd:text-commit, cd:anchor-rects| Chrome
+  Chrome -->|"postToFrame: cd:mode (interact, comment, edit),<br/>cd:pick-parent, cd:pick-child, cd:pick-first,<br/>cd:anchors, cd:pick-refresh, cd:edit-apply (Edit mode, 9e),<br/>cd:pick-source (re-pick after an undone delete, 13m),<br/>cd:pan-move, cd:pan-release, cd:zoom, cd:drop-release (13n2),<br/>cd:edit-text (type in place)"| Frames
 ```
 
 Each blob frame's head starts with the artboard's `<meta charset>`, then `FRAME_CSP` (inline
@@ -712,12 +714,13 @@ a second of a frame wheel or an earlier sink pan.
 The middle-button drag (13j) pans through the same drag path as a button-0 drag on the empty stage
 (`handleDragPan`): a middle press that reaches the viewport's `pointerdown` (empty stage, a title, a
 resize handle, a pin) starts `StageGestures`' drag, and a middle drag that starts inside a frame
-posts `cd:pan` deltas (`frame/middlePan.ts`, screen px) that the chrome passes to `handleDragPan`.
+posts `cd:pan` deltas (`frame/middlePan.ts`, chrome CSS px) that the chrome passes to `handleDragPan`.
 Chromium routes some events of such a drag to the chrome, targeted at the `<iframe>` element (the
-frame is out of process and moves under the pointer). A routed move is harmless, as the frame's next
-delta covers it, but a routed release would lose the last move coalesced into it, so the viewport
+frame is out of process and moves under the pointer). Moves outside the capturing iframe return to that frame
+over its private port. The chrome ignores duplicate moves targeting the capturing iframe.
+A routed release would lose the last move coalesced into it, so the viewport
 sends a middle `pointerup` it is not dragging back as `cd:pan-release` with its screen point
-(F-429), to the frame that last posted `cd:pan` (`CanvasState.handleFramePan` /
+(F-429), to the capturing frame or the frame that last posted `cd:pan` (`CanvasState.handleFramePan` /
 `releaseFramePan`), whatever iframe it hit (F-436). The chrome's own drag follows one pointer
 (F-437).
 
@@ -1543,7 +1546,8 @@ settles the gesture to disk (the Agent wins).
 | host → chrome | `ui:error` | `{message, requestId?, action?}` (safe copy; `action: 'reload'` 13h only on a `PICK_OUTDATED` answer to `comment:create`, which the host follows with a reload refresh; the popover then shows **Reload from disk**) |
 | frame → chrome | `cd:frame-height` | `{height, width}` |
 | frame → chrome | `cd:frame-wheel` | `{deltaX, deltaY, ctrlKey, x, y}` (frame-local CSS px) |
-| frame → chrome | `cd:pan` | `{deltaX, deltaY}` (screen px, drag-pan sign; a middle-button drag in the frame, 13j) |
+| frame → chrome | `cd:pan-capture` | `{active}` boolean on the current document’s private key port only. A trusted middle press registers the frame for moves outside its iframe. Release, lost capture, cancellation or lost buttons end registration. |
+| frame → chrome | `cd:pan` | `{deltaX, deltaY}` (chrome CSS px, drag-pan sign, from a middle-button drag in the frame) |
 | frame → chrome | `cd:ready` | none, or `{url}` (13m, F-447: the runtime's `location.href`, a string of at most 2048 units; a forged one may omit it); transfers one `MessagePort`, the runtime's key port (`runtime.ts` posts it before any design script; `hostBridge.svelte.ts` takes it only when `url` is the blob URL `Frame.svelte` armed the iframe with right before it set `src`, once per arm; any other `cd:ready`'s port is ignored; only a port-only `cd:key` (`PORT_ONLY_KEYS`), a `cd:drop` or a `cd:text-commit` is accepted on it (`isPortOnlyMessage`), parsed by `parseFrameMessage`) |
 | frame → chrome | `cd:hover` | `{rect \| null}` (frame-local CSS px) |
 | frame → chrome | `cd:pick` | `{selector \| null, tagName, text, rect \| null, point, box, styles, isPage, repost, edit?}` (selector from finder inside the frame; `point` relative to the target's box, `box` its unclipped size; `repost` true for a scroll or resize re-post; `edit` `{sourceNumber \| null, sharedNumber, textState, text, style \| null, computed}` only in Edit mode, 9d; `style` `''` when absent, `null` only over the cap, 9e; `textState` `'plain' \| 'inline' \| 'mixed' \| 'elements' \| 'too-long'` and `computed` (the edit target's computed value per `EDIT_STYLE_FIELDS` key, empty and unsafe values omitted), 9h) |
@@ -1560,9 +1564,10 @@ settles the gesture to disk (the Agent wins).
 | chrome → frame | `cd:pick-refresh` | none (9e, Edit mode only; sent when focus enters any inspector control, 9i; the frame re-describes its pick, selector reused, and re-posts it with `repost: true`) |
 | chrome → frame | `cd:edit-apply` | `{sourceNumber, text}` or `{sourceNumber, style}` (9e, Edit mode only; the live preview of the one element with that number; display only) |
 | chrome → frame | `cd:edit-text` | `{sourceNumber}` (fix/rich-text-edit, Edit mode only; the Inspector's **Edit text**, after the chrome focused the iframe; the frame starts typing in place in the one element with that number when it can, the caret at the end of its text; exactly these two keys) |
-| chrome → frame | `cd:pan-release` | `{screenX, screenY}` (F-429; a middle `pointerup` the stage viewport received while not dragging, sent to the frame that last posted `cd:pan`, then forgotten, F-436; the exported `canvas.html` viewer relays the same to the frame that last posted `cd:pan`, F-430; a frame mid middle drag pans to that point by `cd:pan` and ends the drag, else ignores it) |
+| chrome → frame | `cd:pan-move` | `{x, y, screenX, screenY, time}` finite numbers on the private port only. A trusted held mouse move outside the capturing iframe carries the point relative to the iframe in chrome CSS px, raw screen coordinates and the event time. The frame ignores stale or inactive moves. Only the frame posts pan deltas. |
+| chrome → frame | `cd:pan-release` | `{screenX, screenY}` raw screen point from a middle release delivered to the viewport while it was not dragging. Send to the capturing frame or last sender of `cd:pan`, then forget it (F-429, F-436). The handoff viewer uses the last sender (F-430). A trusted relay from the captured parent ends an active pan. Apply a final delta only with a common reference and unchanged scale. |
 | chrome → frame | `cd:drop-release` | none (13n2, F-480; extra keys ignored: a primary release the frame never sees, delivered to the chrome instead (over the toolbar, the stage or the iframe element; it ends neither the frame's pointer capture nor its drag). `commentPicker.svelte.ts` `releaseDrop`, on the chrome window's capture `pointerup` (primary button, Edit mode), clears the drop line and sends it to the current pick's frame. F-481: a release over another frame reaches only that frame, and the pick's frame gets no event when the pointer leaves it with the button down (measured in Chromium), so `applyPickMessage` also clears the line and sends it to the pick's frame on every Edit `cd:hover` from another frame (that frame posts its hover at once on a primary press (F-487) and forgets its last hover on a button-down move after a pause of over 100 ms (F-488: a pointer back from another frame with the button down gets no boundary event), so it posts even over an unchanged element; it never re-posts a hover on scroll while its last pointer event had the button down (F-489)); a forged hover only ends a drag; a trusted one from the captured parent ends that frame's element drag with no drop, else it is ignored) |
-| chrome → frame | `cd:zoom` | `{zoom}` (13n2 Step 7; a finite number > 0, no other key: the committed stage zoom, sent by `canvasState.svelte.ts` to a frame on its `cd:ready` and to every live frame when the zoom changes; the frame keeps it in `frame/stageZoom.ts`, clamped to the stage zoom range (`MIN_STAGE_ZOOM`..`MAX_STAGE_ZOOM`), 1 until the first. Chromium reports `screenX` inside the CSS-scaled iframe as the iframe's screen origin plus `clientX` in frame px, so `screenPoint` (origin + `clientX · zoom`) gives the pointer in screen px for the drag's 4 px start threshold and the middle pan's `cd:pan` deltas. Taken only as a trusted message from the host (`isTrusted`, F-471), so a design script cannot change that threshold or pan speed) |
+| chrome → frame | `cd:zoom` | `{zoom, ratio, calibrated}` (15e). Exactly two positive finite numbers and a boolean from the trusted parent only (F-471). The frame clamps stage zoom to its range and screen px per chrome CSS px to 0.2–5. The chrome measures button-free primary mouse travel, seeds the ratio from webview state with DPR freshness, and sends on `cd:ready` and to every live frame on zoom, ratio or freshness changes. Held gestures re-base after a scale change. The frame uses scaled client travel for the reorder threshold and checks the screen coordinate convention for pan. |
 | host → sidebar | `sidebar:state` | `{version, mcp: 'registered' \| 'unavailable' \| null, agents[], copySetup, moreAgents[], agentRule: 'found' \| 'missing' \| null}` (12f; `agentRule` 13a, required, `null` unless the folder is trusted and a rule read stored a value; `version` 1-32 chars; `agents` at most 16 rows `{agent, label, status: 'current' \| 'stale' \| 'found' \| 'missing', installUrl?}` with unique `agent` values (a duplicate rejects the whole state) in `AGENT_SPECS` order, `installUrl` an `https://` URL only on a `missing` row; `moreAgents` at most 16 unique labels (1-64 chars) of the agents with no row whose CLI is missing, in `AGENT_SPECS` order, `[]` unless the folder is trusted (12f-D11); the whole state every time, after each store change and on `sidebar:ready`; a malformed state is ignored and the last render stays) |
 | sidebar → host | `sidebar:ready` | none (12f; posted once after the listener is attached; the host answers with `sidebar:state`) |
 | sidebar → host | `sidebar:open` | none (12f; runs `vibeboard.openArtboard`) |

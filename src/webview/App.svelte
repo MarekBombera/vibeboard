@@ -14,6 +14,9 @@
 	import { PagesMenuState } from './pagesMenuState.svelte';
 	import { PanelWidthsState } from './panelWidths.svelte';
 	import { isPageChange, nextPageStart, type PageStart } from './pageStart';
+	import { installScreenRatio } from './screenRatio.svelte';
+
+	$effect(installScreenRatio);
 
 	// The state that spans pages. Everything bound to one page lives in DesignPage.
 

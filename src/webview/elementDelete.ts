@@ -3,6 +3,7 @@
 
 import {
 	FRAME_DROP_MESSAGE,
+	PAN_CAPTURE_MESSAGE,
 	FRAME_KEY_MESSAGE,
 	FRAME_TEXT_COMMIT_MESSAGE,
 	type FrameMessage,
@@ -15,6 +16,7 @@ import { PORT_ONLY_KEYS } from './frame/forwardKeys';
 // (a design's script can post those).
 // runtime.ts sends them on its key channel; hostBridge.svelte.ts routes both.
 export const isPortOnlyMessage = (message: FrameMessage): boolean =>
+	message.type === PAN_CAPTURE_MESSAGE ||
 	message.type === FRAME_DROP_MESSAGE ||
 	message.type === FRAME_TEXT_COMMIT_MESSAGE ||
 	(message.type === FRAME_KEY_MESSAGE && PORT_ONLY_KEYS.has(message.key));

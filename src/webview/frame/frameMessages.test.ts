@@ -88,10 +88,16 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 	assert.deepEqual(parseChromeFrameMessage({ type: DROP_RELEASE_MESSAGE, extra: 1 }), {
 		type: DROP_RELEASE_MESSAGE,
 	});
-	assert.deepEqual(parseChromeFrameMessage({ type: FRAME_ZOOM_MESSAGE, zoom: 0.25 }), {
-		type: FRAME_ZOOM_MESSAGE,
-		zoom: 0.25,
-	});
+	const crossing = { type: 'cd:pan-move', x: 10, y: 15, screenX: 270, screenY: 350, time: 100 };
+	assert.deepEqual(parseChromeFrameMessage(crossing), crossing);
+	assert.equal(parseChromeFrameMessage({ ...crossing, x: Infinity }), undefined);
+	assert.equal(parseChromeFrameMessage({ ...crossing, extra: true }), undefined);
+	const scale = { type: FRAME_ZOOM_MESSAGE, zoom: 0.25, ratio: 1.2, calibrated: true };
+	assert.deepEqual(parseChromeFrameMessage(scale), scale);
+	for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, undefined]) {
+		assert.equal(parseChromeFrameMessage({ ...scale, ratio: invalid }), undefined);
+		assert.equal(parseChromeFrameMessage({ ...scale, zoom: invalid }), undefined);
+	}
 	for (const value of [
 		null,
 		'cd:mode',
@@ -99,11 +105,10 @@ test('parseChromeFrameMessage accepts only the mode and step commands', () => {
 		{ type: PAN_RELEASE_MESSAGE, screenX: 0 },
 		{ type: FRAME_MODE_MESSAGE, mode: 'Edit' },
 		{ type: FRAME_MODE_MESSAGE },
-		{ type: FRAME_ZOOM_MESSAGE, zoom: 0 },
-		{ type: FRAME_ZOOM_MESSAGE, zoom: -0.5 },
-		{ type: FRAME_ZOOM_MESSAGE, zoom: Number.NaN },
-		{ type: FRAME_ZOOM_MESSAGE, zoom: Number.POSITIVE_INFINITY },
-		{ type: FRAME_ZOOM_MESSAGE, zoom: 1, extra: 1 },
+		{ ...scale, extra: 1 },
+		{ ...scale, calibrated: 1 },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: 1, ratio: 1 },
+		{ type: FRAME_ZOOM_MESSAGE, zoom: 1, calibrated: true },
 		{ type: FRAME_PICK_MESSAGE },
 		{ type: 'cd:anchors' },
 	]) {
@@ -286,6 +291,7 @@ const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
 	'cd:frame-height': true,
 	'cd:frame-wheel': true,
 	'cd:pan': true,
+	'cd:pan-capture': true,
 	'cd:ready': true,
 	'cd:hover': true,
 	'cd:pick': true,
@@ -306,6 +312,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:pick-refresh': true,
 	'cd:edit-apply': true,
 	'cd:pan-release': true,
+	'cd:pan-move': true,
 	'cd:drop-release': true,
 	'cd:zoom': true,
 };

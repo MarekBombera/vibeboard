@@ -88,6 +88,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_CAPTURE_MESSAGE = &quot;cd:pan-capture&quot;;
+	var PAN_MOVE_MESSAGE = &quot;cd:pan-move&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
 	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
@@ -185,15 +187,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				} : void 0;
 			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_MOVE_MESSAGE: return isFiniteNumber(data.x) &amp;&amp; isFiniteNumber(data.y) &amp;&amp; isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) &amp;&amp; isFiniteNumber(data.time) &amp;&amp; Object.keys(data).length === 6 ? {
+				type: PAN_MOVE_MESSAGE,
+				x: data.x,
+				y: data.y,
+				screenX: data.screenX,
+				screenY: data.screenY,
+				time: data.time
+			} : void 0;
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
-			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
-				zoom: data.zoom
+				zoom: data.zoom,
+				ratio: data.ratio,
+				calibrated: data.calibrated
 			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
@@ -208,6 +220,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/stageGeometry.ts
 	var MIN_STAGE_ZOOM = .05;
+	var MIN_SCREEN_RATIO = .2;
 	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
 	// src/webview/frame/dropTarget.ts
 	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
@@ -819,21 +832,176 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/stageZoom.ts
 	var zoom = 1;
+	var ratio = 1;
+	var calibrated = false;
+	var epoch = 0;
+	var resolution = globalThis.devicePixelRatio;
+	var scaleEpoch = () =&gt; {
+		if (resolution !== globalThis.devicePixelRatio) {
+			resolution = globalThis.devicePixelRatio;
+			calibrated = false;
+			epoch++;
+		}
+		return epoch;
+	};
 	var installStageZoom = (host) =&gt; {
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
 			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
-			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+			if (message?.type !== &quot;cd:zoom&quot;) return;
+			scaleEpoch();
+			const nextZoom = clampNumber({
 				value: message.zoom,
 				min: MIN_STAGE_ZOOM,
 				max: 10
 			});
+			const nextRatio = clampNumber({
+				value: message.ratio,
+				min: MIN_SCREEN_RATIO,
+				max: 5
+			});
+			if (zoom !== nextZoom || ratio !== nextRatio || calibrated !== message.calibrated) {
+				zoom = nextZoom;
+				ratio = nextRatio;
+				calibrated = message.calibrated;
+				epoch++;
+			}
 		});
 	};
-	var screenPoint = (event) =&gt; ({
-		x: event.screenX - event.clientX + event.clientX * zoom,
-		y: event.screenY - event.clientY + event.clientY * zoom
+	var scaledClient = (event) =&gt; ({
+		x: event.clientX * zoom,
+		y: event.clientY * zoom
 	});
+	/** @internal */
+	var screenPoint = (event, model, scale = ratio) =&gt; ({
+		x: event.screenX / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientX),
+		y: event.screenY / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientY)
+	});
+	var difference = (from, to) =&gt; ({
+		x: from.x - to.x,
+		y: from.y - to.y
+	});
+	var PanMotion = class {
+		#epoch = scaleEpoch();
+		#anchor;
+		#model;
+		#scale = ratio;
+		#sample;
+		#probe;
+		#crossing;
+		constructor(event, hover) {
+			this.#anchor = event;
+			if (hover &amp;&amp; hover.clientX === event.clientX &amp;&amp; hover.clientY === event.clientY &amp;&amp; Math.abs(hover.screenX - event.screenX) &lt;= 1 &amp;&amp; Math.abs(hover.screenY - event.screenY) &lt;= 1) this.#sample = hover;
+		}
+		#reset = (event) =&gt; {
+			this.#epoch = epoch;
+			this.#model = void 0;
+			this.#sample = void 0;
+			this.#probe = void 0;
+			this.#crossing = void 0;
+			this.#anchor = event;
+			this.#scale = ratio;
+		};
+		move = (event, release = false) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset(event);
+				return;
+			}
+			this.#crossing = void 0;
+			const start = this.#anchor;
+			if (this.#model !== void 0) {
+				this.#anchor = event;
+				return difference(screenPoint(start, this.#model, this.#scale), screenPoint(event, this.#model, this.#scale));
+			}
+			const shift = difference(scaledClient(start), scaledClient(event));
+			const sample = this.#sample ?? start;
+			const dx = sample.clientX - event.clientX;
+			const dy = sample.clientY - event.clientY;
+			const horizontal = this.#probe?.horizontal ?? Math.abs(dx) &gt;= Math.abs(dy);
+			const client = horizontal ? dx : dy;
+			const screen = horizontal ? sample.screenX - event.screenX : sample.screenY - event.screenY;
+			if (this.#probe) {
+				const probe = this.#probe;
+				const applied = screen / probe.slope - client;
+				const expected = horizontal ? probe.shift.x : probe.shift.y;
+				const direct = Math.abs(applied * zoom - expected);
+				const corrected = Math.abs(applied - expected);
+				if (Math.abs(applied) * Math.min(zoom, 1) &lt;= Math.min(direct, corrected)) return release ? difference(shift, probe.shift) : void 0;
+				this.#model = direct &lt; corrected ? &quot;direct&quot; : &quot;corrected&quot;;
+				this.#scale = clampNumber({
+					value: probe.slope / (this.#model === &quot;direct&quot; ? zoom : 1),
+					min: MIN_SCREEN_RATIO,
+					max: 5
+				});
+				this.#anchor = event;
+				return shift;
+			}
+			if (release) return shift;
+			if (zoom === 1) this.#model = &quot;direct&quot;;
+			else {
+				const matches = (prediction) =&gt; Math.abs(screen / ratio - prediction) &lt;= 1 / ratio + .01 * Math.abs(prediction);
+				const direct = matches(client * zoom);
+				const corrected = matches(client);
+				if (calibrated &amp;&amp; direct !== corrected) this.#model = direct ? &quot;direct&quot; : &quot;corrected&quot;;
+				else {
+					const travel = horizontal ? shift.x : shift.y;
+					if (!this.#sample || Math.abs(client * zoom) &lt; 2 || Math.abs(travel) &lt; 4 || !(screen / client &gt; 0)) {
+						this.#sample ??= event;
+						return;
+					}
+					this.#probe = {
+						horizontal,
+						slope: screen / client,
+						shift
+					};
+					return shift;
+				}
+			}
+			this.#anchor = event;
+			return shift;
+		};
+		cross = (event) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset({
+					screenX: event.screenX,
+					screenY: event.screenY,
+					clientX: event.x / zoom,
+					clientY: event.y / zoom
+				});
+				this.#crossing = {
+					x: event.screenX / ratio,
+					y: event.screenY / ratio
+				};
+				return;
+			}
+			const point = {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			};
+			const delta = this.#crossing ? difference(this.#crossing, point) : this.release(event) ?? difference(scaledClient(this.#anchor), event);
+			this.#crossing = point;
+			this.#anchor = {
+				clientX: this.#anchor.clientX,
+				clientY: this.#anchor.clientY,
+				screenX: this.#anchor.screenX - delta.x * this.#scale,
+				screenY: this.#anchor.screenY - delta.y * this.#scale
+			};
+			this.#probe = void 0;
+			this.#sample = void 0;
+			return delta;
+		};
+		release = (event) =&gt; {
+			if (this.#epoch === scaleEpoch() &amp;&amp; this.#crossing) return difference(this.#crossing, {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+			if (this.#epoch !== scaleEpoch() || !this.#model || this.#model === &quot;corrected&quot; &amp;&amp; (!calibrated || this.#scale !== ratio)) return;
+			return difference(screenPoint(this.#anchor, this.#model, this.#scale), {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+		};
+	};
 	// src/webview/frame/dragMove.ts
 	var START_DISTANCE = 4;
 	var uniqueNumber = (element) =&gt; {
@@ -994,7 +1162,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			const target = dragged();
 			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
 				pointerId: event.pointerId,
-				start: screenPoint(event)
+				start: scaledClient(event),
+				epoch: scaleEpoch()
 			};
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
@@ -1015,7 +1184,15 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 				return;
 			}
-			const point = screenPoint(event);
+			const point = scaledClient(event);
+			if (armed?.pointerId === event.pointerId &amp;&amp; armed.epoch !== scaleEpoch()) {
+				armed = {
+					pointerId: event.pointerId,
+					start: point,
+					epoch: scaleEpoch()
+				};
+				return;
+			}
 			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
 				event.stopImmediatePropagation();
 				start(event);
@@ -1879,18 +2056,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return () =&gt; mode;
 	};
 	// src/webview/frame/middlePan.ts
-	var installMiddlePan = (host) =&gt; {
+	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
+		let lastTime = 0;
+		let hover;
+		const endPan = () =&gt; {
+			if (panning) {
+				panning = void 0;
+				sendTrusted({
+					type: PAN_CAPTURE_MESSAGE,
+					active: false
+				});
+			}
+		};
 		const options = { capture: true };
-		const panTo = (point) =&gt; {
-			if (panning === void 0) return;
-			const deltaX = panning.x - point.x;
-			const deltaY = panning.y - point.y;
-			panning = point;
-			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+		const postPan = (delta) =&gt; {
+			if (delta &amp;&amp; (Math.abs(delta.x) &gt;= 1e-6 || Math.abs(delta.y) &gt;= 1e-6)) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
-				deltaX,
-				deltaY
+				deltaX: delta.x,
+				deltaY: delta.y
 			});
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -1899,16 +2083,26 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = screenPoint(event);
+			panning = new PanMotion(event, hover);
+			hover = void 0;
+			lastTime = performance.timeOrigin + event.timeStamp;
+			sendTrusted({
+				type: PAN_CAPTURE_MESSAGE,
+				active: true
+			});
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
 			if ((event.buttons &amp; 4) === 0) {
-				panning = void 0;
+				hover = event.buttons === 0 ? event : void 0;
+				endPan();
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(screenPoint(event));
+			const time = performance.timeOrigin + event.timeStamp;
+			if (time &lt; lastTime) return;
+			lastTime = time;
+			postPan(panning?.move(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -1933,8 +2127,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(screenPoint(event));
-				panning = void 0;
+				postPan(panning?.move(event, true));
+				endPan();
 			}
 			blockMiddle(event);
 		}, options);
@@ -1943,18 +2137,20 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;mouseup&quot;,
 			&quot;auxclick&quot;
 		]) window.addEventListener(type, blockMiddle, options);
-		const endPan = () =&gt; {
-			panning = void 0;
+		port.onmessage = (event) =&gt; {
+			if (!panning || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-move&quot; &amp;&amp; message.time &gt; lastTime) {
+				lastTime = message.time;
+				postPan(panning.cross(message));
+			}
 		};
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo({
-					x: message.screenX,
-					y: message.screenY
-				});
-				panning = void 0;
+				postPan(panning?.release(message));
+				endPan();
 			}
 		});
 		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
@@ -2173,11 +2369,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		capture: true
 	});
 	installStageZoom(host);
-	installMiddlePan(host);
 	var keyChannel = new MessageChannel();
 	var sendTrusted = (message) =&gt; {
 		keyChannel.port1.postMessage(message);
 	};
+	installMiddlePan(host, keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -2278,6 +2474,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_CAPTURE_MESSAGE = &quot;cd:pan-capture&quot;;
+	var PAN_MOVE_MESSAGE = &quot;cd:pan-move&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
 	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
@@ -2375,15 +2573,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				} : void 0;
 			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_MOVE_MESSAGE: return isFiniteNumber(data.x) &amp;&amp; isFiniteNumber(data.y) &amp;&amp; isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) &amp;&amp; isFiniteNumber(data.time) &amp;&amp; Object.keys(data).length === 6 ? {
+				type: PAN_MOVE_MESSAGE,
+				x: data.x,
+				y: data.y,
+				screenX: data.screenX,
+				screenY: data.screenY,
+				time: data.time
+			} : void 0;
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
-			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
-				zoom: data.zoom
+				zoom: data.zoom,
+				ratio: data.ratio,
+				calibrated: data.calibrated
 			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
@@ -2398,6 +2606,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/stageGeometry.ts
 	var MIN_STAGE_ZOOM = .05;
+	var MIN_SCREEN_RATIO = .2;
 	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
 	// src/webview/frame/dropTarget.ts
 	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
@@ -3009,21 +3218,176 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/stageZoom.ts
 	var zoom = 1;
+	var ratio = 1;
+	var calibrated = false;
+	var epoch = 0;
+	var resolution = globalThis.devicePixelRatio;
+	var scaleEpoch = () =&gt; {
+		if (resolution !== globalThis.devicePixelRatio) {
+			resolution = globalThis.devicePixelRatio;
+			calibrated = false;
+			epoch++;
+		}
+		return epoch;
+	};
 	var installStageZoom = (host) =&gt; {
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
 			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
-			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+			if (message?.type !== &quot;cd:zoom&quot;) return;
+			scaleEpoch();
+			const nextZoom = clampNumber({
 				value: message.zoom,
 				min: MIN_STAGE_ZOOM,
 				max: 10
 			});
+			const nextRatio = clampNumber({
+				value: message.ratio,
+				min: MIN_SCREEN_RATIO,
+				max: 5
+			});
+			if (zoom !== nextZoom || ratio !== nextRatio || calibrated !== message.calibrated) {
+				zoom = nextZoom;
+				ratio = nextRatio;
+				calibrated = message.calibrated;
+				epoch++;
+			}
 		});
 	};
-	var screenPoint = (event) =&gt; ({
-		x: event.screenX - event.clientX + event.clientX * zoom,
-		y: event.screenY - event.clientY + event.clientY * zoom
+	var scaledClient = (event) =&gt; ({
+		x: event.clientX * zoom,
+		y: event.clientY * zoom
 	});
+	/** @internal */
+	var screenPoint = (event, model, scale = ratio) =&gt; ({
+		x: event.screenX / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientX),
+		y: event.screenY / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientY)
+	});
+	var difference = (from, to) =&gt; ({
+		x: from.x - to.x,
+		y: from.y - to.y
+	});
+	var PanMotion = class {
+		#epoch = scaleEpoch();
+		#anchor;
+		#model;
+		#scale = ratio;
+		#sample;
+		#probe;
+		#crossing;
+		constructor(event, hover) {
+			this.#anchor = event;
+			if (hover &amp;&amp; hover.clientX === event.clientX &amp;&amp; hover.clientY === event.clientY &amp;&amp; Math.abs(hover.screenX - event.screenX) &lt;= 1 &amp;&amp; Math.abs(hover.screenY - event.screenY) &lt;= 1) this.#sample = hover;
+		}
+		#reset = (event) =&gt; {
+			this.#epoch = epoch;
+			this.#model = void 0;
+			this.#sample = void 0;
+			this.#probe = void 0;
+			this.#crossing = void 0;
+			this.#anchor = event;
+			this.#scale = ratio;
+		};
+		move = (event, release = false) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset(event);
+				return;
+			}
+			this.#crossing = void 0;
+			const start = this.#anchor;
+			if (this.#model !== void 0) {
+				this.#anchor = event;
+				return difference(screenPoint(start, this.#model, this.#scale), screenPoint(event, this.#model, this.#scale));
+			}
+			const shift = difference(scaledClient(start), scaledClient(event));
+			const sample = this.#sample ?? start;
+			const dx = sample.clientX - event.clientX;
+			const dy = sample.clientY - event.clientY;
+			const horizontal = this.#probe?.horizontal ?? Math.abs(dx) &gt;= Math.abs(dy);
+			const client = horizontal ? dx : dy;
+			const screen = horizontal ? sample.screenX - event.screenX : sample.screenY - event.screenY;
+			if (this.#probe) {
+				const probe = this.#probe;
+				const applied = screen / probe.slope - client;
+				const expected = horizontal ? probe.shift.x : probe.shift.y;
+				const direct = Math.abs(applied * zoom - expected);
+				const corrected = Math.abs(applied - expected);
+				if (Math.abs(applied) * Math.min(zoom, 1) &lt;= Math.min(direct, corrected)) return release ? difference(shift, probe.shift) : void 0;
+				this.#model = direct &lt; corrected ? &quot;direct&quot; : &quot;corrected&quot;;
+				this.#scale = clampNumber({
+					value: probe.slope / (this.#model === &quot;direct&quot; ? zoom : 1),
+					min: MIN_SCREEN_RATIO,
+					max: 5
+				});
+				this.#anchor = event;
+				return shift;
+			}
+			if (release) return shift;
+			if (zoom === 1) this.#model = &quot;direct&quot;;
+			else {
+				const matches = (prediction) =&gt; Math.abs(screen / ratio - prediction) &lt;= 1 / ratio + .01 * Math.abs(prediction);
+				const direct = matches(client * zoom);
+				const corrected = matches(client);
+				if (calibrated &amp;&amp; direct !== corrected) this.#model = direct ? &quot;direct&quot; : &quot;corrected&quot;;
+				else {
+					const travel = horizontal ? shift.x : shift.y;
+					if (!this.#sample || Math.abs(client * zoom) &lt; 2 || Math.abs(travel) &lt; 4 || !(screen / client &gt; 0)) {
+						this.#sample ??= event;
+						return;
+					}
+					this.#probe = {
+						horizontal,
+						slope: screen / client,
+						shift
+					};
+					return shift;
+				}
+			}
+			this.#anchor = event;
+			return shift;
+		};
+		cross = (event) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset({
+					screenX: event.screenX,
+					screenY: event.screenY,
+					clientX: event.x / zoom,
+					clientY: event.y / zoom
+				});
+				this.#crossing = {
+					x: event.screenX / ratio,
+					y: event.screenY / ratio
+				};
+				return;
+			}
+			const point = {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			};
+			const delta = this.#crossing ? difference(this.#crossing, point) : this.release(event) ?? difference(scaledClient(this.#anchor), event);
+			this.#crossing = point;
+			this.#anchor = {
+				clientX: this.#anchor.clientX,
+				clientY: this.#anchor.clientY,
+				screenX: this.#anchor.screenX - delta.x * this.#scale,
+				screenY: this.#anchor.screenY - delta.y * this.#scale
+			};
+			this.#probe = void 0;
+			this.#sample = void 0;
+			return delta;
+		};
+		release = (event) =&gt; {
+			if (this.#epoch === scaleEpoch() &amp;&amp; this.#crossing) return difference(this.#crossing, {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+			if (this.#epoch !== scaleEpoch() || !this.#model || this.#model === &quot;corrected&quot; &amp;&amp; (!calibrated || this.#scale !== ratio)) return;
+			return difference(screenPoint(this.#anchor, this.#model, this.#scale), {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+		};
+	};
 	// src/webview/frame/dragMove.ts
 	var START_DISTANCE = 4;
 	var uniqueNumber = (element) =&gt; {
@@ -3184,7 +3548,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			const target = dragged();
 			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
 				pointerId: event.pointerId,
-				start: screenPoint(event)
+				start: scaledClient(event),
+				epoch: scaleEpoch()
 			};
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
@@ -3205,7 +3570,15 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 				return;
 			}
-			const point = screenPoint(event);
+			const point = scaledClient(event);
+			if (armed?.pointerId === event.pointerId &amp;&amp; armed.epoch !== scaleEpoch()) {
+				armed = {
+					pointerId: event.pointerId,
+					start: point,
+					epoch: scaleEpoch()
+				};
+				return;
+			}
 			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
 				event.stopImmediatePropagation();
 				start(event);
@@ -4069,18 +4442,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return () =&gt; mode;
 	};
 	// src/webview/frame/middlePan.ts
-	var installMiddlePan = (host) =&gt; {
+	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
+		let lastTime = 0;
+		let hover;
+		const endPan = () =&gt; {
+			if (panning) {
+				panning = void 0;
+				sendTrusted({
+					type: PAN_CAPTURE_MESSAGE,
+					active: false
+				});
+			}
+		};
 		const options = { capture: true };
-		const panTo = (point) =&gt; {
-			if (panning === void 0) return;
-			const deltaX = panning.x - point.x;
-			const deltaY = panning.y - point.y;
-			panning = point;
-			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+		const postPan = (delta) =&gt; {
+			if (delta &amp;&amp; (Math.abs(delta.x) &gt;= 1e-6 || Math.abs(delta.y) &gt;= 1e-6)) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
-				deltaX,
-				deltaY
+				deltaX: delta.x,
+				deltaY: delta.y
 			});
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -4089,16 +4469,26 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = screenPoint(event);
+			panning = new PanMotion(event, hover);
+			hover = void 0;
+			lastTime = performance.timeOrigin + event.timeStamp;
+			sendTrusted({
+				type: PAN_CAPTURE_MESSAGE,
+				active: true
+			});
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
 			if ((event.buttons &amp; 4) === 0) {
-				panning = void 0;
+				hover = event.buttons === 0 ? event : void 0;
+				endPan();
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(screenPoint(event));
+			const time = performance.timeOrigin + event.timeStamp;
+			if (time &lt; lastTime) return;
+			lastTime = time;
+			postPan(panning?.move(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -4123,8 +4513,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(screenPoint(event));
-				panning = void 0;
+				postPan(panning?.move(event, true));
+				endPan();
 			}
 			blockMiddle(event);
 		}, options);
@@ -4133,18 +4523,20 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;mouseup&quot;,
 			&quot;auxclick&quot;
 		]) window.addEventListener(type, blockMiddle, options);
-		const endPan = () =&gt; {
-			panning = void 0;
+		port.onmessage = (event) =&gt; {
+			if (!panning || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-move&quot; &amp;&amp; message.time &gt; lastTime) {
+				lastTime = message.time;
+				postPan(panning.cross(message));
+			}
 		};
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo({
-					x: message.screenX,
-					y: message.screenY
-				});
-				panning = void 0;
+				postPan(panning?.release(message));
+				endPan();
 			}
 		});
 		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
@@ -4363,11 +4755,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		capture: true
 	});
 	installStageZoom(host);
-	installMiddlePan(host);
 	var keyChannel = new MessageChannel();
 	var sendTrusted = (message) =&gt; {
 		keyChannel.port1.postMessage(message);
 	};
+	installMiddlePan(host, keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -4468,6 +4860,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_CAPTURE_MESSAGE = &quot;cd:pan-capture&quot;;
+	var PAN_MOVE_MESSAGE = &quot;cd:pan-move&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
 	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
@@ -4565,15 +4959,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				} : void 0;
 			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_MOVE_MESSAGE: return isFiniteNumber(data.x) &amp;&amp; isFiniteNumber(data.y) &amp;&amp; isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) &amp;&amp; isFiniteNumber(data.time) &amp;&amp; Object.keys(data).length === 6 ? {
+				type: PAN_MOVE_MESSAGE,
+				x: data.x,
+				y: data.y,
+				screenX: data.screenX,
+				screenY: data.screenY,
+				time: data.time
+			} : void 0;
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
-			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
-				zoom: data.zoom
+				zoom: data.zoom,
+				ratio: data.ratio,
+				calibrated: data.calibrated
 			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
@@ -4588,6 +4992,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/stageGeometry.ts
 	var MIN_STAGE_ZOOM = .05;
+	var MIN_SCREEN_RATIO = .2;
 	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
 	// src/webview/frame/dropTarget.ts
 	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
@@ -5199,21 +5604,176 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/stageZoom.ts
 	var zoom = 1;
+	var ratio = 1;
+	var calibrated = false;
+	var epoch = 0;
+	var resolution = globalThis.devicePixelRatio;
+	var scaleEpoch = () =&gt; {
+		if (resolution !== globalThis.devicePixelRatio) {
+			resolution = globalThis.devicePixelRatio;
+			calibrated = false;
+			epoch++;
+		}
+		return epoch;
+	};
 	var installStageZoom = (host) =&gt; {
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
 			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
-			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+			if (message?.type !== &quot;cd:zoom&quot;) return;
+			scaleEpoch();
+			const nextZoom = clampNumber({
 				value: message.zoom,
 				min: MIN_STAGE_ZOOM,
 				max: 10
 			});
+			const nextRatio = clampNumber({
+				value: message.ratio,
+				min: MIN_SCREEN_RATIO,
+				max: 5
+			});
+			if (zoom !== nextZoom || ratio !== nextRatio || calibrated !== message.calibrated) {
+				zoom = nextZoom;
+				ratio = nextRatio;
+				calibrated = message.calibrated;
+				epoch++;
+			}
 		});
 	};
-	var screenPoint = (event) =&gt; ({
-		x: event.screenX - event.clientX + event.clientX * zoom,
-		y: event.screenY - event.clientY + event.clientY * zoom
+	var scaledClient = (event) =&gt; ({
+		x: event.clientX * zoom,
+		y: event.clientY * zoom
 	});
+	/** @internal */
+	var screenPoint = (event, model, scale = ratio) =&gt; ({
+		x: event.screenX / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientX),
+		y: event.screenY / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientY)
+	});
+	var difference = (from, to) =&gt; ({
+		x: from.x - to.x,
+		y: from.y - to.y
+	});
+	var PanMotion = class {
+		#epoch = scaleEpoch();
+		#anchor;
+		#model;
+		#scale = ratio;
+		#sample;
+		#probe;
+		#crossing;
+		constructor(event, hover) {
+			this.#anchor = event;
+			if (hover &amp;&amp; hover.clientX === event.clientX &amp;&amp; hover.clientY === event.clientY &amp;&amp; Math.abs(hover.screenX - event.screenX) &lt;= 1 &amp;&amp; Math.abs(hover.screenY - event.screenY) &lt;= 1) this.#sample = hover;
+		}
+		#reset = (event) =&gt; {
+			this.#epoch = epoch;
+			this.#model = void 0;
+			this.#sample = void 0;
+			this.#probe = void 0;
+			this.#crossing = void 0;
+			this.#anchor = event;
+			this.#scale = ratio;
+		};
+		move = (event, release = false) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset(event);
+				return;
+			}
+			this.#crossing = void 0;
+			const start = this.#anchor;
+			if (this.#model !== void 0) {
+				this.#anchor = event;
+				return difference(screenPoint(start, this.#model, this.#scale), screenPoint(event, this.#model, this.#scale));
+			}
+			const shift = difference(scaledClient(start), scaledClient(event));
+			const sample = this.#sample ?? start;
+			const dx = sample.clientX - event.clientX;
+			const dy = sample.clientY - event.clientY;
+			const horizontal = this.#probe?.horizontal ?? Math.abs(dx) &gt;= Math.abs(dy);
+			const client = horizontal ? dx : dy;
+			const screen = horizontal ? sample.screenX - event.screenX : sample.screenY - event.screenY;
+			if (this.#probe) {
+				const probe = this.#probe;
+				const applied = screen / probe.slope - client;
+				const expected = horizontal ? probe.shift.x : probe.shift.y;
+				const direct = Math.abs(applied * zoom - expected);
+				const corrected = Math.abs(applied - expected);
+				if (Math.abs(applied) * Math.min(zoom, 1) &lt;= Math.min(direct, corrected)) return release ? difference(shift, probe.shift) : void 0;
+				this.#model = direct &lt; corrected ? &quot;direct&quot; : &quot;corrected&quot;;
+				this.#scale = clampNumber({
+					value: probe.slope / (this.#model === &quot;direct&quot; ? zoom : 1),
+					min: MIN_SCREEN_RATIO,
+					max: 5
+				});
+				this.#anchor = event;
+				return shift;
+			}
+			if (release) return shift;
+			if (zoom === 1) this.#model = &quot;direct&quot;;
+			else {
+				const matches = (prediction) =&gt; Math.abs(screen / ratio - prediction) &lt;= 1 / ratio + .01 * Math.abs(prediction);
+				const direct = matches(client * zoom);
+				const corrected = matches(client);
+				if (calibrated &amp;&amp; direct !== corrected) this.#model = direct ? &quot;direct&quot; : &quot;corrected&quot;;
+				else {
+					const travel = horizontal ? shift.x : shift.y;
+					if (!this.#sample || Math.abs(client * zoom) &lt; 2 || Math.abs(travel) &lt; 4 || !(screen / client &gt; 0)) {
+						this.#sample ??= event;
+						return;
+					}
+					this.#probe = {
+						horizontal,
+						slope: screen / client,
+						shift
+					};
+					return shift;
+				}
+			}
+			this.#anchor = event;
+			return shift;
+		};
+		cross = (event) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset({
+					screenX: event.screenX,
+					screenY: event.screenY,
+					clientX: event.x / zoom,
+					clientY: event.y / zoom
+				});
+				this.#crossing = {
+					x: event.screenX / ratio,
+					y: event.screenY / ratio
+				};
+				return;
+			}
+			const point = {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			};
+			const delta = this.#crossing ? difference(this.#crossing, point) : this.release(event) ?? difference(scaledClient(this.#anchor), event);
+			this.#crossing = point;
+			this.#anchor = {
+				clientX: this.#anchor.clientX,
+				clientY: this.#anchor.clientY,
+				screenX: this.#anchor.screenX - delta.x * this.#scale,
+				screenY: this.#anchor.screenY - delta.y * this.#scale
+			};
+			this.#probe = void 0;
+			this.#sample = void 0;
+			return delta;
+		};
+		release = (event) =&gt; {
+			if (this.#epoch === scaleEpoch() &amp;&amp; this.#crossing) return difference(this.#crossing, {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+			if (this.#epoch !== scaleEpoch() || !this.#model || this.#model === &quot;corrected&quot; &amp;&amp; (!calibrated || this.#scale !== ratio)) return;
+			return difference(screenPoint(this.#anchor, this.#model, this.#scale), {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+		};
+	};
 	// src/webview/frame/dragMove.ts
 	var START_DISTANCE = 4;
 	var uniqueNumber = (element) =&gt; {
@@ -5374,7 +5934,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			const target = dragged();
 			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
 				pointerId: event.pointerId,
-				start: screenPoint(event)
+				start: scaledClient(event),
+				epoch: scaleEpoch()
 			};
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
@@ -5395,7 +5956,15 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 				return;
 			}
-			const point = screenPoint(event);
+			const point = scaledClient(event);
+			if (armed?.pointerId === event.pointerId &amp;&amp; armed.epoch !== scaleEpoch()) {
+				armed = {
+					pointerId: event.pointerId,
+					start: point,
+					epoch: scaleEpoch()
+				};
+				return;
+			}
 			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
 				event.stopImmediatePropagation();
 				start(event);
@@ -6259,18 +6828,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return () =&gt; mode;
 	};
 	// src/webview/frame/middlePan.ts
-	var installMiddlePan = (host) =&gt; {
+	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
+		let lastTime = 0;
+		let hover;
+		const endPan = () =&gt; {
+			if (panning) {
+				panning = void 0;
+				sendTrusted({
+					type: PAN_CAPTURE_MESSAGE,
+					active: false
+				});
+			}
+		};
 		const options = { capture: true };
-		const panTo = (point) =&gt; {
-			if (panning === void 0) return;
-			const deltaX = panning.x - point.x;
-			const deltaY = panning.y - point.y;
-			panning = point;
-			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+		const postPan = (delta) =&gt; {
+			if (delta &amp;&amp; (Math.abs(delta.x) &gt;= 1e-6 || Math.abs(delta.y) &gt;= 1e-6)) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
-				deltaX,
-				deltaY
+				deltaX: delta.x,
+				deltaY: delta.y
 			});
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -6279,16 +6855,26 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = screenPoint(event);
+			panning = new PanMotion(event, hover);
+			hover = void 0;
+			lastTime = performance.timeOrigin + event.timeStamp;
+			sendTrusted({
+				type: PAN_CAPTURE_MESSAGE,
+				active: true
+			});
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
 			if ((event.buttons &amp; 4) === 0) {
-				panning = void 0;
+				hover = event.buttons === 0 ? event : void 0;
+				endPan();
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(screenPoint(event));
+			const time = performance.timeOrigin + event.timeStamp;
+			if (time &lt; lastTime) return;
+			lastTime = time;
+			postPan(panning?.move(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -6313,8 +6899,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(screenPoint(event));
-				panning = void 0;
+				postPan(panning?.move(event, true));
+				endPan();
 			}
 			blockMiddle(event);
 		}, options);
@@ -6323,18 +6909,20 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;mouseup&quot;,
 			&quot;auxclick&quot;
 		]) window.addEventListener(type, blockMiddle, options);
-		const endPan = () =&gt; {
-			panning = void 0;
+		port.onmessage = (event) =&gt; {
+			if (!panning || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-move&quot; &amp;&amp; message.time &gt; lastTime) {
+				lastTime = message.time;
+				postPan(panning.cross(message));
+			}
 		};
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo({
-					x: message.screenX,
-					y: message.screenY
-				});
-				panning = void 0;
+				postPan(panning?.release(message));
+				endPan();
 			}
 		});
 		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
@@ -6553,11 +7141,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		capture: true
 	});
 	installStageZoom(host);
-	installMiddlePan(host);
 	var keyChannel = new MessageChannel();
 	var sendTrusted = (message) =&gt; {
 		keyChannel.port1.postMessage(message);
 	};
+	installMiddlePan(host, keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -6658,6 +7246,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var FRAME_WHEEL_MESSAGE = &quot;cd:frame-wheel&quot;;
 	var FRAME_HEIGHT_MESSAGE = &quot;cd:frame-height&quot;;
 	var FRAME_PAN_MESSAGE = &quot;cd:pan&quot;;
+	var PAN_CAPTURE_MESSAGE = &quot;cd:pan-capture&quot;;
+	var PAN_MOVE_MESSAGE = &quot;cd:pan-move&quot;;
 	var PAN_RELEASE_MESSAGE = &quot;cd:pan-release&quot;;
 	var DROP_RELEASE_MESSAGE = &quot;cd:drop-release&quot;;
 	var FRAME_ZOOM_MESSAGE = &quot;cd:zoom&quot;;
@@ -6755,15 +7345,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				} : void 0;
 			}
 			case PICK_REFRESH_MESSAGE: return { type: PICK_REFRESH_MESSAGE };
+			case PAN_MOVE_MESSAGE: return isFiniteNumber(data.x) &amp;&amp; isFiniteNumber(data.y) &amp;&amp; isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) &amp;&amp; isFiniteNumber(data.time) &amp;&amp; Object.keys(data).length === 6 ? {
+				type: PAN_MOVE_MESSAGE,
+				x: data.x,
+				y: data.y,
+				screenX: data.screenX,
+				screenY: data.screenY,
+				time: data.time
+			} : void 0;
 			case PAN_RELEASE_MESSAGE: return isFiniteNumber(data.screenX) &amp;&amp; isFiniteNumber(data.screenY) ? {
 				type: PAN_RELEASE_MESSAGE,
 				screenX: data.screenX,
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
-			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; Object.keys(data).length === 2 ? {
+			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
-				zoom: data.zoom
+				zoom: data.zoom,
+				ratio: data.ratio,
+				calibrated: data.calibrated
 			} : void 0;
 			case EDIT_APPLY_MESSAGE: return parseEditApply(data);
 			case FRAME_ANCHORS_MESSAGE: {
@@ -6778,6 +7378,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/stageGeometry.ts
 	var MIN_STAGE_ZOOM = .05;
+	var MIN_SCREEN_RATIO = .2;
 	var clampNumber = ({ value, min, max }) =&gt; Math.min(max, Math.max(min, value));
 	// src/webview/frame/dropTarget.ts
 	var isFlex = (display) =&gt; display === &quot;flex&quot; || display === &quot;inline-flex&quot;;
@@ -7389,21 +7990,176 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	};
 	// src/webview/frame/stageZoom.ts
 	var zoom = 1;
+	var ratio = 1;
+	var calibrated = false;
+	var epoch = 0;
+	var resolution = globalThis.devicePixelRatio;
+	var scaleEpoch = () =&gt; {
+		if (resolution !== globalThis.devicePixelRatio) {
+			resolution = globalThis.devicePixelRatio;
+			calibrated = false;
+			epoch++;
+		}
+		return epoch;
+	};
 	var installStageZoom = (host) =&gt; {
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
 			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
-			if (message?.type === &quot;cd:zoom&quot;) zoom = clampNumber({
+			if (message?.type !== &quot;cd:zoom&quot;) return;
+			scaleEpoch();
+			const nextZoom = clampNumber({
 				value: message.zoom,
 				min: MIN_STAGE_ZOOM,
 				max: 10
 			});
+			const nextRatio = clampNumber({
+				value: message.ratio,
+				min: MIN_SCREEN_RATIO,
+				max: 5
+			});
+			if (zoom !== nextZoom || ratio !== nextRatio || calibrated !== message.calibrated) {
+				zoom = nextZoom;
+				ratio = nextRatio;
+				calibrated = message.calibrated;
+				epoch++;
+			}
 		});
 	};
-	var screenPoint = (event) =&gt; ({
-		x: event.screenX - event.clientX + event.clientX * zoom,
-		y: event.screenY - event.clientY + event.clientY * zoom
+	var scaledClient = (event) =&gt; ({
+		x: event.clientX * zoom,
+		y: event.clientY * zoom
 	});
+	/** @internal */
+	var screenPoint = (event, model, scale = ratio) =&gt; ({
+		x: event.screenX / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientX),
+		y: event.screenY / scale + (model === &quot;direct&quot; ? 0 : (zoom - 1) * event.clientY)
+	});
+	var difference = (from, to) =&gt; ({
+		x: from.x - to.x,
+		y: from.y - to.y
+	});
+	var PanMotion = class {
+		#epoch = scaleEpoch();
+		#anchor;
+		#model;
+		#scale = ratio;
+		#sample;
+		#probe;
+		#crossing;
+		constructor(event, hover) {
+			this.#anchor = event;
+			if (hover &amp;&amp; hover.clientX === event.clientX &amp;&amp; hover.clientY === event.clientY &amp;&amp; Math.abs(hover.screenX - event.screenX) &lt;= 1 &amp;&amp; Math.abs(hover.screenY - event.screenY) &lt;= 1) this.#sample = hover;
+		}
+		#reset = (event) =&gt; {
+			this.#epoch = epoch;
+			this.#model = void 0;
+			this.#sample = void 0;
+			this.#probe = void 0;
+			this.#crossing = void 0;
+			this.#anchor = event;
+			this.#scale = ratio;
+		};
+		move = (event, release = false) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset(event);
+				return;
+			}
+			this.#crossing = void 0;
+			const start = this.#anchor;
+			if (this.#model !== void 0) {
+				this.#anchor = event;
+				return difference(screenPoint(start, this.#model, this.#scale), screenPoint(event, this.#model, this.#scale));
+			}
+			const shift = difference(scaledClient(start), scaledClient(event));
+			const sample = this.#sample ?? start;
+			const dx = sample.clientX - event.clientX;
+			const dy = sample.clientY - event.clientY;
+			const horizontal = this.#probe?.horizontal ?? Math.abs(dx) &gt;= Math.abs(dy);
+			const client = horizontal ? dx : dy;
+			const screen = horizontal ? sample.screenX - event.screenX : sample.screenY - event.screenY;
+			if (this.#probe) {
+				const probe = this.#probe;
+				const applied = screen / probe.slope - client;
+				const expected = horizontal ? probe.shift.x : probe.shift.y;
+				const direct = Math.abs(applied * zoom - expected);
+				const corrected = Math.abs(applied - expected);
+				if (Math.abs(applied) * Math.min(zoom, 1) &lt;= Math.min(direct, corrected)) return release ? difference(shift, probe.shift) : void 0;
+				this.#model = direct &lt; corrected ? &quot;direct&quot; : &quot;corrected&quot;;
+				this.#scale = clampNumber({
+					value: probe.slope / (this.#model === &quot;direct&quot; ? zoom : 1),
+					min: MIN_SCREEN_RATIO,
+					max: 5
+				});
+				this.#anchor = event;
+				return shift;
+			}
+			if (release) return shift;
+			if (zoom === 1) this.#model = &quot;direct&quot;;
+			else {
+				const matches = (prediction) =&gt; Math.abs(screen / ratio - prediction) &lt;= 1 / ratio + .01 * Math.abs(prediction);
+				const direct = matches(client * zoom);
+				const corrected = matches(client);
+				if (calibrated &amp;&amp; direct !== corrected) this.#model = direct ? &quot;direct&quot; : &quot;corrected&quot;;
+				else {
+					const travel = horizontal ? shift.x : shift.y;
+					if (!this.#sample || Math.abs(client * zoom) &lt; 2 || Math.abs(travel) &lt; 4 || !(screen / client &gt; 0)) {
+						this.#sample ??= event;
+						return;
+					}
+					this.#probe = {
+						horizontal,
+						slope: screen / client,
+						shift
+					};
+					return shift;
+				}
+			}
+			this.#anchor = event;
+			return shift;
+		};
+		cross = (event) =&gt; {
+			if (this.#epoch !== scaleEpoch()) {
+				this.#reset({
+					screenX: event.screenX,
+					screenY: event.screenY,
+					clientX: event.x / zoom,
+					clientY: event.y / zoom
+				});
+				this.#crossing = {
+					x: event.screenX / ratio,
+					y: event.screenY / ratio
+				};
+				return;
+			}
+			const point = {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			};
+			const delta = this.#crossing ? difference(this.#crossing, point) : this.release(event) ?? difference(scaledClient(this.#anchor), event);
+			this.#crossing = point;
+			this.#anchor = {
+				clientX: this.#anchor.clientX,
+				clientY: this.#anchor.clientY,
+				screenX: this.#anchor.screenX - delta.x * this.#scale,
+				screenY: this.#anchor.screenY - delta.y * this.#scale
+			};
+			this.#probe = void 0;
+			this.#sample = void 0;
+			return delta;
+		};
+		release = (event) =&gt; {
+			if (this.#epoch === scaleEpoch() &amp;&amp; this.#crossing) return difference(this.#crossing, {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+			if (this.#epoch !== scaleEpoch() || !this.#model || this.#model === &quot;corrected&quot; &amp;&amp; (!calibrated || this.#scale !== ratio)) return;
+			return difference(screenPoint(this.#anchor, this.#model, this.#scale), {
+				x: event.screenX / this.#scale,
+				y: event.screenY / this.#scale
+			});
+		};
+	};
 	// src/webview/frame/dragMove.ts
 	var START_DISTANCE = 4;
 	var uniqueNumber = (element) =&gt; {
@@ -7564,7 +8320,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			const target = dragged();
 			if (target !== void 0 &amp;&amp; document.elementsFromPoint(event.clientX, event.clientY).includes(target.element)) armed = {
 				pointerId: event.pointerId,
-				start: screenPoint(event)
+				start: scaledClient(event),
+				epoch: scaleEpoch()
 			};
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
@@ -7585,7 +8342,15 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				}
 				return;
 			}
-			const point = screenPoint(event);
+			const point = scaledClient(event);
+			if (armed?.pointerId === event.pointerId &amp;&amp; armed.epoch !== scaleEpoch()) {
+				armed = {
+					pointerId: event.pointerId,
+					start: point,
+					epoch: scaleEpoch()
+				};
+				return;
+			}
 			if (armed !== void 0 &amp;&amp; event.pointerId === armed.pointerId &amp;&amp; Math.hypot(point.x - armed.start.x, point.y - armed.start.y) &gt; START_DISTANCE) {
 				event.stopImmediatePropagation();
 				start(event);
@@ -8449,18 +9214,25 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		return () =&gt; mode;
 	};
 	// src/webview/frame/middlePan.ts
-	var installMiddlePan = (host) =&gt; {
+	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
+		let lastTime = 0;
+		let hover;
+		const endPan = () =&gt; {
+			if (panning) {
+				panning = void 0;
+				sendTrusted({
+					type: PAN_CAPTURE_MESSAGE,
+					active: false
+				});
+			}
+		};
 		const options = { capture: true };
-		const panTo = (point) =&gt; {
-			if (panning === void 0) return;
-			const deltaX = panning.x - point.x;
-			const deltaY = panning.y - point.y;
-			panning = point;
-			if (deltaX !== 0 || deltaY !== 0) postToChrome(host, {
+		const postPan = (delta) =&gt; {
+			if (delta &amp;&amp; (Math.abs(delta.x) &gt;= 1e-6 || Math.abs(delta.y) &gt;= 1e-6)) postToChrome(host, {
 				type: FRAME_PAN_MESSAGE,
-				deltaX,
-				deltaY
+				deltaX: delta.x,
+				deltaY: delta.y
 			});
 		};
 		window.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
@@ -8469,16 +9241,26 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			try {
 				document.documentElement.setPointerCapture(event.pointerId);
 			} catch {}
-			panning = screenPoint(event);
+			panning = new PanMotion(event, hover);
+			hover = void 0;
+			lastTime = performance.timeOrigin + event.timeStamp;
+			sendTrusted({
+				type: PAN_CAPTURE_MESSAGE,
+				active: true
+			});
 		}, options);
 		window.addEventListener(&quot;pointermove&quot;, (event) =&gt; {
 			if (!event.isTrusted) return;
 			if ((event.buttons &amp; 4) === 0) {
-				panning = void 0;
+				hover = event.buttons === 0 ? event : void 0;
+				endPan();
 				return;
 			}
 			event.stopImmediatePropagation();
-			panTo(screenPoint(event));
+			const time = performance.timeOrigin + event.timeStamp;
+			if (time &lt; lastTime) return;
+			lastTime = time;
+			postPan(panning?.move(event));
 		}, options);
 		const blockHeld = (event) =&gt; {
 			if (!event.isTrusted || !(event instanceof MouseEvent) || (event.buttons &amp; 4) === 0) return;
@@ -8503,8 +9285,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		};
 		window.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
 			if (event.isTrusted &amp;&amp; event.button === 1) {
-				panTo(screenPoint(event));
-				panning = void 0;
+				postPan(panning?.move(event, true));
+				endPan();
 			}
 			blockMiddle(event);
 		}, options);
@@ -8513,18 +9295,20 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 			&quot;mouseup&quot;,
 			&quot;auxclick&quot;
 		]) window.addEventListener(type, blockMiddle, options);
-		const endPan = () =&gt; {
-			panning = void 0;
+		port.onmessage = (event) =&gt; {
+			if (!panning || !event.isTrusted) return;
+			const message = parseChromeFrameMessage(event.data);
+			if (message?.type === &quot;cd:pan-move&quot; &amp;&amp; message.time &gt; lastTime) {
+				lastTime = message.time;
+				postPan(panning.cross(message));
+			}
 		};
 		window.addEventListener(&quot;message&quot;, (event) =&gt; {
-			if (event.source !== host) return;
+			if (event.source !== host || !event.isTrusted) return;
 			const message = parseChromeFrameMessage(event.data);
 			if (message?.type === &quot;cd:pan-release&quot;) {
-				panTo({
-					x: message.screenX,
-					y: message.screenY
-				});
-				panning = void 0;
+				postPan(panning?.release(message));
+				endPan();
 			}
 		});
 		window.addEventListener(&quot;pointercancel&quot;, endPan, options);
@@ -8743,11 +9527,11 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		capture: true
 	});
 	installStageZoom(host);
-	installMiddlePan(host);
 	var keyChannel = new MessageChannel();
 	var sendTrusted = (message) =&gt; {
 		keyChannel.port1.postMessage(message);
 	};
+	installMiddlePan(host, keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -8789,6 +9573,8 @@ var stageGeometry = (function(exports) {
 	var PROVISIONAL_FRAME_HEIGHT = 800;
 	var MIN_STAGE_ZOOM = .05;
 	var MAX_STAGE_ZOOM = 10;
+	var MIN_SCREEN_RATIO = .2;
+	var MAX_SCREEN_RATIO = 5;
 	var ZOOM_STEP_CAP = .2;
 	var ZOOM_SENSITIVITY = .01;
 	var FIT_PADDING = 48;
@@ -9061,8 +9847,10 @@ var stageGeometry = (function(exports) {
 	var passedGestureThreshold = ({ startScreen, screen }) => Math.abs(screen.x - startScreen.x) >= GESTURE_THRESHOLD_PX || Math.abs(screen.y - startScreen.y) >= GESTURE_THRESHOLD_PX;
 	var placementChanged = ({ base, next }) => base.x !== next.x || base.y !== next.y || base.width !== next.width;
 	exports.FIT_PADDING = FIT_PADDING;
+	exports.MAX_SCREEN_RATIO = MAX_SCREEN_RATIO;
 	exports.MAX_STAGE_ZOOM = MAX_STAGE_ZOOM;
 	exports.MIN_FRAME_HEIGHT = MIN_FRAME_HEIGHT;
+	exports.MIN_SCREEN_RATIO = MIN_SCREEN_RATIO;
 	exports.MIN_STAGE_ZOOM = MIN_STAGE_ZOOM;
 	exports.NUDGE_STEP = NUDGE_STEP;
 	exports.NUDGE_STEP_LARGE = NUDGE_STEP_LARGE;

@@ -402,11 +402,12 @@ test('with the comment UI closed again, the saved record holds only the view and
 	await openThread(page, TITLE.id);
 	await openComposer(page);
 	await page.keyboard.type('x');
-	// frameHeights is the stage's own key (saved on the frame's height report), and agentWork and
-	// seenPages are 13b's, not comment UI.
+	// Exclude frame heights, pointer calibration and agent activity from the comment UI record.
 	const commentUiRecord = async (): Promise<Record<string, unknown>> => {
 		const {
 			frameHeights: _frameHeights,
+			screenRatio: _screenRatio,
+			screenRatioDpr: _screenRatioDpr,
 			agentWork: _agentWork,
 			seenPages: _seenPages,
 			...record

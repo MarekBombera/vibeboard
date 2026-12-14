@@ -80,5 +80,6 @@ test('isPortOnlyMessage: cd:key delete and the moves, and cd:drop; the bridge dr
 	assert.equal(isPortOnlyMessage({ type: 'cd:key', key: 'undo' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:key', key: 'redo' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:ready' }), false);
+	assert.equal(isPortOnlyMessage({ type: 'cd:pan-capture', active: true }), true);
 	assert.equal(isPortOnlyMessage({ type: 'cd:drop-indicator', rect: null, refused: false }), false);
 });

@@ -2,6 +2,7 @@ import type { PageWork, SeenPages } from './agentWork';
 import {
 	type ChromeFrameMessage,
 	FRAME_READY_MESSAGE,
+	PAN_MOVE_MESSAGE,
 	type FrameMessage,
 	isRecord,
 } from './frame/frameMessages';
@@ -50,6 +51,15 @@ const vscodeApi = acquireVsCodeApi();
 const savedRecord = (): Record<string, unknown> => {
 	const state = vscodeApi.getState();
 	return isRecord(state) ? { ...state } : {};
+};
+
+export const readScreenRatio = (): { ratio: unknown; dpr: unknown } => {
+	const state = savedRecord();
+	return { ratio: state.screenRatio, dpr: state.screenRatioDpr };
+};
+
+export const saveScreenRatio = (screenRatio: number, screenRatioDpr: number | undefined): void => {
+	vscodeApi.setState({ ...savedRecord(), screenRatio, screenRatioDpr });
 };
 
 export const readSavedStageView = (): SavedStageView | undefined =>
@@ -250,6 +260,19 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 // self-navigation) all carry another URL or come after the arm is taken: their ports are ignored.
 const keyPortArms = new WeakMap<HTMLIFrameElement, string>();
 const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
+export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): void => {
+	const bounds = iframe.getBoundingClientRect();
+	const message: ChromeFrameMessage = {
+		type: PAN_MOVE_MESSAGE,
+		x: event.clientX - bounds.left,
+		y: event.clientY - bounds.top,
+		screenX: event.screenX,
+		screenY: event.screenY,
+		time: performance.timeOrigin + event.timeStamp,
+	};
+	keyPorts.get(iframe)?.postMessage(message);
+};
+
 export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
 	keyPorts.get(iframe)?.close();
 	keyPorts.delete(iframe);
@@ -289,7 +312,12 @@ export const connectHostBridge = ({
 			keyPorts.set(iframe, port);
 			port.onmessage = (portEvent): void => {
 				const message = parseFrameMessage(portEvent.data);
-				if (message !== undefined && isPortOnlyMessage(message)) {
+				if (
+					keyPorts.get(iframe) === port &&
+					iframes().get(frameId) === iframe &&
+					message !== undefined &&
+					isPortOnlyMessage(message)
+				) {
 					onFrameMessage(frameId, message);
 				}
 			};

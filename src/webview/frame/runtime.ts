@@ -134,7 +134,6 @@ window.addEventListener(
 
 // Before comment picking: its capture listeners stop presses in Edit and Comment.
 installStageZoom(host);
-installMiddlePan(host);
 
 // 13m: the keys only a person may send (PORT_ONLY_KEYS), a trusted drag's cd:drop (13n2) and a
 // typed-in-place cd:text-commit go over this channel, not window postMessage, which a design's script can forge. port2 travels with
@@ -148,6 +147,8 @@ const keyChannel = new MessageChannel();
 const sendTrusted = (message: FrameMessage): void => {
 	keyChannel.port1.postMessage(message);
 };
+
+installMiddlePan(host, keyChannel.port1, sendTrusted);
 
 // A new document starts in the mode the panel stamped, not Interact until chrome's cd:mode answers
 // cd:ready (F-383); a design script cannot change it, it runs after this one.

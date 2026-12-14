@@ -28,6 +28,7 @@ import {
 	FRAME_HOVER_MESSAGE,
 	FRAME_KEY_MESSAGE,
 	FRAME_PAN_MESSAGE,
+	PAN_CAPTURE_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	FRAME_WHEEL_MESSAGE,
@@ -122,6 +123,7 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 		y: z.number(),
 	}),
 	// Screen px with the drag-pan sign (pointer 80 px left: deltaX +80), straight to handleDragPan.
+	z.strictObject({ type: z.literal(PAN_CAPTURE_MESSAGE), active: z.boolean() }),
 	z.strictObject({ type: z.literal(FRAME_PAN_MESSAGE), deltaX: z.number(), deltaY: z.number() }),
 	// `url`: the runtime's location.href, which the chrome matches against the blob it loaded before
 	// it takes the key port the message transfers (13m, F-447). A forged cd:ready may omit it.

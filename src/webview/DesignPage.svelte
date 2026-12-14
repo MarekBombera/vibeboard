@@ -191,6 +191,7 @@
 			picker.handlePickMessage(frame, message);
 			// A new document: its old answers are gone, and it measures after the cd:mode above.
 			if (message.type === 'cd:ready') {
+				canvas.handlePanCapture(frameId, false);
 				canvas.sendZoom(frameId);
 				pinThread.resetFrameAnchors(frameId);
 				edit.handleFrameReady(frameId);
@@ -232,6 +233,10 @@
 		if (message.type === 'cd:text-commit') {
 			// Key port only (hostBridge): a person's in-place text edit.
 			edit.handleTextCommit(frameId, message);
+			return;
+		}
+		if (message.type === 'cd:pan-capture') {
+			canvas.handlePanCapture(frameId, message.active);
 			return;
 		}
 		if (message.type === 'cd:pan') {

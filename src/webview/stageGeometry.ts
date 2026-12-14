@@ -28,6 +28,8 @@ export const PROVISIONAL_FRAME_HEIGHT = 800;
 
 export const MIN_STAGE_ZOOM = 0.05;
 export const MAX_STAGE_ZOOM = 10;
+export const MIN_SCREEN_RATIO = 0.2;
+export const MAX_SCREEN_RATIO = 5;
 const ZOOM_STEP_CAP = 0.2;
 const ZOOM_SENSITIVITY = 0.01;
 // Also the exported canvas.html page padding.

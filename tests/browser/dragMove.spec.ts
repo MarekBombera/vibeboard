@@ -208,6 +208,21 @@ test('dragging the button above the h1 shows the line on its top edge and moves 
 	await expect(inspector(page).getByText(/› button$/u)).toBeVisible();
 });
 
+test('at 25 % zoom dragging the button above the h1 saves the new order', async ({ page }) => {
+	await openStage(page, HTML, 0.25);
+	await pickElement(page, '#buy');
+	const sourceNumber = await sourceNumberOf(page, '#buy');
+	const targetNumber = await sourceNumberOf(page, '#title');
+	await dragTo(page, '#buy', await nearTop(page, '#title'));
+	await expect(dropLine(page)).toBeAttached();
+	await page.mouse.up();
+	await expect
+		.poll(() => edits(page))
+		.toMatchObject([{ field: 'move', sourceNumber, targetNumber, position: 'before' }]);
+	await answerDrop(page);
+	expect(await heroOrder(page)).toEqual(['buy', 'title', 'intro']);
+});
+
 test('at 25 % zoom a press moving 2 screen px picks as a click: no indicator, no request', async ({
 	page,
 }) => {
