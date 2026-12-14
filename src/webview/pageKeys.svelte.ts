@@ -17,6 +17,7 @@ import {
 	SHORTCUTS,
 	type Zone,
 } from './shortcuts';
+import { dismissTooltips } from './ui/tooltipDismiss';
 import { canStep, historyKeyStep } from './undoRedo';
 import { stepZoom } from './zoomChoices';
 
@@ -191,6 +192,11 @@ export class PageKeys {
 	// Capture: a Cmd/Ctrl+Z taken stops here, before VS Code's own webview keydown routing on the
 	// window. It ignores defaultPrevented: VS Code's webview host may prevent undo / redo itself.
 	handleCaptureKeydown = (event: KeyboardEvent): void => {
+		// 15a: Escape dismisses a tooltip and stays free for its owner below. The escape row is a
+		// bubble row, and 'chrome' so a focused field does not keep the tooltip up.
+		if (matchShortcut(event, this.#context('chrome', 'bubble')) === 'escape') {
+			dismissTooltips();
+		}
 		const id = matchShortcut(event, this.#context(this.#zone(event.target), 'capture'));
 		if (id !== 'undo' && id !== 'redo') {
 			return;
@@ -260,6 +266,9 @@ export class PageKeys {
 			row?.forwardedIn.includes(this.#mode) !== true
 		) {
 			return;
+		}
+		if (id === 'escape') {
+			dismissTooltips();
 		}
 		if (id === 'undo' || id === 'redo') {
 			this.#edit.handleFrameHistoryKey(frameId, id, true);

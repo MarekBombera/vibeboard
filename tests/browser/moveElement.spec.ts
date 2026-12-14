@@ -5,6 +5,7 @@ import { parseArtboardDocument } from '../../src/disk/commentTarget';
 import { hashHtml } from '../../src/disk/hash';
 import { sourceTaggedHtml } from '../../src/disk/sourceTags';
 import type { HostMessage, PostedCanvasFrame } from '../../src/webview/hostMessages';
+import { shortcutTitle } from '../../src/webview/shortcuts';
 import {
 	canvasUpdated,
 	centerOf,
@@ -464,4 +465,150 @@ test('a design script cannot forge a move, even right after a real click', async
 	await pickElement(page, '#title');
 	await page.keyboard.press('Alt+ArrowDown');
 	await expect.poll(async () => (await edits(page)).length).toBe(1);
+});
+
+// 15a: the move buttons' delayed tooltip. The clock is paused only once the page is set up, so the
+// 500 ms is exact and the frames load on real time.
+const moveButton = (page: Page, name: 'Move earlier' | 'Move later'): Locator =>
+	inspector(page).getByRole('button', { name });
+
+const shownTooltip = (page: Page): Locator => page.locator('[data-cd-tooltip]:popover-open');
+
+const openWithPick = async (page: Page): Promise<void> => {
+	await page.clock.install();
+	await openStage(page);
+	await pickElement(page, '#intro');
+};
+
+const pauseClock = async (page: Page): Promise<void> => {
+	await page.clock.pauseAt(Date.now() + 60_000);
+};
+
+const pointAt = async (page: Page, name: 'Move earlier' | 'Move later'): Promise<void> => {
+	const box = await moveButton(page, name).boundingBox();
+	if (box === null) {
+		throw new Error(`no box for ${name}`);
+	}
+	const { x, y } = centerOf(box);
+	await page.mouse.move(x, y);
+};
+
+const tooltipText = async (page: Page): Promise<string> => {
+	const mac = await page.evaluate(() => /Mac/.test(navigator.userAgent));
+	return shortcutTitle('Move earlier', 'element-move-earlier', mac ? 'mac' : 'other');
+};
+
+test('a move button shows its tooltip after 500 ms of hover and hides it on leave', async ({
+	page,
+}) => {
+	await openWithPick(page);
+	const text = await tooltipText(page);
+	await expect(moveButton(page, 'Move earlier')).not.toHaveAttribute('title');
+	await expect(moveButton(page, 'Move later')).not.toHaveAttribute('title');
+	await expect(moveButton(page, 'Move earlier')).toHaveAttribute(
+		'aria-keyshortcuts',
+		'Alt+ArrowUp',
+	);
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(499);
+	await expect(shownTooltip(page)).toHaveCount(0);
+	await page.clock.runFor(1);
+	await expect(shownTooltip(page)).toHaveText(text);
+	await page.mouse.move(0, 0);
+	await expect(shownTooltip(page)).toHaveCount(0);
+});
+
+test('a pointer that only passes over a move button shows no tooltip', async ({ page }) => {
+	await openWithPick(page);
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(300);
+	await pointAt(page, 'Move later');
+	await page.clock.runFor(300);
+	await page.mouse.move(0, 0);
+	await page.clock.runFor(1000);
+	await expect(shownTooltip(page)).toHaveCount(0);
+});
+
+test('pointerdown hides the tooltip until the pointer comes back', async ({ page }) => {
+	await openWithPick(page);
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(1);
+	await page.mouse.down();
+	await expect(shownTooltip(page)).toHaveCount(0);
+	await page.clock.runFor(1000);
+	await expect(shownTooltip(page)).toHaveCount(0);
+	await page.mouse.up();
+});
+
+test('keyboard focus shows the tooltip after 500 ms; blur hides it', async ({ page }) => {
+	await openWithPick(page);
+	await stopLabel(page).focus();
+	await pauseClock(page);
+	// A key press first, so the programmatic focus counts as keyboard focus.
+	await page.keyboard.press('Shift');
+	await moveButton(page, 'Move later').focus();
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(1);
+	await moveButton(page, 'Move later').blur();
+	await expect(shownTooltip(page)).toHaveCount(0);
+});
+
+test('a disabled move button still shows its tooltip', async ({ page }) => {
+	await page.clock.install();
+	await openStage(page);
+	await expect(moveButton(page, 'Move earlier')).toHaveAttribute('aria-disabled', 'true');
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveText(await tooltipText(page));
+});
+
+test('focus moving into a frame hides a hovered tooltip', async ({ page }) => {
+	await openWithPick(page);
+	await stopLabel(page).focus();
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(1);
+	await iframe(page).focus();
+	await expect(shownTooltip(page)).toHaveCount(0);
+});
+
+test('one Escape hides a hovered tooltip and still deselects', async ({ page }) => {
+	await openWithPick(page);
+	await stopLabel(page).focus();
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(shownTooltip(page)).toHaveCount(0);
+	await expect(moveButton(page, 'Move earlier')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('Escape cancels a tooltip that is still waiting', async ({ page }) => {
+	await openWithPick(page);
+	await stopLabel(page).focus();
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(300);
+	await page.keyboard.press('Escape');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(0);
+});
+
+test('an Escape forwarded from the frame hides a hovered tooltip', async ({ page }) => {
+	await openWithPick(page);
+	await expect.poll(() => iframeHasFocus(page)).toBe(true);
+	await pauseClock(page);
+	await pointAt(page, 'Move earlier');
+	await page.clock.runFor(500);
+	await expect(shownTooltip(page)).toHaveCount(1);
+	await page.clock.resume();
+	await page.keyboard.press('Escape');
+	await expect(shownTooltip(page)).toHaveCount(0);
 });

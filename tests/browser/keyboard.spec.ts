@@ -654,7 +654,14 @@ test('every mapped control has the title and aria-keyshortcuts of the table', as
 		],
 	];
 	for (const [control, name, ids] of controls) {
-		await expect(control).toHaveAttribute('title', shortcutTitle(name, ids, platform));
+		const text = shortcutTitle(name, ids, platform);
+		// 15a: the move buttons draw their own tooltip instead of the native title.
+		if (name === 'Move earlier' || name === 'Move later') {
+			await expect(control).not.toHaveAttribute('title');
+			await expect(inspector(page).locator('[data-cd-tooltip]').getByText(text)).toHaveCount(1);
+		} else {
+			await expect(control).toHaveAttribute('title', text);
+		}
 		await expect(control).toHaveAttribute('aria-keyshortcuts', ariaKeyshortcuts(ids, platform));
 	}
 	await expect(labelOf(page, 'a')).toHaveAttribute(

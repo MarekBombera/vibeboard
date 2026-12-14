@@ -600,3 +600,11 @@
 **Why it matters:** At load average ~10, full `pnpm test:browser` runs each failed 1-4 unrelated tests (pages.spec:387, commentsPanel.spec:377, stage.spec:1336 and :1562, picking.spec:253), a different set each run; one run earlier in the session was fully green. picking.spec:253 then failed 3 of 3 alone with one worker on both this branch and `main` (415aff9), so it is not this fix.
 **Suggested fix:** Rerun on a quiet machine; if picking.spec:253 still fails on `main`, `/fix` it (or tag the load-sensitive tests `@serial`).
 **Resolution:**
+
+### F-555 [P3] unverified - A keyboard-focused tooltip may return after an app switch
+
+**File:** src/webview/ui/IconButton.svelte:46
+**Found:** 2026-12-14 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-opus-5-5 medium)
+**Why it matters:** Chromium fires `focus` again on return, and the button still matches `:focus-visible`, so the 500 ms timer may restart.
+**Suggested fix:** None yet: check in F5 (Tab to Move later, switch app and back); likely acceptable.
+**Resolution:**

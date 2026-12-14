@@ -47,6 +47,23 @@ inspectorState('empty', 'Clicked the Edit segment; nothing picked.', async (sess
 	await settle(session.page);
 	await session.shoot({ closeup: await boxOf(inspector(session.page)) });
 });
+// Hovers Move later until its delayed tooltip shows (15a).
+export const showMoveTooltip = async (page: Page): Promise<void> => {
+	await inspector(page).getByRole('button', { name: 'Move later' }).hover();
+	await expect(page.locator('[data-cd-tooltip]:popover-open')).toBeVisible();
+};
+inspectorState(
+	'move tooltip',
+	'Edit mode, picked the h1, pointer on Move later.',
+	async (session) => {
+		const { page } = session;
+		await openEditMode(session);
+		await pickToEdit(page, '#title');
+		await showMoveTooltip(page);
+		await settle(page);
+		await session.shoot({ closeup: await boxOf(inspector(page)) });
+	},
+);
 // Picks one element and shoots the inspector; `section` scrolls that section into view first.
 const pickedState = ({
 	state,

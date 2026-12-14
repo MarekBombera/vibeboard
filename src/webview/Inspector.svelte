@@ -244,6 +244,7 @@
 			<IconButton
 				icon="move-earlier"
 				label="Move earlier"
+				delayedTooltip
 				title={shortcutTitle('Move earlier', 'element-move-earlier', platform)}
 				aria-keyshortcuts={ariaKeyshortcuts('element-move-earlier', platform)}
 				aria-disabled={pick === undefined}
@@ -252,6 +253,7 @@
 			<IconButton
 				icon="move-later"
 				label="Move later"
+				delayedTooltip
 				title={shortcutTitle('Move later', 'element-move-later', platform)}
 				aria-keyshortcuts={ariaKeyshortcuts('element-move-later', platform)}
 				aria-disabled={pick === undefined}

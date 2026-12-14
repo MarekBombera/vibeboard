@@ -39,7 +39,12 @@ import {
 } from './gallery/scene';
 import { bannersStates } from './gallery/states/banners';
 import { focusStates } from './gallery/states/focus';
-import { inspectorStates, openEditMode, pickToEdit } from './gallery/states/inspector';
+import {
+	inspectorStates,
+	openEditMode,
+	pickToEdit,
+	showMoveTooltip,
+} from './gallery/states/inspector';
 import { answerError, panelStates } from './gallery/states/panel';
 import { pagesMenuStates } from './gallery/states/pagesMenu';
 import { pinsStates } from './gallery/states/pins';
@@ -431,6 +436,9 @@ for (const theme of THEMES) {
 			open: async () => open({ frames: [editFrame({ id: 'edit', label: 'Edit fixture' })] }),
 		});
 		await pickToEdit(page, '#title');
+		await showMoveTooltip(page);
+		await text('body text (tooltip)', '[data-cd-tooltip]:popover-open');
+		await page.mouse.move(0, 0);
 		await text('input text (inspector field, set)', field('font-size'));
 		await measure('placeholder text (inspector field, computed)', {
 			kind: 'placeholder',
