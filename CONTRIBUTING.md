@@ -8,6 +8,8 @@ Thanks for helping. This file covers building, debugging and the manual checks; 
 
 ## Develop
 
+Needs Node.js 24 or later and pnpm 12 (`package.json` `engines` and `packageManager`; `corepack enable` picks up the pinned pnpm).
+
 ```bash
 pnpm install
 pnpm compile

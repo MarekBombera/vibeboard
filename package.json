@@ -422,8 +422,10 @@
 		"theme": "dark"
 	},
 	"engines": {
+		"node": ">=24",
 		"vscode": "^1.128.0"
 	},
+	"packageManager": "pnpm@12.29.0",
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": false,
