@@ -29,7 +29,7 @@ Test gate on: `pnpm test` (`vp test`, Vitest; the `Test` command in `AGENTS.md`)
 
 ## Browser Verification
 
-No app server: `Browser tests` in `AGENTS.md` (`pnpm test:browser`, local only) prove chrome and iframe behavior; F5 covers Cursor-only checks. How to write them: `.claude/rules/09-tests.md`.
+No app server: `pnpm test:browser` proves chrome and iframe behavior, and a green full run gates `/complete` (`AGENTS.md` **Before landing**; CI runs it too). F5 covers Cursor-only checks. How to write them: `.claude/rules/09-tests.md`.
 
 ## Code Quality
 

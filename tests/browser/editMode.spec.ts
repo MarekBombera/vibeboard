@@ -141,7 +141,7 @@ test("a pick reports the edit target's computed edit field values", async ({ pag
 	await openEditStage(page);
 	await enterEditMode(page);
 	await clickElement(page, '#title');
-	const edit = (await lastPick(page, 'a'))?.edit;
+	const edit = (await lastPick(page, 'a')).edit;
 	expect(edit?.textState).toBe('plain');
 	expect(edit?.computed).toEqual(
 		expect.objectContaining({ 'font-size': '32px', 'font-weight': '700', 'text-align': 'start' }),
@@ -172,12 +172,12 @@ test('text: trimmed in the field, raw on the wire; mixed content and void elemen
 	await openEditStage(page);
 	await enterEditMode(page);
 	await clickElement(page, '#spaced');
-	expect((await lastPick(page, 'a'))?.edit?.text).toBe('\n    Spaced text\n');
+	expect((await lastPick(page, 'a')).edit?.text).toBe('\n    Spaced text\n');
 	await expect(field(page, 'text')).toHaveValue('Spaced text');
 
 	for (const selector of ['#mixed', '#commented']) {
 		await clickElement(page, selector, { x: 0.9, y: 0.5 });
-		expect((await lastPick(page, 'a'))?.edit?.textState).toBe('mixed');
+		expect((await lastPick(page, 'a')).edit?.textState).toBe('mixed');
 		await expect(inspector(page).getByText(MIXED_HINT)).toBeVisible();
 		await expect(field(page, 'text')).toHaveCount(0);
 	}
@@ -257,7 +257,7 @@ test('script-made and script-copied elements read not editable; a page click sel
 	await openEditStage(page);
 	await enterEditMode(page);
 	await clickElement(page, '#made');
-	expect((await lastPick(page, 'a'))?.edit?.sourceNumber).toBeNull();
+	expect((await lastPick(page, 'a')).edit?.sourceNumber).toBeNull();
 	await expect(
 		inspector(page).getByText(
 			"Not editable here: this element can't be matched to the frame's file.",
@@ -268,7 +268,7 @@ test('script-made and script-copied elements read not editable; a page click sel
 	).toHaveCount(1);
 	for (const selector of ['#cloned', '#cloned-copy']) {
 		await clickElement(page, selector);
-		expect((await lastPick(page, 'a'))?.edit?.sharedNumber).toBe(true);
+		expect((await lastPick(page, 'a')).edit?.sharedNumber).toBe(true);
 		await expect(
 			inspector(page).getByText('Not editable: a script copied this element'),
 		).toBeVisible();
@@ -292,20 +292,18 @@ test('↑ in the frame and Select parent step to the parent with fresh edit fiel
 	await openEditStage(page);
 	await enterEditMode(page);
 	await clickElement(page, '#go');
-	expect((await lastPick(page, 'a'))?.tagName).toBe('span');
+	expect((await lastPick(page, 'a')).tagName).toBe('span');
 	const picks = (await picksOf(page, 'a')).length;
 	await page.keyboard.press('ArrowUp');
 	await expect.poll(async () => (await picksOf(page, 'a')).length).toBeGreaterThan(picks);
-	expect((await lastPick(page, 'a'))?.tagName).toBe('button');
-	expect((await lastPick(page, 'a'))?.edit?.sourceNumber).toBe(
-		await sourceNumberOf(page, '#mixed'),
-	);
+	expect((await lastPick(page, 'a')).tagName).toBe('button');
+	expect((await lastPick(page, 'a')).edit?.sourceNumber).toBe(await sourceNumberOf(page, '#mixed'));
 
 	await clickElement(page, '#go');
 	const before = (await picksOf(page, 'a')).length;
 	await clickChrome(selectParent(page));
 	await expect.poll(async () => (await picksOf(page, 'a')).length).toBeGreaterThan(before);
-	expect((await lastPick(page, 'a'))?.tagName).toBe('button');
+	expect((await lastPick(page, 'a')).tagName).toBe('button');
 	await expect(inspector(page).getByText('Edit › button')).toBeVisible();
 });
 
@@ -340,7 +338,7 @@ test('C in Edit mode enters Comment mode, whose picks carry no edit fields', asy
 	await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
 	await expect(inspector(page)).toHaveCount(0);
 	await clickElement(page, '#title');
-	expect((await lastPick(page, 'a'))?.edit).toBeUndefined();
+	expect((await lastPick(page, 'a')).edit).toBeUndefined();
 	await expect(popover(page)).toBeVisible();
 });
 
@@ -499,14 +497,14 @@ test('cd:edit-apply previews text and style in Edit mode only, and re-posts the 
 	await postToFrame(page, { type: 'cd:edit-apply', sourceNumber: title, style: 'color: #00ff00' });
 	await expect(await inFrame(page, '#title')).toHaveText('Preview');
 	await expect(await inFrame(page, '#title')).toHaveAttribute('style', 'color: #00ff00');
-	await expect.poll(async () => (await lastPick(page, 'a'))?.edit?.style).toBe('color: #00ff00');
+	await expect.poll(async () => (await lastPick(page, 'a')).edit?.style).toBe('color: #00ff00');
 	const after = await picksOf(page, 'a');
 	expect(after.length).toBeGreaterThan(picks);
 	expect(after.at(-1)?.repost).toBe(true);
 	expect(after.at(-1)?.edit?.text).toBe('Preview');
 	// An element without a style attribute reports '' (null means over the cap).
 	await clickElement(page, '#spaced');
-	expect((await lastPick(page, 'a'))?.edit?.style).toBe('');
+	expect((await lastPick(page, 'a')).edit?.style).toBe('');
 });
 
 test('a page pick refreshes after a preview of body', async ({ page }) => {
@@ -514,10 +512,10 @@ test('a page pick refreshes after a preview of body', async ({ page }) => {
 	await enterEditMode(page);
 	await clickElement(page, '#title');
 	await selectParent(page).click();
-	await expect.poll(async () => (await lastPick(page, 'a'))?.isPage).toBe(true);
+	await expect.poll(async () => (await lastPick(page, 'a')).isPage).toBe(true);
 	const body = await sourceNumberOf(page, 'body');
 	await postToFrame(page, { type: 'cd:edit-apply', sourceNumber: body, style: 'margin: 4px' });
-	await expect.poll(async () => (await lastPick(page, 'a'))?.edit?.style).toBe('margin: 4px');
+	await expect.poll(async () => (await lastPick(page, 'a')).edit?.style).toBe('margin: 4px');
 });
 
 test('typing previews; blur saves once with the raw liveText; the answer and echo never reload', async ({
@@ -1522,7 +1520,7 @@ test('a choice saves a valid open draft first, then itself on top of it', async 
 	await openPicker(page, 'Color picker');
 	await pressTimes(slider(page, 'Hue'), 'PageUp', 12);
 	await expect
-		.poll(async () => (await lastPick(page, 'a'))?.edit?.style)
+		.poll(async () => (await lastPick(page, 'a')).edit?.style)
 		.toBe('font-size: 32px; color: #00ff00');
 	expect(await editsPosted(page)).toHaveLength(0);
 	await field(page, 'font-weight').selectOption('700');
@@ -1550,7 +1548,7 @@ test("a choice keeps a style change the design's script made after the pick", as
 	}, changed);
 	// A click or Tab onto the select focuses it before the choice: the pick is re-described.
 	await field(page, 'font-weight').focus();
-	await expect.poll(async () => (await lastPick(page, 'a'))?.edit?.style).toBe(changed);
+	await expect.poll(async () => (await lastPick(page, 'a')).edit?.style).toBe(changed);
 	await field(page, 'font-weight').selectOption('700');
 	await expect(await inFrame(page, '#title')).toHaveAttribute(
 		'style',
@@ -1704,7 +1702,7 @@ test('a held Enter on Reset Border saves Reset only', async ({ page }) => {
 const emptyWhileDrafted = async (page: Page, selector: string, name: string): Promise<void> => {
 	await clickElement(page, selector);
 	await field(page, name).fill('');
-	await expect.poll(async () => (await lastPick(page, 'a'))?.edit?.style).toBe('');
+	await expect.poll(async () => (await lastPick(page, 'a')).edit?.style).toBe('');
 	await nextAnimationFrame(page);
 	await expect(field(page, name)).toBeFocused();
 	expect(await editsPosted(page)).toHaveLength(0);
@@ -1808,7 +1806,7 @@ test('picker keys preview while open; Escape closes, keeps the draft and saves o
 	await openPicker(page, 'Color picker');
 	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
 	await expect
-		.poll(async () => (await lastPick(page, 'a'))?.edit?.style)
+		.poll(async () => (await lastPick(page, 'a')).edit?.style)
 		.toBe('font-size: 32px; color: #ff8000');
 	expect(await editsPosted(page)).toHaveLength(0);
 	await page.keyboard.press('Escape');

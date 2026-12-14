@@ -340,7 +340,14 @@ export const picksOf = async (page: Page, frameId: string): Promise<FramePickMes
 		.map((data) => parseFrameMessage(data))
 		.filter((message): message is FramePickMessage => message?.type === FRAME_PICK_MESSAGE);
 
+// Waits for the first pick: a throw ends a caller's `expect.poll`, a failed match retries. Inside
+// such a poll a pick that never comes usually fails as the caller's timeout.
 export const lastPick = async (page: Page, frameId: string): Promise<FramePickMessage> => {
+	await expect
+		.poll(async () => (await picksOf(page, frameId)).length, {
+			message: 'wait for a cd:pick',
+		})
+		.toBeGreaterThan(0);
 	const pick = (await picksOf(page, frameId)).at(-1);
 	if (pick === undefined) {
 		throw new Error('No cd:pick was captured.');

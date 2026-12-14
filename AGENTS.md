@@ -6,6 +6,23 @@
 
 **After work:** run `pnpm verify`; never skip it.
 
+**Before landing:** `/complete` creates the work commit only after a green full
+`pnpm test:browser` on the tree it commits: every `parallel` test passed, and the
+`serial` project ran and passed. A run from earlier in the session counts only if
+no tracked file changed since, other than `*.md` files and files under `blueprint/` or
+`docs/`. Work that changes only such files skips the run. Record the run (date,
+passed count) in the spec's `Verify` section. A red run blocks the commit. Rerun
+each failing test alone (`--repeat-each=5`) on the branch and on `main` (in a clean
+worktree of `main`):
+
+- fails on the branch only: the branch fixes it;
+- fails on `main` too: record it as a finding, stop, and ask Bombic (a fix for
+  it is its own `/fix` in its own worktree or clone);
+- passes in both: a flake; record it under F-552 and rerun the full suite once.
+
+After two red full runs in a row with no branch change between them, stop and ask
+Bombic.
+
 **Architecture diagram:** `docs/architecture/architecture.html` mirrors the Runtime map in `blueprint/context/system-map.md`. Verify's `scripts/check-architecture.mjs` fails when a watched map section changed without a recorded review, the diagram and the Runtime map differ in a node, edge or region, a cited file is gone, or the HTML is stale; each failure names its fix. Never edit the HTML or `stamp.json` by hand, and never record a review you did not do. Workflow: `docs/architecture/README.md`.
 
 **Agent skill:** a change to an MCP tool or its args, an MCP prompt, an Agent-visible error code, an artboard runtime limit, the frame sandbox or either CSP updates `skills/vibeboard/SKILL.md` (shipped; the MCP server sends its body as `initialize` instructions, and in Cursor `syncAgentSkill` copies it to `~/.cursor/skills/` on activate) in the same change. `src/mcp/agentSkill.test.ts` guards the names, numbers and limits the skill quotes; the CSP and all other prose are on you.
@@ -65,7 +82,7 @@ Approval boundaries:
 `package.json` scripts are the command list. Not obvious from it:
 
 - `pnpm verify` is the gate (CI runs it); `pnpm run check` is its lint, agent-rules and architecture part; `pnpm exec vp check --fix` fixes lint.
-- `pnpm test:browser` (Playwright Chromium over `tests/browser/`: chrome, sidebar and frame behavior) is not in Verify; CI runs it as the `browser` job in `verify.yml`; first local run needs `pnpm exec playwright install chromium`. Projects `parallel` (5 workers, `CD_BROWSER_WORKERS=n`) then `serial` (`@serial` tests, skipped when a parallel test fails). `pnpm gallery` (every chrome state, both themes, WCAG contrast) and `pnpm showcase` are local only.
+- `pnpm test:browser` (Playwright Chromium over `tests/browser/`: chrome, sidebar and frame behavior) is not in Verify; `/complete` requires it green (**Before landing**), and CI runs it as the `browser` job in `verify.yml`; first local run needs `pnpm exec playwright install chromium`. Projects `parallel` (5 workers, `CD_BROWSER_WORKERS=n`) then `serial` (`@serial` tests, skipped when a parallel test fails). `pnpm gallery` (every chrome state, both themes, WCAG contrast) and `pnpm showcase` are local only.
 - No Electron suite (plain VS Code lacks the Cursor API). **F5** opens `fixtures/dev-workspace` in the Extension Development Host for Cursor-only checks (CSP, MCP registration, webview hide/show, focus); it runs `compile` first, so check `dist/mcp.js` only if compile failed.
 - `pnpm mutation`: incremental Stryker over `src/disk` and `src/mcp` (local only; the first run takes about an hour, later runs only retest changed code and tests; report in `.stryker/report.html`). A test that instrumentation breaks (time or size budget, embedded runtime bytes) uses `test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)`.
 - Live agent connect test: `VIBEBOARD_LIVE_AGENTS=1 pnpm exec vp test src/host/agentConnect.live.test.ts` (`VIBEBOARD_LIVE_REQUIRE_ALL=1` fails on a missing CLI).

@@ -216,6 +216,17 @@ test('Comment mode: clicks pick instead of acting', async ({ page }) => {
 	expect(await detailsOpen(page)).toBe(false);
 });
 
+// lastPick waits for the first pick, so a poll started before the click retries instead of ending.
+test('lastPick waits for a pick that has not arrived yet', async ({ page }) => {
+	const stage = await openPickingStage(page);
+	await toggleComment(page, true);
+	const button = await revealChangeButton(page, stage);
+	expect(await picksOf(page, 'a')).toHaveLength(0);
+	const pending = lastPick(page, 'a');
+	await clickAt(page, centerOf(button));
+	expect((await pending).tagName).toBe('button');
+});
+
 test('Comment mode: Enter and Space on a focused design button do not act', async ({ page }) => {
 	await openPickingStage(page);
 	const frame = await frameOf(page, 'a');

@@ -599,6 +599,8 @@
 **Found:** 2026-12-14 by /complete (fix: undo for frame moves and resizes)
 **Why it matters:** At load average ~10, full `pnpm test:browser` runs each failed 1-4 unrelated tests (pages.spec:387, commentsPanel.spec:377, stage.spec:1336 and :1562, picking.spec:253), a different set each run; one run earlier in the session was fully green. picking.spec:253 then failed 3 of 3 alone with one worker on both this branch and `main` (415aff9), so it is not this fix.
 **Suggested fix:** Rerun on a quiet machine; if picking.spec:253 still fails on `main`, `/fix` it (or tag the load-sensitive tests `@serial`).
+**Note (2026-12-14, fix: pick polls give up before the first pick):** picking.spec:253 failed 2 of 3 alone with one worker on `main` (`e5b1de2`); it passes in CI. It is the next `/fix`, the first item under AGENTS.md **Before landing**. Polls over `(await frameOf(page, 'a')).title()` (deleteElement, dragMove, moveElement, keyboardOnly specs) can also throw during a frame reload and end the poll at once, like `lastPick` did; no CI failure traces to them yet.
+**Note (2026-12-14, 18:51):** a full run on the fix branch at load average about 5 failed `commentsPanel.spec.ts:253` and `:935` (the Comment dialog / Copy for Agent never showed within 5 s). Each passed 5 of 5 alone on the branch and on `main` (clean worktree), so they are flakes under the parallel suite; neither spec uses the changed `lastPick`.
 **Resolution:**
 
 ### F-555 [P3] unverified - A keyboard-focused tooltip may return after an app switch

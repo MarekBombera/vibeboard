@@ -12,7 +12,7 @@ const use: PlaywrightTestConfig['use'] = {
 
 const SERIAL = /@serial/;
 
-// Not in Verify; CI runs it (verify.yml `browser` job). Drives the built chrome bundle in tests/browser/harness.ts.
+// Not in Verify; `/complete` requires it green (AGENTS.md Before landing), and CI runs it (verify.yml `browser` job). Drives the built chrome bundle in tests/browser/harness.ts.
 // Tests tagged @serial (the stability quiet window, the CDP pan gesture, the gallery's shared
 // output) run alone on one worker, after the parallel project, so they never share CPU with it.
 // ponytail: a failing parallel test skips the serial project (Playwright's dependency rule).
