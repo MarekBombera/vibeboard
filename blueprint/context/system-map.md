@@ -7,6 +7,9 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-14, fix/middle-pan-tests-overshoot-under-load: browser tests only, no
+code or flow change.
+
 **Last verified against code:** 2026-12-14, 15f combining section frames (investigate only): a report, no
 code or flow change.
 

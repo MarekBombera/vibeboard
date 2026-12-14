@@ -1041,12 +1041,38 @@ const COUNTING_PAGE = `<!doctype html><html><head><style>body{margin:0;height:12
 
 const MIDDLE_PAN = { x: -80, y: -60 };
 
+// Moves the held pointer in Playwright's own linear steps, waiting after each for the chrome to
+// move the panned frame. Under load a frame here can read `screenX` from before that move and
+// `clientX` from after it, and count the applied pan twice.
+// ponytail: these drags never send a move before the frame has moved.
+const moveHeld = async ({
+	page,
+	from,
+	to,
+	steps,
+}: {
+	page: Page;
+	from: Point;
+	to: Point;
+	steps: number;
+}): Promise<void> => {
+	for (let step = 1; step <= steps; step += 1) {
+		await page.mouse.move(
+			from.x + ((to.x - from.x) * step) / steps,
+			from.y + ((to.y - from.y) * step) / steps,
+		);
+		await nextAnimationFrame(page);
+		await nextAnimationFrame(page);
+	}
+};
+
 // A middle drag by MIDDLE_PAN from `from`; the pan moves the stage under the pointer, so the
 // pointer stays over what it pressed.
 const middleDrag = async (page: Page, from: Point): Promise<void> => {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down({ button: 'middle' });
-	await page.mouse.move(from.x + MIDDLE_PAN.x, from.y + MIDDLE_PAN.y, { steps: 8 });
+	const to = { x: from.x + MIDDLE_PAN.x, y: from.y + MIDDLE_PAN.y };
+	await moveHeld({ page, from, to, steps: 8 });
 	await page.mouse.up({ button: 'middle' });
 	await nextAnimationFrame(page);
 };
@@ -1207,7 +1233,8 @@ test('a middle-button drag pans in Edit and Comment, over a frame, a title, a pi
 		const back = (await panTargets(page)).empty;
 		await page.mouse.move(back.x, back.y);
 		await page.mouse.down({ button: 'middle' });
-		await page.mouse.move(back.x - 4 * MIDDLE_PAN.x, back.y - 4 * MIDDLE_PAN.y, { steps: 8 });
+		const home = { x: back.x - 4 * MIDDLE_PAN.x, y: back.y - 4 * MIDDLE_PAN.y };
+		await moveHeld({ page, from: back, to: home, steps: 8 });
 		await page.mouse.up({ button: 'middle' });
 	}
 });
@@ -1368,11 +1395,13 @@ for (const zoom of [0.25, 2]) {
 				}),
 			);
 		});
-		await page.mouse.move(target, middle, { steps: 1 });
+		const pressed = { x: start, y: middle };
+		const outside = { x: target, y: middle };
+		await moveHeld({ page, from: pressed, to: outside, steps: 1 });
 		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x + 150, 0);
 		expect(await design.evaluate(() => document.documentElement.hasPointerCapture(1))).toBe(true);
-		await page.mouse.move(start, middle);
-		await page.mouse.move(start - 60, middle, { steps: 6 });
+		await moveHeld({ page, from: outside, to: pressed, steps: 1 });
+		await moveHeld({ page, from: pressed, to: { x: start - 60, y: middle }, steps: 6 });
 		await page.mouse.up({ button: 'middle' });
 		await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(before.x - 60, 0);
 		expectBoxNear(await frameBox(page, 'a'), { ...before, x: before.x - 60 });
@@ -1448,7 +1477,8 @@ test('a middle release delivered to the chrome ends the frame drag at that point
 		const pansBefore = await pans();
 		await page.mouse.move(from.x, from.y);
 		await page.mouse.down({ button: 'middle' });
-		await page.mouse.move(from.x - 40, from.y - 30, { steps: 4 });
+		const dragged = { x: from.x - 40, y: from.y - 30 };
+		await moveHeld({ page, from, to: dragged, steps: 4 });
 		await expect.poll(pans).toBeGreaterThan(pansBefore);
 		await page.evaluate(
 			({ id, screenX, screenY }) => {
@@ -1471,7 +1501,7 @@ test('a middle release delivered to the chrome ends the frame drag at that point
 		expectBoxNear(released, { ...before, x: before.x - 50, y: before.y - 40 });
 		// The drag is over: a later held move and the real release post nothing.
 		const pansAfter = await pans();
-		await page.mouse.move(from.x - 60, from.y - 50, { steps: 2 });
+		await moveHeld({ page, from: dragged, to: { x: from.x - 60, y: from.y - 50 }, steps: 2 });
 		await page.mouse.up({ button: 'middle' });
 		await nextAnimationFrame(page);
 		expect(await pans()).toBe(pansAfter);

@@ -1,35 +1,31 @@
-# Combining section frames, investigate only - Overview for review
+# Fix: Middle-pan tests overshoot under load - Overview for review
 
-Source of truth: `blueprint/history/features/15f-combining-section-frames-investigate-only.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/fixes/middle-pan-tests-overshoot-under-load.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-An agent merged section frames with its own script and the CSS broke. The report recommends both a
-native combine and guidance, guidance first. Nothing was built.
-
-Report: `blueprint/reference/0.5.4/15f-combine-frames.md`
+The CI browser job failed because three pan tests overshot on a busy machine. The tests now wait for
+the screen to update after each held mouse move. No product code changed.
 
 ## What you will see
 
-| Option | Rough effort | What it is |
-| --- | --- | --- |
-| Guidance | 0.5 day | agents rebuild one new frame, never merge by script |
-| Native combine (`@scope`) | 5-7 days | one new MCP tool, static sections only |
-| Scripted sections | 5-10 days more | cheaper to refuse |
+| Check | Result |
+| --- | --- |
+| Pan tests under load | 199 of 200, plus one browser launch timeout; that test then 40 of 40 |
+| With the zoom correction removed | all four zoom tests fail |
+| `pnpm test:browser` | 488 passed (8 serial); gallery and showcase skipped |
 
 ## Decisions locked
 
-- Guidance is short: rebuild one new frame, no hand-merge rules.
-
-## Out of scope
-
-- Any code, skill or tool description change, and 15g / 15h.
+- Fix the tests, not the product. Real Cursor reports screen coordinates that do not follow the frame
+  (15e capture).
+- These tests no longer send a move before the frame has moved.
 
 ## Your actions
 
-- Choose guidance, native combine, or both, and in which release.
+- Optional, F5: middle-drag fast inside a frame while the machine is busy. The stage should not run
+  ahead of the mouse.
 
 ## Done means
 
-- The report answers all three options with effort. Untested: the guidance wording with a real
-  agent, and your real landing frames.
+- The CI browser job passes after the push.
