@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-12-14, 15e middle-mouse pan from inside a frame: `cd:zoom` carries `{zoom, ratio, calibrated}` (the chrome measures screen px per CSS px and keeps it in webview state), `cd:pan` is chrome CSS px, and the capturing frame gets moves outside its iframe (`cd:pan-capture`, `cd:pan-move` on the private port). Cursor F5 untested.
+**Last verified against code:** 2026-12-14, 15c resize frames only in Edit: width handles render and Alt+←/→ match only in Edit; a handle's removal on leaving Edit reverts its running width change (`StageGestures.cancelResizeOnRemove`), posting no `frame:place`. Messages, disk and MCP unchanged.
 
 **Last verified against code:** 2026-12-11, fix/rich-text-edit: typing in place in Edit mode. Frame → chrome `cd:text-commit` (port-only), chrome → frame `cd:edit-text`, `cd:pick` `textState: 'inline'`, chrome → host `artboard:edit` `field: 'inline'` (`editInline`, `src/disk/artboardEditInline.ts`; rules in `src/disk/textRuns.ts`), host → chrome `artboard:edited` `removed`. The frame sets `contenteditable` only on the panel's copy; disk, export and MCP unchanged.
 
@@ -1469,6 +1469,12 @@ sequenceDiagram
 
 An Agent `place_frame` takes the same lock. If it lands mid-drag, the next `canvas:updated`
 settles the gesture to disk (the Agent wins).
+
+Width by hand is Edit only (15c): the right handle renders and Alt+←/→ matches only in Edit, so
+elsewhere the press reaches the frame and Alt+←/→ passes on to the editor. Leaving Edit removes
+the handles, and a handle's teardown (`StageGestures.cancelResizeOnRemove`) reverts its running
+width change, pointer drag or held Alt+arrow, like Escape: no `frame:place`. Moves and Agent widths
+work in every mode.
 
 ## Export
 

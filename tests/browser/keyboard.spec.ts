@@ -231,7 +231,7 @@ const ANYWHERE: Record<Exclude<FrameForwardId, StopForwardId>, AnywhereRow> = {
 
 const ENTER_TITLE = 'Enter on a stop enters the frame: Interact focuses it, Edit and Comment pick';
 const NUDGE_TITLE = 'Escape mid-nudge cancels only the nudge';
-const WIDTH_TITLE = 'Alt+→ on a stop widens the frame by 8 and posts one frame:place';
+const WIDTH_TITLE = 'Alt+→ on a stop in Edit widens the frame by 8 and posts one frame:place';
 const SIBLINGS_TITLE = 'arrows step parent, child and siblings in a three-child hero';
 
 // 13l's rows are proven in frameActions.spec.ts.
@@ -555,6 +555,7 @@ test(ENTER_TITLE, async ({ page }) => {
 
 test(WIDTH_TITLE, async ({ page }) => {
 	await openStage(page);
+	await enterEditMode(page);
 	await labelOf(page, 'a').focus();
 	await page.keyboard.press('Alt+ArrowRight');
 	await expect.poll(async () => (await ofType(page, 'frame:place')).length).toBe(1);
@@ -765,6 +766,8 @@ test('a held width key on a removed frame does not carry over to the next stop',
 	page,
 }) => {
 	await openStage(page);
+	// Edit: outside it Alt+→ starts no hold, and this would pass without one (15c).
+	await enterEditMode(page);
 	await labelOf(page, 'a').focus();
 	await page.keyboard.down('Alt');
 	await page.keyboard.down('ArrowRight');

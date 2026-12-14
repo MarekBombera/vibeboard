@@ -31,6 +31,7 @@ const input = (overrides: Partial<MatchInput> & Pick<KeyInput, 'key'>): MatchInp
 	hasLiveFrames: true,
 	hasStop: true,
 	popoverOpen: false,
+	mode: 'edit',
 	hasEditPick: false,
 	...overrides,
 });
@@ -68,6 +69,17 @@ test('zones: overlay matches nothing, frame-stop only stop rows, chrome never st
 	assert.equal(match({ key: 'Enter' }), undefined);
 	assert.equal(match({ key: 'ArrowUp' }), undefined);
 	assert.equal(match({ key: 'ArrowRight', altKey: true }), undefined);
+});
+
+test('15c: frame-width only in Edit; frame-nudge in every mode', () => {
+	const width = { key: 'ArrowRight', altKey: true, zone: 'frame-stop' } as const;
+	assert.equal(match({ ...width, mode: 'edit' }), 'frame-width');
+	assert.equal(match({ ...width, mode: 'edit', hasEditPick: true }), 'frame-width');
+	assert.equal(match({ ...width, mode: 'interact' }), undefined);
+	assert.equal(match({ ...width, mode: 'comment' }), undefined);
+	for (const mode of ['interact', 'edit', 'comment'] as const) {
+		assert.equal(match({ key: 'ArrowRight', zone: 'frame-stop', mode }), 'frame-nudge');
+	}
 });
 
 test('13l: F2 renames and Backspace / Delete delete on a stop, never with an Edit pick or held', () => {

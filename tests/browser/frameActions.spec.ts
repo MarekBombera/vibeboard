@@ -7,6 +7,7 @@ import {
 	clickAt,
 	clickChrome,
 	commentButton,
+	editButton,
 	editFrame,
 	frameElementBox,
 	enterEditMode,
@@ -277,11 +278,15 @@ test('a title click and Enter on a title post frame:activate; a drag, a handle p
 	await page.mouse.move(title.x + 40, title.y + 20, { steps: 8 });
 	await page.mouse.up();
 	await lastRequest(page, 'frame:place');
-	// A resize handle pressed and released in place.
+	// A resize handle (Edit only, 15c) pressed and released in place.
+	await enterEditMode(page);
 	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
 	await page.mouse.move(handle.x, handle.y);
 	await page.mouse.down();
 	await page.mouse.up();
+	// Back to Interact: Enter in Edit also posts a pick's frame:activate.
+	await page.keyboard.press('v');
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
 	// A right-click opens the context menu.
 	const menuAt = centerOf(await boxOf(labelOf(page, 'a')));
 	await page.mouse.click(menuAt.x, menuAt.y, { button: 'right' });

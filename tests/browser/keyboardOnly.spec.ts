@@ -236,10 +236,16 @@ test('J1 stage and frames', async ({ page }) => {
 	expect((await requestsOf(page, 'frame:place'))[0]).toMatchObject({ id: 'a', x: 8, width: 600 });
 	// The host's echo settles the nudge, as the watcher's canvas:updated does.
 	await postToChrome(page, canvasUpdated([{ ...FRAME_A, x: 8 }, FRAME_B]));
+	// 15c: the width keys work only in Edit.
+	await page.keyboard.press('e');
+	await expectMode(page, 'Edit');
+	await expect(labelOf(page, 'a')).toBeFocused();
 	await page.keyboard.press('Alt+ArrowRight');
 	await expect.poll(() => countOf(page, 'frame:place')).toBe(2);
 	expect((await requestsOf(page, 'frame:place'))[1]).toMatchObject({ id: 'a', width: 608 });
 	await expectFocusNotBody(page);
+	await page.keyboard.press('v');
+	await expectMode(page, 'Interact');
 
 	await page.keyboard.press('F2');
 	await page.keyboard.type('Pricing');

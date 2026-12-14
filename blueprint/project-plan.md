@@ -71,7 +71,7 @@ Chrome toolbar: the page button (Pages menu, 0.5), active artboard id and genera
 
 Artboard HTML is user/Agent content, not themed as chrome. No gallery. Variants are new ids + `set_active_artboard`.
 
-0.2: default mode is Interact (no Edit chrome). The panel is a stage: frames at their own positions and fixed widths, full page height, with a chrome label above each and one heading per `group`. Toolbar has zoom presets and fit-all. No frame list or sidebar. A broken frame shows an error tile and never breaks the stage.
+0.2: default mode is Interact (no Edit chrome). The panel is a stage: frames at their own positions and fixed widths, full page height, with a chrome label above each and one heading per `group`. Frames move by their label in every mode; width resize by hand (the right handle, Alt+←/→) is Edit only (0.5.4 15c), while Agent widths through MCP apply in every mode. Toolbar has zoom presets and fit-all. No frame list or sidebar. A broken frame shows an error tile and never breaks the stage.
 
 0.5: switching pages remounts the stage for that page and fits all; no frame, comment, pin, inspector state or Undo target carries over, and each page keeps its own undo history. The Pages menu is keyboard-usable (arrows, Home, End, Escape), and the Agent's `open_page` / `create_page` move the panel the same way.
 

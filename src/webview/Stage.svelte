@@ -132,7 +132,8 @@
 			[
 				'frame-enter',
 				'frame-nudge',
-				'frame-width',
+				// 15c: the width keys exist only in Edit.
+				...(mode === 'edit' ? (['frame-width'] as const) : []),
 				'frame-rename',
 				'frame-delete',
 				'element-move-earlier',
@@ -256,6 +257,7 @@
 			hasLiveFrames: true,
 			hasStop: true,
 			popoverOpen: false,
+			mode,
 			hasEditPick: mode === 'edit' && hasPick,
 		});
 		if (row === 'frame-nudge' || row === 'frame-width') {
@@ -397,15 +399,17 @@
 				{onRenderError}
 			/>
 		{/each}
-		<!-- After the frames so handles paint above the iframes (no frame sets a z-index). -->
+		<!-- After the frames so handles paint above the iframes (no frame sets a z-index). Edit only
+		     (15c): leaving Edit removes them, which reverts a running width change. -->
+		{#if mode === 'edit'}
 		{#each frames as frame (frame.id)}
 			{const target = $derived({ id: frame.id, kind: 'resize' as const })}
-			<!-- Pointer only: the keyboard sets the width with Alt+←/→ on the frame's stop. -->
+			<!-- Pointer only: in Edit the keyboard sets the width with Alt+←/→ on the frame's stop. -->
 			<div
 				class="resize-handle"
 				aria-hidden="true"
 				data-cd-frame-resize={frame.id}
-				{@attach gestures.releaseOnRemove}
+				{@attach gestures.cancelResizeOnRemove}
 				style:left="{frame.x + frame.width - HANDLE_SCREEN_WIDTH / zoom / 2}px"
 				style:top="{frame.y}px"
 				style:width="{HANDLE_SCREEN_WIDTH / zoom}px"
@@ -417,6 +421,7 @@
 				onlostpointercapture={(event) => gestures.endFrameGesture(event, target)}
 			></div>
 		{/each}
+		{/if}
 		{#each labels as label (label.id)}
 			{const target = $derived({ id: label.id, kind: 'move' as const })}
 			{const work = $derived(agentWork.get(label.id))}

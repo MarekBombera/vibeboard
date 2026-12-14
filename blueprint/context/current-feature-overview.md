@@ -1,64 +1,73 @@
-# Feature 15e: Middle-mouse pan from inside a frame - Overview for review
+# Feature 15c: Resize frames only in Edit - Overview for review
 
-Source of truth: `blueprint/history/features/15e-middle-mouse-pan-from-inside-a-frame.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/15c-resize-frames-only-in-edit.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-A middle-drag that started inside a frame slid and sped up: 3 px left and 19 px up moved the frame
-946 px right and 1,032 px down. The frame now converts pointer movement correctly and tracks across
-frame edges. **Not yet tried in Cursor (F5).**
+A frame's width changes by hand only in Edit mode. In Interact and Comment there is no resize
+handle, and Alt+←/→ goes to the editor. Leaving Edit in the middle of a resize puts the frame back
+and saves nothing. Moves and agent width changes work in every mode.
 
-## System map
+## Flow
 
 ```mermaid
 flowchart LR
-  P[Pointer] --> R[Chrome measures screen ratio]
-  R -->|cd:zoom zoom, ratio, calibrated| F[Frame runtime]
-  P -->|middle drag| F
-  P -->|moves outside the frame| C[Chrome]
-  C -->|cd:pan-move, cd:pan-release| F
-  F -->|cd:pan in CSS px, cd:pan-capture| C
+  P[Press on right edge / Alt+←/→] --> M{Mode}
+  M -->|Edit| R[Preview width]
+  M -->|Interact / Comment| F[Press reaches the frame, key reaches the editor]
+  R -->|release / last arrow up| W[frame:place, saved to canvas.json]
+  R -->|Escape or leave Edit| X[Start width back, nothing saved]
 ```
 
 ## Key loop
 
 ```mermaid
 sequenceDiagram
-  participant F as Frame
+  participant U as User
   participant C as Chrome
-  F->>C: cd:pan-capture active
-  F->>C: cd:pan deltas
-  C->>F: cd:pan-move when the pointer leaves the frame
-  F->>C: cd:pan deltas
-  F->>C: cd:pan-capture inactive on release
+  participant H as Host
+  U->>C: drag the handle (Edit)
+  C->>C: preview the width
+  U->>C: V (leave Edit)
+  C->>C: handles removed, the drag is cancelled
+  U->>C: release
+  Note over C,H: no frame:place is posted
 ```
 
 ## What you will see
 
-- The canvas stays under the pointer and stops on release.
-- Right after a Cursor zoom change, speed may be off until the pointer crosses about 300 px of
-  toolbar or empty stage.
+- Interact and Comment: no resize cursor on the right edge; a press there reaches the design.
+- Edit: the edge handle and Alt+←/→ (Shift: 64 px) resize as before.
+- V, C, Escape's leave-Edit step or the palette during a resize: the frame snaps back.
+- The shortcut sheet says "Frame width 8 px (Shift: 64 px) (Edit)".
+
+## Architecture decisions
+
+- The revert hangs off the handle's removal, not off a key, so every way out of Edit reverts.
+- A focus change (toolbar click, palette) during a held Alt+arrow still commits first, as today.
 
 ## Decisions locked
 
-- Neither path relies on `movementX/Y`; two coordinate conventions (Cursor, Chromium) are handled.
-- The ratio lives in webview state, never in `.vibeboard/`.
+- Handles are hidden, not disabled (D3).
+- Width keys are Edit only (D4).
 
 ## Out of scope
 
-Empty-stage pan, wheel, keys, resize, selection, MCP, disk formats, CSP, handoff viewer.
-
-## Your actions
-
-Run the Step 6 F5 checks in the archive.
-
-## Done means
-
-A middle-drag from inside a frame tracks 1:1 at any Cursor zoom and stage zoom.
+Frame moves, MCP and disk widths, messages, the frame runtime, the agent skill, side-panel
+handles. Undo for frame moves and resizes is a separate `/fix` (Bombic, 2026-12-14).
 
 ## Glossary
 
 | Term | Why it exists |
 | --- | --- |
-| Screen ratio | Screen pixels per panel pixel; changes with Cursor zoom. |
-| Capture | The frame keeps receiving the drag after the pointer leaves it. |
+| Handle | The thin strip on a frame's right edge you drag to change its width |
+| `frame:place` | The one message that saves a frame's position and width to disk |
+| Hold | Alt+arrow kept pressed: the width previews until the last arrow is released |
+
+## Your actions
+
+- F5 in Cursor: try the edge and Alt+→ in each mode; in Edit, drag and press V.
+
+## Done means
+
+Only Edit resizes by hand, leaving Edit mid-resize saves nothing, and agent widths still apply.

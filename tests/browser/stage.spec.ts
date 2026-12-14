@@ -16,6 +16,7 @@ import {
 	clickAt,
 	commentButton,
 	editButton,
+	enterEditMode,
 	expectBoxNear,
 	frameBox,
 	frameElementBox,
@@ -458,6 +459,7 @@ test('a posted request names the page of the last canvas:updated', async ({ page
 
 test('resizing below the minimum clamps the width and keeps the position', async ({ page }) => {
 	const stage = await openSeededStage(page);
+	await enterEditMode(page);
 	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
 	await page.mouse.move(handle.x, stage.y + 300);
 	await page.mouse.down();
@@ -495,6 +497,7 @@ test('drag and resize at 50% zoom move by stage px, not screen px', async ({ pag
 	});
 
 	await postToChrome(page, canvasUpdated([frameA({ x: moved.x, y: moved.y }), frameB()]));
+	await enterEditMode(page);
 	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
 	await page.mouse.move(handle.x, handle.y);
 	await page.mouse.down();
@@ -688,12 +691,158 @@ test('a frame removed mid-drag does not block the next drag', async ({ page }) =
 
 test('a frame removed mid-resize does not block the next drag', async ({ page }) => {
 	const stage = await openDraggableStage(page);
+	await enterEditMode(page);
 	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
 	await page.mouse.move(handle.x, stage.y + 300);
 	await page.mouse.down();
 	await page.mouse.move(handle.x + 40, stage.y + 300, { steps: 5 });
 	await postToChrome(page, canvasUpdated([frameB()]));
-	await expectNextDragOnB(page);
+	await expect(page.locator('[data-cd-frame-id="a"]')).toHaveCount(0);
+	await page.mouse.up();
+	await expect(page.locator('.viewport')).not.toHaveClass(/frame-gesture-/);
+	// Back to Interact: the inspector covers B's title in Edit.
+	await page.keyboard.press('v');
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
+	await startLabelDrag(page, 'b');
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	expect((await framePlaces(page))[0]).toMatchObject({
+		id: 'b',
+		x: 1053,
+		y: 21,
+		base: { x: 1000, y: 0, width: 400 },
+	});
+});
+
+// 15c: width changes by hand only in Edit.
+const handleOf = (page: Page, frameId = 'a') => page.locator(`[data-cd-frame-resize="${frameId}"]`);
+
+// Records whether the chrome prevented each Alt+←/→ keydown (bubble, after its own listeners).
+const watchAltArrows = (page: Page): Promise<void> =>
+	page.evaluate(() => {
+		const log: boolean[] = [];
+		Object.assign(window, { altArrowLog: log });
+		window.addEventListener('keydown', (event) => {
+			if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+				log.push(event.defaultPrevented);
+			}
+		});
+	});
+
+const altArrowLog = (page: Page): Promise<unknown> =>
+	page.evaluate((): unknown => Reflect.get(window, 'altArrowLog'));
+
+test('15c: in Interact and Comment the right edge and Alt+→ never resize', async ({ page }) => {
+	await openSeededStage(page);
+	await watchAltArrows(page);
+	const start = await frameBox(page, 'a');
+	for (const mode of ['interact', 'comment'] as const) {
+		if (mode === 'comment') {
+			await clickChrome(commentButton(page));
+			await expect(commentButton(page)).toHaveAttribute('aria-pressed', 'true');
+		}
+		await expect(handleOf(page)).toHaveCount(0);
+		await expect(page.locator(labelOf('a'))).not.toHaveAttribute(
+			'aria-keyshortcuts',
+			/Alt\+Arrow(Left|Right)/,
+		);
+		await page.locator(labelOf('a')).focus();
+		await page.keyboard.press('Alt+ArrowRight');
+		const edge = { x: start.x + start.width - 2, y: start.y + 300 };
+		await page.mouse.move(edge.x, edge.y);
+		await page.mouse.down();
+		await page.mouse.move(edge.x + 100, edge.y, { steps: 8 });
+		await page.mouse.up();
+		await nextAnimationFrame(page);
+		expect((await frameBox(page, 'a')).width).toBeCloseTo(start.width, 0);
+	}
+	expect(await altArrowLog(page)).toEqual([false, false]);
+	expect(await framePlaces(page)).toHaveLength(0);
+});
+
+test('15c: in Edit the handle and Alt+→ resize, and a reload keeps the committed width', async ({
+	page,
+}) => {
+	await openSeededStage(page);
+	await enterEditMode(page);
+	await expect(page.locator(labelOf('a'))).toHaveAttribute('aria-keyshortcuts', /Alt\+ArrowRight/);
+	const handle = centerOf(await boxOf(handleOf(page)));
+	await page.mouse.move(handle.x, handle.y);
+	await page.mouse.down();
+	await page.mouse.move(handle.x + 100, handle.y, { steps: 10 });
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	expect((await framePlaces(page))[0]).toMatchObject({ id: 'a', width: 500 });
+	await postToChrome(page, canvasUpdated([frameA({ width: 500, generation: 2 }), frameB()]));
+
+	await page.locator(labelOf('a')).focus();
+	await page.keyboard.press('Alt+ArrowRight');
+	await expect.poll(() => framePlaces(page)).toHaveLength(2);
+	expect((await framePlaces(page))[1]).toMatchObject({ id: 'a', width: 500 + NUDGE_STEP });
+	await postToChrome(page, {
+		...canvasUpdated([frameA({ width: 500 + NUDGE_STEP, generation: 3 }), frameB()]),
+		reload: true,
+	});
+	await nextAnimationFrame(page);
+	expect((await frameBox(page, 'a')).width).toBeCloseTo(500 + NUDGE_STEP, 0);
+});
+
+test('15c: V during a handle drag reverts the width, posts nothing, and the next drag works', async ({
+	page,
+}) => {
+	await openDraggableStage(page);
+	await enterEditMode(page);
+	const start = await frameBox(page, 'a');
+	const handle = centerOf(await boxOf(handleOf(page)));
+	await page.mouse.move(handle.x, handle.y);
+	await page.mouse.down();
+	await page.mouse.move(handle.x + 60, handle.y, { steps: 6 });
+	await expect.poll(async () => (await frameBox(page, 'a')).width).toBeCloseTo(start.width + 60, 0);
+	await page.keyboard.press('v');
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(async () => (await frameBox(page, 'a')).width).toBeCloseTo(start.width, 0);
+	await page.mouse.up();
+	await nextAnimationFrame(page);
+	expect(await framePlaces(page)).toHaveLength(0);
+	await expect(page.locator('.viewport')).not.toHaveClass(/frame-gesture-resize/);
+	await startLabelDrag(page);
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	expect((await framePlaces(page))[0]).toMatchObject({
+		id: 'a',
+		x: 53,
+		y: 21,
+		width: 400,
+		base: { x: 0, y: 0, width: 400 },
+	});
+});
+
+test('15c: V during a held Alt+→ reverts the width and the arrow release posts nothing', async ({
+	page,
+}) => {
+	await openSeededStage(page);
+	await enterEditMode(page);
+	const start = await frameBox(page, 'a');
+	await page.locator(labelOf('a')).focus();
+	await page.keyboard.down('Alt');
+	await page.keyboard.down('ArrowRight');
+	await expect
+		.poll(async () => (await frameBox(page, 'a')).width)
+		.toBeCloseTo(start.width + NUDGE_STEP, 0);
+	await page.keyboard.up('Alt');
+	await page.keyboard.press('v');
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(async () => (await frameBox(page, 'a')).width).toBeCloseTo(start.width, 0);
+	await page.keyboard.up('ArrowRight');
+	await nextAnimationFrame(page);
+	expect(await framePlaces(page)).toHaveLength(0);
+	expect((await frameBox(page, 'a')).width).toBeCloseTo(start.width, 0);
+});
+
+test('15c: in Interact an Agent width change applies', async ({ page }) => {
+	await openSeededStage(page);
+	await postToChrome(page, canvasUpdated([frameA({ width: 640, generation: 2 }), frameB()]));
+	await expect.poll(async () => (await frameBox(page, 'a')).width).toBeCloseTo(640, 0);
 });
 
 // Moves up-left from the bottom-right corner so the whole path, release included, stays on
@@ -921,22 +1070,22 @@ const expectNoPanOnMove = async (page: Page, from: Point): Promise<void> => {
 	expectBoxNear(await frameBox(page, 'a'), before);
 };
 
-// Points on frame A, its title, its resize handle and the empty stage between A and B, read now.
-const panTargets = async (
-	page: Page,
-): Promise<Record<'frame' | 'title' | 'handle' | 'empty', Point>> => {
+// Points on frame A, its title and the empty stage between A and B, read now.
+const panTargets = async (page: Page): Promise<Record<'frame' | 'title' | 'empty', Point>> => {
 	const frame = await frameBox(page, 'a');
 	const other = await frameBox(page, 'b');
 	return {
 		frame: { x: frame.x + 300, y: frame.y + 300 },
 		title: centerOf(await boxOf(page.locator(labelOf('a')))),
-		handle: {
-			x: centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]'))).x,
-			y: frame.y + 300,
-		},
 		empty: { x: (frame.x + frame.width + other.x) / 2, y: frame.y + 300 },
 	};
 };
+
+// A's resize handle: Edit only (15c).
+const handleTarget = async (page: Page): Promise<Point> => ({
+	x: centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]'))).x,
+	y: (await frameBox(page, 'a')).y + 300,
+});
 
 // Frame A 300 px right and 200 px down the stage: its title and pin stay on screen through a few
 // middle pans up and left.
@@ -998,7 +1147,7 @@ test('a middle-button drag pans in Interact, over a frame, a title and the empty
 	expect(await frameRequests(page)).toBe(0);
 });
 
-test('a middle-button drag pans in Edit and Comment, over a frame, a title, a resize handle and a pin', async ({
+test('a middle-button drag pans in Edit and Comment, over a frame, a title, a pin and (Edit) a resize handle', async ({
 	page,
 }) => {
 	await openPannableStage(page);
@@ -1044,8 +1193,11 @@ test('a middle-button drag pans in Edit and Comment, over a frame, a title, a re
 		const picks = pickBefore + 1;
 		const requests = await frameRequests(page);
 		await expectMiddlePan(page, centerOf(await boxOf(pin)));
-		for (const target of ['title', 'frame', 'handle'] as const) {
+		for (const target of ['title', 'frame'] as const) {
 			await expectMiddlePan(page, (await panTargets(page))[target]);
+		}
+		if (mode === 'edit') {
+			await expectMiddlePan(page, await handleTarget(page));
 		}
 		expect((await messagesOfType({ page, frameId: 'a', type: 'cd:pick' })).length).toBe(picks);
 		expect(await frameRequests(page)).toBe(requests);

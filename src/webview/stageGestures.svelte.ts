@@ -38,6 +38,8 @@ export class StageGestures {
 	// Plain fields on purpose: only the key handlers read them, so they need no reactivity.
 	readonly #heldArrows = new Set<string>();
 	#heldKind: FrameGestureKind | undefined;
+	// The frame of the hold, from its first keydown: a removed width handle cancels only its own.
+	#heldId: string | undefined;
 
 	constructor({
 		viewport,
@@ -148,6 +150,29 @@ export class StageGestures {
 		}
 	};
 
+	// 15c: a width handle exists only in Edit, so its removal (a mode change, or its frame deleted)
+	// reverts that frame's width change like Escape. A class field, not a per-frame factory, so a
+	// drag preview never re-runs it. It never reads the mode: teardown sees the value from before.
+	cancelResizeOnRemove: Attachment<HTMLElement> = (element) => () => {
+		const id = element.dataset['cdFrameResize'];
+		const current = this.#captured;
+		if (current?.element === element) {
+			this.#captured = undefined;
+			this.#onFrameGesture({
+				id: current.id,
+				kind: current.kind,
+				source: 'pointer',
+				phase: 'cancel',
+				screenX: 0,
+				screenY: 0,
+			});
+		}
+		if (id !== undefined && this.#heldKind === 'resize' && this.#heldId === id) {
+			this.#endHold();
+			this.#onFrameGesture({ id, kind: 'resize', source: 'keyboard', phase: 'cancel' });
+		}
+	};
+
 	// Escape cancels a pointer gesture: window capture phase, so the key dispatcher's Escape ladder
 	// (bubble) sees it prevented and does nothing more. Any other Escape passes on.
 	handleWindowKeydown = (event: KeyboardEvent): void => {
@@ -185,6 +210,9 @@ export class StageGestures {
 			return;
 		}
 		event.preventDefault();
+		if (this.#heldKind === undefined) {
+			this.#heldId = id;
+		}
 		this.#heldKind = held;
 		this.#heldArrows.add(event.key);
 		this.#onFrameGesture({
@@ -211,13 +239,14 @@ export class StageGestures {
 	#endHold = (): void => {
 		this.#heldArrows.clear();
 		this.#heldKind = undefined;
+		this.#heldId = undefined;
 	};
 
 	// Commits once no arrow is held, so holding two arrows and releasing one keeps nudging.
 	handleFrameKeyup = (event: KeyboardEvent, id: string): void => {
 		const kind = this.#heldKind;
 		if (kind !== undefined && this.#heldArrows.delete(event.key) && this.#heldArrows.size === 0) {
-			this.#heldKind = undefined;
+			this.#endHold();
 			this.#onFrameGesture({ id, kind, source: 'keyboard', phase: 'end' });
 		}
 	};

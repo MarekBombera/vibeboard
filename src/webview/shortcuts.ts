@@ -135,7 +135,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
 		keys: [arrow('ArrowLeft', true), arrow('ArrowRight', true)],
 		repeat: true,
 		scope: 'frame-stop',
-		label: 'Frame width 8 px (Shift: 64 px)',
+		label: 'Frame width 8 px (Shift: 64 px) (Edit)',
 		group: 'Frames',
 	}),
 	// 13l
@@ -221,6 +221,7 @@ export type MatchContext = {
 	hasLiveFrames: boolean;
 	hasStop: boolean;
 	popoverOpen: boolean;
+	mode: FrameMode;
 	// Edit mode with a pick: Backspace / Delete belong to the element (13m), never the frame.
 	hasEditPick: boolean;
 };
@@ -243,6 +244,10 @@ export const shortcutApplies = (id: ShortcutId, input: MatchContext): boolean =>
 	}
 	if (FRAME_IDS.includes(id)) {
 		return input.hasFrames;
+	}
+	// 15c: width changes by hand only in Edit; elsewhere Alt+←/→ passes on to the editor.
+	if (id === 'frame-width') {
+		return input.mode === 'edit';
 	}
 	if (id === 'frame-delete') {
 		return !input.hasEditPick;

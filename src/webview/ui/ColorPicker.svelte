@@ -197,6 +197,8 @@
 			hasLiveFrames: true,
 			hasStop: false,
 			popoverOpen: false,
+			// The picker lives in the Edit inspector.
+			mode: 'edit',
 			hasEditPick: true,
 		});
 		if (shortcut === 'undo' || shortcut === 'redo') {

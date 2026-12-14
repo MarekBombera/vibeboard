@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 33b124385cfc2c73b6930b5dcb88dbd786997931fa2bc9c02cbd05f36c03bb0f -->
+<!-- blueprint:source-hash 76b463bc505ebd6e26a28c35f12ec2be2626eb413e27aa45a538bbd33495f9d7 -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -79,7 +79,7 @@ Not in v1. MIT open-source core; paid kits only if traction.
 Chat stays in the agent. Artboard HTML is user/Agent content, not chrome-themed.
 
 - **Sidebar** (Activity Bar) - a webview view (logo header with version and Beta badge, Open Vibeboard, Open in new window, Get started (the native walkthrough; 13p), the MCP status and agent connect card, footer links; 12f) above the native Pages tree. No canvas, frame preview or chat (D14).
-- **Panel** - an editor tab or, with the sidebar's Open in new window button or the Open Artboard in New Window command, its own window; stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label and resized by the right handle.
+- **Panel** - an editor tab or, with the sidebar's Open in new window button or the Open Artboard in New Window command, its own window; stage with labeled frames and group headings, error tile per broken frame, no frame list. Pinch / ctrl+wheel zooms at the cursor, wheel and empty-stage drag pan; frames are dragged by label in every mode and resized by the right handle (or Alt+←/→) in Edit only.
 - **Toolbar** - page button and Pages menu, the active frame's label (generation in its tooltip), handoff-stale badge, Interact (default) / Edit / Comment, zoom presets, fit-all, Comments panel; an MCP-unavailable banner still renders disk.
 - **Modes** - Comment (`C`): pins, comments panel, Copy prompt. Edit: inspector with sections by selection, Reset, Add border, Undo, Redo.
 - **Pages** - a switch (or the Agent's `open_page` / `create_page`) remounts the stage and fits all; nothing carries over between pages.

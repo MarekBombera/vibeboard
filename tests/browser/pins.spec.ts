@@ -15,6 +15,7 @@ import {
 	clickAt,
 	clickChrome,
 	commentButton,
+	enterEditMode,
 	frameBox,
 	frameElementBox,
 	frameOf,
@@ -244,7 +245,9 @@ test('a pin follows zoom, pan, a frame drag preview and a frame width resize', a
 	await page.mouse.up();
 	await expect.poll(async () => (await frameBox(page, 'a')).x).toBeCloseTo(panned.x, 0);
 
-	// A narrower frame reflows the title; the pin stays on its top-left corner.
+	// A narrower frame reflows the title; the pin stays on its top-left corner. Edit only (15c).
+	await enterEditMode(page);
+	await expectPinOn({ page, id: TITLE.id, selector: '#title' });
 	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
 	const wide = await frameBox(page, 'a');
 	await page.mouse.move(handle.x, handle.y);
