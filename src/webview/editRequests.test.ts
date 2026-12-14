@@ -262,10 +262,9 @@ test('a step waits behind an in-flight edit and goes out after its answer, with 
 	assert.deepEqual(second.state.waiting, []);
 });
 
-test('a step whose flag is false, or whose frame is a tile or gone, is dropped with no copy', () => {
+test('a step whose flag is false or whose frame is gone is dropped with no copy', () => {
 	const state = [
 		{ frameId: 'a', step: 'redo' },
-		{ frameId: 't', step: 'undo' },
 		{ frameId: 'gone', step: 'undo' },
 	].reduce(
 		(queue, request) => enqueueStep(queue, request as { frameId: string; step: 'undo' | 'redo' }),
@@ -273,11 +272,52 @@ test('a step whose flag is false, or whose frame is a tile or gone, is dropped w
 	);
 	const step = nextSend({
 		state,
-		frames: [frame('a', { canUndo: true }), frame('t', { kind: 'tile', canUndo: true })],
+		frames: [frame('a', { canUndo: true })],
 		newRequestId,
 	});
 	assert.equal(step.send, undefined);
 	assert.deepEqual(step.state, INITIAL_EDIT_REQUESTS);
+});
+
+test('a tile holding a placement change sends its step; artboard:placed ends it with the flags', () => {
+	const sent = nextSend({
+		state: enqueueStep(INITIAL_EDIT_REQUESTS, { frameId: 't', step: 'undo' }),
+		frames: [frame('t', { kind: 'tile', canUndo: true })],
+		newRequestId,
+	});
+	assert.equal(sent.send?.type, 'artboard:history');
+	const placed = {
+		type: 'artboard:placed',
+		requestId: sent.send?.requestId ?? '',
+		frameId: 't',
+		canUndo: false,
+		canRedo: true,
+	} as const;
+	// Another frame's answer to the same id is ignored.
+	assert.equal(answerEdit(sent.state, { ...placed, frameId: 'b' }).state, sent.state);
+	const answered = answerEdit(sent.state, placed);
+	assert.deepEqual(answered.placeDone, {
+		frameId: 't',
+		step: 'undo',
+		canUndo: false,
+		canRedo: true,
+	});
+	assert.equal(answered.adopt, undefined);
+	assert.equal(answered.stepDone, undefined);
+	assert.deepEqual(answered.reloadFrameIds, []);
+	assert.equal(answered.state.inFlight, undefined);
+});
+
+test('artboard:placed never answers an edit', () => {
+	const sent = nextSend({ state: queued(commit()), frames: [frame('a')], newRequestId });
+	const answered = answerEdit(sent.state, {
+		type: 'artboard:placed',
+		requestId: sent.send?.requestId ?? '',
+		frameId: 'a',
+		canUndo: true,
+		canRedo: false,
+	});
+	assert.equal(answered.state, sent.state);
 });
 
 test('a written step adopts, names the step and asks for no reload by itself', () => {

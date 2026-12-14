@@ -3,7 +3,8 @@ import { frameLabel } from './commentsPanel';
 import type { FrameMode } from './frame/frameMessages';
 import type { HistoryStep } from './hostMessages';
 
-// The frame the Undo / Redo buttons act on: the latest Edit-mode pick's, kept after the pick drops.
+// The frame the Undo / Redo buttons act on: the latest Edit-mode pick's or posted frame:place's,
+// kept after the pick drops.
 // Undefined disables both buttons.
 export type HistoryTarget = { frameId: string; label: string; canUndo: boolean; canRedo: boolean };
 

@@ -2,6 +2,7 @@ import { zoomMessage } from './screenRatio.svelte';
 import { clearAssets } from './assetUrls';
 import {
 	adoptEditAnswer,
+	withHistoryFlags,
 	applyFrameHeight,
 	demoteToTile,
 	frameHeightsToSave,
@@ -642,8 +643,14 @@ export class CanvasState {
 		this.#updateFrame(id, demoteToTile);
 	};
 
+	// A placement step's answer: flags only; the placement comes with the next canvas:updated.
+	applyHistoryFlags = (frameId: string, flags: { canUndo: boolean; canRedo: boolean }): void => {
+		this.#updateFrame(frameId, (record) => withHistoryFlags(record, flags));
+	};
+
 	// The host's answer to an edit (`previewed`) or undo / redo based on `baseHash`; no reload. False
 	// when a newer post already won and the record is unchanged.
+
 	adoptEditAnswer = ({
 		answer,
 		baseHash,

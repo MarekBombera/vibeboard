@@ -502,3 +502,17 @@ test('ui:status agentStatus: null or a strict object of 1..64-unit names, at mos
 	}
 	assert.notEqual(parseHostMessage(status({ editor: 'x'.repeat(64), connected: [] })), undefined);
 });
+
+test('artboard:placed carries only the flags; an extra or missing key rejects it', () => {
+	const placed = {
+		type: 'artboard:placed',
+		requestId: 'step-1',
+		frameId: 'hero',
+		canUndo: false,
+		canRedo: true,
+	};
+	assert.deepEqual(parseHostMessage(placed), placed);
+	assert.equal(parseHostMessage({ ...placed, html: '<p></p>' }), undefined);
+	const { canRedo: _dropped, ...missing } = placed;
+	assert.equal(parseHostMessage(missing), undefined);
+});

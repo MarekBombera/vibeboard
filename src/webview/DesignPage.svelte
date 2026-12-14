@@ -34,6 +34,7 @@
 	import ShortcutSheet from './ShortcutSheet.svelte';
 	import CommentThread from './CommentThread.svelte';
 	import type { FrameMessage } from './frame/frameMessages';
+	import type { StageFrameGesture } from './frameGesture';
 	import runtimeSource from './frame/runtime.ts?iife';
 	import type {
 		CanvasUpdatedMessage,
@@ -361,6 +362,15 @@
 			!frameActions.restoreSettling,
 	);
 
+	// A posted frame:place moves Undo to that frame: it follows the user's last change.
+	const handleFrameGesture = (gesture: StageFrameGesture): boolean => {
+		const placed = canvas.handleFrameGesture(gesture);
+		if (placed) {
+			edit.followPlacement(gesture.id);
+		}
+		return placed;
+	};
+
 	const handleRenderError = (id: string): void => {
 		canvas.handleRenderError(id);
 		keepLiveCommentState();
@@ -547,7 +557,7 @@
 		onViewportSize={canvas.handleViewportSize}
 		onIframe={canvas.handleIframe}
 		onRenderError={handleRenderError}
-		onFrameGesture={canvas.handleFrameGesture}
+		onFrameGesture={handleFrameGesture}
 		onFrameEnter={keys.enterFrame}
 		onFrameActivate={canvas.activateFrame}
 		onStopFocus={canvas.setStop}

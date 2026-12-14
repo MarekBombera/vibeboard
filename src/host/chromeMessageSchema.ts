@@ -206,9 +206,9 @@ const artboardEditTargetMoveSchema = z.strictObject({
 	position: z.enum(['before', 'after']),
 });
 
-// Undo or redo the panel's own last write to the frame. The host writes only bytes it holds, so
-// nothing else crosses this boundary; the frame id charset is the disk lib's. Answered once:
-// artboard:edited or ui:error { requestId }.
+// Undo or redo the panel's own last change to the frame (HTML or placement). The host writes only
+// values it holds, so nothing else crosses this boundary; the frame id charset is the disk lib's.
+// Answered once: artboard:edited, artboard:placed or ui:error { requestId }.
 const artboardHistorySchema = z.strictObject({
 	type: z.literal('artboard:history'),
 	requestId: requestIdField,

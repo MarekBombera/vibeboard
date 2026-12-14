@@ -7,7 +7,7 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
-**Last verified against code:** 2026-12-14, 15c resize frames only in Edit: width handles render and Alt+←/→ match only in Edit; a handle's removal on leaving Edit reverts its running width change (`StageGestures.cancelResizeOnRemove`), posting no `frame:place`. Messages, disk and MCP unchanged.
+**Last verified against code:** 2026-12-14, fix/undo-for-frame-moves-and-resizes: moves and resizes are undo steps in the host's per-frame history beside HTML edits (`editHistory.ts` `recordPlace`, axes forgotten one at a time); a placement step writes through `placeFrame` with a checked `base` and answers host → chrome `artboard:placed` (flags only); the Undo target follows a posted `frame:place`, which also closes that frame's delete toast. Disk format and MCP unchanged.
 
 **Last verified against code:** 2026-12-11, fix/rich-text-edit: typing in place in Edit mode. Frame → chrome `cd:text-commit` (port-only), chrome → frame `cd:edit-text`, `cd:pick` `textState: 'inline'`, chrome → host `artboard:edit` `field: 'inline'` (`editInline`, `src/disk/artboardEditInline.ts`; rules in `src/disk/textRuns.ts`), host → chrome `artboard:edited` `removed`. The frame sets `contenteditable` only on the panel's copy; disk, export and MCP unchanged.
 
@@ -104,9 +104,9 @@ flowchart LR
   Watcher -->|"deletes .ensure-panel after that refresh"| Disk
   Cmds -->|"handleOpenArtboard; Open in New Window then runs workbench.action.moveEditorToNewWindow;<br/>Rename Frame, Delete Frame: postFrameActionToPanel (frame:action);<br/>Go to: openPageFromSidebar, then postRevealFrameToPanel (panel:reveal-frame);<br/>panel commands: postPanelCommandToPanel (panel:command)"| Panel
   Cmds -->|"exportHandoff: resolveOpenPage, then exportArtboard;<br/>Copy Frame Reference (13f2): resolveRequestedPage, readCanvasView, listPages, then the clipboard;<br/>from the palette (13o) listPages and listArtboards pick the open page's user-set frame first"| Disk
-  Panel -->|canvas:updated, artboard:error, ui:status,<br/>comments:updated, comment:added, comment:saved, ui:copied,<br/>artboard:edited, page:saved, frame:saved, frame:action (13l),<br/>panel:reveal-frame, panel:command (13g2), asset:loaded, ui:error| Chrome
+  Panel -->|canvas:updated, artboard:error, ui:status,<br/>comments:updated, comment:added, comment:saved, ui:copied,<br/>artboard:edited, artboard:placed, page:saved, frame:saved, frame:action (13l),<br/>panel:reveal-frame, panel:command (13g2), asset:loaded, ui:error| Chrome
   Chrome -->|"artboard:ready, frame:place, comment:create,<br/>comment:reply, comment:set-status, comment:copy, comment:copy-open,<br/>artboard:edit (Edit-mode inspector, 9e), artboard:history (Undo / Redo, 9f),<br/>page:open, page:create, page:rename, page:delete (Pages menu, 10d),<br/>frame:rename, frame:delete, frame:restore (13l),<br/>panel:reload (Reload from disk, 13h),<br/>start:action (empty-state buttons, 13p),<br/>panel:go-to (G, 13g2),<br/>frame:heights (measured height hint, 13f1),<br/>frame:activate (title click, Enter, new pick, 13f2),<br/>asset:read (a frame's assets/ file)"| Panel
-  Panel -->|"resolveRequestedPage once per request (10b, the request's pageId), then placeFrameFromChrome, addComment, replyToComment,<br/>setCommentStatus, markCommentsSent, editArtboard → updateArtboard under the lock,<br/>undo / redo: updateArtboard with a snapshot from editHistory (9f);<br/>readComments, getComment, listComments,<br/>page ops (10d, after resolveOpenPage): openPage, createPage, renamePage, deletePage (folder to deleted/),<br/>frame ops (13l): placeFrame (rename), deleteArtboard, restoreArtboard,<br/>saveFrameHeightsFromChrome: frame-heights.json, no lock, no answer, no refresh (13f1),<br/>activateFrameFromChrome: setActiveArtboard (setBy user) under the lock, no answer, refreshPanel only when changed (13f2),<br/>answerAssetRequest: readAsset of assets/, one at a time, no symlinks (asset:read)"| Disk
+  Panel -->|"resolveRequestedPage once per request (10b, the request's pageId), then placeFrameFromChrome, addComment, replyToComment,<br/>setCommentStatus, markCommentsSent, editArtboard → updateArtboard under the lock,<br/>undo / redo: updateArtboard or placeFrame (checked base) with a value from editHistory (9f);<br/>readComments, getComment, listComments,<br/>page ops (10d, after resolveOpenPage): openPage, createPage, renamePage, deletePage (folder to deleted/),<br/>frame ops (13l): placeFrame (rename), deleteArtboard, restoreArtboard,<br/>saveFrameHeightsFromChrome: frame-heights.json, no lock, no answer, no refresh (13f1),<br/>activateFrameFromChrome: setActiveArtboard (setBy user) under the lock, no answer, refreshPanel only when changed (13f2),<br/>answerAssetRequest: readAsset of assets/, one at a time, no symlinks (asset:read)"| Disk
   Panel -->|"vscode.env.clipboard.writeText: the locked Agent prompt (8h)"| Clip
   Clip -->|"the user pastes the prompt into the agent chat"| User
   User -->|"chat: prompts and the pasted Copy prompt"| Agent
@@ -1084,15 +1084,29 @@ sequenceDiagram
     H->>H: log panelEdit.history, no answer
   else untrusted / no folder / malformed / bad frame id / nothing held / page gone
     H->>C: ui:error {requestId, message}
-  else
-    H->>D: updateArtboard {html: snapshot, baseHash: history current} (lock, compare, write html + meta)
-    alt conflict or missing file
+  else top change is a placement (move or resize)
+    H->>D: placeFrame {x, y, width: the change's before (undo) or after (redo), base: the other} (lock)
+    alt FRAME_MOVED
+      H->>H: forgetAxis place (html changes kept)
+      H->>C: ui:error {requestId, message: history cleared}
+    else written
+      H->>H: recordStep: the change moves between undo and redo
+      H->>C: artboard:placed {requestId, frameId, canUndo, canRedo}
+      C->>C: flags, announce "Undone / Redone in <frame>.", no reload
+      H->>O: refreshPanel → canvas:updated with the placement
+    end
+  else top change is html
+    H->>D: updateArtboard {html: the change's before / after, baseHash: the other's} (lock, compare, write html + meta)
+    alt conflict
+      H->>H: forgetAxis html (place changes kept)
+      H->>C: ui:error {requestId, message}
+    else missing file (either kind)
       H->>H: forgetHistory
       H->>C: ui:error {requestId, message}
     else busy / disk error
       H->>C: ui:error {requestId, message} (history kept)
     else written
-      H->>H: recordStep (same epoch): one snapshot moves between undo and redo
+      H->>H: recordStep (same epoch): the change moves between undo and redo
       H->>C: artboard:edited {requestId, frameId, hash, generation, html, canUndo, canRedo}
       C->>C: adoptEditAnswer, announce "Undone / Redone in <frame>."
       opt the adopt applied
@@ -1104,7 +1118,7 @@ sequenceDiagram
   end
   D-->>H: watcher (200 ms)
   H->>O: postSnapshot
-  O->>O: keepUnchangedHistories {pageId, frames}: that page's held hash keeps, any other (or '') forgets, other pages untouched
+  O->>O: keepUnchangedHistories {pageId, frames}: per axis, a held hash / placement keeps, any other (or hash '') forgets that axis, other pages untouched
   O->>C: canvas:updated (pageId, frames + canUndo, canRedo read for that page at send)
   H->>C: comments:updated (via the outbox)
   A->>D: update_artboard / editor save
@@ -1115,8 +1129,12 @@ sequenceDiagram
 ```
 
 - History lives in extension memory (`editHistory.ts`): per page and frame (`{pageId, frameId}`
-  at every function, 10b), up to 20 whole-file steps
-  between undo and redo plus the file last written. It is cleared on panel dispose and on any
+  at every function, 10b), up to 20 changes between undo and redo, one stack shared by html
+  changes (`before` / `after` whole files) and placement changes (`before` / `after`
+  `{x, y, width}`, recorded by `placeFrameFromChrome` after a written `frame:place`, from the
+  stored placement since `placeFrame` clamps the width; a `frame:place` that changed nothing
+  records nothing). Each step writes one axis. The axes are independent: a conflict or an outside
+  change forgets only its axis, a missing frame the whole history. It is cleared on panel dispose and on any
   workspace-folder change (`clearEditHistories`, which bumps an epoch so a request still awaiting
   the lock records nothing). It survives the webview being hidden: the outbox replays
   `canvas:updated` with flags read at send time for the posted page.
@@ -1125,9 +1143,11 @@ sequenceDiagram
   the panel closes, and the same frame id on two pages has two histories. It accepts any hash the
   history holds, so a stale refresh (the 9c ceiling) does not wipe it; an outside write that recreates a held state is caught at the next step's
   checked write.
-- Undo / Redo act on the frame of the latest accepted Edit-mode pick from a frame that holds focus
-  (`historyFrameId`; a pick without focus, e.g. one a design script posts, never moves it, F-146),
-  kept after the pick drops and across mode switches, lost on a webview reload.
+- Undo / Redo act on the frame of the user's last change (`historyFrameId`): the latest accepted
+  Edit-mode pick from a frame that holds focus (a pick without focus, e.g. one a design script
+  posts, never moves it, F-146), or the frame of the last posted `frame:place` in any mode. It is
+  kept after the pick drops and across mode switches, lost on a webview reload. A tile can hold
+  placement changes, so a step on a tile is sent too.
 - The host trusts the chrome's one-in-flight queue (`ponytail:` in `panelEdit.ts`): two
   overlapping steps after a webview reload can forget a valid history. No data loss.
 - The keyboard paths ship only as far as the 9f F5 spike in Cursor allows (the spec records it).
@@ -1470,6 +1490,10 @@ sequenceDiagram
 An Agent `place_frame` takes the same lock. If it lands mid-drag, the next `canvas:updated`
 settles the gesture to disk (the Agent wins).
 
+A written `frame:place` records a placement change on the frame's undo stack (Undo / redo (9f));
+the frame becomes the history frame, so Cmd/Ctrl+Z (any mode when it can step) or the inspector's
+Undo moves it back through `placeFrame` with a checked `base`.
+
 Width by hand is Edit only (15c): the right handle renders and Alt+←/→ matches only in Edit, so
 elsewhere the press reaches the frame and Alt+←/→ passes on to the editor. Leaving Edit removes
 the handles, and a handle's teardown (`StageGestures.cancelResizeOnRemove`) reverts its running
@@ -1543,6 +1567,7 @@ work in every mode.
 | host → chrome | `comment:saved` | `{requestId}` (answer to `comment:reply` / `comment:set-status`, posted before the `comments:updated` it causes) |
 | host → chrome | `ui:copied` | `{requestId, count}` (answer to `comment:copy` / `comment:copy-open`; `count` = comments moved open → sent; posted before the `comments:updated` it causes) |
 | host → chrome | `artboard:edited` | `{requestId, frameId, hash, generation, html, canUndo, canRedo}` plus optional `lostComments` (13m: only on a written delete's answer, when `comments.json` was read and the count finished within `CHECK_BUDGET_MS`: open, non-page comments of that frame whose selector matched the deleted element or something inside it) and optional `movedTo` (13n1: an integer >= 0, the moved element's source number in the new document, on every successful move answer, same bytes included; absent on every other answer) and optional `removed` (fix/rich-text-edit: an integer >= 0, the numbered elements an inline save dropped, descendants included; the chrome reloads the frame and re-picks the target when it is above 0) (9c answer to `artboard:edit`, 9f also to `artboard:history`; `html` = the tagged copy the echo will post; the chrome adopts it without a reload, 9e, and reloads the frame after a step, 9f) |
+| host → chrome | `artboard:placed` | `{requestId, frameId, canUndo, canRedo}` (fix/undo-for-frame-moves-and-resizes: the answer to an `artboard:history` step of a placement change; the host wrote `canvas.json` through `placeFrame` with the history's placement as `base`, then starts `refreshPanel`; the chrome ends the request, takes the flags, announces the step and reloads nothing: the placement arrives in that refresh's `canvas:updated`) |
 | host → chrome | `asset:loaded` | `{requestId, dataUrl}` (assets fix; the one answer to `asset:read`: a `data:` URL, or `null` for untrusted, no folder, malformed or refused, logged as `panel.asset`, never a `ui:error`; answer path, never held; the bridge consumes every one, matched or not, and a request unanswered after 30 s resolves as missing) |
 | host → chrome | `page:saved` | `{requestId}` (10d answer to any `page:*`, a cancelled delete modal included; posted before the refresh it causes, never held or replayed) |
 | host → chrome | `frame:saved` | `{requestId, deletionId?}` (13l answer to any `frame:*`; `deletionId` only on a delete's; posted only while ready, never held or replayed) |
@@ -1587,7 +1612,7 @@ work in every mode.
 This table is the normative message contract; rule 02 keeps only the cross-cutting invariants.
 The `pageId` on the 11 page-bound chrome → host rows (`frame:place` through `artboard:history`, and 13l's `frame:rename`, `frame:delete`, `frame:restore`) is required and must pass `isPageId` (10b): a missing or
 malformed one makes the message malformed, with that message's existing refusal copy. Answers
-(`artboard:edited`, `comment:added`, `comment:saved`, `ui:copied`, `page:saved`, `frame:saved`, `ui:error`) carry no `pageId`.
+(`artboard:edited`, `artboard:placed`, `comment:added`, `comment:saved`, `ui:copied`, `page:saved`, `frame:saved`, `ui:error`) carry no `pageId`.
 The `pageId` on `page:open`, `page:rename` and `page:delete` is the target page (it must pass `isPageId`), not the staged page the 11 page-bound requests carry.
 Every object on all three channels is a `z.strictObject` (11g2; frame → chrome 11g3): an unknown
 key makes the message malformed (an own `__proto__` key in a style map, as in `cd:pick` or

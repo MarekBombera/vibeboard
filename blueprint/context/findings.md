@@ -592,3 +592,11 @@
 **Why it matters:** 256 files at 64 MB is about 16 GB of base64 in the chrome cache. `assetUrls.ts` already names the memory ceiling and an LRU upgrade path; the constant does not point at it.
 **Suggested fix:** One line by the constant: bounds the count, not bytes; see the `assetUrls.ts` `ponytail:`.
 **Resolution:**
+
+### F-552 [P3] unverified - Browser specs flake under machine load; picking.spec Comment-mode Parent fails on main too
+
+**File:** tests/browser/picking.spec.ts:253
+**Found:** 2026-12-14 by /complete (fix: undo for frame moves and resizes)
+**Why it matters:** At load average ~10, full `pnpm test:browser` runs each failed 1-4 unrelated tests (pages.spec:387, commentsPanel.spec:377, stage.spec:1336 and :1562, picking.spec:253), a different set each run; one run earlier in the session was fully green. picking.spec:253 then failed 3 of 3 alone with one worker on both this branch and `main` (415aff9), so it is not this fix.
+**Suggested fix:** Rerun on a quiet machine; if picking.spec:253 still fails on `main`, `/fix` it (or tag the load-sensitive tests `@serial`).
+**Resolution:**

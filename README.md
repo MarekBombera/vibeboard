@@ -40,7 +40,7 @@
 Coding agents write good UI, but you only see it after it lands in your app. Vibeboard gives the agent a canvas first: it designs, you point at what to change, and when you like the result you hand it off to build.
 
 - **Any agent, one click.** Cursor Agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
-- **Live canvas.** Every frame is a real HTML page, sandboxed. Pan (drag the empty canvas, or hold the middle mouse button anywhere, frames included), zoom and drag frames; in Edit mode, resize a frame's width by its right edge or Alt+←/→. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
+- **Live canvas.** Every frame is a real HTML page, sandboxed. Pan (drag the empty canvas, or hold the middle mouse button anywhere, frames included), zoom and drag frames; in Edit mode, resize a frame's width by its right edge or Alt+←/→. Cmd/Ctrl+Z undoes a move or resize. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
 - **Pages.** Keep several designs per project and switch from the Pages menu.
 - **Comments.** Click an element, leave a comment, copy it to your agent. The agent fixes it and replies.
 - **Edit mode.** Change text, colours, spacing and borders yourself, with Undo / Redo.
@@ -133,7 +133,7 @@ Backspace or Delete (or the Inspector's **Delete element**) removes the selected
 
 Alt+↑ / Alt+↓ (Option on macOS; or the Inspector's **Move earlier** / **Move later**) moves the selected element one place among its siblings; it stays selected. Drag the selected element to put it anywhere among its siblings: a line shows where it lands, and Undo puts it back.
 
-**Undo** and **Redo** are in the Inspector, or use Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z: 20 steps per frame. Esc deselects the element, then goes back to Interact.
+**Undo** and **Redo** are in the Inspector, or use Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z: 20 steps per frame, shared with that frame's moves and resizes. Esc deselects the element, then goes back to Interact.
 
 Every field, value rule and edge case: [Edit mode reference](./docs/edit-mode.md).
 

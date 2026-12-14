@@ -1,5 +1,6 @@
 import type {
 	ArtboardEditedMessage,
+	ArtboardPlacedMessage,
 	CommentAddedMessage,
 	CommentSavedMessage,
 	CanvasUpdatedMessage,
@@ -39,6 +40,7 @@ export type PanelAnswer =
 	| CommentSavedMessage
 	| CopiedMessage
 	| ArtboardEditedMessage
+	| ArtboardPlacedMessage
 	| PageSavedMessage
 	| FrameSavedMessage
 	| FrameActionMessage

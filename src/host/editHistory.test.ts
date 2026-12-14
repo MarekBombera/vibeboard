@@ -7,6 +7,7 @@ import { MAX_HISTORY_STEPS } from '../disk/layout';
 import {
 	type HistoryEntry,
 	type HistoryKey,
+	type HistoryChange,
 	clearEditHistories,
 	forgetHistory,
 	forgetPageHistories,
@@ -14,7 +15,10 @@ import {
 	historyFlags,
 	historyStepTarget,
 	keepUnchangedHistories,
+	type Placement,
+	forgetAxis,
 	recordEdit,
+	recordPlace,
 	recordStep,
 } from './editHistory';
 
@@ -34,14 +38,31 @@ const edit = (base: HistoryEntry, next: HistoryEntry, at = key()): void => {
 	recordEdit({ ...at, base, next, epoch: historyEpoch() });
 };
 
+const AT: Placement = { x: 0, y: 0, width: 400 };
+
+const place = (before: Placement, after: Placement, at = key()): void => {
+	recordPlace({ ...at, before, after, epoch: historyEpoch() });
+};
+
+// A posted frame: its hash and placement.
+const posted = (hash: string, placement: Placement = AT, id = FRAME) => ({
+	id,
+	hash,
+	...placement,
+});
+
+// What a step writes (undo: the change's before; redo: its after).
+const written = (change: HistoryChange, stepName: 'undo' | 'redo'): HistoryEntry | Placement =>
+	stepName === 'undo' ? change.before : change.after;
+
 // What a step writes, then the record after its write succeeded.
-const step = (stepName: 'undo' | 'redo', at = key()): HistoryEntry | undefined => {
-	const target = historyStepTarget({ ...at, step: stepName });
-	if (target === undefined) {
+const step = (stepName: 'undo' | 'redo', at = key()): HistoryEntry | Placement | undefined => {
+	const change = historyStepTarget({ ...at, step: stepName });
+	if (change === undefined) {
 		return undefined;
 	}
-	recordStep({ ...at, step: stepName, baseHash: target.base.hash, epoch: historyEpoch() });
-	return target.target;
+	recordStep({ ...at, step: stepName, change, epoch: historyEpoch() });
+	return written(change, stepName);
 };
 
 beforeEach(() => {
@@ -52,8 +73,9 @@ test('a first edit starts a history whose undo is the base', () => {
 	edit(page(0), page(1));
 	assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: false });
 	assert.deepEqual(historyStepTarget({ ...key(), step: 'undo' }), {
-		base: page(1),
-		target: page(0),
+		kind: 'html',
+		before: page(0),
+		after: page(1),
 	});
 	assert.equal(historyStepTarget({ ...key(), step: 'redo' }), undefined);
 });
@@ -76,7 +98,7 @@ test('21 chained edits keep 20 undo steps and drop the very first base', () => {
 	for (let index = 0; index <= MAX_HISTORY_STEPS; index += 1) {
 		edit(page(index), page(index + 1));
 	}
-	const undone: HistoryEntry[] = [];
+	const undone: (HistoryEntry | Placement)[] = [];
 	for (let target = step('undo'); target !== undefined; target = step('undo')) {
 		undone.push(target);
 	}
@@ -96,14 +118,39 @@ test('undo then redo move one entry each way; a new edit empties redo', () => {
 	assert.deepEqual(step('undo'), page(0));
 });
 
-test('recordStep forgets a history that moved, and never creates one', () => {
+test('recordStep forgets the axis of a change no longer on top, and never creates one', () => {
+	place(AT, { ...AT, x: 8 });
 	edit(page(0), page(1));
-	recordStep({ ...key(), step: 'undo', baseHash: page(9).hash, epoch: historyEpoch() });
-	assert.deepEqual(historyFlags(key()), { canUndo: false, canRedo: false });
-	assert.equal(historyStepTarget({ ...key(), step: 'undo' }), undefined);
+	const stale: HistoryChange = { kind: 'html', before: page(0), after: page(1) };
+	recordStep({ ...key(), step: 'undo', change: stale, epoch: historyEpoch() });
+	assert.equal(historyStepTarget({ ...key(), step: 'undo' })?.kind, 'place');
+	assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: false });
 
-	recordStep({ ...key('other'), step: 'redo', baseHash: page(0).hash, epoch: historyEpoch() });
+	recordStep({ ...key('other'), step: 'redo', change: stale, epoch: historyEpoch() });
 	assert.equal(historyStepTarget({ ...key('other'), step: 'undo' }), undefined);
+});
+
+test('an undo under a newer change of the other axis drops only that change', () => {
+	edit(page(0), page(1));
+	edit(page(1), page(2));
+	const undone = historyStepTarget({ ...key(), step: 'undo' });
+	assert.ok(undone !== undefined);
+	// A frame:place landed while the html undo's write (to page 1) was in flight.
+	place(AT, { ...AT, x: 8 });
+	recordStep({ ...key(), step: 'undo', change: undone, epoch: historyEpoch() });
+	assert.deepEqual(step('undo'), AT);
+	// The older html change still matches disk, so it stays.
+	assert.deepEqual(step('undo'), page(0));
+	assert.equal(step('undo'), undefined);
+});
+
+test('an edit over another base drops only the html changes', () => {
+	place(AT, { ...AT, x: 8 });
+	edit(page(0), page(1));
+	edit(page(7), page(8));
+	assert.deepEqual(step('undo'), page(7));
+	assert.deepEqual(step('undo'), AT);
+	assert.equal(step('undo'), undefined);
 });
 
 test('a clear between reading the epoch and recording leaves the store empty', () => {
@@ -117,7 +164,7 @@ test('a clear between reading the epoch and recording leaves the store empty', (
 	assert.ok(target !== undefined);
 	const stepEpoch = historyEpoch();
 	clearEditHistories();
-	recordStep({ ...key(), step: 'undo', baseHash: target.base.hash, epoch: stepEpoch });
+	recordStep({ ...key(), step: 'undo', change: target, epoch: stepEpoch });
 	assert.deepEqual(historyFlags(key()), { canUndo: false, canRedo: false });
 });
 
@@ -127,16 +174,16 @@ test('keepUnchangedHistories keeps held hashes and forgets any other', () => {
 	step('undo');
 	// current page(1), undo [page(0)], redo [page(2)]
 	for (const held of [page(0), page(1), page(2)]) {
-		keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: FRAME, hash: held.hash }] });
+		keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(held.hash)] });
 		assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: true });
 	}
 	edit(page(5), page(6), key('other'));
-	keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: 'untracked', hash: '' }] });
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted('', AT, 'untracked')] });
 	assert.equal(historyFlags(key('other')).canUndo, true);
 
-	keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: FRAME, hash: page(9).hash }] });
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(9).hash)] });
 	assert.deepEqual(historyFlags(key()), { canUndo: false, canRedo: false });
-	keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: 'other', hash: '' }] });
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted('', AT, 'other')] });
 	assert.deepEqual(historyFlags(key('other')), { canUndo: false, canRedo: false });
 });
 
@@ -176,16 +223,16 @@ test('the same frame id on two pages keeps two independent histories', () => {
 test("a snapshot of page B neither forgets nor reads page A's history", () => {
 	edit(page(0), page(1));
 	// B posts the same frame id with a hash A's history does not hold.
-	keepUnchangedHistories({ pageId: PAGE_B, frames: [{ id: FRAME, hash: page(9).hash }] });
+	keepUnchangedHistories({ pageId: PAGE_B, frames: [posted(page(9).hash)] });
 	assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: false });
 	assert.deepEqual(historyFlags(key(FRAME, PAGE_B)), { canUndo: false, canRedo: false });
 });
 
 test("A's history survives an A → B → A round trip when A's hashes are unchanged", () => {
 	edit(page(0), page(1));
-	keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: FRAME, hash: page(1).hash }] });
-	keepUnchangedHistories({ pageId: PAGE_B, frames: [{ id: FRAME, hash: page(7).hash }] });
-	keepUnchangedHistories({ pageId: PAGE_A, frames: [{ id: FRAME, hash: page(1).hash }] });
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(1).hash)] });
+	keepUnchangedHistories({ pageId: PAGE_B, frames: [posted(page(7).hash)] });
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(1).hash)] });
 	assert.deepEqual(step('undo'), page(0));
 });
 
@@ -207,7 +254,7 @@ test('random edit / undo / redo sequences keep the cap and round-trip', () => {
 					undoCount = Math.min(undoCount + 1, MAX_HISTORY_STEPS);
 					redoCount = 0;
 				} else {
-					const target = step(action);
+					const target = step(action) as HistoryEntry | undefined;
 					if (target !== undefined) {
 						const before = disk;
 						disk = target;
@@ -227,11 +274,91 @@ test('random edit / undo / redo sequences keep the cap and round-trip', () => {
 				assert.equal(flags.canUndo, undoCount > 0);
 				assert.equal(flags.canRedo, redoCount > 0);
 				assert.ok(undoCount + redoCount <= MAX_HISTORY_STEPS);
-				assert.equal(
-					historyStepTarget({ ...key(), step: 'undo' })?.base.hash ?? disk.hash,
-					disk.hash,
-				);
+				const top = historyStepTarget({ ...key(), step: 'undo' });
+				assert.equal(top?.kind === 'html' ? top.after.hash : disk.hash, disk.hash);
 			}
 		}),
 	);
+});
+
+const moved = (x: number, width = AT.width): Placement => ({ x, y: 0, width });
+
+test('html edits and placements share one stack: undo newest first, redo forward', () => {
+	edit(page(0), page(1));
+	place(AT, moved(40));
+	place(moved(40), moved(40, 600));
+	assert.deepEqual(step('undo'), moved(40));
+	assert.deepEqual(step('undo'), AT);
+	assert.deepEqual(step('undo'), page(0));
+	assert.equal(step('undo'), undefined);
+	assert.deepEqual(step('redo'), page(1));
+	assert.deepEqual(step('redo'), moved(40));
+	assert.deepEqual(step('redo'), moved(40, 600));
+	assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: false });
+});
+
+test('a new change of either kind empties redo; the cap counts both kinds', () => {
+	edit(page(0), page(1));
+	step('undo');
+	place(AT, moved(8));
+	assert.deepEqual(historyFlags(key()), { canUndo: true, canRedo: false });
+
+	clearEditHistories();
+	edit(page(0), page(1));
+	for (let index = 0; index < MAX_HISTORY_STEPS; index += 1) {
+		place(moved(index * 8), moved((index + 1) * 8));
+	}
+	// The html change was evicted, so the html axis is no longer held: any hash keeps the rest.
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(9).hash, moved(160))] });
+	let count = 0;
+	for (let target = step('undo'); target !== undefined; target = step('undo')) {
+		count += 1;
+		assert.ok(!('hash' in target));
+	}
+	assert.equal(count, MAX_HISTORY_STEPS);
+});
+
+test('recordPlace over another base drops only the place changes', () => {
+	edit(page(0), page(1));
+	place(AT, moved(8));
+	place(moved(100), moved(108));
+	assert.deepEqual(step('undo'), moved(100));
+	assert.deepEqual(step('undo'), page(0));
+	assert.equal(step('undo'), undefined);
+});
+
+test('the outside rule forgets per axis, and an axis it does not hold is ignored', () => {
+	place(AT, moved(8));
+	// A place-only history survives any hash.
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(9).hash, moved(8))] });
+	assert.equal(historyFlags(key()).canUndo, true);
+	// The pre-write placement (a refresh that read disk before the write) is held.
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(9).hash, AT)] });
+	assert.equal(historyFlags(key()).canUndo, true);
+
+	edit(page(0), page(1));
+	// An outside move forgets only the place change.
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(1).hash, moved(300))] });
+	assert.equal(historyStepTarget({ ...key(), step: 'undo' })?.kind, 'html');
+	assert.deepEqual(step('undo'), page(0));
+	assert.equal(step('undo'), undefined);
+
+	clearEditHistories();
+	edit(page(0), page(1));
+	place(AT, moved(8));
+	// An outside html write forgets only the html change; an html-only axis ignores placement.
+	keepUnchangedHistories({ pageId: PAGE_A, frames: [posted(page(9).hash, moved(8))] });
+	assert.deepEqual(step('undo'), AT);
+	assert.equal(step('undo'), undefined);
+});
+
+test('forgetAxis keeps the other axis in order; an empty history is deleted', () => {
+	edit(page(0), page(1));
+	place(AT, moved(8));
+	edit(page(1), page(2));
+	forgetAxis(key(), 'html');
+	assert.deepEqual(step('undo'), AT);
+	assert.equal(step('undo'), undefined);
+	forgetAxis(key(), 'place');
+	assert.deepEqual(historyFlags(key()), { canUndo: false, canRedo: false });
 });

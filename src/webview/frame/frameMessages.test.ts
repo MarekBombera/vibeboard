@@ -237,6 +237,7 @@ const HOST_TO_CHROME: Record<HostMessage['type'], true> = {
 	'comment:saved': true,
 	'ui:copied': true,
 	'artboard:edited': true,
+	'artboard:placed': true,
 	'page:saved': true,
 	'asset:loaded': true,
 	'frame:saved': true,

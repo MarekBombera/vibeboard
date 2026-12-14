@@ -3,6 +3,7 @@ import { MAX_HISTORY_STEPS } from '../disk/layout';
 import type { FrameRecord } from './canvasFrames';
 import type {
 	ArtboardEditedMessage,
+	ArtboardPlacedMessage,
 	ArtboardEditMessage,
 	ArtboardHistoryMessage,
 	HistoryStep,
@@ -102,9 +103,12 @@ const isSendableEdit = (commit: EditCommit, frame: SendFrame | undefined): frame
 	frame.kind === 'iframe' &&
 	frame.documentVersion === commit.key.documentVersion;
 
-// The flag is read at send time: the answer to the request before it may have changed it.
+// The flag is read at send time: the answer to the request before it may have changed it. A tile
+// steps too: it can be moved, and a frame with html history can become one (emptied, or a render
+// error). An html step's answer leaves a tile's flags as they were until the write's
+// canvas:updated (adoptEditAnswer takes iframes only).
 const isSendableStep = (step: HistoryStep, frame: SendFrame | undefined): frame is SendFrame =>
-	frame !== undefined && frame.kind === 'iframe' && canStep(frame, step);
+	frame !== undefined && canStep(frame, step);
 
 const requestFrameId = (request: QueuedRequest): string =>
 	request.kind === 'step' ? request.frameId : request.commit.key.frameId;
@@ -220,6 +224,9 @@ export type EditAnswerStep = {
 	// A written step: the caller reloads the frame if the adopt applied, and announces it.
 	// `baseHash`: the frame's hash the step was sent against.
 	stepDone: { frameId: string; step: HistoryStep; baseHash: string } | undefined;
+	// A written placement step (artboard:placed): the caller takes the flags and announces it; it
+	// reloads nothing, since the placement arrives in the host's next canvas:updated.
+	placeDone: { frameId: string; step: HistoryStep; canUndo: boolean; canRedo: boolean } | undefined;
 	// A written delete: the caller reloads the frame if the adopt applied (every later source
 	// number shifted), and shows the toast.
 	deleteDone:
@@ -314,7 +321,7 @@ const deleteDoneOf = (
 // Only the in-flight request's answer counts (comment answers share ui:error; ids never match).
 export const answerEdit = (
 	state: EditRequestsState,
-	message: ArtboardEditedMessage | UiErrorMessage,
+	message: ArtboardEditedMessage | ArtboardPlacedMessage | UiErrorMessage,
 ): EditAnswerStep => {
 	const unchanged = {
 		state,
@@ -324,12 +331,28 @@ export const answerEdit = (
 		deleteDone: undefined,
 		moveDone: undefined,
 		textDone: undefined,
+		placeDone: undefined,
 	};
 	const inFlight = state.inFlight;
 	if (inFlight === undefined || message.requestId !== inFlight.requestId) {
 		return unchanged;
 	}
 	const frameId = requestFrameId(inFlight);
+	if (message.type === 'artboard:placed') {
+		if (message.frameId !== frameId || inFlight.kind !== 'step') {
+			return unchanged;
+		}
+		return {
+			...unchanged,
+			state: { ...state, inFlight: undefined },
+			placeDone: {
+				frameId,
+				step: inFlight.step,
+				canUndo: message.canUndo,
+				canRedo: message.canRedo,
+			},
+		};
+	}
 	if (message.type === 'artboard:edited') {
 		if (message.frameId !== frameId) {
 			return unchanged;
@@ -351,6 +374,7 @@ export const answerEdit = (
 			deleteDone: deleteDoneOf(inFlight, message.lostComments),
 			moveDone: moveDoneOf(inFlight, message.movedTo),
 			textDone: textDoneOf(inFlight, message.removed),
+			placeDone: undefined,
 		};
 	}
 	// Every waiting request is dropped: steps silently (no preview), edits by reloading their frames;
@@ -375,6 +399,7 @@ export const answerEdit = (
 		deleteDone: undefined,
 		moveDone: undefined,
 		textDone: undefined,
+		placeDone: undefined,
 	};
 };
 

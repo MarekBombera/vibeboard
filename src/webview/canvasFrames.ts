@@ -180,6 +180,13 @@ export const adoptEditAnswer = ({
 			}
 		: record;
 
+// A placement step's answer: only the history flags change; the placement comes with the next
+// canvas:updated.
+export const withHistoryFlags = (
+	record: FrameRecord,
+	flags: Pick<FrameRecord, 'canUndo' | 'canRedo'>,
+): FrameRecord => ({ ...record, canUndo: flags.canUndo, canRedo: flags.canRedo });
+
 // Rebuild the iframe from the latest known copy (a refused edit drops its preview), keeping every
 // edit already adopted.
 export const reloadFrame = (record: FrameRecord): FrameRecord =>

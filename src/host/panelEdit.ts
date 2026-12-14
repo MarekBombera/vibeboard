@@ -2,6 +2,7 @@ import { panelFrameHtml } from './canvasSnapshot';
 import { toArtboardEdit } from './chromeMessages';
 import {
 	type HistoryKey,
+	forgetAxis,
 	forgetHistory,
 	historyEpoch,
 	historyFlags,
@@ -10,6 +11,7 @@ import {
 	recordStep,
 } from './editHistory';
 import { checkedPanelMessage, panelRequest } from './panelRequest';
+import { refreshPanel } from './refreshPanel';
 import {
 	MALFORMED_EDIT_MESSAGE,
 	MALFORMED_HISTORY_MESSAGE,
@@ -18,11 +20,16 @@ import {
 	editRequestErrorMessage,
 } from './panelRequestCopy';
 import { editArtboard } from '../disk/artboardEditFs';
-import { updateArtboard } from '../disk/artboardFs';
+import { placeFrame, updateArtboard } from '../disk/artboardFs';
 import { lostTargetCount } from '../disk/commentTarget';
 import { cachedArtboardDocument } from '../disk/commentViews';
 import { type CommentsFile, readCommentsFile } from '../disk/commentsFile';
-import { ArtboardNotFoundError, ConflictError, InvalidArgsError } from '../disk/errors';
+import {
+	ArtboardNotFoundError,
+	ConflictError,
+	FrameMovedError,
+	InvalidArgsError,
+} from '../disk/errors';
 import type { PageLocation } from '../disk/layoutFs';
 import { resolveRequestedPage } from '../disk/openPage';
 import { parseArtboardId } from '../disk/parse';
@@ -191,12 +198,13 @@ export const answerEditRequest = async ({
 	}
 };
 
-// Answered exactly once like an edit. Writes only bytes the history holds, never HTML from the
-// chrome, through updateArtboard with the history's current hash (it takes the lock: never wrap
-// it). A conflict or a missing file forgets the frame's history; busy or a disk error keeps it.
-// ponytail: after a conflict whose disk hash the last snapshot already carried, no new post
-// arrives, so Undo stays enabled and answers "Nothing to undo" until the next post. Upgrade path:
-// post a refresh after forgetHistory.
+// Answered exactly once like an edit. Writes only values the history holds, never HTML or a
+// placement from the chrome: an html change through updateArtboard over its current hash, a place
+// change through placeFrame over its current placement (both take the lock: never wrap them). A
+// conflict forgets that axis, a missing frame its whole history; busy or a disk error keeps it.
+// ponytail: after a conflict (or a FrameMovedError) whose disk state the last snapshot already
+// carried, no new post arrives, so Undo stays enabled and answers "Nothing to undo" until the next
+// post. Upgrade path: post a refresh after forgetting.
 export const answerHistoryRequest = async ({
 	value,
 	ports,
@@ -210,6 +218,7 @@ export const answerHistoryRequest = async ({
 	}
 	const { requestId, refuse } = request;
 	let key: HistoryKey | undefined;
+	let kind: 'html' | 'place' | undefined;
 	try {
 		const checked = checkedPanelMessage({
 			value,
@@ -226,36 +235,60 @@ export const answerHistoryRequest = async ({
 		const frameId = parseArtboardId(message.frameId);
 		key = { pageId: message.pageId, frameId };
 		// Before the resolve, so "Nothing to undo" does no I/O.
-		const restore = historyStepTarget({ ...key, step: message.step });
-		if (restore === undefined) {
+		const change = historyStepTarget({ ...key, step: message.step });
+		if (change === undefined) {
 			refuse(
 				message.step === 'undo' ? NOTHING_TO_UNDO_MESSAGE : NOTHING_TO_REDO_MESSAGE,
 				new InvalidArgsError(`artboard:history ${message.step} with no step held.`),
 			);
 			return;
 		}
+		kind = change.kind;
 		const epoch = historyEpoch();
 		const page = await resolveRequestedPage({ workspaceRoot, pageId: message.pageId });
+		const undo = message.step === 'undo';
+		if (change.kind === 'place') {
+			await placeFrame({
+				page,
+				id: frameId,
+				...(undo ? change.before : change.after),
+				base: undo ? change.after : change.before,
+			});
+			recordStep({ ...key, step: message.step, change, epoch });
+			ports.postAnswer({
+				type: 'artboard:placed',
+				requestId,
+				frameId,
+				...historyFlags(key),
+			});
+			// The stage shows the placement now, not after the watcher's debounce.
+			void refreshPanel({ ports });
+			return;
+		}
+		const target = undo ? change.before : change.after;
 		const written = await updateArtboard({
 			page,
 			artboardId: frameId,
-			html: restore.target.html,
-			baseHash: restore.base.hash,
+			html: target.html,
+			baseHash: (undo ? change.after : change.before).hash,
 		});
 		// No await from here to the post (answerEditRequest's ceilings apply).
-		recordStep({ ...key, step: message.step, baseHash: restore.base.hash, epoch });
+		recordStep({ ...key, step: message.step, change, epoch });
 		postEdited({
 			requestId,
 			page,
-			written: { ...written, html: restore.target.html },
+			written: { ...written, html: target.html },
 			ports,
 		});
 	} catch (error: unknown) {
-		if (
-			key !== undefined &&
-			(error instanceof ConflictError || error instanceof ArtboardNotFoundError)
-		) {
+		if (key !== undefined && error instanceof ArtboardNotFoundError) {
 			forgetHistory(key);
+		} else if (
+			key !== undefined &&
+			((kind === 'html' && error instanceof ConflictError) ||
+				(kind === 'place' && error instanceof FrameMovedError))
+		) {
+			forgetAxis(key, kind);
 		}
 		refuse(editRequestErrorMessage(error, 'history'), error);
 	}

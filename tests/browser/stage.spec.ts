@@ -1573,3 +1573,100 @@ test('a middle-button drag pans over an element that captures the pointer, and t
 	await expect.poll(() => design.evaluate((): unknown => Reflect.get(window, 'leftDowns'))).toBe(1);
 	expect(await design.evaluate((): unknown => Reflect.get(window, 'middleSeen'))).toBe(0);
 });
+
+// Undo for frame moves and resizes: the Undo target follows a posted frame:place in any mode.
+const historySteps = (page: Page): Promise<Record<string, unknown>[]> =>
+	requestsOf(page, 'artboard:history');
+
+// Records whether the chrome prevented each Cmd/Ctrl+Z keydown: a window capture listener added
+// after the chrome's, since a step stops the key before it bubbles.
+const watchUndoKeys = (page: Page): Promise<void> =>
+	page.evaluate(() => {
+		const log: boolean[] = [];
+		Object.assign(window, { undoKeyLog: log });
+		window.addEventListener(
+			'keydown',
+			(event) => {
+				if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+					log.push(event.defaultPrevented);
+				}
+			},
+			true,
+		);
+	});
+
+const undoKeyLog = (page: Page): Promise<unknown> =>
+	page.evaluate((): unknown => Reflect.get(window, 'undoKeyLog'));
+
+const placedAnswer = (request: Record<string, unknown> | undefined, canRedo: boolean) => ({
+	type: 'artboard:placed' as const,
+	requestId: String(request?.requestId),
+	frameId: String(request?.frameId),
+	canUndo: !canRedo,
+	canRedo,
+});
+
+test('Interact: after a drag Cmd/Ctrl+Z undoes that frame; with nothing to step it passes on', async ({
+	page,
+}) => {
+	await openDraggableStage(page);
+	await watchUndoKeys(page);
+	await page.keyboard.press('ControlOrMeta+z');
+	await startLabelDrag(page, 'b');
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	await postToChrome(page, canvasUpdated([frameA(), frameB({ x: 1053, y: 21, canUndo: true })]));
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => historySteps(page)).toHaveLength(1);
+	expect((await historySteps(page))[0]).toMatchObject({ step: 'undo', frameId: 'b' });
+	expect(await undoKeyLog(page)).toEqual([false, true]);
+});
+
+test('Edit: a handle resize, then Undo posts its step; artboard:placed ends it without a reload', async ({
+	page,
+}) => {
+	await openSeededStage(page);
+	await enterEditMode(page);
+	const handle = centerOf(await boxOf(page.locator('[data-cd-frame-resize="a"]')));
+	await page.mouse.move(handle.x, handle.y);
+	await page.mouse.down();
+	await page.mouse.move(handle.x + 100, handle.y, { steps: 10 });
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	await postToChrome(page, canvasUpdated([frameA({ width: 500, canUndo: true }), frameB()]));
+	const undoButton = inspector(page).getByRole('button', { name: /^Undo/ });
+	const redoButton = inspector(page).getByRole('button', { name: /^Redo/ });
+	await expect(undoButton).toHaveAccessibleName('Undo in Frame A');
+	const loads = await loadsOf(page, 'a');
+	await undoButton.click();
+	await expect.poll(() => historySteps(page)).toHaveLength(1);
+	const [undo] = await historySteps(page);
+	expect(undo).toMatchObject({ step: 'undo', frameId: 'a' });
+	await postToChrome(page, placedAnswer(undo, true));
+	await expect(inspector(page).locator('p.visually-hidden')).toHaveText(/^Undone in Frame A\.\s?$/);
+	await expect(redoButton).toHaveAttribute('aria-disabled', 'false');
+	await redoButton.click();
+	await expect.poll(() => historySteps(page)).toHaveLength(2);
+	expect((await historySteps(page))[1]).toMatchObject({ step: 'redo', frameId: 'a' });
+	expect(await loadsOf(page, 'a')).toBe(loads);
+});
+
+test('a moved tile undoes from Cmd/Ctrl+Z', async ({ page }) => {
+	await openHarness(page, { savedView: SEEDED_VIEW });
+	await postToChrome(page, canvasUpdated([frameA(), frameB({ html: '', errorMessage: 'Broken' })]));
+	await untilHeightReported(page, 'a');
+	const stage = await stageBox(page);
+	await page.mouse.move(stage.x + 700, stage.y + 300);
+	await page.mouse.wheel(0, -60);
+	await expect.poll(async () => (await frameBox(page, 'a')).y).toBeCloseTo(stage.y + 60, 0);
+	await startLabelDrag(page, 'b');
+	await page.mouse.up();
+	await expect.poll(() => framePlaces(page)).toHaveLength(1);
+	await postToChrome(
+		page,
+		canvasUpdated([frameA(), frameB({ html: '', errorMessage: 'Broken', x: 1053, canUndo: true })]),
+	);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => historySteps(page)).toHaveLength(1);
+	expect((await historySteps(page))[0]).toMatchObject({ step: 'undo', frameId: 'b' });
+});

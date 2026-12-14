@@ -1,23 +1,19 @@
-# Feature 15c: Resize frames only in Edit - Overview for review
+# Fix: Undo for frame moves and resizes - Overview for review
 
-Source of truth: `blueprint/history/features/15c-resize-frames-only-in-edit.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/fixes/undo-for-frame-moves-and-resizes.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-A frame's width changes by hand only in Edit mode. In Interact and Comment there is no resize
-handle, and Alt+←/→ goes to the editor. Leaving Edit in the middle of a resize puts the frame back
-and saves nothing. Moves and agent width changes work in every mode.
+Cmd/Ctrl+Z (and the inspector's Undo) now takes back a frame move or resize. Moves and resizes share one per-frame list with text edits, newest first, 20 steps in all. An undo never jumps a frame the agent has moved since.
 
-## Flow
+## What you will see
 
-```mermaid
-flowchart LR
-  P[Press on right edge / Alt+←/→] --> M{Mode}
-  M -->|Edit| R[Preview width]
-  M -->|Interact / Comment| F[Press reaches the frame, key reaches the editor]
-  R -->|release / last arrow up| W[frame:place, saved to canvas.json]
-  R -->|Escape or leave Edit| X[Start width back, nothing saved]
-```
+- Move a frame in any mode, then press Cmd+Z: it goes back. Shift+Cmd+Z moves it again, with no iframe reload.
+- In Edit, change a text, then resize: Undo restores the width first, then the text.
+- Undo acts on the frame you last changed: after moving frame B, Undo is B's.
+- If the agent moved the frame since, its move undo is gone; its text undo stays.
+- With nothing to undo in Interact or Comment, Cmd+Z still goes to the editor.
+- Moving a frame closes its "Deleted …" toast, so the toast's Undo can never undo the move instead.
 
 ## Key loop
 
@@ -26,48 +22,52 @@ sequenceDiagram
   participant U as User
   participant C as Chrome
   participant H as Host
-  U->>C: drag the handle (Edit)
-  C->>C: preview the width
-  U->>C: V (leave Edit)
-  C->>C: handles removed, the drag is cancelled
-  U->>C: release
-  Note over C,H: no frame:place is posted
+  participant D as canvas.json
+  U->>C: drag title (release)
+  C->>C: history frame = this frame; close its delete toast
+  C->>H: frame:place {base, x, y, width}
+  H->>D: placeFrame (base checked, width clamped)
+  H->>H: recordPlace(base -> stored placement)
+  H->>C: canvas:updated (canUndo: true)
+  U->>C: Cmd+Z
+  C->>H: artboard:history {step: undo}
+  H->>D: placeFrame(before, base = current)
+  H->>C: artboard:placed {canUndo, canRedo}
+  H->>C: canvas:updated (frame back in place)
 ```
 
-## What you will see
+## Rule logic
 
-- Interact and Comment: no resize cursor on the right edge; a press there reaches the design.
-- Edit: the edge handle and Alt+←/→ (Shift: 64 px) resize as before.
-- V, C, Escape's leave-Edit step or the palette during a resize: the frame snaps back.
-- The shortcut sheet says "Frame width 8 px (Shift: 64 px) (Edit)".
-
-## Architecture decisions
-
-- The revert hangs off the handle's removal, not off a key, so every way out of Edit reverts.
-- A focus change (toolbar click, palette) during a held Alt+arrow still commits first, as today.
+```mermaid
+flowchart TD
+  Post["canvas:updated from disk"] --> Hash{"hash differs from<br/>the history's text?"}
+  Hash -- yes --> ForgetText["forget text steps"]
+  Hash -- no --> Place
+  ForgetText --> Place{"placement differs from<br/>the history's placement?"}
+  Place -- yes --> ForgetPlace["forget move / resize steps"]
+  Place -- no --> Keep["keep the rest"]
+  ForgetPlace --> Keep
+```
 
 ## Decisions locked
 
-- Handles are hidden, not disabled (D3).
-- Width keys are Edit only (D4).
+- An agent move forgets only placement undo; an agent HTML write forgets only text undo. A deleted frame forgets both.
+- New host → chrome answer `artboard:placed` (flags only); `artboard:edited` is unchanged.
+- Undo follows the last change: a move retargets it to the moved frame, in any mode.
+- A move recorded while a text undo is writing drops only that undone text step (audit F-540).
 
 ## Out of scope
 
-Frame moves, MCP and disk widths, messages, the frame runtime, the agent skill, side-panel
-handles. Undo for frame moves and resizes is a separate `/fix` (Bombic, 2026-12-14).
+Label, group, rename, delete, page ops, Agent changes, MCP tools, disk format, agent skill.
 
 ## Glossary
 
 | Term | Why it exists |
-| --- | --- |
-| Handle | The thin strip on a frame's right edge you drag to change its width |
-| `frame:place` | The one message that saves a frame's position and width to disk |
-| Hold | Alt+arrow kept pressed: the width previews until the last arrow is released |
-
-## Your actions
-
-- F5 in Cursor: try the edge and Alt+→ in each mode; in Edit, drag and press V.
+|------|---------------|
+| Axis | One kind of change in the shared list: text (HTML) or placement (x, y, width). Each is forgotten on its own. |
+| Base check | `placeFrame` refuses when the frame is no longer where the history thinks it is, so undo never moves an agent's placement. |
+| History frame | The frame Undo / Redo act on: your last Edit pick or move. |
 
 ## Done means
 
-Only Edit resizes by hand, leaving Edit mid-resize saves nothing, and agent widths still apply.
+`pnpm verify` passes; the new browser and unit tests pass; Bombic's F5 checks in Cursor pass; the audit's 13 findings are closed.

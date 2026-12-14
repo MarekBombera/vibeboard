@@ -6,6 +6,7 @@ import {
 	CorruptCanvasError,
 	DiskError,
 	EditRefusedError,
+	FrameMovedError,
 	InvalidArgsError,
 	InvalidArtboardIdError,
 	LockTimeoutError,
@@ -144,6 +145,10 @@ const HISTORY_FALLBACK_MESSAGE = 'Could not undo or redo. Check the Output panel
 export const editRequestErrorMessage = (error: unknown, kind: 'edit' | 'history'): string => {
 	if (error instanceof ConflictError) {
 		return kind === 'edit' ? EDIT_CONFLICT_MESSAGE : HISTORY_CLEARED_MESSAGE;
+	}
+	// A placement step over a frame moved since (its own message is Agent copy).
+	if (error instanceof FrameMovedError && kind === 'history') {
+		return HISTORY_CLEARED_MESSAGE;
 	}
 	if (error instanceof ArtboardNotFoundError) {
 		return EDIT_FRAME_GONE_MESSAGE;

@@ -200,6 +200,15 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		// Only on an in-place text edit: the numbered elements it removed (later numbers shifted).
 		removed: z.optional(z.int().check(z.gte(0))),
 	}),
+	// Success answer to an artboard:history step of a frame placement (move or resize). The chrome
+	// takes the flags and reloads nothing; the placement arrives in the refresh's canvas:updated.
+	z.strictObject({
+		type: z.literal('artboard:placed'),
+		requestId,
+		frameId: z.string(),
+		canUndo: z.boolean(),
+		canRedo: z.boolean(),
+	}),
 ]);
 
 // Unknown `type`, a non-object, an unknown key or any bad field (a list entry included) returns

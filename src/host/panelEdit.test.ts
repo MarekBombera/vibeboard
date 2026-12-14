@@ -313,10 +313,8 @@ test('a same-bytes edit records nothing and answers the current flags', async ()
 		canRedo: false,
 	});
 	// The same-bytes edits pushed no step: the one undo still restores the original fixture.
-	assert.equal(
-		historyStepTarget({ pageId: PAGE_2, frameId: 'hero', step: 'undo' })?.target.hash,
-		hashHtml(ORIGINAL),
-	);
+	const top = historyStepTarget({ pageId: PAGE_2, frameId: 'hero', step: 'undo' });
+	assert.equal(top?.kind === 'html' ? top.before.hash : undefined, hashHtml(ORIGINAL));
 });
 
 test('a gone page is answered once with the page copy, and nothing is edited', async () => {

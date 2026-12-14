@@ -513,6 +513,20 @@ test('a later change of the frame closes the toast; Escape inside it keeps Edit'
 	await expect(toast(page)).toHaveCount(0);
 });
 
+test('a move of the frame closes its toast, so the toast never undoes the move', async ({
+	page,
+}) => {
+	await openStage(page);
+	await deleteFromFrame(page, '#title');
+	await expect(toast(page)).toHaveText(/Deleted h1#title/u);
+	// A nudge keeps the hash, so only the posted frame:place can close the toast.
+	await page.locator('[data-cd-frame-label="a"]').focus();
+	await page.keyboard.press('ArrowRight');
+	await expect.poll(async () => (await requestsOf(page, 'frame:place')).length).toBe(1);
+	await expect(toast(page)).toHaveCount(0);
+	expect(await requestsOf(page, 'artboard:history')).toHaveLength(0);
+});
+
 const undoAnswer = async (page: Page, deletedHash: string): Promise<void> => {
 	const request = (await requestsOf(page, 'artboard:history')).at(-1) ?? {};
 	expect(request).toMatchObject({ step: 'undo' });

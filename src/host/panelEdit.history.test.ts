@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
 
-import { createArtboard, readArtboard } from '../disk/artboardFs';
+import { createArtboard, placeFrame, readArtboard } from '../disk/artboardFs';
 import { LockTimeoutError } from '../disk/errors';
 import { hashHtml } from '../disk/hash';
 import { clearEditHistories, historyFlags } from './editHistory';
+import { readCanvasLayoutFile } from '../disk/layoutFs';
 import {
 	FIRST_PAGE_ID,
+	MIN_FRAME_WIDTH,
 	artboardHtmlPathSegments,
 	pageDirSegments,
 	projectPathSegments,
@@ -18,7 +20,9 @@ import { resolveOpenPage } from '../disk/openPage';
 import { withWorkspaceLock } from '../disk/workspaceLock';
 import { UNTRUSTED_WORKSPACE_MESSAGE } from './canvasSnapshot';
 import { MALFORMED_HISTORY_MESSAGE, NOTHING_TO_UNDO_MESSAGE } from './panelRequestCopy';
+import { placeFrameFromChrome } from './artboardDisk';
 import { answerEditRequest, answerHistoryRequest } from './panelEdit';
+import { parseHostMessage } from '../webview/hostMessageGuard';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 
 // Pinned values: the module keeps these private.
@@ -93,6 +97,7 @@ const historyStep = async (
 ): Promise<Answer | undefined> => {
 	requestCount += 1;
 	const before = ports.postAnswer.mock.calls.length;
+	const snapshots = ports.postSnapshot.mock.calls.length;
 	await answerHistoryRequest({
 		value: {
 			type: 'artboard:history',
@@ -104,7 +109,15 @@ const historyStep = async (
 		},
 		ports,
 	});
-	return ports.postAnswer.mock.calls.length > before ? lastAnswer() : undefined;
+	const answer = ports.postAnswer.mock.calls.length > before ? lastAnswer() : undefined;
+	// A place step starts a refresh: wait for its post so the temp folder outlives it.
+	if (answer?.type === 'artboard:placed') {
+		assert.deepEqual(parseHostMessage(answer), answer);
+		await vi.waitFor(() => {
+			assert.ok(ports.postSnapshot.mock.calls.length > snapshots);
+		});
+	}
+	return answer;
 };
 
 beforeEach(async () => {
@@ -353,6 +366,99 @@ test("a page-2 step's conflict forgets page-2's history and keeps page-1's for t
 	});
 	assert.deepEqual(historyFlags({ pageId: FIRST_PAGE_ID, frameId: 'hero' }), {
 		canUndo: true,
+		canRedo: false,
+	});
+});
+
+const PAGE = (): { workspaceRoot: string; pageId: string } => ({
+	workspaceRoot: host.root,
+	pageId: FIRST_PAGE_ID,
+});
+
+type Box = { x: number; y: number; width: number };
+
+const START: Box = { x: 0, y: 0, width: 800 };
+
+const stored = async (): Promise<Box | undefined> => {
+	const frame = (await readCanvasLayoutFile(PAGE())).frames.find(({ id }) => id === 'hero');
+	return frame === undefined ? undefined : { x: frame.x, y: frame.y, width: frame.width };
+};
+
+// Pins hero at START, then a panel frame:place from START to `to`.
+const panelPlace = async (to: Box, base: Box = START): Promise<string | undefined> =>
+	placeFrameFromChrome({
+		value: { type: 'frame:place', pageId: FIRST_PAGE_ID, id: 'hero', ...to, base },
+		ports,
+	});
+
+const pinStart = async (): Promise<void> => {
+	await placeFrame({ page: PAGE(), id: 'hero', ...START });
+};
+
+test('a panel move undoes and redoes through canvas.json and answers artboard:placed', async () => {
+	await pinStart();
+	assert.equal(await panelPlace({ x: 40, y: 16, width: 800 }), undefined);
+	assert.deepEqual(historyFlags({ pageId: FIRST_PAGE_ID, frameId: 'hero' }), {
+		canUndo: true,
+		canRedo: false,
+	});
+	const undone = await historyStep('undo');
+	assert.equal(undone?.type, 'artboard:placed');
+	assert.deepEqual(
+		{ frameId: (undone as Answer & { frameId?: string }).frameId, canUndo: undone?.canUndo },
+		{ frameId: 'hero', canUndo: false },
+	);
+	assert.equal(undone?.canRedo, true);
+	assert.deepEqual(await stored(), START);
+	assert.equal((await historyStep('redo'))?.type, 'artboard:placed');
+	assert.deepEqual(await stored(), { x: 40, y: 16, width: 800 });
+});
+
+test('an html edit and a resize undo newest first on one stack', async () => {
+	await pinStart();
+	await editPadding('8');
+	await panelPlace({ ...START, width: 640 });
+	assert.equal((await historyStep('undo'))?.type, 'artboard:placed');
+	assert.deepEqual(await stored(), START);
+	assert.equal((await historyStep('undo'))?.type, 'artboard:edited');
+	assert.equal(await diskHtml(), ORIGINAL);
+});
+
+test('a clamped width records the stored width; a no-op place records nothing', async () => {
+	await pinStart();
+	await panelPlace({ ...START, width: 1 });
+	assert.equal((await stored())?.width, MIN_FRAME_WIDTH);
+	// Recording the posted width (1) would make the undo's base check fail.
+	assert.equal((await historyStep('undo'))?.type, 'artboard:placed');
+	assert.equal((await stored())?.width, START.width);
+	assert.equal((await historyStep('redo'))?.type, 'artboard:placed');
+	assert.equal((await stored())?.width, MIN_FRAME_WIDTH);
+
+	clearEditHistories();
+	await panelPlace({ ...START, width: MIN_FRAME_WIDTH }, { ...START, width: MIN_FRAME_WIDTH });
+	assert.equal((await historyStep('undo'))?.message, NOTHING_TO_UNDO_MESSAGE);
+});
+
+test('an Agent move since makes the place step refuse and forget only the place changes', async () => {
+	await pinStart();
+	await editPadding('8');
+	await panelPlace({ ...START, x: 40 });
+	await placeFrame({ page: PAGE(), id: 'hero', x: 300 });
+	assert.equal((await historyStep('undo'))?.message, HISTORY_CLEARED_MESSAGE);
+	assert.equal((await stored())?.x, 300);
+	// The html change stays and is next.
+	assert.equal((await historyStep('undo'))?.type, 'artboard:edited');
+	assert.equal(await diskHtml(), ORIGINAL);
+});
+
+test('a deleted frame makes a place step say the frame is gone and forget the whole history', async () => {
+	await pinStart();
+	await editPadding('8');
+	await panelPlace({ ...START, x: 40 });
+	await unlink(htmlPath());
+	assert.equal((await historyStep('undo'))?.message, EDIT_FRAME_GONE_MESSAGE);
+	assert.deepEqual(historyFlags({ pageId: FIRST_PAGE_ID, frameId: 'hero' }), {
+		canUndo: false,
 		canRedo: false,
 	});
 });

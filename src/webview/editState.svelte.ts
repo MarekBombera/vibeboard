@@ -49,6 +49,7 @@ import { readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
 	ArtboardEditedMessage,
+	ArtboardPlacedMessage,
 	ArtboardEditMessage,
 	ArtboardHistoryMessage,
 	HistoryStep,
@@ -64,7 +65,8 @@ export class EditState {
 	// Only the focused field gets input, but an invalid commit keeps its draft, so several can exist.
 	drafts: Partial<Record<EditField, EditDraft>> = $state.raw({});
 	requests: EditRequestsState = $state.raw(INITIAL_EDIT_REQUESTS);
-	// The frame of the latest accepted Edit-mode pick from a frame that held focus. It outlives the
+	// The frame of the latest accepted Edit-mode pick from a frame that held focus, or of the last
+	// posted frame:place (any mode). It outlives the
 	// pick (a step's reload drops it) and mode switches; it clears when the frame leaves, and a
 	// webview reload loses it.
 	historyFrameId: string | undefined = $state(undefined);
@@ -716,12 +718,29 @@ export class EditState {
 		}
 	};
 
-	handleEditAnswer = (message: ArtboardEditedMessage | UiErrorMessage): void => {
+	// A posted frame:place (a move or resize): Undo follows the user's last change. The frame's delete
+	// toast goes: the move is now on top, and the toast's Undo must undo the delete, not the move.
+	followPlacement = (frameId: string): void => {
+		this.historyFrameId = frameId;
+		if (this.deleteToast?.frameId === frameId) {
+			this.dismissDeleteToast();
+		}
+	};
+
+	handleEditAnswer = (
+		message: ArtboardEditedMessage | ArtboardPlacedMessage | UiErrorMessage,
+	): void => {
 		const step = answerEdit(this.requests, message);
 		if (step.state === this.requests) {
 			return;
 		}
 		this.requests = step.state;
+		if (step.placeDone !== undefined) {
+			const { frameId, step: done, canUndo, canRedo } = step.placeDone;
+			this.#canvas.applyHistoryFlags(frameId, { canUndo, canRedo });
+			const verb = done === 'undo' ? 'Undone' : 'Redone';
+			this.#announce(`${verb} in ${frameLabel(this.#canvas.frames, frameId)}.`);
+		}
 		if (step.adopt !== undefined) {
 			const { answer, baseVersion, previewed } = step.adopt;
 			const versionBefore = this.#canvas.frames.find(
@@ -753,6 +772,10 @@ export class EditState {
 				}
 				const { frameId, sourceNumber, baseHash, label, lostComments } = step.deleteDone;
 				this.#lastStructural = { frameId, sourceNumber, baseHash, hash: answer.hash };
+				// ponytail: a frame:place posted while this delete was in flight (it is not queued)
+				// can land on top of it, and this toast's Undo would then undo the move. The window is
+				// one gesture between send and answer. Upgrade path: skip the toast when a frame:place
+				// for this frame was posted after the delete was sent.
 				this.deleteToast = {
 					frameId,
 					hash: answer.hash,

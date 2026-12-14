@@ -50,6 +50,8 @@ export type CopiedMessage = HostMessageOf<'ui:copied'>;
 
 export type ArtboardEditedMessage = HostMessageOf<'artboard:edited'>;
 
+export type ArtboardPlacedMessage = HostMessageOf<'artboard:placed'>;
+
 // Chrome → host: inferred from the host's parse schema, type-only so those schemas never reach
 // chrome.js.
 export type ChromeMessage = z.output<typeof chromeMessageSchema>;

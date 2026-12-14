@@ -1,3 +1,4 @@
+import { historyEpoch, recordPlace } from './editHistory';
 import { checkedPanelMessage } from './panelRequest';
 import {
 	canvasSnapshotErrorMessage,
@@ -229,7 +230,8 @@ export const placeFrameFromChrome = async ({
 		}
 		const { workspaceRoot, message } = checked;
 		try {
-			await placeFrame({
+			const epoch = historyEpoch();
+			const placed = await placeFrame({
 				page: await resolveRequestedPage({ workspaceRoot, pageId: message.pageId }),
 				id: message.id,
 				x: message.x,
@@ -237,6 +239,23 @@ export const placeFrameFromChrome = async ({
 				width: message.width,
 				base: message.base,
 			});
+			// The stored placement, not the message's: placeFrame clamps the width. The base was
+			// checked against disk under the lock.
+			const stored = placed.frames.find((frame) => frame.id === message.id);
+			if (
+				stored !== undefined &&
+				(stored.x !== message.base.x ||
+					stored.y !== message.base.y ||
+					stored.width !== message.base.width)
+			) {
+				recordPlace({
+					pageId: message.pageId,
+					frameId: stored.id,
+					before: message.base,
+					after: { x: stored.x, y: stored.y, width: stored.width },
+					epoch,
+				});
+			}
 			return undefined;
 		} catch (error: unknown) {
 			ports.log('artboardDisk.placeFrame', error);
