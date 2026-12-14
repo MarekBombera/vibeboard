@@ -50,11 +50,16 @@ const nameSegments = (name: string): string[] | undefined => {
 };
 
 // The name as one plain Output line: JSON.stringify escapes C0 controls but leaves C1, the line and
-// paragraph separators, and bidi and zero-width marks (which spoof how the line reads).
+// paragraph separators, format characters (bidi, zero-width, soft hyphen, tags) and the combining
+// grapheme joiner, which spoof how the line reads. Each UTF-16 unit is escaped, as JSON would.
 export const quoteAssetName = (name: string): string =>
 	JSON.stringify(name).replace(
-		/[\u0080-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/gu,
-		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+		/[\p{Cf}\p{Zl}\p{Zp}\u0080-\u009f\u2060-\u206f]|\u034f/gu,
+		(character) =>
+			Array.from(
+				{ length: character.length },
+				(_, index) => `\\u${character.charCodeAt(index).toString(16).padStart(4, '0')}`,
+			).join(''),
 	);
 
 // The reason only; readAsset adds the name.

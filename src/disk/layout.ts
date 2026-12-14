@@ -10,7 +10,8 @@ export const ASSETS_DIR = 'assets' as const;
 export const MAX_ASSET_MB = 64;
 
 // Distinct asset files one frame loads; the rest show broken. Bounds the host reads (and their log
-// lines) one hostile design can ask for per stamp.
+// lines) one hostile design can ask for per stamp. It bounds the count, not bytes: the chrome's
+// memory ceiling and its upgrade path are the `ponytail:` in src/webview/assetUrls.ts.
 export const MAX_FRAME_ASSETS = 256;
 
 // The only asset types a frame loads, by lower-cased extension; the skill lists every key.

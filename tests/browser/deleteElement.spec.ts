@@ -10,6 +10,8 @@ import {
 	canvasUpdated,
 	centerOf,
 	clickAt,
+	clickChrome,
+	editButton,
 	enterEditMode,
 	frameElementBox,
 	frameOf,
@@ -288,6 +290,51 @@ test('a page pick shows the refusal copy and posts nothing', async ({ page }) =>
 	expect((await lastPick(page, 'a')).isPage).toBe(true);
 	await inspector(page).getByRole('button', { name: 'Delete element' }).click();
 	await expect(inspector(page).getByText(/whole frame cannot be deleted here/u)).toBeVisible();
+	expect(await deletes(page)).toHaveLength(0);
+});
+
+// F-448: a design's script posts a window cd:pick for another element just before the user's real
+// key or button: the chrome shows it, but neither a delete nor a move acts on it.
+test('a forged cd:pick never steers a real delete or move', async ({ page }) => {
+	await openStage(page);
+	await pickElement(page, '#buy');
+	const buy = await lastPick(page, 'a');
+	await pickElement(page, '#title');
+	await (
+		await frameOf(page, 'a')
+	).evaluate((forged) => {
+		parent.postMessage(forged, '*');
+	}, buy);
+	await expect(inspector(page).getByText('button', { exact: true }).first()).toBeVisible();
+	await page.keyboard.press('Backspace');
+	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
+	await inspector(page).getByRole('button', { name: 'Move later' }).click();
+	await expect(inspector(page).getByText(/cannot be moved here/u)).toBeVisible();
+	expect(await deletes(page)).toHaveLength(0);
+	// Control: the runtime's own pick still deletes.
+	await pickElement(page, '#title');
+	await page.keyboard.press('Backspace');
+	await expect.poll(async () => (await deletes(page)).at(-1)?.tagName).toBe('h1');
+});
+
+// F-448: leaving Edit forgets the runtime's pick, so a forged copy of the element picked before
+// matches nothing.
+test('a forged copy of a pick from before a mode switch steers no delete', async ({ page }) => {
+	await openStage(page);
+	await pickElement(page, '#title');
+	const title = await lastPick(page, 'a');
+	await clickChrome(editButton(page));
+	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
+	await enterEditMode(page);
+	await (
+		await frameOf(page, 'a')
+	).evaluate((forged) => {
+		parent.postMessage(forged, '*');
+	}, title);
+	await expect(inspector(page).getByText('h1', { exact: true }).first()).toBeVisible();
+	await stopLabel(page).focus();
+	await page.keyboard.press('Backspace');
+	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
 	expect(await deletes(page)).toHaveLength(0);
 });
 

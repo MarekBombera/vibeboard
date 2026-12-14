@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
 
 import { fake } from '../testing/fake';
-import { readAsset } from './assets';
+import { quoteAssetName, readAsset } from './assets';
 import { AssetRefusedError } from './errors';
 import { MAX_ASSET_MB } from './layout';
 
@@ -118,6 +118,14 @@ test('a refusal names the asset quoted, so a hostile name stays one log line', a
 		result.refused.message.startsWith(String.raw`Asset "missing\u2028\u0085\u202e.png" refused: `),
 		result.refused.message,
 	);
+});
+
+test('quoteAssetName escapes every format character, C1 and the grapheme joiner (F-536)', () => {
+	assert.equal(
+		quoteAssetName('a\u0085\u061c\u00ad\u034f\u180e\u{e0041}.png'),
+		String.raw`"a\u0085\u061c\u00ad\u034f\u180e\udb40\udc41.png"`,
+	);
+	assert.equal(quoteAssetName('plain-é.png'), '"plain-é.png"');
 });
 
 test('refuses an unknown type, a folder, a missing file and a file used as a folder', async () => {

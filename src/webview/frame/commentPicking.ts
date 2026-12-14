@@ -271,7 +271,7 @@ export const installCommentPicking = (
 		// ponytail: past the cap (a 100000 px element) the pin fraction is off; upgrade is scaling
 		// point and box together.
 		const box = (isRoot(current) ? document.documentElement : current).getBoundingClientRect();
-		postToChrome(host, {
+		const pick: FrameMessage = {
 			type: FRAME_PICK_MESSAGE,
 			...described,
 			rect: next.rect,
@@ -282,7 +282,10 @@ export const installCommentPicking = (
 			},
 			isPage: isRoot(current),
 			repost,
-		});
+		};
+		postToChrome(host, pick);
+		// F-448: the same pick on the key channel, so the chrome can tell it from one a design forged.
+		sendTrusted(pick);
 		lastPosted = next;
 	};
 

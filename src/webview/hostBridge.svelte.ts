@@ -1,6 +1,8 @@
 import type { PageWork, SeenPages } from './agentWork';
 import {
 	type ChromeFrameMessage,
+	FRAME_MODE_MESSAGE,
+	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	PAN_MOVE_MESSAGE,
 	type FrameMessage,
@@ -246,12 +248,17 @@ export const requestAsset = (name: string): Promise<string | undefined> =>
 // command or this frame's own data (its comment ids and selectors, its element's edit preview),
 // never comment bodies or another frame's data.
 export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessage): void => {
+	// Every cd:mode makes the runtime forget its pick (a mode switch, Escape, a pick in another
+	// frame): so does the chrome, or a forged pick of that element would still match (F-448).
+	if (message.type === FRAME_MODE_MESSAGE) {
+		portPicks.delete(iframe);
+	}
 	iframe.contentWindow?.postMessage(message, '*');
 };
 
 // 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
-// delete, move earlier, move later), a trusted drag's cd:drop (13n2) and a typed-in-place
-// cd:text-commit on a MessagePort it
+// delete, move earlier, move later), a trusted drag's cd:drop (13n2), a typed-in-place
+// cd:text-commit and a copy of each cd:pick (F-448) on a MessagePort it
 // transfers with its cd:ready, posted before any design script runs, with its location.href.
 // Frame.svelte arms the iframe with the blob URL right before it sets src (dropping the old load's
 // port); only a cd:ready carrying that URL takes the arm and its port. The previous document
@@ -260,6 +267,26 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 // self-navigation) all carry another URL or come after the arm is taken: their ports are ignored.
 const keyPortArms = new WeakMap<HTMLIFrameElement, string>();
 const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
+// F-448: the runtime's last pick, from the key port. A design can post a window cd:pick, never this.
+// ponytail: a design that reloads itself (same blob URL) keeps the dead port, so its real picks never
+// land here and Delete / Move refuse until the frame reloads; safe, not data-losing.
+const portPicks = new WeakMap<
+	HTMLIFrameElement,
+	{ sourceNumber: number | null; tagName: string }
+>();
+
+// A delete or move acts on the chrome's pick only when the frame's runtime picked that element.
+export const isRuntimePick = (
+	iframe: HTMLIFrameElement | undefined,
+	pick: { tagName: string; edit?: { sourceNumber: number | null } | undefined },
+): boolean => {
+	const portPick = iframe === undefined ? undefined : portPicks.get(iframe);
+	return (
+		portPick !== undefined &&
+		portPick.sourceNumber === (pick.edit?.sourceNumber ?? null) &&
+		portPick.tagName === pick.tagName
+	);
+};
 export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): void => {
 	const bounds = iframe.getBoundingClientRect();
 	const message: ChromeFrameMessage = {
@@ -276,6 +303,7 @@ export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): vo
 export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
 	keyPorts.get(iframe)?.close();
 	keyPorts.delete(iframe);
+	portPicks.delete(iframe);
 	keyPortArms.set(iframe, blobUrl);
 };
 
@@ -313,11 +341,18 @@ export const connectHostBridge = ({
 			port.onmessage = (portEvent): void => {
 				const message = parseFrameMessage(portEvent.data);
 				if (
-					keyPorts.get(iframe) === port &&
-					iframes().get(frameId) === iframe &&
-					message !== undefined &&
-					isPortOnlyMessage(message)
+					keyPorts.get(iframe) !== port ||
+					iframes().get(frameId) !== iframe ||
+					message === undefined
 				) {
+					return;
+				}
+				if (message.type === FRAME_PICK_MESSAGE) {
+					portPicks.set(iframe, {
+						sourceNumber: message.edit?.sourceNumber ?? null,
+						tagName: message.tagName,
+					});
+				} else if (isPortOnlyMessage(message)) {
 					onFrameMessage(frameId, message);
 				}
 			};

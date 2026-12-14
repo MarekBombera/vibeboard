@@ -1741,7 +1741,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				next
 			})) return;
 			const box = (isRoot(current) ? document.documentElement : current).getBoundingClientRect();
-			postToChrome(host, {
+			const pick = {
 				type: FRAME_PICK_MESSAGE,
 				...described,
 				rect: next.rect,
@@ -1752,7 +1752,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				},
 				isPage: isRoot(current),
 				repost
-			});
+			};
+			postToChrome(host, pick);
+			sendTrusted(pick);
 			lastPosted = next;
 		};
 		const postHover = (element) =&gt; {
@@ -4127,7 +4129,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				next
 			})) return;
 			const box = (isRoot(current) ? document.documentElement : current).getBoundingClientRect();
-			postToChrome(host, {
+			const pick = {
 				type: FRAME_PICK_MESSAGE,
 				...described,
 				rect: next.rect,
@@ -4138,7 +4140,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				},
 				isPage: isRoot(current),
 				repost
-			});
+			};
+			postToChrome(host, pick);
+			sendTrusted(pick);
 			lastPosted = next;
 		};
 		const postHover = (element) =&gt; {
@@ -6513,7 +6517,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				next
 			})) return;
 			const box = (isRoot(current) ? document.documentElement : current).getBoundingClientRect();
-			postToChrome(host, {
+			const pick = {
 				type: FRAME_PICK_MESSAGE,
 				...described,
 				rect: next.rect,
@@ -6524,7 +6528,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				},
 				isPage: isRoot(current),
 				repost
-			});
+			};
+			postToChrome(host, pick);
+			sendTrusted(pick);
 			lastPosted = next;
 		};
 		const postHover = (element) =&gt; {
@@ -8899,7 +8905,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				next
 			})) return;
 			const box = (isRoot(current) ? document.documentElement : current).getBoundingClientRect();
-			postToChrome(host, {
+			const pick = {
 				type: FRAME_PICK_MESSAGE,
 				...described,
 				rect: next.rect,
@@ -8910,7 +8916,9 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				},
 				isPage: isRoot(current),
 				repost
-			});
+			};
+			postToChrome(host, pick);
+			sendTrusted(pick);
 			lastPosted = next;
 		};
 		const postHover = (element) =&gt; {

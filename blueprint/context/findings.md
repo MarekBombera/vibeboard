@@ -7,13 +7,13 @@
 > finding is `open` or `fixed`, then archives resolved findings with the work
 > and resets this file.
 
-### F-34 [P3] fixed - One picking.spec hover timeout under a 4x parallel repeat
+### F-34 [P3] closed - One picking.spec hover timeout under a 4x parallel repeat
 
 **File:** tests/browser/picking.spec.ts:167 ("Comment mode: both frames hover…")
 **Found:** 2026-11-29 by /implement parallel repeat run
 **Why it matters:** A single 5 s timeout waiting for a `cd:hover` message, once in about 2,800 branch runs (passes 30/30 alone, 1,896/1,896 in two later 4x repeats); `main` passed 924/924 in one 4x repeat. The test opens via `openPickingStage`, which already waits for both frames to reveal; no causal path from this change is known.
 **Suggested fix:** None yet: watch for a recurrence; if it repeats, trace whether the hover is posted before `cd:mode` reaches the frame under load.
-**Resolution:** Dual re-review (Opus) traced the hover path: no causal link from this diff (concealed class and pointer-events drop in the same style recalc as the report; no width change or reload in that test; cd:mode and hover routing untouched). Stays unverified. Fixed on fix/flaky-browser-tests (2026-12-07): a race in the test. It moved the pointer once; a hover needs the frame to see a move outside Interact, and every `cd:mode` cancels a pending hover, so a move landing before the toggle's `cd:mode` never posts. `hoverUntilPosted` nudges the pointer until a new hover posts.
+**Resolution:** Dual re-review (Opus) traced the hover path: no causal link from this diff (concealed class and pointer-events drop in the same style recalc as the report; no width change or reload in that test; cd:mode and hover routing untouched). Stays unverified. Fixed on fix/flaky-browser-tests (2026-12-07): a race in the test. It moved the pointer once; a hover needs the frame to see a move outside Interact, and every `cd:mode` cancels a pending hover, so a move landing before the toggle's `cd:mode` never posts. `hoverUntilPosted` nudges the pointer until a new hover posts. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `hoverUntilPosted` nudges until a new cd:hover (picking.spec:102-112).
 
 ### F-64 [P3] unverified - Windows subst drive may realpath to a UNC path Claude does not key
 
@@ -23,13 +23,13 @@
 **Suggested fix:** Probe Claude Code on Windows with a subst drive (spec Facts recipe); follow its keying.
 **Resolution:** Lead only; needs a Windows machine.
 
-### F-66 [P3] fixed - Oracle property test timed out once in a full `pnpm verify`
+### F-66 [P3] closed - Oracle property test timed out once in a full `pnpm verify`
 
 **File:** src/webview/frame/selectorMatch.oracle.test.ts:142
 **Found:** 2026-12-02 by /audit independent review (scope: current; lenses: all; outside the 12d delta)
 **Why it matters:** The first `pnpm verify` of this review failed on `selectMatches agrees with happy-dom on random simple trees` with Vitest's default 5 s timeout (84 worker files in parallel); it passed alone in about 1 s and on the immediate full rerun (1072/1072). The 12d delta does not touch this file or `selectorMatch.ts`. A recurrence would make the Verify gate flaky at `/complete` and in CI.
 **Suggested fix:** None yet: watch for a recurrence; if it repeats, give this property test an explicit timeout or a fixed `numRuns`.
-**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07). V8 keeps every `WeakRef` target made in a job alive until the job ends, and happy-dom makes WeakRefs per parsed document, so the 500 synchronous runs retained all 500 documents (about 95 MB). The property is now async and yields one macrotask per run: peak heap 38 MB, 123 ms; same `numRuns`, no timeout change. No counterexample in 30,000 cases. Recurred 2026-12-08 during the 13m audit fix pass, only with the machine at load 24-38 (another worktree's browser suite and a game running): timed out at 5 s in two parallel `pnpm verify` runs, passed alone and serially, and the next full `pnpm verify` was green.
+**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07). V8 keeps every `WeakRef` target made in a job alive until the job ends, and happy-dom makes WeakRefs per parsed document, so the 500 synchronous runs retained all 500 documents (about 95 MB). The property is now async and yields one macrotask per run: peak heap 38 MB, 123 ms; same `numRuns`, no timeout change. No counterexample in 30,000 cases. Recurred 2026-12-08 during the 13m audit fix pass, only with the machine at load 24-38 (another worktree's browser suite and a game running): timed out at 5 s in two parallel `pnpm verify` runs, passed alone and serially, and the next full `pnpm verify` was green. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: asyncProperty yields each run (selectorMatch.oracle.test.ts:143-161).
 
 ### F-76 [P3] unverified - Cursor can drop a new panel, and the move would take the active code file
 
@@ -39,29 +39,29 @@
 **Suggested fix:** Check `vscode.window.tabGroups.activeTabGroup.activeTab` (a `TabInputWebview` whose `viewType` ends in the artboard view type) before the move.
 **Resolution:** Lead only: first-run import window only, read from Cursor's bundled code, not reproduced. Marked `ponytail:` at the wait with that upgrade path.
 
-### F-77 [P3] fixed - Close-out nits: timeout test bound, entry-point wording, V7 and D2 text
+### F-77 [P3] closed - Close-out nits: timeout test bound, entry-point wording, V7 and D2 text
 
 **File:** src/host/handleOpenArtboard.test.ts:171; blueprint/project-plan.md:68; blueprint/context/project-overview.md:83; blueprint/context/current-feature.md (D2, V7)
 **Found:** 2026-12-06 by /audit close-out review (scope: current; lenses: quality, tests) (found by: both)
 **Why it matters:** The 1 s test passed for any timeout up to 1000 ms; "Open in new window (sidebar or Command Palette)" used the button label for the palette command; V7 still named a D6 "fallback" that is now the design; one over-long D2 line.
 **Suggested fix:** Advance 999 ms and assert no log, then 1 ms; name both entry points; reword V7; wrap D2.
-**Resolution:** Fixed as suggested; handler tests 7/7. Not re-reviewed (Bombic: done after this round); does not block `/complete` (P3).
+**Resolution:** Fixed as suggested; handler tests 7/7. Not re-reviewed (Bombic: done after this round); does not block `/complete` (P3). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: 999 ms / 1 ms bound (handleOpenArtboard.test.ts:175-177); both entry points named.
 
-### F-225 [P3] fixed - Architecture diagram cannot cite reloadFromDisk.ts until it is on main
+### F-225 [P3] closed - Architecture diagram cannot cite reloadFromDisk.ts until it is on main
 
 **File:** docs/architecture/diagram.json (Commands component sources)
 **Found:** 2026-12-06 by /audit (scope: current; lenses: all) (found by: literalist)
 **Why it matters:** The spec asked the Commands card to cite `src/commands/reloadFromDisk.ts`; `render-architecture.mjs` validates cited paths at the merge base with `origin/main`, so a new file fails the render until it lands. The sublabel names Reload; the source citation is a post-merge follow-up that would otherwise be lost when the spec is archived.
 **Suggested fix:** After 13h is on `origin/main`: swap one Commands source for `src/commands/reloadFromDisk.ts` ("Reload from Disk"), `pnpm architecture:render`, review, `pnpm architecture:reviewed`.
-**Resolution:** Still open after 13h landed on local main (2026-12-06): the render checks cited files against `origin/main`, which lacks the file until main is pushed. The Commands sublabel now reads "Open, Export, Reveal, Reload" (12f's "New window" stays on the `open, or open in a new window` edge; the longer sublabel failed the readability check). Fixed on fix/flaky-browser-tests (2026-12-07): the file is on `origin/main` (91dd221); the Commands card cites `src/commands/reloadFromDisk.ts` ("Reload from Disk") in place of `command ids`, rendered, gate green.
+**Resolution:** Still open after 13h landed on local main (2026-12-06): the render checks cited files against `origin/main`, which lacks the file until main is pushed. The Commands sublabel now reads "Open, Export, Reveal, Reload" (12f's "New window" stays on the `open, or open in a new window` edge; the longer sublabel failed the readability check). Fixed on fix/flaky-browser-tests (2026-12-07): the file is on `origin/main` (91dd221); the Commands card cites `src/commands/reloadFromDisk.ts` ("Reload from Disk") in place of `command ids`, rendered, gate green. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: diagram.json:104 cites reloadFromDisk.ts.
 
-### F-229 [P3] fixed - Chart labels and the spec test plan still read as before the repairs
+### F-229 [P3] closed - Chart labels and the spec test plan still read as before the repairs
 
 **File:** blueprint/context/system-map.md (9e and 9i charts, the `adoptEditAnswer` lines); blueprint/context/current-feature.md (Testing, Step 2)
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** Both charts said "no reload" right above the new conditional reload block, and the Step 2 test plan named `isDraftOutdated` / `blockedTargetCopy` as test surfaces after they went module-private.
 **Suggested fix:** Reword both labels; point the plan line at `popoverStatus`.
-**Resolution:** Labels now read "no reload unless a reload post rebuilt it (13h)"; the Step 2 line says the cases run through `popoverStatus`. Docs only.
+**Resolution:** Labels now read "no reload unless a reload post rebuilt it (13h)"; the Step 2 line says the cases run through `popoverStatus`. Docs only. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: both charts read the 13h reload wording.
 
 ### F-253 [P2] unverified - `document.hasFocus()` with Cursor's out-of-process frames
 
@@ -79,61 +79,61 @@
 **Suggested fix:** None needed if `aria-keyshortcuts` is read as "keys that do this from the page"; otherwise drop the attribute from the select (spec change).
 **Resolution:** Kept as the spec's control map requires; a lead for Bombic's F5 / screen-reader pass.
 
-### F-255 [P3] fixed - The focus fallback could jump to an unrelated, off-screen stop
+### F-255 [P3] closed - The focus fallback could jump to an unrelated, off-screen stop
 
 **File:** src/webview/Stage.svelte:169
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** `focusViewport` (thread closed by an agent update, a pin that cannot take focus, the panel or inspector unmounting) moved focus to the stop label even when that frame was off-screen and unrelated, so the next arrow key could nudge it and write `frame:place`.
 **Suggested fix:** Use the stop only when it is in view.
-**Resolution:** `focusViewport` focuses the stop only when its label is inside the viewport, else the viewport.
+**Resolution:** `focusViewport` focuses the stop only when its label is inside the viewport, else the viewport. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `focusViewport` focuses the stop only when its label is fully in view (Stage.svelte:228-241).
 
-### F-256 [P3] fixed - Edit mode reference still missed the new keys
+### F-256 [P3] closed - Edit mode reference still missed the new keys
 
 **File:** docs/edit-mode.md:9
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: both)
 **Why it matters:** It named only ↑ / ↓, not ← / → siblings or ↓ descending, nor Esc reverting a text box, nor the any-mode undo rule.
 **Suggested fix:** One clause each.
-**Resolution:** Lines 9, 22 and 44 updated; the system-map undo sequence and the Comment-mode `cd:key {escape}` were updated too (F-243 residual).
+**Resolution:** Lines 9, 22 and 44 updated; the system-map undo sequence and the Comment-mode `cd:key {escape}` were updated too (F-243 residual). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: docs/edit-mode.md:9, :26, :58.
 
-### F-257 [P3] fixed - Esc in an inspector colour swatch did nothing
+### F-257 [P3] invalid - Esc in an inspector colour swatch did nothing
 
 **File:** src/webview/pageKeys.svelte.ts:216
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** The swatch is text entry (zone overlay) but carries no `data-cd-field`, so the field revert never ran on a control that previews into the same draft.
 **Suggested fix:** Resolve the field through the Field wrapper.
-**Resolution:** The revert finds the field via `[data-cd-inspector] .field` then its `[data-cd-field]` (Field.svelte untouched).
+**Resolution:** The revert finds the field via `[data-cd-inspector] .field` then its `[data-cd-field]` (Field.svelte untouched). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): invalid: the native swatch was replaced by the themed ColorPicker (fe6fbb7), whose popover takes Escape itself (ColorPicker.svelte:17-19, :215-224); the path cannot occur.
 
-### F-258 [P3] fixed - Closing the sheet could return focus to a removed element
+### F-258 [P3] closed - Closing the sheet could return focus to a removed element
 
 **File:** src/webview/pageKeys.svelte.ts:274
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** If what had focus was removed while the sheet was open, focus fell to body.
 **Suggested fix:** Fall back to the stage when the element is gone.
-**Resolution:** `closeSheet` focuses the saved element only when it is connected, else `focusViewport()`.
+**Resolution:** `closeSheet` focuses the saved element only when it is connected, else `focusViewport()`. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `closeSheet` checks `isConnected` (pageKeys.svelte.ts:321-330).
 
-### F-259 [P3] fixed - Two tests asserted less than their titles
+### F-259 [P3] closed - Two tests asserted less than their titles
 
 **File:** tests/browser/keyboard.spec.ts:265, src/webview/shortcuts.test.ts:89
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: tests) (found by: breaker)
 **Why it matters:** "An Interact frame forwards only C and Escape" checked a label that a forwarded N could never focus; a unit test named an applies-when rule but proved code precedence.
 **Suggested fix:** Assert the frame keeps focus; rename the unit test.
-**Resolution:** The browser test asserts frame c keeps focus after `e` and `n`; the unit test is "a code row wins over a character row on the same key".
+**Resolution:** The browser test asserts frame c keeps focus after `e` and `n`; the unit test is "a code row wins over a character row on the same key". 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: keyboard.spec:293-305; shortcuts.test renamed.
 
-### F-260 [P3] fixed - Minor drift: redundant width lookup and a misplaced comment
+### F-260 [P3] closed - Minor drift: redundant width lookup and a misplaced comment
 
 **File:** src/webview/Stage.svelte:293, src/webview/shortcuts.ts:51
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: quality) (found by: literalist)
 **Why it matters:** Each label re-found its frame for a width the label already has; the capture-phase comment sat over the whole meta table.
 **Suggested fix:** Use `label.width`; move the comment onto undo / redo.
-**Resolution:** Done.
+**Resolution:** Done. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: labels use `label.width`; comment moved to undo/redo.
 
-### F-261 [P3] fixed - `revealFrame` centred the frame without its label and without a viewport guard
+### F-261 [P3] closed - `revealFrame` centred the frame without its label and without a viewport guard
 
 **File:** src/webview/canvasState.svelte.ts:370
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: both, as leads)
 **Why it matters:** On a frame that just fits, N could leave the focused stop label (24 px above the frame) off-screen; an unmeasured viewport (0 px) would commit a view centred on nothing (`jumpView` guards this, `revealFrame` did not).
 **Suggested fix:** Reveal the frame plus its label band; return on a 0 viewport.
-**Resolution:** Both done (the label's top comes from `CanvasState.layout`, so the embedded stage geometry is unchanged); the N / Shift+N browser test now checks the frame-plus-label box is centred.
+**Resolution:** Both done (the label's top comes from `CanvasState.layout`, so the embedded stage geometry is unchanged); the N / Shift+N browser test now checks the frame-plus-label box is centred. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `revealFrame` guards the viewport and centres frame plus label (canvasState.svelte.ts:541-563).
 
 ### F-262 [P3] unverified - Cmd/Ctrl+Z on a non-text control in an overlay in Edit now reaches the editor
 
@@ -159,29 +159,29 @@
 **Suggested fix:** The spec's Step 4 F5 check in Cursor decides; if it does not render, add the `vscode.cursor?.mcp` step 0 to go straight to the README.
 **Resolution:** Pending Bombic's batched F5.
 
-### F-341 [P3] fixed - One editMode.spec border-style select timeout in a full browser run
+### F-341 [P3] closed - One editMode.spec border-style select timeout in a full browser run
 
 **File:** tests/browser/editMode.spec.ts:1420 ("an out-of-list value shows as an extra option and choosing it posts nothing")
 **Found:** 2026-12-07 by /complete full browser run (13b, load average about 17)
 **Why it matters:** `selectOption('none')` waited 30 s with "did not find some options" in one of three full `pnpm test:browser` runs; it passed 8/8 alone and in the next full run. 13b does not touch the inspector or edit mode, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, check whether the field rendered for an earlier pick when the select was read.
-**Resolution:** Root cause (fix/flaky-browser-tests): a race in the test. Choosing `none` previews it, the frame re-posts the pick, `none` is now the computed value and the extra option drops (product behaviour). The second `selectOption(extra)` (not the `'none'` call) passed only when it ran before that re-post. A probe that waits for the re-post fails every time with the logged error. The test now chooses the extra option first (posts nothing), then `none` (one post).
+**Resolution:** Root cause (fix/flaky-browser-tests): a race in the test. Choosing `none` previews it, the frame re-posts the pick, `none` is now the computed value and the extra option drops (product behaviour). The second `selectOption(extra)` (not the `'none'` call) passed only when it ran before that re-post. A probe that waits for the re-post fails every time with the logged error. The test now chooses the extra option first (posts nothing), then `none` (one post). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: editMode.spec:1443-1458 asserts no post, then one.
 
-### F-295 [P3] fixed - Moving every placed frame to the end reordered export and handoff group folders
+### F-295 [P3] closed - Moving every placed frame to the end reordered export and handoff group folders
 
 **File:** src/disk/canvasLayout.ts (`placeCanvasFrame`)
 **Found:** 2026-12-07 by fresh review (Opus medium), fix/starter-frame-and-codex-routing
 **Why it matters:** The first F-294 build moved even a stored target to the end, so a label-only `place_frame` or an unmoved drag reordered `canvas.json`; export section order follows it and `assignGroupFolders` hands out `-2` suffixes in first-seen order, so two groups sharing a slug could swap folders between exports.
 **Suggested fix:** Keep a stored target in its slot; append only a target with no stored entry.
-**Resolution:** Fixed 2026-12-07: a stored target is updated in place; test "place keeps a stored target in its slot".
+**Resolution:** Fixed 2026-12-07: a stored target is updated in place; test "place keeps a stored target in its slot". 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: stored target replaced in its slot (canvasLayout.ts:146-151) with a test.
 
-### F-296 [P3] fixed - "Placed frame draws on top" holds only after the panel reloads
+### F-296 [P3] closed - "Placed frame draws on top" holds only after the panel reloads
 
 **File:** src/disk/canvasLayout.ts (comment), blueprint/context/current-feature.md, findings F-294
 **Found:** 2026-12-07 by fresh review (Opus medium), fix/starter-frame-and-codex-routing
 **Why it matters:** An open panel keeps first-seen frame order (`mergeCanvasFrames`, Stage.svelte), so the disk order F-294 writes changes z-order only on the next panel load; the records claimed more.
 **Suggested fix:** Reword the records, or paint in posted order in the chrome (13f).
-**Resolution:** Fixed 2026-12-07 in the records and comment; live z-order left to 13f.
+**Resolution:** Fixed 2026-12-07 in the records and comment; live z-order left to 13f. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: comment scopes draw-on-top to a page load (canvasLayout.ts:121-125).
 
 ### F-361 [P2] fixed - Delete/rename in-flight guard has no Vitest case
 
@@ -199,125 +199,125 @@
 **Suggested fix:** Record the F5 list and its state.
 **Resolution:** F5 list recorded in the spec Notes as pending Bombic's batched F5 (before `/complete`).
 
-### F-363 [P3] fixed - lastExport survival and the sorted next active id untested
+### F-363 [P3] closed - lastExport survival and the sorted next active id untested
 
 **File:** src/disk/frameDelete.test.ts
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** Step 1 "Done when" names both; only two artboards were used and the manifest was blanked.
 **Suggested fix:** Seed `lastExport` and more ids; assert both.
-**Resolution:** New test: `beta` plus a directory `alpha.html`; deleting the active `hero` activates `beta` and keeps `lastExport` byte-equal.
+**Resolution:** New test: `beta` plus a directory `alpha.html`; deleting the active `hero` activates `beta` and keeps `lastExport` byte-equal. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: frameDelete.test.ts:142-160 (passes).
 
-### F-364 [P3] fixed - `isDeletedFrameName` not shipped
+### F-364 [P3] closed - `isDeletedFrameName` not shipped
 
 **File:** src/disk/layout.ts, src/disk/frameDelete.ts
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** Spec names the helper; restore uses `DELETED_FRAME_NAME_PATTERN.exec` for its groups.
 **Suggested fix:** Record the deviation.
-**Resolution:** Recorded in the spec Notes.
+**Resolution:** Recorded in the spec Notes. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: deviation recorded in the 13l archive :206.
 
-### F-365 [P3] fixed - `framesChanged` takes no `ids`
+### F-365 [P3] closed - `framesChanged` takes no `ids`
 
 **File:** src/webview/frameActions.svelte.ts
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** Spec signature drift; the class reads `canvas.frames` itself.
 **Suggested fix:** Record the deviation.
-**Resolution:** Recorded in the spec Notes.
+**Resolution:** Recorded in the spec Notes. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: recorded in the 13l archive :205; `framesChanged()` takes no args.
 
-### F-366 [P3] fixed - `nextActiveId` could pick a non-file `.html` entry
+### F-366 [P3] closed - `nextActiveId` could pick a non-file `.html` entry
 
 **File:** src/disk/frameDelete.ts (nextActiveId)
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** A directory or symlink named `x.html` could become the active id; `scanArtboards` skips them.
 **Suggested fix:** Filter on `layoutEntryKind === 'file'`.
-**Resolution:** Filter added; covered by the F-363 test (a directory `alpha.html` is skipped).
+**Resolution:** Filter added; covered by the F-363 test (a directory `alpha.html` is skipped). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `nextActiveId` takes only file entries (frameDelete.ts:85-101).
 
-### F-367 [P3] fixed - First-run state flashes between a last-frame restore and its snapshot
+### F-367 [P3] closed - First-run state flashes between a last-frame restore and its snapshot
 
 **File:** src/webview/DesignPage.svelte (stageEmpty)
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** The toast closes on the restore answer before the snapshot lists the frame.
 **Suggested fix:** Keep the stage up while the restore settles.
-**Resolution:** `FrameActions.restoreSettling` (true until the next snapshot) keeps `stageEmpty` false.
+**Resolution:** `FrameActions.restoreSettling` (true until the next snapshot) keeps `stageEmpty` false. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `stageEmpty` waits for `restoreSettling` (DesignPage.svelte:359-363).
 
-### F-368 [P3] fixed - "Restoring…" button keeps the Undo accessible name
+### F-368 [P3] closed - "Restoring…" button keeps the Undo accessible name
 
 **File:** src/webview/DesignPage.svelte
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** A screen reader announced "Undo delete of X" on a button showing "Restoring…".
 **Suggested fix:** Swap the aria label while restoring.
-**Resolution:** `actionAriaLabel` is "Restoring…" while the restore is in flight.
+**Resolution:** `actionAriaLabel` is "Restoring…" while the restore is in flight. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: aria label is Restoring… in flight (DesignPage.svelte:636-638).
 
-### F-369 [P3] fixed - project-overview disk tree lacks the frame bundle
+### F-369 [P3] closed - project-overview disk tree lacks the frame bundle
 
 **File:** blueprint/context/project-overview.md
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** Agents reading the overview miss `deleted/frame-<pageId>-<stamp>-<id>/`.
 **Suggested fix:** Add the line.
-**Resolution:** Line added.
+**Resolution:** Line added. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: overview disk tree lists the frame bundle (project-overview.md:52).
 
-### F-372 [P3] fixed - A failed Undo drops focus to body and can freeze the next toast's timer
+### F-372 [P3] closed - A failed Undo drops focus to body and can freeze the next toast's timer
 
 **File:** src/webview/frameActions.svelte.ts (handleAnswer)
 **Found:** 2026-12-07 by /audit (found by: breaker)
 **Why it matters:** The focused Undo button unmounts with no `focusout`, so `#focused` stayed true and the next Undo toast never timed out.
 **Suggested fix:** Reset the holds on every answer; move focus to Dismiss.
-**Resolution:** Holds reset on every answer; focus that was in the toast goes to Dismiss when the toast stays. Browser assertion added.
+**Resolution:** Holds reset on every answer; focus that was in the toast goes to Dismiss when the toast stays. Browser assertion added. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `handleAnswer` resets holds and moves focus to Dismiss (frameActions.svelte.ts:202-222).
 
-### F-373 [P3] fixed - Restore could unlink the restored HTML's own meta
+### F-373 [P3] closed - Restore could unlink the restored HTML's own meta
 
 **File:** src/disk/frameDelete.ts (restoreArtboard)
 **Found:** 2026-12-07 by /audit (found by: breaker)
 **Why it matters:** After a failed post-commit meta move, the meta left in `artboards/` belongs to the deleted HTML; restore deleted it and reset title and generation.
 **Suggested fix:** Unlink only when its hash differs from the restored HTML.
-**Resolution:** `metaMatchesHtml` keeps a matching meta; test covers keep and drop.
+**Resolution:** `metaMatchesHtml` keeps a matching meta; test covers keep and drop. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: unlinks meta only when it does not match (frameDelete.ts:104-115, :393-402).
 
-### F-374 [P3] fixed - A vanished bundle HTML answered "page not found"
+### F-374 [P3] closed - A vanished bundle HTML answered "page not found"
 
 **File:** src/disk/frameDelete.ts (restore copyFile)
 **Found:** 2026-12-07 by /audit (found by: breaker)
 **Why it matters:** `ENOENT` from the copy meant the bundle went, not the page (checked just before).
 **Suggested fix:** Map to "can no longer be restored".
-**Resolution:** Mapped to `notRestorable()`; restore first re-makes a missing `artboards/` (`makeLayoutDir`, symlink refusal), so ENOENT can only mean the bundle went (delta re-check).
+**Resolution:** Mapped to `notRestorable()`; restore first re-makes a missing `artboards/` (`makeLayoutDir`, symlink refusal), so ENOENT can only mean the bundle went (delta re-check). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: re-makes artboards/ and maps ENOENT to not-restorable (frameDelete.ts:363-379).
 
-### F-375 [P3] fixed - Blur resent a refused rename
+### F-375 [P3] closed - Blur resent a refused rename
 
 **File:** src/webview/frameActions.svelte.ts, src/webview/Stage.svelte
 **Found:** 2026-12-07 by /audit (found by: breaker)
 **Why it matters:** Each focus-and-blur sent the same invalid name again; the field never closed on blur.
 **Suggested fix:** On blur, cancel a draft the host just refused.
-**Resolution:** `blurRename`: an unchanged refused draft closes the field. Browser assertion added.
+**Resolution:** `blurRename`: an unchanged refused draft closes the field. Browser assertion added. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `blurRename` cancels a refused draft (frameActions.svelte.ts:140-147).
 
-### F-376 [P3] fixed - A delete's pending focus move could fire much later
+### F-376 [P3] closed - A delete's pending focus move could fire much later
 
 **File:** src/webview/frameActions.svelte.ts (framesChanged)
 **Found:** 2026-12-07 by /audit (found by: breaker)
 **Why it matters:** If the id came back before a snapshot dropped it, the move waited for any later removal.
 **Suggested fix:** Expire it.
-**Resolution:** A delete waits through at most one snapshot that still lists its frame.
+**Resolution:** A delete waits through at most one snapshot that still lists its frame. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: pending focus starts at `waits: 1` (frameActions.svelte.ts:231).
 
-### F-381 [P3] fixed - pages.spec clickTitle can click a remounted frame before it applies the mode
+### F-381 [P3] closed - pages.spec clickTitle can click a remounted frame before it applies the mode
 
 **File:** tests/browser/pages.spec.ts (`clickTitle`; "a new draft on B replaces A's slot, and B's request names B")
 **Found:** 2026-12-07 by /fix stress repro (8 workers, 6 CPU burners)
 **Why it matters:** A new frame document starts in Interact and picks only after the `cd:mode` chrome sends back on its `cd:ready`. `stagePage` waits for the reveal (height report), which does not prove the mode landed; under load the click is an Interact click, no `cd:pick` comes, and the pick poll times out.
 **Suggested fix:** Before clicking, move the pointer over the title until the current document has posted a `cd:hover` (only posted outside Interact), as picking.spec's reload test does.
-**Resolution:** Fixed as suggested (`hoveredSinceReady` in `clickTitle`). Superseded by the F-383 product fix: a new document starts in the carried mode, so `clickTitle` clicks after `stagePage`'s reveal again (the hover nudge is gone).
+**Resolution:** Fixed as suggested (`hoveredSinceReady` in `clickTitle`). Superseded by the F-383 product fix: a new document starts in the carried mode, so `clickTitle` clicks after `stagePage`'s reveal again (the hover nudge is gone). 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: superseded by F-383; clickTitle clicks after the reveal (pages.spec:132-139).
 
-### F-382 [P3] fixed - pages.spec clicks pins and the thread before the frame's anchor answer moves them
+### F-382 [P3] closed - pages.spec clicks pins and the thread before the frame's anchor answer moves them
 
 **File:** tests/browser/pages.spec.ts (`openPageA`; "only the first page after a reload gets the saved thread back")
 **Found:** 2026-12-07 by /fix stress repro (8 workers, 6 CPU burners)
 **Why it matters:** Until the frame's `cd:anchor-rects` answer lands, a pin and a thread open on it sit at the stored rect, then jump. `openPageA` and the post-reload comment post did not wait for it, so `openThread`'s pin click or the thread's Close click could miss ("thread still visible", "thread not found"). The pins and comments-panel specs already wait for that answer.
 **Suggested fix:** Wait for the staged page's anchor answer after posting its list.
-**Resolution:** Fixed: `untilAnchorsAnswered` polls until the current document's latest answer (messages since its `cd:ready`) names exactly the posted ids. `openPageA` and the post-reload post wait through `postStagedComments`; the sibling "a reload that stages B restores B's thread" test (list posted before the stage) waits after `stagePage(B)`, as the /audit reviewer found.
+**Resolution:** Fixed: `untilAnchorsAnswered` polls until the current document's latest answer (messages since its `cd:ready`) names exactly the posted ids. `openPageA` and the post-reload post wait through `postStagedComments`; the sibling "a reload that stages B restores B's thread" test (list posted before the stage) waits after `stagePage(B)`, as the /audit reviewer found. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `untilAnchorsAnswered` / `postStagedComments` used on every path (pages.spec:105-130, :364, :393).
 
-### F-383 [P3] fixed - A frame can be revealed before it applies the carried mode
+### F-383 [P3] closed - A frame can be revealed before it applies the carried mode
 
 **File:** src/webview/frame/runtime.ts:164; src/webview/commentPick.ts (`applyPickMessage`, `cd:ready`)
 **Found:** 2026-12-07 by /fix root-causing F-381
 **Why it matters:** A remounted or reloaded frame posts `cd:ready` at script run, chrome answers with `cd:mode`, and the frame is revealed on its first height report (load + 100 ms). Only under heavy starvation can the reveal beat the mode; a user click in that window goes to the design as an Interact click. Not seen outside the stress repro.
 **Suggested fix:** None proposed: the window needs starvation. If it ever matters, conceal until the frame echoes the mode, or carry the mode in the stamped document.
-**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07) by carrying the mode: `stampArtboardHtml` puts the chrome's mode on the runtime script (`data-cd-mode`, read before any design script), so a new document starts in it; `Frame.svelte` stamps it untracked (a mode change never reloads). Covers reloads of a revealed frame too, which a reveal gate would not. Ceiling (`ponytail:`): a pick made before the `cd:ready` answer is forgotten by that answer while chrome keeps it. Test: picking.spec "a new frame starts in the current mode before any cd:mode reaches it".
+**Resolution:** Fixed on fix/flaky-browser-tests (2026-12-07) by carrying the mode: `stampArtboardHtml` puts the chrome's mode on the runtime script (`data-cd-mode`, read before any design script), so a new document starts in it; `Frame.svelte` stamps it untracked (a mode change never reloads). Covers reloads of a revealed frame too, which a reveal gate would not. Ceiling (`ponytail:`): a pick made before the `cd:ready` answer is forgotten by that answer while chrome keeps it. Test: picking.spec "a new frame starts in the current mode before any cd:mode reaches it". 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: mode stamped on the runtime script (stampArtboardHtml.ts:180, runtime.ts:155-160).
 
 ### F-384 [P3] unverified - stage.spec height-at-measured-width test failed once in a full run
 
@@ -343,37 +343,37 @@
 **Suggested fix:** `vp check --fix`; mark the part-1 notes superseded by A1.
 **Resolution:** Fixed as suggested.
 
-### F-387 [P3] fixed - Addendum nits: orphan comment, test name, figures, wording, catalog
+### F-387 [P3] closed - Addendum nits: orphan comment, test name, figures, wording, catalog
 
 **File:** tests/browser/pages.spec.ts (above `clickTitle`); src/webview/stampArtboardHtml.test.ts; selectorMatch.oracle.test.ts; blueprint/context/system-map.md (8d1); src/webview/frame/commentPicking.ts; .claude/rules/08-svelte-chrome.md; tests/browser/picking.spec.ts (init-script comment)
 **Found:** 2026-12-07 by /audit and its re-review (found by: both)
 **Why it matters:** Stale or overstated comments ("never acts", "never blocked", "140 MB" vs measured 95 MB), an F-383 assertion inside an unrelated test, the owner catalog missing the start mode.
 **Suggested fix:** Reword and move as noted.
-**Resolution:** Fixed: orphan line removed, own stamp test, 95 MB, wording narrowed (a toggle between stamp and load still waits for the answer; scripted clicks and pointer events pass, keys forwarded by the runtime still do not), ponytail names the hover too, rule 08 catalog lists `FRAME_MODE_ATTRIBUTE`, init-script comment notes it runs in frames too.
+**Resolution:** Fixed: orphan line removed, own stamp test, 95 MB, wording narrowed (a toggle between stamp and load still waits for the answer; scripted clicks and pointer events pass, keys forwarded by the runtime still do not), ponytail names the hover too, rule 08 catalog lists `FRAME_MODE_ATTRIBUTE`, init-script comment notes it runs in frames too. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: all items present; the rule 08 catalog item no longer exists (removed in cebaf40).
 
-### F-388 [P3] fixed - Nothing fails if a handle key stops being prevented
+### F-388 [P3] closed - Nothing fails if a handle key stops being prevented
 
 **File:** src/webview/panelWidths.svelte.ts:64 (`handleKey`'s `event.preventDefault()`); tests/browser/sidePanels.spec.ts:156
 **Found:** 2026-12-07 by /audit (scope: current; lens: all; 13k side panels)
 **Why it matters:** The prevent is what makes the page dispatcher ignore a taken key. Without it, `←` / `→` on a focused inspector handle in Edit mode with a pick would resize the panel and also step the pick to its sibling (`pick-prev` / `pick-next` are `anywhere` bubble rows). Probe: deleting that line left "each handle: Tab reaches it..." and "E on a focused inspector handle leaves Edit" green, because the handle test runs in Edit mode with no pick.
 **Suggested fix:** In the handle-keys test (or one small sibling) pick an element in Edit mode, press `ArrowLeft` on the inspector handle and assert the pick (inspector target text) is unchanged.
-**Resolution:** Fixed: sidePanels.spec "an arrow on the inspector handle resizes it, is prevented and leaves the pick alone" (Edit mode, a pick, ArrowLeft on the inspector handle: the panel grows 8 px, the key reaches the window already prevented, the pick and its target text are unchanged); it fails with `event.preventDefault()` removed from `handleKey`. Note: in this tree plain-arrow sibling picks are `in-frame` rows, so a handle arrow never stepped the pick; the observable the prevent protects is `defaultPrevented` at the window (the dispatcher's only check), so the test asserts that.
+**Resolution:** Fixed: sidePanels.spec "an arrow on the inspector handle resizes it, is prevented and leaves the pick alone" (Edit mode, a pick, ArrowLeft on the inspector handle: the panel grows 8 px, the key reaches the window already prevented, the pick and its target text are unchanged); it fails with `event.preventDefault()` removed from `handleKey`. Note: in this tree plain-arrow sibling picks are `in-frame` rows, so a handle arrow never stepped the pick; the observable the prevent protects is `defaultPrevented` at the window (the dispatcher's only check), so the test asserts that. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: sidePanels.spec:203-230 asserts the prevent.
 
-### F-389 [P3] fixed - `HandleProps` retypes `ResizeHandle`'s props
+### F-389 [P3] closed - `HandleProps` retypes `ResizeHandle`'s props
 
 **File:** src/webview/panelWidths.svelte.ts:14; src/webview/ui/ResizeHandle.svelte:8
 **Found:** 2026-12-07 by /audit (scope: current; lens: quality)
 **Why it matters:** The same nine fields (value, min, max, onkeydown, four drag callbacks, ondblclick) are declared twice, so a change to one compiles only until the spread mismatches; rule 05 treats a twin definition as a bug.
 **Suggested fix:** Derive it: `Omit<ComponentProps<typeof ResizeHandle>, 'label'>` (or export the primitive's `Props` type and omit `label`). Nothing is lost.
-**Resolution:** Fixed: `HandleProps` is declared once in `panelWidths.ts` and `ui/ResizeHandle.svelte` types its props as `HandleProps & { label: string }`; the suggested `ComponentProps<typeof ResizeHandle>` left the type-aware lint reading `any` from a `.ts` module.
+**Resolution:** Fixed: `HandleProps` is declared once in `panelWidths.ts` and `ui/ResizeHandle.svelte` types its props as `HandleProps & { label: string }`; the suggested `ComponentProps<typeof ResizeHandle>` left the type-aware lint reading `any` from a `.ts` module. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `HandleProps` declared once (panelWidths.ts:8).
 
-### F-390 [P3] fixed - Inspector's `target` snippet re-checks the condition its caller already gates on
+### F-390 [P3] closed - Inspector's `target` snippet re-checks the condition its caller already gates on
 
 **File:** src/webview/Inspector.svelte (`{#snippet target()}` and `context={view.kind === 'empty' ? undefined : target}`)
 **Found:** 2026-12-07 by /audit (scope: current; lens: quality)
 **Why it matters:** `PanelHeader` renders `context` only when given, and the caller passes `target` only when `view.kind !== 'empty'`, so the `{#if view.kind !== 'empty'}` inside the snippet is dead; two places must agree.
 **Suggested fix:** Drop the `{#if}` inside the snippet (keep the caller's gate).
-**Resolution:** Fixed: dropping the inner check alone failed svelte-check (it narrowed `view` for `view.target`), so a `targetName` derived (undefined for an empty view) now feeds both the caller's gate and the snippet; the snippet has no second condition. svelte-autofixer clean on Inspector.svelte and ResizeHandle.svelte.
+**Resolution:** Fixed: dropping the inner check alone failed svelte-check (it narrowed `view` for `view.target`), so a `targetName` derived (undefined for an empty view) now feeds both the caller's gate and the snippet; the snippet has no second condition. svelte-autofixer clean on Inspector.svelte and ResizeHandle.svelte. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: `targetName` derived feeds the gate (Inspector.svelte:104, :274-289).
 
 ### F-397 [P3] unverified - `markHidden` assumes every show reloads the webview
 
@@ -408,13 +408,13 @@
 **Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.
 
 
-### F-448 [P2] open - A forged cd:pick can retarget which element a real Backspace deletes
+### F-448 [P2] closed - A forged cd:pick can retarget which element a real Backspace deletes
 
 **File:** src/webview/editState.svelte.ts:161 (`handleDelete`: `deleteRefusal(pick)`, `pick.edit?.sourceNumber`, then `enqueueEdit({ key: { frameId, sourceNumber, documentVersion }, field: 'delete', tagName: pick.tagName })`)
 **Found:** 2026-12-08 by the automated commit security review (security-guidance plugin), raised three times on 13m: once during the 13m rebase (on the uncommitted work), then twice on the merged commit 66df457 (titles "authorization / untrusted-frame input steering a disk write" and "untrusted-frame input reaches destructive write"). Not caught by the 13m dual audit or its four re-review rounds, which hardened only the delete key (F-430, F-443, F-447).
 **Why it matters:** 13m proves the delete key is real: `element-delete` arrives only over the runtime's private MessagePort, taken for the armed blob URL, and only for trusted keys. The target is not proven: `handleDelete` deletes the chrome's current pick, and a design's script can still post a forged `cd:pick` over `window.postMessage` (Edit mode accepts it, same posture as F-415). So a design can swap the pick just before the user's real Backspace, and a different element is cut on disk. Limits: needs the user's own key press; the inspector shows the forged target; the toast names it; Undo restores it; the tag check refuses only a tag mismatch. Designs are agent-written.
 **Suggested fix:** The runtime sends its own current pick (`sourceNumber` and `tagName`) with `element-delete` on the key port, and `handleDelete` refuses (not-removable copy) when they differ from the chrome's pick. Alternative: tag runtime-set picks with a sequence over the port and accept a delete only for a pick the runtime set after a trusted pointer or key event. One browser test: a design forges a pick for element B while the user picked A, a real Backspace deletes nothing (or A, by design choice), never B. Related: F-415 (forged cd:pick marks a frame user-set).
-**Resolution:** Bombic 2026-12-08: recorded for later with full context; not fixed in 13m. 2026-12-08 /audit current (13n1, found by: breaker): the same gap now covers move too: a forged `cd:pick` followed by a real `Alt+↑/↓` or a click on Move earlier / later moves the forged target (same frame, same tag check). The fix above should carry the runtime's pick on the move keys as well; no code change in 13n1 (spec Data / contracts, Trust).
+**Resolution:** Bombic 2026-12-08: recorded for later with full context; not fixed in 13m. 2026-12-08 /audit current (13n1, found by: breaker): the same gap now covers move too: a forged `cd:pick` followed by a real `Alt+↑/↓` or a click on Move earlier / later moves the forged target (same frame, same tag check). The fix above should carry the runtime's pick on the move keys as well; no code change in 13n1 (spec Data / contracts, Trust). 2026-12-14 fix/forged-pick-steers-edits: the runtime also posts each cd:pick on its key port (`commentPicking.ts`); the chrome records it (`isRuntimePick`, `hostBridge.svelte.ts`) and `EditState.#runtimePickOr` refuses a delete or move (key, stop or inspector button, and a drop) whose pick's sourceNumber and tagName differ, with the not-removable / not-movable copy. Test: deleteElement.spec 'a forged cd:pick never steers a real delete or move' (fails with the guard off). Re-reviewed 2026-12-14 by Breaker and Literalist (Sonnet 5.5 high, Bombic's call): no P0-P2; the delete, move, drop and re-pick paths hold. Their P3s: the stale port pick is F-564; the runtime.ts channel comment, the map row (key, button or drop) and the F-536 test title are fixed; a design that reloads itself keeping the dead port is a `ponytail:` at `portPicks`. Not taken: comparing `isPage` / `sharedNumber` too (the host refuses a page or shared-range edit itself; the label is capped text), and sending the port copy only in Edit (a small object per pick).
 
 ### F-461 [P3] open - commentTarget deep-pages test times out at 5 s under load
 
@@ -553,45 +553,45 @@
 **Suggested fix:** Run one F5 check with a 64 MB asset; lower the cap if it fails (see F-502).
 **Resolution:**
 
-### F-534 [P3] open - The refusal paths can still reject or post twice when a post throws
+### F-534 [P3] closed - The refusal paths can still reject or post twice when a post throws
 
 **File:** src/host/panelAssets.ts:61
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
 **Why it matters:** F-531 guarded only the success post. If `postAnswer` throws synchronously inside `refuse` (untrusted, no folder, malformed, or a refused read), the outer `catch` calls `refuse` again, and a second throw rejects `void answerAssetRequest(...)`. Rule 05: handlers never reject and answer once. Unreachable unless a post to a disposed webview throws synchronously (unverified in Cursor).
 **Suggested fix:** One `answer` helper (`try { postAnswer } catch { log }`) for all three posts, plus a test where `postAnswer` throws on an untrusted request.
-**Resolution:**
+**Resolution:** 2026-12-14: one `answer` helper logs a throwing post for all paths; test 'a post that throws on a refusal is logged, not posted again, and never rejects'. P3, no re-review.
 
-### F-535 [P3] open - The cap test does not assert that repeats of a capped-in file are rewritten
+### F-535 [P3] closed - The cap test does not assert that repeats of a capped-in file are rewritten
 
 **File:** src/webview/stampArtboardHtml.test.ts
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
 **Why it matters:** The code rewrites every repeat (`copies` is keyed by reference), but a filter that dropped repeats would still pass the test.
 **Suggested fix:** Assert `data:0.png` for both `assets/0.png` and `./assets/0.png?v=2`.
-**Resolution:**
+**Resolution:** 2026-12-14: the cap test asserts both references to `0.png` become `data:0.png`. P3, no re-review.
 
-### F-536 [P3] open - `quoteAssetName` misses some format characters
+### F-536 [P3] closed - `quoteAssetName` misses some format characters
 
 **File:** src/disk/assets.ts:46
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
 **Why it matters:** U+061C, U+00AD, U+034F, U+180E and tag characters pass through unescaped. They spoof how a log line reads; they cannot break it.
 **Suggested fix:** Escape `\p{Cf}` plus the C1 and separator ranges.
-**Resolution:**
+**Resolution:** 2026-12-14: escapes `\p{Cf}`, `\p{Zl}`, `\p{Zp}`, C1, U+034F and U+2060-206F per UTF-16 unit; assets.test 'quoteAssetName escapes every format character'. P3, no re-review.
 
-### F-537 [P3] open - The system map's message table does not state the asset cap
+### F-537 [P3] closed - The system map's message table does not state the asset cap
 
 **File:** blueprint/context/system-map.md (`asset:read` row)
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
 **Why it matters:** The table is normative; rule 02, the skill and `docs/limits.md` name `MAX_FRAME_ASSETS`, the table does not.
 **Suggested fix:** Add "a frame asks for at most `MAX_FRAME_ASSETS` distinct files" to the row, then `pnpm architecture:reviewed`.
-**Resolution:**
+**Resolution:** 2026-12-14: the `asset:read` row names the `MAX_FRAME_ASSETS` count cap. P3, no re-review.
 
-### F-538 [P3] open - No comment says the asset cap bounds count, not bytes
+### F-538 [P3] closed - No comment says the asset cap bounds count, not bytes
 
 **File:** src/disk/layout.ts (`MAX_FRAME_ASSETS`)
 **Found:** 2026-12-11 by /audit (scope: independent current; lens: all; re-review of `cb2fc93`, Sonnet 5.5 high)
 **Why it matters:** 256 files at 64 MB is about 16 GB of base64 in the chrome cache. `assetUrls.ts` already names the memory ceiling and an LRU upgrade path; the constant does not point at it.
 **Suggested fix:** One line by the constant: bounds the count, not bytes; see the `assetUrls.ts` `ponytail:`.
-**Resolution:**
+**Resolution:** 2026-12-14: the `MAX_FRAME_ASSETS` comment says count, not bytes, and points at the `assetUrls.ts` ponytail. P3, no re-review.
 
 ### F-552 [P3] unverified - Browser specs flake under machine load; picking.spec Comment-mode Parent fails on main too
 
@@ -635,3 +635,11 @@
 **Why it matters:** Line drift after the 15:xx test insert; and `clickAt` into a frame right after a popover opens or closes can hit the same stale hit-test.
 **Suggested fix:** Cite the test name with :264, and add one line on `clickAt` (wait two frames if one flakes).
 **Resolution:** closed 2026-12-14: the note cites the test name with :264 and adds the `clickAt` line. P3, no re-review.
+
+### F-564 [P3] closed - The runtime's port pick outlived a mode switch
+
+**File:** src/webview/hostBridge.svelte.ts (`postToFrame`, `portPicks`)
+**Found:** 2026-12-14 by /audit re-review of F-448 (found by: both, Sonnet 5.5 high)
+**Why it matters:** The runtime forgets its pick on every `cd:mode` (mode switch, Escape, a pick in another frame), but the chrome kept the port pick, so a forged copy of the element last picked in that document still passed `isRuntimePick` and a real Backspace deleted it.
+**Suggested fix:** Clear `portPicks` when the chrome posts a `cd:mode` to the frame.
+**Resolution:** 2026-12-14: `postToFrame` clears it on every `cd:mode`; deleteElement.spec 'a forged copy of a pick from before a mode switch steers no delete' (fails with the clear removed). P3, no re-review.

@@ -68,10 +68,11 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 		assert.ok(runtimeSource.includes(JSON.stringify(type)), type);
 	}
 	// One send per type above, no other, all through the one typed postToChrome except cd:ready,
-	// which transfers the key port (13m).
-	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 8);
+	// which transfers the key port (13m). cd:pick is built first: the key channel gets it too (F-448).
+	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 7);
+	assert.equal(runtimeSource.split('postToChrome(host, pick)').length - 1, 1);
 	// host.postMessage in postToChrome and for cd:ready; sendTrusted, the one key-channel send
-	// (port-only keys, drop, text commit and pan capture).
+	// (port-only keys, drop, text commit, pan capture and the pick copy).
 	assert.equal(runtimeSource.split('.postMessage(').length - 1, 3);
 	// Finder reads element.classList; only its mutators are forbidden. pinAnchors.ts is bundled
 	// into the same string, so the check covers it too.

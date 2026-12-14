@@ -205,4 +205,6 @@ test(`a frame loads at most ${MAX_FRAME_ASSETS} asset files; other references an
 	assert.equal(new Set(requested.map(assetName)).size, MAX_FRAME_ASSETS);
 	assert.ok(requested.every((ref) => assetName(ref) !== undefined));
 	assert.ok(output.includes(`src="assets/${MAX_FRAME_ASSETS}.png"`));
+	// Both references to a capped-in file are rewritten, not only the first.
+	assert.equal(output.split('src="data:0.png"').length - 1, 2);
 });

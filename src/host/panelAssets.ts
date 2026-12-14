@@ -68,9 +68,17 @@ export const answerAssetRequest = async ({
 		return;
 	}
 	const { requestId } = request;
+	// The one post: a throw (a disposed webview) is logged, never answered again or rejected.
+	const answer = (dataUrl: string | null): void => {
+		try {
+			ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl });
+		} catch (error: unknown) {
+			ports.log(LOG_SCOPE, error);
+		}
+	};
 	const refuse = (_message: string, error: unknown): void => {
 		ports.log(LOG_SCOPE, error);
-		ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl: null });
+		answer(null);
 	};
 	let result: Awaited<ReturnType<typeof readAsset>>;
 	let name = '';
@@ -101,7 +109,7 @@ export const answerAssetRequest = async ({
 	}
 	if ('refused' in result) {
 		if (loggedRefusals.has(name)) {
-			ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl: null });
+			answer(null);
 			return;
 		}
 		if (loggedRefusals.size >= MAX_LOGGED_REFUSALS) {
@@ -111,10 +119,5 @@ export const answerAssetRequest = async ({
 		refuse('', result.refused);
 		return;
 	}
-	try {
-		ports.postAnswer({ type: 'asset:loaded', requestId, dataUrl: result.dataUrl });
-	} catch (error: unknown) {
-		// Logged, not answered again: this attempt already had its one answer.
-		ports.log(LOG_SCOPE, error);
-	}
+	answer(result.dataUrl);
 };

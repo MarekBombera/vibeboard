@@ -45,7 +45,7 @@ import {
 	moveRefusal,
 } from './elementMove';
 import { FRAME_TOAST_MS } from './frameActions';
-import { readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
+import { isRuntimePick, readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
 	ArtboardEditedMessage,
@@ -171,6 +171,14 @@ export class EditState {
 		this.#pump();
 	};
 
+	// F-448: a pick the frame's runtime did not send (a design's forged cd:pick) is refused like one
+	// with no edit target, so a real key or button never deletes or moves an element the user did
+	// not pick.
+	#runtimePickOr = (pick: ChromePick): ChromePick =>
+		isRuntimePick(this.#canvas.iframes.get(pick.frameId), pick)
+			? pick
+			: { ...pick, edit: undefined };
+
 	// Backspace / Delete forwarded from the frame or on its stop, or the inspector's button: remove
 	// the picked element of `frameId`. False: no Edit pick in that live frame (the key is not
 	// handled). A refusal shows its copy, sends nothing and is handled.
@@ -185,7 +193,7 @@ export class EditState {
 		) {
 			return false;
 		}
-		const refusal = deleteRefusal(pick);
+		const refusal = deleteRefusal(this.#runtimePickOr(pick));
 		const sourceNumber = pick.edit?.sourceNumber;
 		if (refusal !== undefined || sourceNumber == null) {
 			this.requests = {
@@ -315,7 +323,7 @@ export class EditState {
 		if (hasStructuralEdit(this.requests, frameId) || this.#pendingRepick?.frameId === frameId) {
 			return true;
 		}
-		const refusal = moveRefusal(pick);
+		const refusal = moveRefusal(this.#runtimePickOr(pick));
 		const sourceNumber = pick.edit?.sourceNumber;
 		if (refusal !== undefined || sourceNumber == null) {
 			this.requests = {

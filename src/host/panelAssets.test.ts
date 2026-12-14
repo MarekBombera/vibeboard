@@ -142,6 +142,16 @@ test('a post that throws is not answered a second time', async () => {
 	assert.equal(ports.log.mock.calls.length, 1);
 });
 
+test('a post that throws on a refusal is logged, not posted again, and never rejects', async () => {
+	const ports = makePorts(root, false);
+	ports.postAnswer.mockImplementationOnce(() => {
+		throw new Error('webview gone');
+	});
+	await answerAssetRequest({ value: request(), ports });
+	assert.equal(ports.postAnswer.mock.calls.length, 1);
+	assert.equal(ports.log.mock.calls.length, 2);
+});
+
 test('a refused name is logged once, and answered every time', async () => {
 	const ports = makePorts(root);
 	await answerAssetRequest({ value: request('logged-once.png'), ports });

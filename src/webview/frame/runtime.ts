@@ -135,8 +135,9 @@ window.addEventListener(
 // Before comment picking: its capture listeners stop presses in Edit and Comment.
 installStageZoom(host);
 
-// 13m: the keys only a person may send (PORT_ONLY_KEYS), a trusted drag's cd:drop (13n2) and a
-// typed-in-place cd:text-commit go over this channel, not window postMessage, which a design's script can forge. port2 travels with
+// 13m: the keys only a person may send (PORT_ONLY_KEYS), a trusted drag's cd:drop (13n2), a
+// typed-in-place cd:text-commit and a middle press's cd:pan-capture go over this channel, not window
+// postMessage, which a design's script can forge; each cd:pick goes over both (F-448). port2 travels with
 // this load's cd:ready, posted before any design script runs, with this document's URL; port1 stays
 // in this closure, behind sendTrusted. The chrome takes the port only from the cd:ready whose URL is
 // the blob it just loaded (F-447).
