@@ -183,21 +183,21 @@
 **Suggested fix:** Reword the records, or paint in posted order in the chrome (13f).
 **Resolution:** Fixed 2026-12-07 in the records and comment; live z-order left to 13f. 2026-12-14 re-review (Opus 5.5 high, against main e9c3442): closed: comment scopes draw-on-top to a page load (canvasLayout.ts:121-125).
 
-### F-361 [P2] fixed - Delete/rename in-flight guard has no Vitest case
+### F-361 [P2] closed - Delete/rename in-flight guard has no Vitest case
 
 **File:** src/webview/frameActions.svelte.ts (startRename, submitRename, deleteFrame, undoDelete)
 **Found:** 2026-12-07 by /audit (scope: current; lens: all) (found by: literalist)
 **Why it matters:** The spec puts the in-flight rule in the pure module with a Vitest no-op test and aims the probe there; shipped, the guard is one `request !== undefined` check per entry point in the runes class, proven only by the local browser spec.
 **Suggested fix:** Move it to `frameActions.ts` with a test, or record the deviation and retarget the probe.
-**Resolution:** Deviation recorded in the spec Notes (a one-line check per entry point is no rule module); the probe targets `frameActions.spec.ts` "Delete posts frame:delete with the hash…" (a second Delete posts nothing).
+**Resolution:** Deviation recorded in the spec Notes (a one-line check per entry point is no rule module); the probe targets `frameActions.spec.ts` "Delete posts frame:delete with the hash…" (a second Delete posts nothing). 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: one in-flight guard in startRename, submitRename, deleteFrame, undoDelete (frameActions.svelte.ts:103, 120, 162, 177); frameActions.spec:125-135 asserts one frame:delete.
 
-### F-362 [P2] fixed - Step 3 and Step 5 F5 checks not recorded
+### F-362 [P2] closed - Step 3 and Step 5 F5 checks not recorded
 
 **File:** blueprint/context/current-feature.md
 **Found:** 2026-12-07 by /audit (found by: literalist)
 **Why it matters:** 13l-D3 depends on the native title menu showing in Cursor; nothing recorded it as checked or pending.
 **Suggested fix:** Record the F5 list and its state.
-**Resolution:** F5 list recorded in the spec Notes as pending Bombic's batched F5 (before `/complete`).
+**Resolution:** F5 list recorded in the spec Notes as pending Bombic's batched F5 (before `/complete`). 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: the six-item F5 list is recorded (13l archive :214-221). The F5 run itself is still pending in Bombic's batched F5.
 
 ### F-363 [P3] closed - lastExport survival and the sorted next active id untested
 
@@ -327,21 +327,21 @@
 **Suggested fix:** None yet: if it recurs, keep the failure log (which wait timed out) and trace from there.
 **Resolution:** Investigated, not reproduced: 0 failures in 80 and 120 stress repeats (6-10 burners, 8-10 workers). The frame stored at 400.6 px reports width 401 at every stage zoom (probe at 10 scales), so no second report re-labels the saved width; every webview state writer reads the record fresh (no lost update). The test's only waits are the first report and the state save, both 5 s polls; likely load starvation. No 13l log survived to say which wait timed out.
 
-### F-385 [P2] fixed - A new document starting in Comment or Edit blocked the design's own load-time scripted clicks
+### F-385 [P2] closed - A new document starting in Comment or Edit blocked the design's own load-time scripted clicks
 
 **File:** src/webview/frame/commentPicking.ts (`blockWhilePicking`)
 **Found:** 2026-12-07 by /audit (scope: current, addendum; lenses: all) (found by: breaker)
 **Why it matters:** With F-383 a document starts in the stamped mode, so a design's init `tab.click()` was swallowed in Comment and Edit (and in Edit every save reloads the frame), leaving it uninitialised until a reload in Interact.
 **Suggested fix:** Return early for untrusted events.
-**Resolution:** Fixed: `if (mode === 'interact' || !event.isTrusted) return;`; picking.spec "a design script still runs its own load-time click in Comment mode" (fails with the guard reverted). Fresh Opus re-review: no P0-P2; an untrusted event can no longer pick or step either.
+**Resolution:** Fixed: `if (mode === 'interact' || !event.isTrusted) return;`; picking.spec "a design script still runs its own load-time click in Comment mode" (fails with the guard reverted). Fresh Opus re-review: no P0-P2; an untrusted event can no longer pick or step either. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: untrusted events pass through (commentPicking.ts:448, :505); picking.spec:478 covers a load-time scripted click.
 
-### F-386 [P2] fixed - Formatting gate and stale part-1 spec text after the addendum
+### F-386 [P2] closed - Formatting gate and stale part-1 spec text after the addendum
 
 **File:** src/webview/stampArtboardHtml.ts:1; src/webview/frame/commentTarget.roundtrip.test.ts:23; blueprint/context/current-feature.md (part 1); blueprint/context/current-feature-overview.md
 **Found:** 2026-12-07 by /audit (scope: current, addendum) (found by: literalist)
 **Why it matters:** `vp check` failed on two lines; the part-1 spec still said "test-only" and described the removed hover nudge.
 **Suggested fix:** `vp check --fix`; mark the part-1 notes superseded by A1.
-**Resolution:** Fixed as suggested.
+**Resolution:** Fixed as suggested. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: formatting gate passes; the part-1 text is marked superseded (flaky-browser-tests archive :39, :51).
 
 ### F-387 [P3] closed - Addendum nits: orphan comment, test name, figures, wording, catalog
 
@@ -440,29 +440,29 @@
 **Suggested fix:** check at the batched F5 that the whole text is readable (expanded), or shorten it.
 **Resolution:**
 
-### F-468 [P2] fixed - patchArtboard keeps its own copy of the find/replace refusal mapping
+### F-468 [P2] closed - patchArtboard keeps its own copy of the find/replace refusal mapping
 
 **File:** src/disk/artboardEditFs.ts:223-233 (copy) vs :173-190 (`applyArtboardEdits`)
 **Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** the spec says the mapping is extracted, not copied, and `patchArtboard` calls the helper (rule 05: a twin is a bug). `edit_artboard` and `set_artboard`'s `edits` now map refusals in two places and can drift. (The Literalist reported this as matching; the code disproves that.)
 **Suggested fix:** `patchArtboard`'s rewrite becomes `({ html, artboardId: resolvedId }) => applyArtboardEdits({ artboardId: resolvedId, html, edits })`; delete the inline mapping.
-**Resolution:** 2026-12-09: `patchArtboard` (src/disk/artboardEditFs.ts:223-224) now calls the module-local `applyArtboardEdits`; the inline mapping is gone; Bombic declined a re-review audit.
+**Resolution:** 2026-12-09: `patchArtboard` (src/disk/artboardEditFs.ts:223-224) now calls the module-local `applyArtboardEdits`; the inline mapping is gone; Bombic declined a re-review audit. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: patchArtboard calls the one applyArtboardEdits mapping (artboardEditFs.ts:182-237).
 
-### F-469 [P2] fixed - A bad `from` charset is INVALID_ARTBOARD_ID, not the spec's INVALID_ARGS naming `from`
+### F-469 [P2] closed - A bad `from` charset is INVALID_ARTBOARD_ID, not the spec's INVALID_ARGS naming `from`
 
 **File:** src/mcp/artboardTools.ts:379-381; test row src/mcp/artboardTools.contract.test.ts:1299
 **Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: literalist)
 **Why it matters:** spec step 2 and Data / contracts: "`from` through `parseArtboardId` (bad charset: `INVALID_ARGS`, as `after` does today)". `checkAfterArg` wraps `InvalidArtboardIdError` into `InvalidArgsError`; `from` calls `parseArtboardId` raw, so the agent gets the generic artboard-id message and cannot tell whether `artboardId`, `after` or `from` is wrong. The new test pins the deviation.
 **Suggested fix:** wrap like `checkAfterArg`: catch `InvalidArtboardIdError` and throw `InvalidArgsError('from must be an artboard id (letters, digits, dot, underscore, hyphen). Fix args and retry.', { cause })`; the test row expects `INVALID_ARGS` and a message naming `from`.
-**Resolution:** 2026-12-09: `set_artboard`'s `beforeResolve` (src/mcp/artboardTools.ts:379-392) wraps `parseArtboardId(from)` like `checkAfterArg`: `InvalidArtboardIdError` becomes `INVALID_ARGS` "from must be an artboard id ..." with `cause`; the contract row (artboardTools.contract.test.ts:1300) expects `INVALID_ARGS` and `/^from must be an artboard id/`; Bombic declined a re-review audit.
+**Resolution:** 2026-12-09: `set_artboard`'s `beforeResolve` (src/mcp/artboardTools.ts:379-392) wraps `parseArtboardId(from)` like `checkAfterArg`: `InvalidArtboardIdError` becomes `INVALID_ARGS` "from must be an artboard id ..." with `cause`; the contract row (artboardTools.contract.test.ts:1300) expects `INVALID_ARGS` and `/^from must be an artboard id/`; Bombic declined a re-review audit. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: a bad `from` is INVALID_ARGS naming `from` (artboardTools.ts:460-470; contract test :1570).
 
-### F-470 [P2] fixed - The Essentials create line omits the cross-page copy and the copy call shape
+### F-470 [P2] closed - The Essentials create line omits the cross-page copy and the copy call shape
 
 **File:** skills/vibeboard/SKILL.md:20
 **Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: literalist)
 **Why it matters:** spec step 3 asks that a breakpoint, version or copy on another page "starts from `set_artboard({ artboardId, from, edits, width, after, title })`". The shipped line says only "Breakpoints and versions copy it: `from` (and `edits`), not `html`." "it" has no clear referent and the cross-page copy is missing from the part some clients keep. The 3,520-unit budget has 7 units spare.
 **Suggested fix:** name the shape and the cross-page case, trimming elsewhere in Essentials (or in the new sentence) to fit; decide together with F-471.
-**Resolution:** 2026-12-09: skills/vibeboard/SKILL.md:20, the create bullet now says a breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`; Essentials tightened elsewhere to fit (end 3,513 of 3,520); Bombic declined a re-review audit.
+**Resolution:** 2026-12-09: skills/vibeboard/SKILL.md:20, the create bullet now says a breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`; Essentials tightened elsewhere to fit (end 3,513 of 3,520); Bombic declined a re-review audit. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: SKILL.md:20 names the copy shape and the cross-page case; agentSkill.test passes.
 
 ### F-479 [P3] unverified - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
 
@@ -472,45 +472,45 @@
 **Suggested fix:** none now; map an ENOENT readdir to `ArtboardNotFoundError` if it is ever seen.
 **Resolution:**
 
-### F-480 [P2] fixed - The shared conflict message sends update_artboard to the agent's own read
+### F-480 [P2] closed - The shared conflict message sends update_artboard to the agent's own read
 
 **File:** src/disk/errors.ts:249 (thrown by `rewriteArtboard` and `updateArtboard`, src/disk/artboardFs.ts:347)
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: both)
 **Why it matters:** an `update_artboard` conflict now says "while this edit ran. Read it again (the file at path, or read_artboard)". D3 and the Essentials forbid basing `update_artboard` on the agent's own read (a natively read copy can be cut), so the error steers into that risk; "while this edit ran" is also wrong for a whole-document update. The text is D2's verbatim wording, so the fix changes the spec.
 **Suggested fix:** word it for both tools, e.g. `... Read it again (read_artboard; for edit_artboard also the file at path), then redo your change against the new version.` Update D2 in the spec with it.
-**Resolution:** 2026-12-10: src/disk/errors.ts and spec D2 now say `Read it again (read_artboard; for edit_artboard also the file at path)`; the skill's Errors `conflict` line matches; the contract test pins the message. Bombic declined a re-review.
+**Resolution:** 2026-12-10: src/disk/errors.ts and spec D2 now say `Read it again (read_artboard; for edit_artboard also the file at path)`; the skill's Errors `conflict` line matches; the contract test pins the message. Bombic declined a re-review. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: the conflict copy names read_artboard and the file at path (errors.ts:249; contract test :1187).
 
-### F-481 [P2] fixed - Runtime map Tools node still says edit_artboard takes baseHash only
+### F-481 [P2] closed - Runtime map Tools node still says edit_artboard takes baseHash only
 
 **File:** blueprint/context/system-map.md:53
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: literalist)
 **Why it matters:** the node reads `edit_artboard (13e: exact find/replace, baseHash only)`, contradicting shipped behavior, the updated sequence chart and the "Last verified" line ("The Runtime map is unchanged"). `check-architecture.mjs` passes, so it will not catch the stale label.
 **Suggested fix:** change it to `baseHash optional`, regenerate the diagram and record the review through `docs/architecture/README.md`; correct the "Last verified" sentence.
-**Resolution:** 2026-12-10: system-map.md:53 says `14b: baseHash optional`; the Last verified line corrected; diagram.json makes no baseHash claim, so no render; `pnpm architecture:reviewed` recorded. Bombic declined a re-review.
+**Resolution:** 2026-12-10: system-map.md:53 says `14b: baseHash optional`; the Last verified line corrected; diagram.json makes no baseHash claim, so no render; `pnpm architecture:reviewed` recorded. Bombic declined a re-review. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: the Tools node reads baseHash optional (system-map.md:90); architecture check clean.
 
-### F-482 [P2] fixed - set_artboard's placementError branch has no path assertion
+### F-482 [P2] closed - set_artboard's placementError branch has no path assertion
 
 **File:** src/mcp/artboardTools.test.ts:408 (code: src/mcp/artboardTools.ts, the `placementError` return)
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: literalist)
 **Why it matters:** D1 requires `path` on `set_artboard` "also with `placementError` (the file exists)". Only the `frame` branch is tested; dropping `path` from the catch branch would pass.
 **Suggested fix:** in the corrupt-canvas test, assert `body.path` equals the new artboard's file path and that file holds the posted HTML.
-**Resolution:** 2026-12-10: src/mcp/artboardTools.test.ts corrupt-canvas test asserts `body.path` is the new artboard's file. Bombic declined a re-review.
+**Resolution:** 2026-12-10: src/mcp/artboardTools.test.ts corrupt-canvas test asserts `body.path` is the new artboard's file. Bombic declined a re-review. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: the placementError test asserts `path` (artboardTools.test.ts:436-437).
 
-### F-483 [P2] fixed - Grok denied calls use `spawnError`, not `permissionDenied`, so they count as native reads
+### F-483 [P2] closed - Grok denied calls use `spawnError`, not `permissionDenied`, so they count as native reads
 
 **File:** src/bench/benchAgents.ts:523
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: reviewer, Sonnet 5.5 high)
 **Why it matters:** Real Grok transcripts mark a denied call as `result.spawnError` ("Denied by permission policy"; 2026-12-10T09-59-41 changelog runs 1-2, obchod run 2) and never `permissionDenied`. A denied `shellToolCall` therefore stays `denied: false` and its result JSON is counted in `nativeResultChars`; the spec's "a denied call is other" fails on real data. The test passes on an invented `permissionDenied` fixture.
 **Suggested fix:** `denied: 'spawnError' in result || 'permissionDenied' in result`; use a `spawnError` result shaped like the transcript in the test.
-**Resolution:** 2026-12-10: benchAgents.ts `denied` = `'spawnError' in result || 'permissionDenied' in result`; the test uses the real `spawnError` shape from 2026-12-10T09-59-41 changelog run 1 on a `shellToolCall`. No re-review (Bombic: no new audit).
+**Resolution:** 2026-12-10: benchAgents.ts `denied` = `'spawnError' in result || 'permissionDenied' in result`; the test uses the real `spawnError` shape from 2026-12-10T09-59-41 changelog run 1 on a `shellToolCall`. No re-review (Bombic: no new audit). 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: Grok `spawnError` counts as denied (benchAgents.ts:525); test :470-507.
 
-### F-484 [P2] fixed - The other-metric clause of `benchVerdict` is untested
+### F-484 [P2] closed - The other-metric clause of `benchVerdict` is untested
 
 **File:** src/bench/benchReport.ts:269
 **Found:** 2026-12-10 by /audit (scope: current; lens: tests) (found by: reviewer)
 **Why it matters:** Deleting `otherOk` leaves every test green, yet this clause is what flipped the 14b follow-up Claude `fix-comment` verdict that benchmark.md explains.
 **Suggested fix:** One case: output 500-530 wholly below, totalInput 11,000-11,200 (median above the reference's highest), expect `no clear win`.
-**Resolution:** 2026-12-10: benchReport.test.ts "the other metric blocks a win" case (output wholly below, totalInput median above); probe dropping `otherOk` fails it. No re-review (Bombic: no new audit).
+**Resolution:** 2026-12-10: benchReport.test.ts "the other metric blocks a win" case (output wholly below, totalInput median above); probe dropping `otherOk` fails it. No re-review (Bombic: no new audit). 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: benchReport.test.ts:368-378 covers the other-metric clause.
 
 ### F-488 [P3] open - Picker small edges: teardown after a page discard, right-button drags, bound-key quantization, hand-built key context
 
