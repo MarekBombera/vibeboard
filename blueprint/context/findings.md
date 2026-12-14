@@ -601,6 +601,7 @@
 **Suggested fix:** Rerun on a quiet machine; if picking.spec:253 still fails on `main`, `/fix` it (or tag the load-sensitive tests `@serial`).
 **Note (2026-12-14, fix: pick polls give up before the first pick):** picking.spec:253 failed 2 of 3 alone with one worker on `main` (`e5b1de2`); it passes in CI. It is the next `/fix`, the first item under AGENTS.md **Before landing**. Polls over `(await frameOf(page, 'a')).title()` (deleteElement, dragMove, moveElement, keyboardOnly specs) can also throw during a frame reload and end the poll at once, like `lastPick` did; no CI failure traces to them yet.
 **Note (2026-12-14, 18:51):** a full run on the fix branch at load average about 5 failed `commentsPanel.spec.ts:253` and `:935` (the Comment dialog / Copy for Agent never showed within 5 s). Each passed 5 of 5 alone on the branch and on `main` (clean worktree), so they are flakes under the parallel suite; neither spec uses the changed `lastPick`.
+**Note (2026-12-14, 19:15, branch `fix/picking-parent-step-test`):** picking.spec:264 ('Comment mode: Parent, and ↑/↓ with focus in the popover, step the pick', :253 before the 15:xx insert): likely cause, `clickChrome` clicked the popover's Parent button before the compositor drew it, so Chromium routed the coordinate click to the out-of-process frame below (it picked `#status`). DOM hit-testing already showed the button. `clickChrome` now waits two animation frames first: 20 of 20 alone (1 of 5 before), full browser 489 passed. A `clickAt` into a frame right after a popover opens or closes has the same trap: wait two frames if one flakes.
 **Resolution:**
 
 ### F-555 [P3] unverified - A keyboard-focused tooltip may return after an app switch
@@ -610,3 +611,27 @@
 **Why it matters:** Chromium fires `focus` again on return, and the button still matches `:focus-visible`, so the 500 ms timer may restart.
 **Suggested fix:** None yet: check in F5 (Tab to Move later, switch app and back); likely acceptable.
 **Resolution:**
+
+### F-561 [P2] closed - clickChrome hangs under a paused Playwright clock
+
+**File:** tests/browser/harness.ts:476
+**Found:** 2026-12-14 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** `clickChrome` now awaits `requestAnimationFrame`, which `page.clock.pauseAt` freezes, so a future caller under a paused clock waits until the test timeout. No caller does this today (the moveElement paused-clock tests use `clickAt`).
+**Suggested fix:** Say it in the `clickChrome` comment: not under `page.clock.pauseAt`.
+**Resolution:** closed 2026-12-14: the `clickChrome` comment now says not under `page.clock.pauseAt`. Comment-only, re-review skipped by Bombic's call.
+
+### F-562 [P3] closed - The clickChrome comment states an inferred cause as fact
+
+**File:** tests/browser/harness.ts:473
+**Found:** 2026-12-14 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** The compositor hit-test cause is inferred from the pass rate (1 of 5 before, 20 of 20 after), not traced.
+**Suggested fix:** Word it as the likely cause, and name the two-frame settle Playwright's own click uses.
+**Resolution:** closed 2026-12-14: the comment says likely cause, inferred from pass rates, and names Playwright's two-frame settle. P3, no re-review.
+
+### F-563 [P3] closed - The F-552 note cites picking.spec:253, now line 264, and omits the clickAt trap
+
+**File:** blueprint/context/findings.md (F-552 note, 19:15)
+**Found:** 2026-12-14 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** Line drift after the 15:xx test insert; and `clickAt` into a frame right after a popover opens or closes can hit the same stale hit-test.
+**Suggested fix:** Cite the test name with :264, and add one line on `clickAt` (wait two frames if one flakes).
+**Resolution:** closed 2026-12-14: the note cites the test name with :264 and adds the `clickAt` line. P3, no re-review.

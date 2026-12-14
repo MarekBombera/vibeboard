@@ -470,8 +470,14 @@ export const clickAt = async (page: Page, point: Point): Promise<void> => {
 	await page.mouse.click(point.x, point.y);
 };
 
+// Likely cause (inferred from pass rates, not traced): input goes where the compositor last drew, so
+// a control not yet drawn (a popover just opened over a frame) passes the click to the frame below.
+// Two frames, like Playwright's own click settle. Not under `page.clock.pauseAt` (rAF never fires).
 export const clickChrome = async (locator: Locator): Promise<void> => {
-	await clickAt(locator.page(), centerOf(await boxOf(locator)));
+	const page = locator.page();
+	await nextAnimationFrame(page);
+	await nextAnimationFrame(page);
+	await clickAt(page, centerOf(await boxOf(locator)));
 };
 
 // Lets the chrome apply a message (Svelte flushes in a microtask) before asserting an absence.
