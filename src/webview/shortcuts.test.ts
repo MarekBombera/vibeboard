@@ -6,6 +6,7 @@ import {
 	ariaKeyshortcuts,
 	escapeStep,
 	hintRows,
+	historyShortcut,
 	type MatchContext,
 	shortcutApplies,
 	matchHandleKey,
@@ -335,4 +336,16 @@ test('13n1: Alt+↑ / Alt+↓ on a stop move the element with an Edit pick, else
 		],
 	);
 	assert.match(hintRows({ mode: 'edit', hasPick: true }), /Alt\+↑↓ move/u);
+});
+
+// F-488: the colour picker's revert matches only undo / redo, and the same keys the page does.
+test('historyShortcut: undo and redo whatever the zone; every other key is undefined', () => {
+	assert.equal(historyShortcut(input({ key: 'z', code: 'KeyZ', metaKey: true })), 'undo');
+	assert.equal(historyShortcut(input({ key: 'z', code: 'KeyZ', ctrlKey: true })), 'undo');
+	assert.equal(
+		historyShortcut(input({ key: 'Z', code: 'KeyZ', metaKey: true, shiftKey: true })),
+		'redo',
+	);
+	assert.equal(historyShortcut(input({ key: 'z', code: 'KeyZ' })), undefined);
+	assert.equal(historyShortcut(input({ key: 'Escape', code: 'Escape' })), undefined);
 });

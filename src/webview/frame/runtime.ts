@@ -37,7 +37,8 @@ const postHeight = (): void => {
 	// its own drawn width may already have moved on (a resize drag ending inside this debounce).
 	const width = document.documentElement.clientWidth;
 	const sent = `${String(height)}x${String(width)}`;
-	if (sent === lastSent) {
+	// Width 0: not laid out yet (a frame is at least 120 px wide), so the pair means nothing (F-398).
+	if (width === 0 || sent === lastSent) {
 		return;
 	}
 	lastSent = sent;

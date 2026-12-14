@@ -2308,7 +2308,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
 		const width = document.documentElement.clientWidth;
 		const sent = \`\${String(height)}x\${String(width)}\`;
-		if (sent === lastSent) return;
+		if (width === 0 || sent === lastSent) return;
 		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
@@ -4696,7 +4696,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
 		const width = document.documentElement.clientWidth;
 		const sent = \`\${String(height)}x\${String(width)}\`;
-		if (sent === lastSent) return;
+		if (width === 0 || sent === lastSent) return;
 		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
@@ -7084,7 +7084,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
 		const width = document.documentElement.clientWidth;
 		const sent = \`\${String(height)}x\${String(width)}\`;
-		if (sent === lastSent) return;
+		if (width === 0 || sent === lastSent) return;
 		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,
@@ -9472,7 +9472,7 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		const height = measured &gt; 2e4 ? MAX_FRAME_HEIGHT : measured;
 		const width = document.documentElement.clientWidth;
 		const sent = \`\${String(height)}x\${String(width)}\`;
-		if (sent === lastSent) return;
+		if (width === 0 || sent === lastSent) return;
 		lastSent = sent;
 		postToChrome(host, {
 			type: FRAME_HEIGHT_MESSAGE,

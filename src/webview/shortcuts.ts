@@ -278,6 +278,15 @@ export const matchShortcut = (key: KeyInput, input: MatchContext): ShortcutId | 
 	)?.id;
 };
 
+const HISTORY_ROWS = SHORTCUTS.filter((row) => row.id === 'undo' || row.id === 'redo');
+
+// Undo or redo for a key, whatever zone or mode (both rows always apply): the colour picker's own
+// revert needs only these, never the page's whole match context.
+export const historyShortcut = (key: KeyInput): 'undo' | 'redo' | undefined => {
+	const id = matchRow(HISTORY_ROWS, key)?.id;
+	return id === 'undo' || id === 'redo' ? id : undefined;
+};
+
 const HANDLE_STEPS: Record<string, [WidthStep, WidthStep]> = {
 	ArrowLeft: ['grow', 'grow-large'],
 	ArrowRight: ['shrink', 'shrink-large'],

@@ -2014,3 +2014,54 @@ test('undo in the picker with nothing to step reverts the colour and saves nothi
 	await nextAnimationFrame(page);
 	expect(await editsPosted(page)).toHaveLength(0);
 });
+
+// F-489: a click outside the picker light-dismisses it, and that close is the one save.
+test('a click outside the picker closes it and saves once', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
+	await clickChrome(inspector(page).locator('h3').first());
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await expect.poll(() => colourEdits(page)).toEqual(['#ff8000']);
+	await nextAnimationFrame(page);
+	expect(await editsPosted(page)).toHaveLength(1);
+});
+
+// F-488: only the primary button drags; a right-click on the square sets no colour.
+test('a right-click on the picker square changes nothing', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	const box = await boxOf(slider(page, 'Saturation and brightness'));
+	await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.75);
+	await page.mouse.down({ button: 'right' });
+	await page.mouse.up({ button: 'right' });
+	await page.keyboard.press('Escape');
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await expect(await inFrame(page, '#title')).toHaveAttribute(
+		'style',
+		'font-size: 32px; color: #ff0000',
+	);
+	expect(await editsPosted(page)).toHaveLength(0);
+});
+
+// F-488: undo with focus on the swatch while the picker is open closes it too, not left stale.
+test('undo with focus on the swatch while open reverts and closes the picker', async ({ page }) => {
+	await openEditStage(page);
+	await enterEditMode(page);
+	await clickElement(page, '#title');
+	await openPicker(page, 'Color picker');
+	await pressTimes(slider(page, 'Hue'), 'ArrowRight', 30);
+	await swatchButton(page, 'Color picker').focus();
+	await expect(pickerDialog(page, 'Color picker')).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(pickerDialog(page, 'Color picker')).toBeHidden();
+	await expect(await inFrame(page, '#title')).toHaveAttribute(
+		'style',
+		'font-size: 32px; color: #ff0000',
+	);
+	expect(await editsPosted(page)).toHaveLength(0);
+});

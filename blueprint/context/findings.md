@@ -383,13 +383,13 @@
 **Suggested fix:** Add to the batched step-6 F5 list: hide/show the tab, maximise another group, move the panel to a new window; the panel still updates after an agent write.
 **Resolution:** Added to step-6 F5 list.
 
-### F-398 [P3] open - Flaky stage test: an early 0x0 height report
+### F-398 [P3] closed - Flaky stage test: an early 0x0 height report
 
 **File:** tests/browser/stage.spec.ts:828 ("a width change at the same height still reports, and re-labels the saved height")
 **Found:** 2026-12-07 by /audit fix pass for 13g2 (found by: breaker)
 **Why it matters:** Fails about 1 in 5 alone (`--repeat-each 5`): the frame sends an extra 0x0 `cd:frame-height` before layout. Outside the 13g2 diff (frame-height code untouched); it reddens full `pnpm test:browser` runs at random.
 **Suggested fix:** `/fix` after 13g2: decide whether the runtime should skip a 0x0 report before first layout or the test should wait for the first non-zero report.
-**Resolution:**
+**Resolution:** 2026-12-14 fix/four-open-p3s: the runtime skips a height report at width 0 (not laid out yet; a frame is at least 120 px wide), the root of the early 0x0 report (runtime.ts `postHeight`). The test passed 40 of 40 before the change (no longer reproduced); no new test, a one-line guard. P3, no re-review.
 
 ### F-415 [P3] unverified - A design script can forge cd:pick to mark its frame user-set
 
@@ -416,13 +416,13 @@
 **Suggested fix:** The runtime sends its own current pick (`sourceNumber` and `tagName`) with `element-delete` on the key port, and `handleDelete` refuses (not-removable copy) when they differ from the chrome's pick. Alternative: tag runtime-set picks with a sequence over the port and accept a delete only for a pick the runtime set after a trusted pointer or key event. One browser test: a design forges a pick for element B while the user picked A, a real Backspace deletes nothing (or A, by design choice), never B. Related: F-415 (forged cd:pick marks a frame user-set).
 **Resolution:** Bombic 2026-12-08: recorded for later with full context; not fixed in 13m. 2026-12-08 /audit current (13n1, found by: breaker): the same gap now covers move too: a forged `cd:pick` followed by a real `Alt+↑/↓` or a click on Move earlier / later moves the forged target (same frame, same tag check). The fix above should carry the runtime's pick on the move keys as well; no code change in 13n1 (spec Data / contracts, Trust). 2026-12-14 fix/forged-pick-steers-edits: the runtime also posts each cd:pick on its key port (`commentPicking.ts`); the chrome records it (`isRuntimePick`, `hostBridge.svelte.ts`) and `EditState.#runtimePickOr` refuses a delete or move (key, stop or inspector button, and a drop) whose pick's sourceNumber and tagName differ, with the not-removable / not-movable copy. Test: deleteElement.spec 'a forged cd:pick never steers a real delete or move' (fails with the guard off). Re-reviewed 2026-12-14 by Breaker and Literalist (Sonnet 5.5 high, Bombic's call): no P0-P2; the delete, move, drop and re-pick paths hold. Their P3s: the stale port pick is F-564; the runtime.ts channel comment, the map row (key, button or drop) and the F-536 test title are fixed; a design that reloads itself keeping the dead port is a `ponytail:` at `portPicks`. Not taken: comparing `isPage` / `sharedNumber` too (the host refuses a page or shared-range edit itself; the label is capped text), and sending the port copy only in Edit (a small object per pick).
 
-### F-461 [P3] open - commentTarget deep-pages test times out at 5 s under load
+### F-461 [P3] closed - commentTarget deep-pages test times out at 5 s under load
 
 **File:** src/disk/commentTarget.test.ts:123
 **Found:** 2026-12-08 by /implement final gate (13n1; file not touched by 13n1)
 **Why it matters:** One `pnpm verify` run failed it at 5.8 s right after a browser run; it passes alone (3 s file) and the next full `pnpm verify` was green. Same load-sensitive pattern as F-66's recurrence. Pre-existing, not caused by 13n1.
 **Suggested fix:** Measure its time alone; if parsing 100-deep / wide documents is near the limit, shrink the fixture or give this one test an explicit timeout with a `ponytail:` note. A separate `/fix`.
-**Resolution:**
+**Resolution:** 2026-12-14 fix/four-open-p3s: about 80 ms alone; the test gets a 20 s timeout with a `ponytail:` note (commentTarget.test.ts). P3, no re-review.
 
 ### F-466 [P3] unverified - Typed `npx` install commands may meet the PowerShell execution policy on Windows
 
@@ -512,21 +512,21 @@
 **Suggested fix:** One case: output 500-530 wholly below, totalInput 11,000-11,200 (median above the reference's highest), expect `no clear win`.
 **Resolution:** 2026-12-10: benchReport.test.ts "the other metric blocks a win" case (output wholly below, totalInput median above); probe dropping `otherOk` fails it. No re-review (Bombic: no new audit). 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: benchReport.test.ts:368-378 covers the other-metric clause.
 
-### F-488 [P3] open - Picker small edges: teardown after a page discard, right-button drags, bound-key quantization, hand-built key context
+### F-488 [P3] closed - Picker small edges: teardown after a page discard, right-button drags, bound-key quantization, hand-built key context
 
 **File:** src/webview/ui/ColorPicker.svelte:159
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: reviewer, Sonnet 5.5 high)
 **Why it matters:** (1) Teardown after `discardDrafts` (a host-driven page switch while open) saves a new draft only when a drag preview is pending, else nothing: inconsistent with "page leaves, drafts end unsaved". (2) `drag` ignores `event.button`, so a right-click sets the colour. (3) A no-op key at a bound (ArrowUp at 100%) rounds a dragged fractional value and can nudge the hex. (4) `handleWindowKeydown` hand-builds a `MatchContext` that twins `PageKeys.#context`; it can drift. (5) Undo with focus on the swatch while open leaves the picker showing stale state (no double save).
 **Suggested fix:** (1) drop `pending` at teardown when the draft is gone (or skip teardown commit after discard); (2) return unless `event.button === 0` on pointerdown; (3) skip `update` when the stepped display value equals the current one; (4) fold into the F-485 fix (key off the page's step result instead of re-matching); (5) also close on undo when focus is on the swatch.
-**Resolution:**
+**Resolution:** 2026-12-14 fix/four-open-p3s: (1) teardown drops a pending preview instead of sending it, so a page switch never reopens a draft; (2) only the primary button drags (browser test 'a right-click on the picker square changes nothing'); (3) a key at a bound returns no step, so nothing rounds; (4) the picker matches undo / redo with the new `historyShortcut` (shortcuts.ts, unit test), no hand-built MatchContext; (5) undo with focus on the swatch while open reverts and closes too (browser test). Both browser tests fail with their guard removed. P3, no re-review.
 
-### F-489 [P3] open - Test gaps: picker close paths and the green-max hue branch
+### F-489 [P3] closed - Test gaps: picker close paths and the green-max hue branch
 
 **File:** tests/browser/editMode.spec.ts:1787
 **Found:** 2026-12-10 by /audit (scope: current; lens: tests) (found by: reviewer, Sonnet 5.5 high)
 **Why it matters:** No browser test covers close by undo / redo (F-485), outside click, swatch toggle, Tab focus-out or teardown; `colorMath.test.ts` never takes `rgbaToHsva`'s green-max branch, so a mutation there passes.
 **Suggested fix:** Add `#00aa55` to the round-trip; add browser tests for undo in the picker (F-485) and an outside click closing with one save.
-**Resolution:**
+**Resolution:** 2026-12-14 fix/four-open-p3s: `#00aa55` added to the colorMath round-trip (the green-max branch); browser test 'a click outside the picker closes it and saves once'; the undo-in-picker test already existed (F-485's). P3, no re-review.
 
 ### F-490 [P3] unverified - A pick-change close may leave a draft open when `draftFate` keeps it
 

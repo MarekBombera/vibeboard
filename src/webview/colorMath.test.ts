@@ -29,6 +29,8 @@ test('hex and HSV round-trip: red, grey, alpha, short forms', () => {
 	assert.equal(roundTrip('#ff0000'), '#ff0000');
 	assert.equal(roundTrip('#808080'), '#808080');
 	assert.equal(roundTrip('#3366cc'), '#3366cc');
+	// Green is the largest channel: rgbaToHsva's green-max hue branch (F-489).
+	assert.equal(roundTrip('#00aa55'), '#00aa55');
 	assert.equal(roundTrip('#11223380'), '#11223380');
 	assert.deepEqual(parseHex('#abc'), { red: 170, green: 187, blue: 204, alpha: 1 });
 	assert.deepEqual(parseHex('#ABC8'), { red: 170, green: 187, blue: 204, alpha: 136 / 255 });

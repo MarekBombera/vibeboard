@@ -11,7 +11,7 @@
 		stepValue,
 	} from '../colorMath';
 	import { readCssColor } from '../cssColor';
-	import { matchShortcut } from '../shortcuts';
+	import { historyShortcut } from '../shortcuts';
 	import IconButton from './IconButton.svelte';
 
 	// The colour field's swatch and its picker popover, drawn in the panel's theme. Every change
@@ -172,12 +172,15 @@
 		});
 	});
 
-	// Removed while open (leaving Edit mode): no toggle fires, so commit here.
+	// Removed while open (leaving Edit mode): no toggle fires, so commit here. A preview still
+	// waiting for its frame is dropped, not sent: after a page switch the drafts are gone, and sending
+	// it would open a new one (F-488).
 	$effect(
 		() => () => {
+			cancelFrame();
+			pending = undefined;
 			if (changed) {
 				changed = false;
-				flush();
 				oncommit();
 			}
 		},
@@ -186,22 +189,16 @@
 	// Undo / redo inside the picker: the page's window capture listener (registered first) has run.
 	// When it stepped, it committed the draft; when nothing could step, the draft is still open, so
 	// revert it. Either way this closes without a save.
+	// Focus on the swatch while open counts too: the picker would otherwise show a stale colour.
 	const handleWindowKeydown = (event: KeyboardEvent): void => {
-		if (!(event.target instanceof Node) || popover?.contains(event.target) !== true) {
+		const target = event.target;
+		if (
+			!(target instanceof Node) ||
+			!(popover?.contains(target) === true || (isOpen() && button?.contains(target) === true))
+		) {
 			return;
 		}
-		const shortcut = matchShortcut(event, {
-			zone: 'chrome',
-			phase: 'capture',
-			hasFrames: true,
-			hasLiveFrames: true,
-			hasStop: false,
-			popoverOpen: false,
-			// The picker lives in the Edit inspector.
-			mode: 'edit',
-			hasEditPick: true,
-		});
-		if (shortcut === 'undo' || shortcut === 'redo') {
+		if (historyShortcut(event) !== undefined) {
 			changed = false;
 			cancelFrame();
 			pending = undefined;
@@ -236,7 +233,8 @@
 		if (next !== undefined) {
 			event.preventDefault();
 		}
-		return next;
+		// A key at a bound changes nothing: updating would round a dragged fractional value (F-488).
+		return next === current ? undefined : next;
 	};
 
 	const SATURATION_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
@@ -280,6 +278,10 @@
 				return;
 			}
 			if (event.type === 'pointerdown') {
+				// The primary button only: a right-click opens no drag and sets no colour.
+				if (event.button !== 0) {
+					return;
+				}
 				target.setPointerCapture(event.pointerId);
 			} else if (!target.hasPointerCapture(event.pointerId)) {
 				return;

@@ -120,33 +120,39 @@ test('2+ matches is targetMissing', () => {
 
 // Each size is past a cap an earlier matcher needed (64 deep, 20,000 elements, 5,000 siblings,
 // 2 descendant steps).
-test('deep, wide and large pages and longer descendant chains are checkable', () => {
-	const deep = parseArtboardDocument(`${'<div>'.repeat(100)}leaf${'</div>'.repeat(100)}`);
-	assert.deepEqual(matchCommentTarget({ document: deep, selector: 'p div div div' }), {
-		checkable: true,
-		matches: 0,
-	});
-	assert.deepEqual(matchCommentTarget({ document: deep, selector: 'div div div div div' }), {
-		checkable: true,
-		matches: 96,
-	});
-	const list = (count: number): string => `<ul>${'<li>x</li>'.repeat(count)}</ul>`;
-	const wide = matchCommentTarget({
-		document: parseArtboardDocument(list(6000)),
-		selector: 'li:nth-child(3)',
-	});
-	assert.equal(wide.checkable && wide.matches, 1);
-	const large = matchCommentTarget({
-		document: parseArtboardDocument(list(4000).repeat(6)),
-		selector: 'ul:nth-child(1) > li:nth-child(2)',
-	});
-	assert.equal(large.checkable && large.matches, 1);
-	const chained = matchCommentTarget({
-		document: parseArtboardDocument(`${'<div>'.repeat(60)}leaf${'</div>'.repeat(60)}`),
-		selector: Array.from({ length: 60 }, () => 'div').join(' > '),
-	});
-	assert.equal(chained.checkable && chained.matches, 1);
-});
+// ponytail: about 80 ms alone, but once 5.8 s right after a browser run (F-461), so it gets 20 s
+// instead of the 5 s default; if it creeps past that alone, shrink the pages.
+test(
+	'deep, wide and large pages and longer descendant chains are checkable',
+	{ timeout: 20_000 },
+	() => {
+		const deep = parseArtboardDocument(`${'<div>'.repeat(100)}leaf${'</div>'.repeat(100)}`);
+		assert.deepEqual(matchCommentTarget({ document: deep, selector: 'p div div div' }), {
+			checkable: true,
+			matches: 0,
+		});
+		assert.deepEqual(matchCommentTarget({ document: deep, selector: 'div div div div div' }), {
+			checkable: true,
+			matches: 96,
+		});
+		const list = (count: number): string => `<ul>${'<li>x</li>'.repeat(count)}</ul>`;
+		const wide = matchCommentTarget({
+			document: parseArtboardDocument(list(6000)),
+			selector: 'li:nth-child(3)',
+		});
+		assert.equal(wide.checkable && wide.matches, 1);
+		const large = matchCommentTarget({
+			document: parseArtboardDocument(list(4000).repeat(6)),
+			selector: 'ul:nth-child(1) > li:nth-child(2)',
+		});
+		assert.equal(large.checkable && large.matches, 1);
+		const chained = matchCommentTarget({
+			document: parseArtboardDocument(`${'<div>'.repeat(60)}leaf${'</div>'.repeat(60)}`),
+			selector: Array.from({ length: 60 }, () => 'div').join(' > '),
+		});
+		assert.equal(chained.checkable && chained.matches, 1);
+	},
+);
 
 // Skipped under Stryker: a work budget instrumentation slows past the timeout.
 test.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
