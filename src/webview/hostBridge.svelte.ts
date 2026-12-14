@@ -270,23 +270,27 @@ const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
 // F-448: the runtime's last pick, from the key port. A design can post a window cd:pick, never this.
 // ponytail: a design that reloads itself (same blob URL) keeps the dead port, so its real picks never
 // land here and Delete / Move refuse until the frame reloads; safe, not data-losing.
-const portPicks = new WeakMap<
-	HTMLIFrameElement,
-	{ sourceNumber: number | null; tagName: string }
->();
+type PickFields = {
+	tagName: string;
+	isPage: boolean;
+	edit?: { sourceNumber: number | null; sharedNumber: boolean } | undefined;
+};
+
+// Every field the delete and move refusals read, so a forged copy cannot flip one (a page pick or a
+// shared number) to skip a refusal for the element the user picked.
+const refusalFields = (pick: PickFields): string =>
+	JSON.stringify([
+		pick.tagName,
+		pick.isPage,
+		pick.edit?.sourceNumber ?? null,
+		pick.edit?.sharedNumber ?? false,
+	]);
+
+const portPicks = new WeakMap<HTMLIFrameElement, string>();
 
 // A delete or move acts on the chrome's pick only when the frame's runtime picked that element.
-export const isRuntimePick = (
-	iframe: HTMLIFrameElement | undefined,
-	pick: { tagName: string; edit?: { sourceNumber: number | null } | undefined },
-): boolean => {
-	const portPick = iframe === undefined ? undefined : portPicks.get(iframe);
-	return (
-		portPick !== undefined &&
-		portPick.sourceNumber === (pick.edit?.sourceNumber ?? null) &&
-		portPick.tagName === pick.tagName
-	);
-};
+export const isRuntimePick = (iframe: HTMLIFrameElement | undefined, pick: PickFields): boolean =>
+	iframe !== undefined && portPicks.get(iframe) === refusalFields(pick);
 export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): void => {
 	const bounds = iframe.getBoundingClientRect();
 	const message: ChromeFrameMessage = {
@@ -348,10 +352,7 @@ export const connectHostBridge = ({
 					return;
 				}
 				if (message.type === FRAME_PICK_MESSAGE) {
-					portPicks.set(iframe, {
-						sourceNumber: message.edit?.sourceNumber ?? null,
-						tagName: message.tagName,
-					});
+					portPicks.set(iframe, refusalFields(message));
 				} else if (isPortOnlyMessage(message)) {
 					onFrameMessage(frameId, message);
 				}

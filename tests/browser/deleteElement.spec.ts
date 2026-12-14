@@ -338,6 +338,34 @@ test('a forged copy of a pick from before a mode switch steers no delete', async
 	expect(await deletes(page)).toHaveLength(0);
 });
 
+// F-448: a forged copy of the user's own pick cannot flip a field a refusal reads: here a design
+// clones #buy, so its number is shared, and the copy claims it is not.
+test('a forged copy that flips a refusal field steers no delete', async ({ page }) => {
+	await openStage(page);
+	await (
+		await frameOf(page, 'a')
+	).evaluate(() => {
+		const buy = document.querySelector('#buy');
+		buy?.after(buy.cloneNode(true));
+	});
+	await pickElement(page, '#buy');
+	const shared = await lastPick(page, 'a');
+	expect(shared.edit?.sharedNumber).toBe(true);
+	await (
+		await frameOf(page, 'a')
+	).evaluate(
+		(forged) => {
+			parent.postMessage(forged, '*');
+		},
+		shared.edit === undefined
+			? shared
+			: { ...shared, edit: { ...shared.edit, sharedNumber: false } },
+	);
+	await page.keyboard.press('Backspace');
+	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
+	expect(await deletes(page)).toHaveLength(0);
+});
+
 // Once the user's click has focused the frame (inside the browser's activation window), the
 // design forges for 2 s: a window cd:key, synthetic Backspace keydowns, a forged cd:ready (no
 // key port: F-443) and a capture listener that sends on any port it sees.

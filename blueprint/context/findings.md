@@ -643,3 +643,11 @@
 **Why it matters:** The runtime forgets its pick on every `cd:mode` (mode switch, Escape, a pick in another frame), but the chrome kept the port pick, so a forged copy of the element last picked in that document still passed `isRuntimePick` and a real Backspace deleted it.
 **Suggested fix:** Clear `portPicks` when the chrome posts a `cd:mode` to the frame.
 **Resolution:** 2026-12-14: `postToFrame` clears it on every `cd:mode`; deleteElement.spec 'a forged copy of a pick from before a mode switch steers no delete' (fails with the clear removed). P3, no re-review.
+
+### F-565 [P3] closed - A forged copy of the real pick could flip a field the refusals read
+
+**File:** src/webview/hostBridge.svelte.ts (`isRuntimePick`)
+**Found:** 2026-12-14 by the automated commit security review (security-guidance plugin) on d7ad8e1; also raised as optional by the F-448 Breaker re-review (Sonnet 5.5 high)
+**Why it matters:** The guard compared only `sourceNumber` and `tagName`. A forged copy of the user's own pick could flip `isPage` or `edit.sharedNumber` and skip the chrome's refusal: a script-cloned element's source (every rendered copy) was then deleted. Always the element the inspector shows; Undo restores it; the host still refuses html / head / body.
+**Suggested fix:** Compare every field `deleteRefusal` / `moveRefusal` read.
+**Resolution:** 2026-12-14: `refusalFields` keys the port pick by `tagName`, `isPage`, `edit.sourceNumber` and `edit.sharedNumber`; deleteElement.spec 'a forged copy that flips a refusal field steers no delete' (fails when the comparison is cut back to number and tag). P3, no re-review.
