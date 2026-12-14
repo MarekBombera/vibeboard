@@ -1,28 +1,35 @@
-# 15a: Reorder tooltips, drag and drop - Overview for review
+# Combining section frames, investigate only - Overview for review
 
-Source of truth: `blueprint/history/features/15a-reorder-tooltips-drag-and-drop.md`. This file is the
-steering summary, not the build spec.
+Source of truth: `blueprint/history/features/15f-combining-section-frames-investigate-only.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Move earlier and Move later show what they do and their shortcut after 500 ms of hover or keyboard
-focus. Drag to reorder was confirmed in Cursor.
+An agent merged section frames with its own script and the CSS broke. The report recommends both a
+native combine and guidance, guidance first. Nothing was built.
+
+Report: `blueprint/reference/0.5.4/15f-combine-frames.md`
 
 ## What you will see
 
-- A small tooltip under the button.
-- It goes away when you leave, click, tab away, switch window or press Escape.
+| Option | Rough effort | What it is |
+| --- | --- | --- |
+| Guidance | 0.5 day | agents rebuild one new frame, never merge by script |
+| Native combine (`@scope`) | 5-7 days | one new MCP tool, static sections only |
+| Scripted sections | 5-10 days more | cheaper to refuse |
 
 ## Decisions locked
 
-- An opt-in on `IconButton`; other buttons keep the native title.
-- Placed with CSS anchor positioning, like the colour picker.
-- Escape hides the tooltip and still deselects.
+- Guidance is short: rebuild one new frame, no hand-merge rules.
 
 ## Out of scope
 
-- Tooltips on other buttons, a hoverable tooltip, any change to drag.
+- Any code, skill or tool description change, and 15g / 15h.
+
+## Your actions
+
+- Choose guidance, native combine, or both, and in which release.
 
 ## Done means
 
-F5 passed (2026-12-14). Open lead: F-555, a Tab-focused tooltip may return after an app switch.
+- The report answers all three options with effort. Untested: the guidance wording with a real
+  agent, and your real landing frames.

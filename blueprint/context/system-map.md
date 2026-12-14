@@ -7,6 +7,9 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-14, 15f combining section frames (investigate only): a report, no
+code or flow change.
+
 **Last verified against code:** 2026-12-14, 15a reorder tooltips: chrome only (the two move buttons' delayed tooltip, dismissed by `PageKeys` on Escape). No message, MCP, disk, lock or CSP change.
 
 **Last verified against code:** 2026-12-14, fix/undo-for-frame-moves-and-resizes: moves and resizes are undo steps in the host's per-frame history beside HTML edits (`editHistory.ts` `recordPlace`, axes forgotten one at a time); a placement step writes through `placeFrame` with a checked `base` and answers host → chrome `artboard:placed` (flags only); the Undo target follows a posted `frame:place`, which also closes that frame's delete toast. Disk format and MCP unchanged.
