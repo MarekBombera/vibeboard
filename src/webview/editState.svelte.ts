@@ -45,7 +45,7 @@ import {
 	moveRefusal,
 } from './elementMove';
 import { FRAME_TOAST_MS } from './frameActions';
-import { isRuntimePick, readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
+import { isStaleDocument, readSavedRecentColors, saveRecentColors } from './hostBridge.svelte';
 import type { FramePickMessage } from './frame/frameMessages';
 import type {
 	ArtboardEditedMessage,
@@ -171,13 +171,10 @@ export class EditState {
 		this.#pump();
 	};
 
-	// F-448: a pick the frame's runtime did not send (a design's forged cd:pick) is refused like one
-	// with no edit target, so a real key or button never deletes or moves an element the user did
-	// not pick.
-	#runtimePickOr = (pick: ChromePick): ChromePick =>
-		isRuntimePick(this.#canvas.iframes.get(pick.frameId), pick)
-			? pick
-			: { ...pick, edit: undefined };
+	// F-500: while a frame's new document is stamped (an asset read), its pick is the old document's,
+	// so a delete or move is refused like one with no edit target.
+	#livePickOr = (pick: ChromePick): ChromePick =>
+		isStaleDocument(this.#canvas.iframes.get(pick.frameId)) ? { ...pick, edit: undefined } : pick;
 
 	// Backspace / Delete forwarded from the frame or on its stop, or the inspector's button: remove
 	// the picked element of `frameId`. False: no Edit pick in that live frame (the key is not
@@ -193,7 +190,7 @@ export class EditState {
 		) {
 			return false;
 		}
-		const refusal = deleteRefusal(this.#runtimePickOr(pick));
+		const refusal = deleteRefusal(this.#livePickOr(pick));
 		const sourceNumber = pick.edit?.sourceNumber;
 		if (refusal !== undefined || sourceNumber == null) {
 			this.requests = {
@@ -323,7 +320,7 @@ export class EditState {
 		if (hasStructuralEdit(this.requests, frameId) || this.#pendingRepick?.frameId === frameId) {
 			return true;
 		}
-		const refusal = moveRefusal(this.#runtimePickOr(pick));
+		const refusal = moveRefusal(this.#livePickOr(pick));
 		const sourceNumber = pick.edit?.sourceNumber;
 		if (refusal !== undefined || sourceNumber == null) {
 			this.requests = {

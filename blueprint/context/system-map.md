@@ -7,6 +7,10 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-15, fix/a-forged-cd-pick-marks-its-frame-user-set: the chrome acts
+only on the key port's `cd:pick`, released by its window twin (F-415); the F-448 / F-565 compare
+(`isRuntimePick`) is gone; no new message type, host, disk, MCP or CSP change.
+
 **Last verified against code:** 2026-12-15, fix/stale-frame-copy-error-and-zoom-keys: while a frame stamps a
 new document, its old one posts nothing that counts (`disarmKeyPort`, F-500); no new message, host, disk,
 MCP or CSP change.
@@ -834,7 +838,8 @@ sequenceDiagram
 ```
 
 - Chrome drops `cd:hover` and `cd:pick` in Interact mode, and a `cd:pick` whose `edit` does not
-  match the mode (`pickCounts`, 9d); a design's own script can post them.
+  match the mode (`pickCounts`, 9d); a design's own script can post them, but a window `cd:pick`
+  only releases its key-port twin (F-415).
 - Only iframe frames hold a pick: a frame that becomes a tile or leaves the stage drops it; an
   empty stage leaves Comment mode.
 - Frame data reaches the UI only as chip text and outline geometry (never `{@html}`).
@@ -1242,8 +1247,8 @@ sequenceDiagram
   `PICK_OUTDATED`). Its `ui:error` carries `action: 'reload'` and is followed by a reload refresh;
   the popover shows **Reload from disk**, which posts `panel:reload` (no answer; the reload
   `canvas:updated` is the reply). `error` and `errorAction` are never saved in webview state.
-- A forged `cd:key` from a design script cannot discard a draft. A forged user `cd:pick` can
-  retarget it; the text is kept and the chip changes.
+- A forged `cd:key` from a design script cannot discard a draft, and a forged window `cd:pick`
+  cannot retarget it (F-415: the chrome acts only on the key port's pick).
 - After Add, the new comment's pin arrives with that `comments:updated` (8f2, next section).
 
 ## Pins (8f2)
@@ -1602,9 +1607,9 @@ work in every mode.
 | frame → chrome | `cd:frame-wheel` | `{deltaX, deltaY, ctrlKey, x, y}` (frame-local CSS px) |
 | frame → chrome | `cd:pan-capture` | `{active}` boolean on the current document’s private key port only. A trusted middle press registers the frame for moves outside its iframe. Release, lost capture, cancellation or lost buttons end registration. |
 | frame → chrome | `cd:pan` | `{deltaX, deltaY}` (chrome CSS px, drag-pan sign, from a middle-button drag in the frame) |
-| frame → chrome | `cd:ready` | none, or `{url}` (13m, F-447: the runtime's `location.href`, a string of at most 2048 units; a forged one may omit it); transfers one `MessagePort`, the runtime's key port (`runtime.ts` posts it before any design script; `hostBridge.svelte.ts` takes it only when `url` is the blob URL `Frame.svelte` armed the iframe with right before it set `src`, once per arm; any other `cd:ready`'s port is ignored; only a port-only `cd:key` (`PORT_ONLY_KEYS`), a `cd:drop` or a `cd:text-commit` is accepted on it (`isPortOnlyMessage`), parsed by `parseFrameMessage`; a `cd:pick` copy on it is only recorded as the runtime's pick, F-448; F-500: from the moment `Frame.svelte` starts stamping a new document until it arms the port (`disarmKeyPort`), the old document's port is closed and its window posts are dropped) |
+| frame → chrome | `cd:ready` | none, or `{url}` (13m, F-447: the runtime's `location.href`, a string of at most 2048 units; a forged one may omit it); transfers one `MessagePort`, the runtime's key port (`runtime.ts` posts it before any design script; `hostBridge.svelte.ts` takes it only when `url` is the blob URL `Frame.svelte` armed the iframe with right before it set `src`, once per arm; any other `cd:ready`'s port is ignored; only a port-only `cd:key` (`PORT_ONLY_KEYS`), a `cd:drop`, a `cd:text-commit`, a `cd:pan-capture` or a `cd:pick` is accepted on it (`isPortOnlyMessage`), parsed by `parseFrameMessage`; a `cd:pick` on it waits for its window twin, F-415; F-500: from the moment `Frame.svelte` starts stamping a new document until it arms the port (`disarmKeyPort`), the old document's port is closed and its window posts are dropped) |
 | frame → chrome | `cd:hover` | `{rect \| null}` (frame-local CSS px) |
-| frame → chrome | `cd:pick` | `{selector \| null, tagName, text, rect \| null, point, box, styles, isPage, repost, edit?}` (selector from finder inside the frame; `point` relative to the target's box, `box` its unclipped size; `repost` true for a scroll or resize re-post; `edit` `{sourceNumber \| null, sharedNumber, textState, text, style \| null, computed}` only in Edit mode, 9d; `style` `''` when absent, `null` only over the cap, 9e; `textState` `'plain' \| 'inline' \| 'mixed' \| 'elements' \| 'too-long'` and `computed` (the edit target's computed value per `EDIT_STYLE_FIELDS` key, empty and unsafe values omitted), 9h; F-448: the runtime also posts each pick on its key port, and the chrome refuses a delete or move, by key, button or drop, unless its pick's `tagName`, `isPage`, `edit.sourceNumber` and `edit.sharedNumber` (every field the refusals read) equal that port pick's, which every chrome `cd:mode` to the frame clears, so a design's forged window `cd:pick` never steers one) |
+| frame → chrome | `cd:pick` | `{selector \| null, tagName, text, rect \| null, point, box, styles, isPage, repost, edit?}` (selector from finder inside the frame; `point` relative to the target's box, `box` its unclipped size; `repost` true for a scroll or resize re-post; `edit` `{sourceNumber \| null, sharedNumber, textState, text, style \| null, computed}` only in Edit mode, 9d; `style` `''` when absent, `null` only over the cap, 9e; `textState` `'plain' \| 'inline' \| 'mixed' \| 'elements' \| 'too-long'` and `computed` (the edit target's computed value per `EDIT_STYLE_FIELDS` key, empty and unsafe values omitted), 9h; F-415: the runtime posts each pick on the window and on its key port; the chrome acts only on the port copy, released when the equal window copy (its twin, after the click's focus change) arrives or the next port pick comes; a window copy's content is never used, so a design's forged window `cd:pick` changes no pick, inspector, draft, Undo target or active frame; F-500: a delete or move is refused while the frame's new document is stamped) |
 | frame → chrome | `cd:key` | `{key: FrameForwardId}` (13g1: a key table row id from `FRAME_FORWARD_IDS`, `src/webview/frame/forwardKeys.ts`: `mode-interact`, `mode-edit`, `mode-comment`, `comments-panel`, `fit-all`, `zoom-selection`, `zoom-100`, `zoom-in`, `zoom-out`, `next-frame`, `prev-frame`, `shortcuts`, `undo`, `redo`, `escape`, `go-to`, `element-delete` (13m, Edit only: Backspace / Delete), `element-move-earlier` / `element-move-later` (13n1, Edit only: Alt+↑ / Alt+↓); the three port-only keys (`PORT_ONLY_KEYS`: `element-delete`, `element-move-earlier`, `element-move-later`) are sent only for a trusted keydown, only over the frame's key port, and the bridge drops them from a window `cd:key`; frame focus, not from an editable origin, never while composing, on a repeat only for rows that allow it, and only the rows the frame's current mode forwards (an Interact frame: `mode-comment` and `escape`); in Edit and Comment the design is blocked from a forwarded key other than undo / redo. The chrome acts only when the sender holds focus and the current mode is in the row's forwarded set, and ignores every `cd:key` while the add-comment popover is open) |
 | frame → chrome | `cd:drop-indicator` | `{rect \| null, refused}` (13n2, Edit mode only; window `postMessage`, geometry only: `rect` is the drop line in frame-local CSS px, zero thickness on the drop axis, clamped and limited to the target's visible extent, `null` clears it; `refused: true` only with `rect: null`, once per drag whose siblings' visual order CSS decouples from the source order, and the chrome then shows `DRAG_REFUSED_COPY`; a forged one draws a line or shows that copy, nothing else; the chrome ignores it outside Edit mode and clears the line on that frame's `cd:ready`, `cd:drop`, a mode change, a primary chrome-window `pointerup` in Edit mode (`releaseDrop`) and an Edit `cd:hover` from another frame than the pick's (F-481)) |
 | frame → chrome | `cd:drop` | `{sourceNumber, targetNumber, position: 'before' \| 'after'}` (13n2, Edit mode only; from `frame/dragMove.ts`, sent only after a trusted primary-button pointer drag of the current pick over 4 screen px and its release, only over the frame's key port; the bridge drops one that arrives on the window; `targetNumber` differs from `sourceNumber`; the chrome acts only when `sourceNumber` is its pick's number and sends the target move `artboard:edit`) |

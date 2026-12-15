@@ -1,50 +1,65 @@
-# Fix: Pick polls give up before the first pick, and red browser runs still land - Overview for review
+# Fix: A forged cd:pick marks its frame user-set - Overview for review
 
-Source of truth: `blueprint/history/fixes/pick-polls-give-up-before-the-first-pick.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/fixes/a-forged-cd-pick-marks-its-frame-user-set.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-CI's browser job has been red since 2026-12-11. A test helper throws when no pick has arrived yet,
-and Playwright's `expect.poll` gives up on a throw instead of retrying. The helper now waits for the
-first pick. Separately, `/complete` will require a green browser suite, so red runs stop landing.
+A design's own script can post a fake "the user picked this element" message. The chrome believes
+it, marks that frame as the one the user selected, and the agent may then edit the wrong frame. The
+fix: the chrome acts only on the copy of each pick sent over the frame's private channel, which design
+scripts cannot reach. The window copy is only a signal that releases it, so a click's focus change
+still lands first. The match-check added for F-448 and F-565
+becomes redundant and is deleted.
+
+## Flow
+
+```mermaid
+flowchart LR
+  Runtime["Frame runtime<br/>(real click, step, re-pick)"] -->|"cd:pick on the key port<br/>(content used)"| Bridge["Chrome bridge<br/>hostBridge.svelte.ts"]
+  Runtime -->|"cd:pick on the window<br/>(twin: releases the port pick)"| Bridge
+  Design["Design script"] -.->|"window cd:pick<br/>no port twin: changes nothing"| Bridge
+  Bridge --> Picker["CommentPicker<br/>pick, inspector, draft"]
+  Picker -->|"frame:activate"| Host["Host<br/>setActiveArtboard setBy user"]
+```
 
 ## What you will see
 
-- One helper change removes the trap from 16 polls in 5 spec files.
-- A new picking test proves the wait. The race does not reproduce on the M4 (330 of 330 passed under load).
-- AGENTS.md gets a **Before landing** rule: no `/complete` without a green full `pnpm test:browser`
-  (docs-only work skips it), with bounded rerun steps for a red run.
-- No product code changes.
+- No visible change for real picks: click, steps, re-pick after undo, the inspector and comments
+  work as before.
+- A design that fakes a pick changes nothing: no outline, no inspector change, no active-frame change.
+- A real Backspace or Move acts on your real pick (before: refused when a fake pick was in the way).
+- A design that reloads or replaces its own document (`location.reload()`, `document.open`) can no
+  longer be picked until the panel reloads that frame (an agent write, Reload from Disk).
 
 ## In / out of scope
 
 | In | Out |
 | --- | --- |
-| `lastPick` waits for the first pick | Fixing `picking.spec.ts:253` (next `/fix`) |
-| One test that proves the wait | `frameOf(...).title()` polls (noted under F-552) |
-| AGENTS.md, coding-standards, Playwright config wording | Git hooks, CI retries, browser suite inside `pnpm verify` |
+| The chrome acts only on the key port's `cd:pick` | A document id on frame messages |
+| Delete the F-448 / F-565 compare | Moving hover, height, anchor or drop-line messages to the port |
+| Harness records port picks; new and rewritten browser tests | The load flakes (F-552, F-263, F-384) |
+| Forged-document tests send their pick on their own port | Hardening against built-in tampering |
 
 ## Decisions locked
 
-- Fix the shared helper, not the 16 callers.
-- The gate lives in `/complete` via AGENTS.md (Bombic, 2026-12-14). The overlay skill file is not edited.
-- The strict gate starts at the next item. `picking.spec.ts:253` fails on `main` locally, so this item
-  may land with that one failure. The next `/fix` repairs it.
-- A red run: rerun the failing test alone on the branch and on `main`. A branch-only failure is the
-  branch's bug. A `main` failure stops for Bombic. A flake gets one full rerun. A second red run stops for Bombic.
+- A forged pick is dropped, not refused.
+- A design that reloads or replaces its own document loses picking until a frame reload, recorded
+  as a `ponytail:` (accepted 2026-12-15).
+- A port pick waits for its window twin, because the popover and the Undo target read focus at
+  the pick, and only the window copy arrives after the click's focus change (changed at implement).
+- Safe against design scripts that leave the browser's built-ins alone; prototype tampering stays a
+  known limit.
 
-## What happened
+## Glossary
 
-| Check | Result |
+| Term | Why it exists |
 | --- | --- |
-| New picking test | passes; fails with the old helper |
-| inlineEdit under load (30 repeats) | 330 of 330 |
-| Other `lastPick` specs (5 repeats) | 655 of 655 |
-| Full `pnpm test:browser` | 489 passed, 8 serial included (one earlier run hit 2 commentsPanel flakes, logged under F-552) |
-| `pnpm verify` | 1651 tests passed |
-| Audit (Opus 5.5 medium) | no P0 to P2; 5 P3 wording fixes, all closed |
+| Key port | A private `MessagePort` the frame runtime hands the chrome before any design script runs |
+| `cd:pick` | The frame's "this element is selected" message |
+| `activeSetBy: "user"` | Tells the agent which frame the user means by "this one" |
 
-## Your actions
+## Done means
 
-- Push `main` (its own yes), then watch the CI browser job go green.
-- Next: `/fix` for `picking.spec.ts:253` (F-552), the first item under **Before landing**.
+`pnpm verify` and the full browser suite are green, and a new test proves a forged pick no longer
+activates a frame. The forged-document tests fail if the chrome takes the wrong port. Bombic's F5
+pass (recommended) shows real picks in Edit and Comment mode still work in Cursor.

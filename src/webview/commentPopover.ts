@@ -93,9 +93,6 @@ const toTarget = (pick: FramePickMessage): PickFields => ({
 // ponytail: a pick from the old document between canvas:updated and the frame's reload gets the
 // new generation. The window is milliseconds, and addComment's tag + text cross-check stores no
 // fingerprint if the element differs. Upgrade path: track the generation the iframe shows.
-// ponytail: a design script can post a forged user cd:pick and retarget the open draft; the text
-// is kept and the chip shows the new target. Upgrade path: retarget only on a pick from the frame
-// holding focus, as EditState does for the history frame.
 export const draftFromPick = ({
 	draft,
 	frameId,

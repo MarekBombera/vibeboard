@@ -10,8 +10,6 @@ import {
 	canvasUpdated,
 	centerOf,
 	clickAt,
-	clickChrome,
-	editButton,
 	enterEditMode,
 	frameElementBox,
 	frameOf,
@@ -295,77 +293,29 @@ test('a page pick shows the refusal copy and posts nothing', async ({ page }) =>
 	expect(await deletes(page)).toHaveLength(0);
 });
 
-// F-448: a design's script posts a window cd:pick for another element just before the user's real
-// key or button: the chrome shows it, but neither a delete nor a move acts on it.
-test('a forged cd:pick never steers a real delete or move', async ({ page }) => {
+// F-415: a design's script posts a window cd:pick for another element (any field, a flipped
+// refusal field too) just before the user's real key: the chrome drops it, so the key deletes the
+// user's real pick.
+test('a forged cd:pick changes nothing; Backspace deletes the real pick', async ({ page }) => {
 	await openStage(page);
 	await pickElement(page, '#buy');
 	const buy = await lastPick(page, 'a');
 	await pickElement(page, '#title');
-	await (
-		await frameOf(page, 'a')
-	).evaluate((forged) => {
-		parent.postMessage(forged, '*');
-	}, buy);
-	await expect(inspector(page).getByText('button', { exact: true }).first()).toBeVisible();
-	await page.keyboard.press('Backspace');
-	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
-	await inspector(page).getByRole('button', { name: 'Move later' }).click();
-	await expect(inspector(page).getByText(/cannot be moved here/u)).toBeVisible();
-	expect(await deletes(page)).toHaveLength(0);
-	// Control: the runtime's own pick still deletes.
-	await pickElement(page, '#title');
-	await page.keyboard.press('Backspace');
-	await expect.poll(async () => (await deletes(page)).at(-1)?.tagName).toBe('h1');
-});
-
-// F-448: leaving Edit forgets the runtime's pick, so a forged copy of the element picked before
-// matches nothing.
-test('a forged copy of a pick from before a mode switch steers no delete', async ({ page }) => {
-	await openStage(page);
-	await pickElement(page, '#title');
-	const title = await lastPick(page, 'a');
-	await clickChrome(editButton(page));
-	await expect(editButton(page)).toHaveAttribute('aria-pressed', 'false');
-	await enterEditMode(page);
-	await (
-		await frameOf(page, 'a')
-	).evaluate((forged) => {
-		parent.postMessage(forged, '*');
-	}, title);
-	await expect(inspector(page).getByText('h1', { exact: true }).first()).toBeVisible();
-	await stopLabel(page).focus();
-	await page.keyboard.press('Backspace');
-	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
-	expect(await deletes(page)).toHaveLength(0);
-});
-
-// F-448: a forged copy of the user's own pick cannot flip a field a refusal reads: here a design
-// clones #buy, so its number is shared, and the copy claims it is not.
-test('a forged copy that flips a refusal field steers no delete', async ({ page }) => {
-	await openStage(page);
-	await (
-		await frameOf(page, 'a')
-	).evaluate(() => {
-		const buy = document.querySelector('#buy');
-		buy?.after(buy.cloneNode(true));
-	});
-	await pickElement(page, '#buy');
-	const shared = await lastPick(page, 'a');
-	expect(shared.edit?.sharedNumber).toBe(true);
+	const picks = (await picksOf(page, 'a')).length;
 	await (
 		await frameOf(page, 'a')
 	).evaluate(
 		(forged) => {
 			parent.postMessage(forged, '*');
 		},
-		shared.edit === undefined
-			? shared
-			: { ...shared, edit: { ...shared.edit, sharedNumber: false } },
+		buy.edit === undefined ? buy : { ...buy, edit: { ...buy.edit, sharedNumber: false } },
 	);
+	await expect.poll(async () => (await picksOf(page, 'a')).length).toBe(picks + 1);
+	await nextAnimationFrame(page);
+	await expect(inspector(page).getByText('h1', { exact: true }).first()).toBeVisible();
 	await page.keyboard.press('Backspace');
-	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
-	expect(await deletes(page)).toHaveLength(0);
+	await expect.poll(async () => (await deletes(page)).at(-1)?.tagName).toBe('h1');
+	expect(await deletes(page)).toHaveLength(1);
 });
 
 // F-500: while a rewrite waits for an asset the host has not answered, the old document still
@@ -432,8 +382,10 @@ test('a design script cannot forge a delete, even right after a real click', asy
 // F-443: a design that replaces its document (document.open, late or in its first parse, or a
 // self-navigation to a blob: URL) gets no key port: the chrome takes one only from the cd:ready
 // whose url is the blob URL it armed (F-447), which the runtime posts before any design script.
-// The forged document posts cd:ready with its own port, takes any port it is sent, and once the user's click focuses it re-posts the real pick (cd:ready dropped it) and
-// sends a delete on every port it holds.
+// The forged document posts cd:ready with its own port, takes any port it is sent, and once the
+// user's click focuses it re-sends the real pick (cd:ready dropped it) on every port it holds and
+// the window (F-415: a port pick lands once its window twin comes), then a delete on every port: a
+// port the chrome wrongly took would delete.
 const forgedScript = (pick: FramePickMessage): string => `
 let taken;
 const channel = new MessageChannel();
@@ -442,6 +394,7 @@ parent.postMessage({ type: 'cd:ready' }, '*', [channel.port2]);
 const waitForFocus = setInterval(() => {
   if (!document.hasFocus()) return;
   clearInterval(waitForFocus);
+  for (const port of [channel.port1, taken]) port?.postMessage(${JSON.stringify(pick)});
   parent.postMessage(${JSON.stringify(pick)}, '*');
   setTimeout(() => {
     channel.port1.postMessage({ type: 'cd:key', key: 'element-delete' });
@@ -542,14 +495,15 @@ document.close();
 });
 
 // F-447: the previous document stays live until the reloaded blob commits. A design in it that
-// forges cd:ready with its own port every 1 ms (re-posting the real pick that each cd:ready drops,
-// and deleting on every port it holds) gets no port: the chrome takes one only from the cd:ready
-// carrying the blob URL it just loaded.
+// forges cd:ready with its own port every 1 ms (re-sending the real pick that each cd:ready drops
+// on that port and the window, then a delete) gets no port: the chrome takes one only from the
+// cd:ready carrying the blob URL it just loaded.
 const spamReady = (pick: FramePickMessage): void => {
 	setInterval(() => {
 		const channel = new MessageChannel();
 		parent.postMessage({ type: 'cd:ready' }, '*', [channel.port2]);
 		parent.postMessage({ type: 'cd:ready', url: location.href }, '*');
+		channel.port1.postMessage(pick);
 		parent.postMessage(pick, '*');
 		channel.port1.postMessage({ type: 'cd:key', key: 'element-delete' });
 		setTimeout(() => channel.port1.postMessage({ type: 'cd:key', key: 'element-delete' }), 5);

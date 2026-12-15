@@ -138,12 +138,14 @@ installStageZoom(host);
 
 // 13m: the keys only a person may send (PORT_ONLY_KEYS), a trusted drag's cd:drop (13n2), a
 // typed-in-place cd:text-commit and a middle press's cd:pan-capture go over this channel, not window
-// postMessage, which a design's script can forge; each cd:pick goes over both (F-448). port2 travels with
+// postMessage, which a design's script can forge; each cd:pick goes over both, and the chrome acts
+// only on this copy (F-415). port2 travels with
 // this load's cd:ready, posted before any design script runs, with this document's URL; port1 stays
 // in this closure, behind sendTrusted. The chrome takes the port only from the cd:ready whose URL is
 // the blob it just loaded (F-447).
 // ponytail: a design that rewrites the frame's own built-ins (Event, MessagePort or KeyboardEvent
-// prototypes) can still recast a real key. Upgrade path: capture those primitives at start.
+// prototypes) can still recast a real key, or capture port1 and post picks. Upgrade path: capture
+// those primitives at start.
 const keyChannel = new MessageChannel();
 
 const sendTrusted = (message: FrameMessage): void => {

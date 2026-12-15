@@ -283,8 +283,9 @@ export const installCommentPicking = (
 			isPage: isRoot(current),
 			repost,
 		};
+		// F-415: the chrome acts only on the key channel's copy. The window copy is its twin: it
+		// reaches the chrome after this click's focus change, which the port has no order with.
 		postToChrome(host, pick);
-		// F-448: the same pick on the key channel, so the chrome can tell it from one a design forged.
 		sendTrusted(pick);
 		lastPosted = next;
 	};

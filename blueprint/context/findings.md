@@ -391,13 +391,13 @@
 **Suggested fix:** `/fix` after 13g2: decide whether the runtime should skip a 0x0 report before first layout or the test should wait for the first non-zero report.
 **Resolution:** 2026-12-14 fix/four-open-p3s: the runtime skips a height report at width 0 (not laid out yet; a frame is at least 120 px wide), the root of the early 0x0 report (runtime.ts `postHeight`). The test passed 40 of 40 before the change (no longer reproduced); no new test, a one-line guard. P3, no re-review.
 
-### F-415 [P3] open - A design script can forge cd:pick to mark its frame user-set
+### F-415 [P3] closed - A design script can forge cd:pick to mark its frame user-set
 
 **File:** src/webview/commentPicker.svelte.ts:294-306
 **Found:** 2026-12-08 by /audit re-review (scope: current; lenses: all) (found by: both)
 **Why it matters:** In Edit or Comment mode a design's own script can post a non-repost `cd:pick`, writing `activeSetBy: "user"` for its frame (and two such frames could alternate, each turn a locked manifest write). Same posture as every other forged `cd:*`; `pickCounts` blocks Interact mode and an unchanged id writes nothing.
 **Suggested fix:** None now; revisit if agents act on a forged "user" signal in practice (frame-side provenance is the upgrade path).
-**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A forged window cd:pick in Edit or Comment reaches `activateFrame` (commentPicker.svelte.ts:309-318) and the host stores `setBy: 'user'`; the F-448 port check gates only delete and move. No trivially safe fix: window and port copies have no ordering guarantee, so gating activation needs the chrome to act on port picks only.
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A forged window cd:pick in Edit or Comment reaches `activateFrame` (commentPicker.svelte.ts:309-318) and the host stores `setBy: 'user'`; the F-448 port check gates only delete and move. No trivially safe fix: window and port copies have no ordering guarantee, so gating activation needs the chrome to act on port picks only. 2026-12-15 fix (fix/a-forged-cd-pick-marks-its-frame-user-set): the chrome acts only on the key port's `cd:pick`, released by its window twin (hostBridge.svelte.ts `pickTwins`), so a forged window pick changes no pick, inspector, draft, Undo target or active frame (editMode.spec "a forged cd:pick from another frame posts no frame:activate and keeps the inspector"; fails with window picks routed as before). Holds for a design that leaves the frame's built-ins alone: one that rewrites `MessagePort` / `Event` prototypes could capture the port (runtime.ts `ponytail:`). 2026-12-15 re-review (/audit current, single reviewer claude-sonnet-5-5 high, Bombic's choice): no P0-P2; closed. Its five P3s are F-566 to F-570.
 
 ### F-421 [P3] invalid - Frame-side pan jumps after the pointer leaves the frame without capture
 
@@ -414,7 +414,7 @@
 **Found:** 2026-12-08 by the automated commit security review (security-guidance plugin), raised three times on 13m: once during the 13m rebase (on the uncommitted work), then twice on the merged commit 66df457 (titles "authorization / untrusted-frame input steering a disk write" and "untrusted-frame input reaches destructive write"). Not caught by the 13m dual audit or its four re-review rounds, which hardened only the delete key (F-430, F-443, F-447).
 **Why it matters:** 13m proves the delete key is real: `element-delete` arrives only over the runtime's private MessagePort, taken for the armed blob URL, and only for trusted keys. The target is not proven: `handleDelete` deletes the chrome's current pick, and a design's script can still post a forged `cd:pick` over `window.postMessage` (Edit mode accepts it, same posture as F-415). So a design can swap the pick just before the user's real Backspace, and a different element is cut on disk. Limits: needs the user's own key press; the inspector shows the forged target; the toast names it; Undo restores it; the tag check refuses only a tag mismatch. Designs are agent-written.
 **Suggested fix:** The runtime sends its own current pick (`sourceNumber` and `tagName`) with `element-delete` on the key port, and `handleDelete` refuses (not-removable copy) when they differ from the chrome's pick. Alternative: tag runtime-set picks with a sequence over the port and accept a delete only for a pick the runtime set after a trusted pointer or key event. One browser test: a design forges a pick for element B while the user picked A, a real Backspace deletes nothing (or A, by design choice), never B. Related: F-415 (forged cd:pick marks a frame user-set).
-**Resolution:** Bombic 2026-12-08: recorded for later with full context; not fixed in 13m. 2026-12-08 /audit current (13n1, found by: breaker): the same gap now covers move too: a forged `cd:pick` followed by a real `Alt+↑/↓` or a click on Move earlier / later moves the forged target (same frame, same tag check). The fix above should carry the runtime's pick on the move keys as well; no code change in 13n1 (spec Data / contracts, Trust). 2026-12-14 fix/forged-pick-steers-edits: the runtime also posts each cd:pick on its key port (`commentPicking.ts`); the chrome records it (`isRuntimePick`, `hostBridge.svelte.ts`) and `EditState.#runtimePickOr` refuses a delete or move (key, stop or inspector button, and a drop) whose pick's sourceNumber and tagName differ, with the not-removable / not-movable copy. Test: deleteElement.spec 'a forged cd:pick never steers a real delete or move' (fails with the guard off). Re-reviewed 2026-12-14 by Breaker and Literalist (Sonnet 5.5 high, Bombic's call): no P0-P2; the delete, move, drop and re-pick paths hold. Their P3s: the stale port pick is F-564; the runtime.ts channel comment, the map row (key, button or drop) and the F-536 test title are fixed; a design that reloads itself keeping the dead port is a `ponytail:` at `portPicks`. Not taken: comparing `isPage` / `sharedNumber` too (the host refuses a page or shared-range edit itself; the label is capped text), and sending the port copy only in Edit (a small object per pick).
+**Resolution:** Bombic 2026-12-08: recorded for later with full context; not fixed in 13m. 2026-12-08 /audit current (13n1, found by: breaker): the same gap now covers move too: a forged `cd:pick` followed by a real `Alt+↑/↓` or a click on Move earlier / later moves the forged target (same frame, same tag check). The fix above should carry the runtime's pick on the move keys as well; no code change in 13n1 (spec Data / contracts, Trust). 2026-12-14 fix/forged-pick-steers-edits: the runtime also posts each cd:pick on its key port (`commentPicking.ts`); the chrome records it (`isRuntimePick`, `hostBridge.svelte.ts`) and `EditState.#runtimePickOr` refuses a delete or move (key, stop or inspector button, and a drop) whose pick's sourceNumber and tagName differ, with the not-removable / not-movable copy. Test: deleteElement.spec 'a forged cd:pick never steers a real delete or move' (fails with the guard off). Re-reviewed 2026-12-14 by Breaker and Literalist (Sonnet 5.5 high, Bombic's call): no P0-P2; the delete, move, drop and re-pick paths hold. Their P3s: the stale port pick is F-564; the runtime.ts channel comment, the map row (key, button or drop) and the F-536 test title are fixed; a design that reloads itself keeping the dead port is a `ponytail:` at `portPicks`. Not taken: comparing `isPage` / `sharedNumber` too (the host refuses a page or shared-range edit itself; the label is capped text), and sending the port copy only in Edit (a small object per pick). 2026-12-15: superseded by F-415 (the chrome acts only on port picks; the compare is gone).
 
 ### F-461 [P3] closed - commentTarget deep-pages test times out at 5 s under load
 
@@ -650,4 +650,52 @@
 **Found:** 2026-12-14 by the automated commit security review (security-guidance plugin) on d7ad8e1; also raised as optional by the F-448 Breaker re-review (Sonnet 5.5 high)
 **Why it matters:** The guard compared only `sourceNumber` and `tagName`. A forged copy of the user's own pick could flip `isPage` or `edit.sharedNumber` and skip the chrome's refusal: a script-cloned element's source (every rendered copy) was then deleted. Always the element the inspector shows; Undo restores it; the host still refuses html / head / body.
 **Suggested fix:** Compare every field `deleteRefusal` / `moveRefusal` read.
-**Resolution:** 2026-12-14: `refusalFields` keys the port pick by `tagName`, `isPage`, `edit.sourceNumber` and `edit.sharedNumber`; deleteElement.spec 'a forged copy that flips a refusal field steers no delete' (fails when the comparison is cut back to number and tag). P3, no re-review.
+**Resolution:** 2026-12-14: `refusalFields` keys the port pick by `tagName`, `isPage`, `edit.sourceNumber` and `edit.sharedNumber`; deleteElement.spec 'a forged copy that flips a refusal field steers no delete' (fails when the comparison is cut back to number and tag). P3, no re-review. 2026-12-15: superseded by F-415 (the chrome acts only on port picks; the compare is gone).
+
+### F-566 [P3] closed - A real Delete or Move could act on the previous pick while a port pick waits for its twin
+
+**File:** src/webview/hostBridge.svelte.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** A port pick waits for its window twin, but a port-only key or drop on the same port was routed at once, so it could act on the pick before it (on main the F-448 compare refused that case).
+**Suggested fix:** Flush the waiting pick before routing any other port-only message.
+**Resolution:** Fixed: the port handler hands on a waiting pick before a key or drop (same port, same order). P3, no re-review; checked by reading the changed lines and the deleteElement / dragMove / editMode specs green.
+
+### F-567 [P3] closed - F-500 refusal had a gap between armKeyPort and the new cd:ready
+
+**File:** src/webview/hostBridge.svelte.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** `armKeyPort` cleared the stale mark, but the chrome holds the old document's pick until the new `cd:ready`; a Delete or Move in that gap passed `#livePickOr`.
+**Suggested fix:** Treat an armed iframe as stale until its cd:ready takes the port.
+**Resolution:** Fixed: `isStaleDocument` is also true while the iframe is armed. P3, no re-review; "the old document deletes nothing while the new one waits for an asset" green.
+
+### F-568 [P3] closed - System map and a commentPopover ponytail still said a forged cd:pick retargets the draft
+
+**File:** blueprint/context/system-map.md, src/webview/commentPopover.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** Two statements became false with F-415.
+**Suggested fix:** Reword the map bullets; delete the ponytail.
+**Resolution:** Fixed: both map bullets reworded, the ponytail removed, architecture review recorded. P3, no re-review.
+
+### F-569 [P3] closed - A leftover window twin can release a later equal real pick before its focus
+
+**File:** src/webview/hostBridge.svelte.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** The window copy of a pick the next port pick already released stays as a twin; a later pick with identical JSON is released at port arrival.
+**Suggested fix:** Name the case in the ponytail, or expire twins.
+**Resolution:** Fixed: the `ponytail:` names both leftover cases (rare: `point` rarely repeats). P3, no re-review.
+
+### F-570 [P3] closed - Forged-pick browser tests no longer prove pickCounts or the schema
+
+**File:** tests/browser/picking.spec.ts, tests/browser/editMode.spec.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** A window pick is now ignored whole, so these tests pass without `pickCounts`; the twin bookkeeping has browser coverage only.
+**Suggested fix:** Say so in the tests; a unit test of the twin logic needs it extracted from the $effect.
+**Resolution:** Fixed: a comment on each points at the unit tests (commentPick.test.ts, frameMessageSchema.test.ts). Twin unit test not added (needs an extraction; browser specs cover real picks). P3, no re-review.
+
+### F-571 [P3] unverified - A forged window cd:ready clears its own frame's pick and Edit drafts
+
+**File:** src/webview/hostBridge.svelte.ts, src/webview/editState.svelte.ts
+**Found:** 2026-12-15 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-sonnet-5-5 high)
+**Why it matters:** A forged `cd:ready` is still routed (its port is ignored): it clears that frame's chrome pick, inspector and open Edit drafts (`handleFrameReady`). Own frame only, no activation; predates F-415.
+**Suggested fix:** Route only the armed cd:ready (the one whose port was taken) to onFrameMessage.
+**Resolution:** Lead from the F-415 audit; not reproduced.

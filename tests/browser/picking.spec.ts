@@ -536,6 +536,8 @@ test('Interact mode: a forged cd:hover and cd:pick from the design draw nothing'
 	await expect(popoverTarget(page)).toBeHidden();
 });
 
+// F-415: any window cd:pick is now ignored whole; pickCounts and the schema are unit-tested
+// (commentPick.test.ts, frameMessageSchema.test.ts).
 test('Comment mode: a forged cd:pick with a control character changes nothing', async ({
 	page,
 }) => {

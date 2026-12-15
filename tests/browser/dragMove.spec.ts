@@ -425,10 +425,15 @@ test('after a drag ended by Escape, Interact lets a keyboard click reach the des
 	await expect.poll(() => frame.title()).toBe('bought');
 });
 
-// F-479: a cd:drop for another element than the pick (the pick changed under the drag) is ignored.
-test('a drop after the pick changed under the drag posts no artboard:edit', async ({ page }) => {
+// F-479, F-415: the drop acts on the pick it started from. No real input changes the pick mid-drag
+// (the frame swallows every key), and a design's forged window pick changes nothing, so the drop
+// still moves the dragged element.
+test('a forged pick during a drag is ignored and the drop moves the dragged element', async ({
+	page,
+}) => {
 	await openStage(page);
 	await pickElement(page, '#buy');
+	const button = await sourceNumberOf(page, '#buy');
 	const forged = {
 		...(await lastPick(page, 'a')),
 		selector: '#title',
@@ -440,13 +445,14 @@ test('a drop after the pick changed under the drag posts no artboard:edit', asyn
 	};
 	await dragTo(page, '#buy', await nearTop(page, '#intro'));
 	await expect(dropLine(page)).toBeAttached();
-	// The design's own window post: the chrome now holds the h1 as the pick.
+	const picks = (await picksOf(page, 'a')).length;
 	await (await frameOf(page, 'a')).evaluate((pick) => parent.postMessage(pick, '*'), forged);
-	await expect(inspector(page).getByText(/› h1$/u)).toBeVisible();
-	await page.mouse.up();
-	await expect.poll(async () => (await lastIndicator(page))?.rect).toBeNull();
+	await expect.poll(async () => (await picksOf(page, 'a')).length).toBe(picks + 1);
 	await nextAnimationFrame(page);
-	expect(await edits(page)).toHaveLength(0);
+	await expect(inspector(page).getByText(/› button$/u)).toBeVisible();
+	await page.mouse.up();
+	await expect.poll(async () => (await edits(page)).length).toBe(1);
+	expect((await edits(page))[0]?.sourceNumber).toBe(button);
 });
 
 test('a drag released over its own slot posts nothing', async ({ page }) => {

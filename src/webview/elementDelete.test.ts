@@ -81,5 +81,21 @@ test('isPortOnlyMessage: cd:key delete and the moves, and cd:drop; the bridge dr
 	assert.equal(isPortOnlyMessage({ type: 'cd:key', key: 'redo' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:ready' }), false);
 	assert.equal(isPortOnlyMessage({ type: 'cd:pan-capture', active: true }), true);
+	// F-415: a window cd:pick is a design's forgery; the runtime sends every pick on the port.
+	assert.equal(
+		isPortOnlyMessage({
+			type: 'cd:pick',
+			selector: 'h1',
+			tagName: 'h1',
+			text: 'Title',
+			rect: null,
+			point: { x: 0, y: 0 },
+			box: { width: 1, height: 1 },
+			styles: {},
+			isPage: false,
+			repost: false,
+		}),
+		true,
+	);
 	assert.equal(isPortOnlyMessage({ type: 'cd:drop-indicator', rect: null, refused: false }), false);
 });

@@ -40,6 +40,7 @@ import {
 	postToChrome,
 	readEditFixture,
 	reload,
+	requestsOf,
 	savedRecord,
 	untilHeightReported,
 } from './harness';
@@ -342,6 +343,8 @@ test('C in Edit mode enters Comment mode, whose picks carry no edit fields', asy
 	await expect(popover(page)).toBeVisible();
 });
 
+// F-415: any window cd:pick is now ignored whole; pickCounts and the schema are unit-tested
+// (commentPick.test.ts, frameMessageSchema.test.ts).
 test('Comment mode: a forged pick carrying edit fields opens no popover and draws no outline', async ({
 	page,
 }) => {
@@ -1214,39 +1217,75 @@ test('Cmd/Ctrl+Z in the Text field stays the field’s own undo', async ({ page 
 	expect(await historyPosted(page)).toHaveLength(0);
 });
 
-test('a pick from a frame without focus never retargets Undo / Redo', async ({ page }) => {
+const openTwoEditFrames = async (page: Page): Promise<void> => {
 	await openHarness(page, { savedView: { x: 0, y: 0, zoom: 1 } });
 	await postToChrome(
 		page,
-		canvasUpdated([EDIT_FRAME, { ...editFrame({ id: 'b', label: 'Other' }), x: 1000 }]),
+		canvasUpdated([EDIT_FRAME, { ...editFrame({ id: 'b', label: 'Other' }), x: 850 }]),
 	);
 	await untilHeightReported(page, 'a');
 	await untilHeightReported(page, 'b');
 	await enterEditMode(page);
-	await saveTitleEdit(page);
-	await expect(undoButton(page)).toHaveAccessibleName('Undo in Edit');
-	// A design script in frame b replays a real Edit-mode pick from its own window.
+};
+
+// A design script in frame b replays a real Edit-mode pick of frame a from its own window, and
+// waits until the harness saw it (the chrome's listener runs in the same dispatch).
+const forgePickFromB = async (page: Page): Promise<void> => {
 	const [pickData] = (await messagesOfType({ page, frameId: 'a', type: FRAME_PICK_MESSAGE })).slice(
 		-1,
 	);
-	const forgePick = async (): Promise<void> => {
-		const frame = await frameOf(page, 'b');
-		await frame.evaluate(
-			(data) => {
-				window.parent.postMessage(data, '*');
-			},
-			{ ...pickData, repost: false },
-		);
-	};
-	await undoButton(page).focus();
-	await forgePick();
+	const forged = (await messagesOfType({ page, frameId: 'b', type: FRAME_PICK_MESSAGE })).length;
+	await (
+		await frameOf(page, 'b')
+	).evaluate(
+		(data) => {
+			window.parent.postMessage(data, '*');
+		},
+		{ ...pickData, repost: false },
+	);
+	await expect
+		.poll(
+			async () => (await messagesOfType({ page, frameId: 'b', type: FRAME_PICK_MESSAGE })).length,
+		)
+		.toBe(forged + 1);
 	await nextAnimationFrame(page);
+};
+
+test('a pick from a frame without focus never retargets Undo / Redo', async ({ page }) => {
+	await openTwoEditFrames(page);
+	await saveTitleEdit(page);
 	await expect(undoButton(page)).toHaveAccessibleName('Undo in Edit');
-	// The same pick from the frame that holds focus moves the target (b has no history).
+	await undoButton(page).focus();
+	await forgePickFromB(page);
+	await expect(undoButton(page)).toHaveAccessibleName('Undo in Edit');
+	// F-415: a forged pick from the frame that holds focus moves nothing either.
 	await focusFrame(page, 'b');
-	await forgePick();
+	await forgePickFromB(page);
+	await expect(undoButton(page)).toHaveAccessibleName('Undo in Edit');
+	// A real pick in b moves the target (b has no history). Its left edge is clear of the inspector.
+	const title = await frameElementBox({ page, frameId: 'b', selector: '#title' });
+	await clickAt(page, { x: title.x + 20, y: title.y + title.height / 2 });
 	await expect(undoButton(page)).toHaveAccessibleName('Undo in Other');
 	await expect(undoButton(page)).toHaveAttribute('aria-disabled', 'true');
+});
+
+// F-415: a forged pick would make its frame the active artboard with activeSetBy "user", so the
+// Agent's "this one" would mean the design's frame.
+test('a forged cd:pick from another frame posts no frame:activate and keeps the inspector', async ({
+	page,
+}) => {
+	await openTwoEditFrames(page);
+	await clickAt(page, centerOf(await frameElementBox({ page, frameId: 'a', selector: '#title' })));
+	await expect
+		.poll(async () => (await requestsOf(page, 'frame:activate')).map((request) => request.id))
+		.toContain('a');
+	await expect(inspector(page).getByText('h1', { exact: true }).first()).toBeVisible();
+	await forgePickFromB(page);
+	expect((await requestsOf(page, 'frame:activate')).map((request) => request.id)).not.toContain(
+		'b',
+	);
+	await expect(inspector(page).getByText('h1', { exact: true }).first()).toBeVisible();
+	expect((await picksOf(page, 'b')).length).toBe(1);
 });
 
 test('every text-box field previews and saves exactly one change', async ({ page }) => {

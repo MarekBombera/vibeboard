@@ -1,7 +1,6 @@
 import type { PageWork, SeenPages } from './agentWork';
 import {
 	type ChromeFrameMessage,
-	FRAME_MODE_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	PAN_MOVE_MESSAGE,
@@ -248,18 +247,13 @@ export const requestAsset = (name: string): Promise<string | undefined> =>
 // command or this frame's own data (its comment ids and selectors, its element's edit preview),
 // never comment bodies or another frame's data.
 export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessage): void => {
-	// Every cd:mode makes the runtime forget its pick (a mode switch, Escape, a pick in another
-	// frame): so does the chrome, or a forged pick of that element would still match (F-448).
-	if (message.type === FRAME_MODE_MESSAGE) {
-		portPicks.delete(iframe);
-	}
 	iframe.contentWindow?.postMessage(message, '*');
 };
 
 // 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
 // delete, move earlier, move later), a trusted drag's cd:drop (13n2), a typed-in-place
-// cd:text-commit and a copy of each cd:pick (F-448) on a MessagePort it
-// transfers with its cd:ready, posted before any design script runs, with its location.href.
+// cd:text-commit, a middle press's cd:pan-capture and a copy of each cd:pick (F-415) on a
+// MessagePort it transfers with its cd:ready, posted before any design script runs, with its location.href.
 // Frame.svelte arms the iframe with the blob URL right before it sets src (dropping the old load's
 // port); only a cd:ready carrying that URL takes the arm and its port. The previous document
 // (still live until the new blob commits), a stale cd:ready from it, a second cd:ready in one load
@@ -267,30 +261,28 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 // self-navigation) all carry another URL or come after the arm is taken: their ports are ignored.
 const keyPortArms = new WeakMap<HTMLIFrameElement, string>();
 const keyPorts = new WeakMap<HTMLIFrameElement, MessagePort>();
-// F-448: the runtime's last pick, from the key port. A design can post a window cd:pick, never this.
-// ponytail: a design that reloads itself (same blob URL) keeps the dead port, so its real picks never
-// land here and Delete / Move refuse until the frame reloads; safe, not data-losing.
-type PickFields = {
-	tagName: string;
-	isPage: boolean;
-	edit?: { sourceNumber: number | null; sharedNumber: boolean } | undefined;
+
+// F-415: the chrome acts only on a cd:pick from the key port. The runtime posts each pick on the
+// window too, where it lands after the click's focus change (the port has no order with focus,
+// and the popover and the Undo target read focus at the pick). So a port pick waits for its
+// window twin (the same parsed message); the twin's own content is never used, so a forged window
+// pick changes nothing. A second port pick releases one still waiting, so a lost twin delays a pick
+// by one, never drops it.
+// ponytail: a twin left over (a forged window pick, or the window copy of a pick the next port pick
+// already released) equal to a later real pick releases it early, maybe before its focus; twins are
+// capped at MAX_PICK_TWINS. Upgrade path: a pick id that only the key channel carries.
+const MAX_PICK_TWINS = 8;
+type PickTwins = { waiting: { message: FrameMessage; key: string } | undefined; twins: string[] };
+const pickTwins = new WeakMap<HTMLIFrameElement, PickTwins>();
+const pickTwinsOf = (iframe: HTMLIFrameElement): PickTwins => {
+	const known = pickTwins.get(iframe);
+	if (known !== undefined) {
+		return known;
+	}
+	const fresh: PickTwins = { waiting: undefined, twins: [] };
+	pickTwins.set(iframe, fresh);
+	return fresh;
 };
-
-// Every field the delete and move refusals read, so a forged copy cannot flip one (a page pick or a
-// shared number) to skip a refusal for the element the user picked.
-const refusalFields = (pick: PickFields): string =>
-	JSON.stringify([
-		pick.tagName,
-		pick.isPage,
-		pick.edit?.sourceNumber ?? null,
-		pick.edit?.sharedNumber ?? false,
-	]);
-
-const portPicks = new WeakMap<HTMLIFrameElement, string>();
-
-// A delete or move acts on the chrome's pick only when the frame's runtime picked that element.
-export const isRuntimePick = (iframe: HTMLIFrameElement | undefined, pick: PickFields): boolean =>
-	iframe !== undefined && portPicks.get(iframe) === refusalFields(pick);
 export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): void => {
 	const bounds = iframe.getBoundingClientRect();
 	const message: ChromeFrameMessage = {
@@ -309,14 +301,23 @@ export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): vo
 // pick, height or key from the old document never counts for the new one.
 const staleDocuments = new WeakSet<HTMLIFrameElement>();
 
+// Also while armed: until the new document's cd:ready takes the port, the chrome's pick is the old
+// document's.
+export const isStaleDocument = (iframe: HTMLIFrameElement | undefined): boolean =>
+	iframe !== undefined && (staleDocuments.has(iframe) || keyPortArms.has(iframe));
+
 export const disarmKeyPort = (iframe: HTMLIFrameElement): void => {
 	keyPorts.get(iframe)?.close();
 	keyPorts.delete(iframe);
-	portPicks.delete(iframe);
+	pickTwins.delete(iframe);
 	keyPortArms.delete(iframe);
 	staleDocuments.add(iframe);
 };
 
+// ponytail: a design that reloads or replaces its own document (location.reload(), a blob
+// self-navigation, document.open after load) keeps the dead port, so it gets no picks in Edit or
+// Comment until the panel reloads the frame (an agent write, Reload from Disk); nothing is lost.
+// Upgrade path: a document id on frame messages, so a safe re-arm can take its new port.
 export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
 	disarmKeyPort(iframe);
 	staleDocuments.delete(iframe);
@@ -364,8 +365,24 @@ export const connectHostBridge = ({
 					return;
 				}
 				if (message.type === FRAME_PICK_MESSAGE) {
-					portPicks.set(iframe, refusalFields(message));
+					const state = pickTwinsOf(iframe);
+					if (state.waiting !== undefined) {
+						onFrameMessage(frameId, state.waiting.message);
+					}
+					const key = JSON.stringify(message);
+					const twin = state.twins.indexOf(key);
+					state.waiting = twin === -1 ? { message, key } : undefined;
+					if (twin !== -1) {
+						state.twins.splice(twin, 1);
+						onFrameMessage(frameId, message);
+					}
 				} else if (isPortOnlyMessage(message)) {
+					// A key or drop acts on the pick before it, so a waiting pick lands first.
+					const waiting = pickTwins.get(iframe)?.waiting;
+					if (waiting !== undefined) {
+						pickTwinsOf(iframe).waiting = undefined;
+						onFrameMessage(frameId, waiting.message);
+					}
 					onFrameMessage(frameId, message);
 				}
 			};
@@ -377,18 +394,28 @@ export const connectHostBridge = ({
 				iframes: iframes(),
 			});
 			if (route.kind === 'frame') {
-				// ponytail: rejects are not logged (wheel fires at 60+ Hz), and a late cd:frame-height,
-				// cd:frame-wheel or cd:pick from a previous document is accepted (a late cd:pick after a
-				// reload carries the old numbers; the edit core's tag check refuses all but a same-tag
-				// neighbour, 13m). Upgrade: a sampled reject count posted to the host log; a document id
-				// on frame messages.
+				// ponytail: rejects are not logged (wheel fires at 60+ Hz), and a late cd:frame-height or
+				// cd:frame-wheel from a previous document is accepted (a late cd:pick comes on its closed
+				// port and is never delivered). Upgrade: a sampled reject count posted to the host log; a
+				// document id on frame messages.
 				const message = parseFrameMessage(event.data);
 				const iframe = iframes().get(route.frameId);
-				if (
-					message === undefined ||
-					isPortOnlyMessage(message) ||
-					(iframe !== undefined && staleDocuments.has(iframe))
-				) {
+				if (message === undefined || iframe === undefined || staleDocuments.has(iframe)) {
+					return;
+				}
+				if (message.type === FRAME_PICK_MESSAGE) {
+					const state = pickTwinsOf(iframe);
+					const key = JSON.stringify(message);
+					if (state.waiting?.key === key) {
+						const { waiting } = state;
+						state.waiting = undefined;
+						onFrameMessage(route.frameId, waiting.message);
+					} else {
+						state.twins = [...state.twins, key].slice(-MAX_PICK_TWINS);
+					}
+					return;
+				}
+				if (isPortOnlyMessage(message)) {
 					return;
 				}
 				if (message.type === FRAME_READY_MESSAGE) {
