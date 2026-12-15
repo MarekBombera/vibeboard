@@ -21,7 +21,7 @@
 **Found:** 2026-12-01 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** If Node's `realpath` maps a `subst` drive to a UNC path while Claude Code keys local entries by its own cwd form, a local entry is not found and reads as `none`; Reconnect would then not remove it and `claude mcp add` would still succeed at user scope (local wins).
 **Suggested fix:** Probe Claude Code on Windows with a subst drive (spec Facts recipe); follow its keying.
-**Resolution:** Lead only; needs a Windows machine.
+**Resolution:** Lead only; needs a Windows machine. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs a Windows `subst` drive to see how Claude keys the folder.
 
 ### F-66 [P3] closed - Oracle property test timed out once in a full `pnpm verify`
 
@@ -37,7 +37,7 @@
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** Cursor's `$createWebviewPanel` returns early while `shouldBlockNewPanelsFromPoppingUpIfTimeIsLessThan` is set (up to 10 minutes during its first-run import of VS Code settings, plus 20 s). The extension still holds a panel that reports active, so **Open in new window** in that window would move the user's active code file. Plain Open already leaves an invisible panel there (existing behavior).
 **Suggested fix:** Check `vscode.window.tabGroups.activeTabGroup.activeTab` (a `TabInputWebview` whose `viewType` ends in the artboard view type) before the move.
-**Resolution:** Lead only: first-run import window only, read from Cursor's bundled code, not reproduced. Marked `ponytail:` at the wait with that upgrade path.
+**Resolution:** Lead only: first-run import window only, read from Cursor's bundled code, not reproduced. Marked `ponytail:` at the wait with that upgrade path. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs Cursor's first-run import with a new panel.
 
 ### F-77 [P3] closed - Close-out nits: timeout test bound, entry-point wording, V7 and D2 text
 
@@ -69,15 +69,15 @@
 **Found:** 2026-12-06 by /audit (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** Every forwarded id needs `activeElement === iframe && document.hasFocus()`. If the chrome's `hasFocus()` is false while a cross-process frame holds focus, C, Esc and undo from frames stop working in Cursor, and rung 6 leaves a keyboard user stuck in an Interact design. Playwright runs frames in-process and cannot show it.
 **Suggested fix:** Step 9 F5 check; on a fail, drop `hasFocus()` for non-history ids (spec change before `/complete`).
-**Resolution:** Pending Bombic's F5 (step 9). The re-review adds: shipped 9f frame undo checked only `activeElement`, so step 9 must test undo from a focused Edit frame too, and that `focusStop`'s reveal (`:focus-visible` after a key in an out-of-process frame) pans in Cursor.
+**Resolution:** Pending Bombic's F5 (step 9). The re-review adds: shipped 9f frame undo checked only `activeElement`, so step 9 must test undo from a focused Edit frame too, and that `focusStop`'s reveal (`:focus-visible` after a key in an out-of-process frame) pans in Cursor. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs F5 in Cursor (out-of-process frame focus).
 
-### F-254 [P3] unverified - The zoom select advertises keys it does not take while focused
+### F-254 [P3] open - The zoom select advertises keys it does not take while focused
 
 **File:** src/webview/Toolbar.svelte (zoom `<select>`)
 **Found:** 2026-12-06 by /audit (scope: current; lenses: quality) (found by: breaker)
 **Why it matters:** Its `title` and `aria-keyshortcuts` list `+ / − / ⇧0` (the spec's control map), but a focused select is zone `overlay`, so those keys go to the select's type-ahead instead.
 **Suggested fix:** None needed if `aria-keyshortcuts` is read as "keys that do this from the page"; otherwise drop the attribute from the select (spec change).
-**Resolution:** Kept as the spec's control map requires; a lead for Bombic's F5 / screen-reader pass.
+**Resolution:** Kept as the spec's control map requires; a lead for Bombic's F5 / screen-reader pass. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A focused select is text entry (`isTextEntry`, commentPicker.svelte.ts:44-46), so zone overlay and `matchShortcut` returns undefined (shortcuts.ts:266): the zoom select's `aria-keyshortcuts` (Toolbar.svelte:56-61) advertises keys it never takes. keyboard.spec:631-665 pins the attribute. Fix: drop `aria-keyshortcuts` on that select (keep `title`) and relax the test row, or document the mismatch.
 
 ### F-255 [P3] closed - The focus fallback could jump to an unrelated, off-screen stop
 
@@ -141,7 +141,7 @@
 **Found:** 2026-12-06 by /audit re-review (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** Shipped 9f took Cmd/Ctrl+Z in Edit everywhere outside text fields; now a focused Pages menu row, thread button or the sheet is zone overlay, so the key goes on to the workbench. It matches the spec's zone (a), but VS Code's own undo could then act on an editor.
 **Suggested fix:** Check at F5 what the workbench does with it; if harmful, take undo / redo in capture before the overlay check in Edit.
-**Resolution:** Lead for Bombic's F5 (step 9).
+**Resolution:** Lead for Bombic's F5 (step 9). 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: the key does reach the workbench (shortcuts.ts:266, pageKeys.svelte.ts:200-203); whether its undo does harm needs F5.
 
 ### F-263 [P3] unverified - One stage.spec label-drag timeout in a full browser run
 
@@ -149,7 +149,7 @@
 **Found:** 2026-12-06 by /implement full browser run (13g1)
 **Why it matters:** One 5 s timeout waiting for the drag's `frame:place` in one of three full `pnpm test:browser` runs; it passed 5/5 alone and in the next full run (302/302). Label pointerdown now also focuses the stop (`onStopFocus`); `revealFocused` skips non-`:focus-visible` focus, so no causal path is known.
 **Suggested fix:** None yet; if it recurs, trace whether a stop-focus pan lands between pointerdown and the first move.
-**Resolution:** Investigated on fix/flaky-browser-tests (2026-12-07), not reproduced: 0 failures in 80 (8 workers, 6 CPU burners) and 120 (10 workers, 10 burners) repeats, and the whole stage and picking specs x4 under load 204/204. The page-2 remount's fit view was already applied when the test reads the label (probe, 30/30 under load). It recurred once in the addendum's 1-worker x30 repeat (6th test of the run, no load; `frame:place` never posted), but 400 further instrumented runs (label box, hit element, layer transform, concealed count before and after the drag) never failed, so the miss could not be attributed. No race found in the waits; stays unverified.
+**Resolution:** Investigated on fix/flaky-browser-tests (2026-12-07), not reproduced: 0 failures in 80 (8 workers, 6 CPU burners) and 120 (10 workers, 10 burners) repeats, and the whole stage and picking specs x4 under load 204/204. The page-2 remount's fit view was already applied when the test reads the label (probe, 30/30 under load). It recurred once in the addendum's 1-worker x30 repeat (6th test of the run, no load; `frame:place` never posted), but 400 further instrumented runs (label box, hit element, layer transform, concealed count before and after the drag) never failed, so the miss could not be attributed. No race found in the waits; stays unverified. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: no code race found; needs repeated full runs under load.
 
 ### F-306 [P3] unverified - Get Started falls back only when the walkthrough command throws
 
@@ -157,7 +157,7 @@
 **Found:** 2026-12-06 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** If Cursor's `workbench.action.openWalkthrough` resolves without showing anything, the user sees nothing and the README fallback never runs.
 **Suggested fix:** The spec's Step 4 F5 check in Cursor decides; if it does not render, add the `vscode.cursor?.mcp` step 0 to go straight to the README.
-**Resolution:** Pending Bombic's batched F5.
+**Resolution:** Pending Bombic's batched F5. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs F5 to see whether openWalkthrough resolves without showing anything.
 
 ### F-341 [P3] closed - One editMode.spec border-style select timeout in a full browser run
 
@@ -325,7 +325,7 @@
 **Found:** 2026-12-07 by 13l full browser run (passed 3/3 alone); logged by fix/flaky-browser-tests
 **Why it matters:** A flaky gate test makes `pnpm test:browser` untrustworthy at `/complete`.
 **Suggested fix:** None yet: if it recurs, keep the failure log (which wait timed out) and trace from there.
-**Resolution:** Investigated, not reproduced: 0 failures in 80 and 120 stress repeats (6-10 burners, 8-10 workers). The frame stored at 400.6 px reports width 401 at every stage zoom (probe at 10 scales), so no second report re-labels the saved width; every webview state writer reads the record fresh (no lost update). The test's only waits are the first report and the state save, both 5 s polls; likely load starvation. No 13l log survived to say which wait timed out.
+**Resolution:** Investigated, not reproduced: 0 failures in 80 and 120 stress repeats (6-10 burners, 8-10 workers). The frame stored at 400.6 px reports width 401 at every stage zoom (probe at 10 scales), so no second report re-labels the saved width; every webview state writer reads the record fresh (no lost update). The test's only waits are the first report and the state save, both 5 s polls; likely load starvation. No 13l log survived to say which wait timed out. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: no deterministic race found; needs runs under load.
 
 ### F-385 [P2] closed - A new document starting in Comment or Edit blocked the design's own load-time scripted clicks
 
@@ -381,7 +381,7 @@
 **Found:** 2026-12-07 by /audit (scope: current; lenses: all) (found by: breaker)
 **Why it matters:** If an editor ever reports `visible = false` while the webview stays alive (group maximise, move to a new window), every snapshot and status is held until the next `artboard:ready`, so the panel would go stale. Without `retainContextWhenHidden` a hidden webview is destroyed, so this should hold; only F5 proves it.
 **Suggested fix:** Add to the batched step-6 F5 list: hide/show the tab, maximise another group, move the panel to a new window; the panel still updates after an agent write.
-**Resolution:** Added to step-6 F5 list.
+**Resolution:** Added to step-6 F5 list. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: no `retainContextWhenHidden`, nothing re-sends on show; needs F5 (hide/show, maximise another group, move to a new window, then an agent write).
 
 ### F-398 [P3] closed - Flaky stage test: an early 0x0 height report
 
@@ -391,21 +391,21 @@
 **Suggested fix:** `/fix` after 13g2: decide whether the runtime should skip a 0x0 report before first layout or the test should wait for the first non-zero report.
 **Resolution:** 2026-12-14 fix/four-open-p3s: the runtime skips a height report at width 0 (not laid out yet; a frame is at least 120 px wide), the root of the early 0x0 report (runtime.ts `postHeight`). The test passed 40 of 40 before the change (no longer reproduced); no new test, a one-line guard. P3, no re-review.
 
-### F-415 [P3] unverified - A design script can forge cd:pick to mark its frame user-set
+### F-415 [P3] open - A design script can forge cd:pick to mark its frame user-set
 
 **File:** src/webview/commentPicker.svelte.ts:294-306
 **Found:** 2026-12-08 by /audit re-review (scope: current; lenses: all) (found by: both)
 **Why it matters:** In Edit or Comment mode a design's own script can post a non-repost `cd:pick`, writing `activeSetBy: "user"` for its frame (and two such frames could alternate, each turn a locked manifest write). Same posture as every other forged `cd:*`; `pickCounts` blocks Interact mode and an unchanged id writes nothing.
 **Suggested fix:** None now; revisit if agents act on a forged "user" signal in practice (frame-side provenance is the upgrade path).
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A forged window cd:pick in Edit or Comment reaches `activateFrame` (commentPicker.svelte.ts:309-318) and the host stores `setBy: 'user'`; the F-448 port check gates only delete and move. No trivially safe fix: window and port copies have no ordering guarantee, so gating activation needs the chrome to act on port picks only.
 
-### F-421 [P3] unverified - Frame-side pan jumps after the pointer leaves the frame without capture
+### F-421 [P3] invalid - Frame-side pan jumps after the pointer leaves the frame without capture
 
 **File:** src/webview/frame/middlePan.ts
 **Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** when capture fails (out-of-process frame), leaving and re-entering the iframe with the button held sends one delta equal to the whole outside path.
 **Suggested fix:** clear the stored point on leaving the document (`pointerout` with no `relatedTarget` / `pointerleave` on documentElement) and re-seed on the next move.
-**Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`.
+**Resolution:** Not fixed: could not reproduce. A browser test with `setPointerCapture` forced to throw, a middle press in the frame, one jump out to the empty stage and one back in, gave the same pan with and without a reseed-on-`pointerout` fix: Chromium keeps routing a held drag's moves to the frame where the press happened, so the frame sees the outside path and the pan is continuous, not a jump. Fix and test reverted. Needs F5 in Cursor (out-of-process frame) to confirm, or `invalid`. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): invalid: the pan was redesigned (F-429). The chrome relays each outside move over the key port (canvasState.svelte.ts:198-215, `relayPanMove`), and the frame follows it with `PanMotion.cross` (stageZoom.ts:177-198; stageZoom.test.ts:248), so no single delta spans the outside path.
 
 
 ### F-448 [P2] closed - A forged cd:pick can retarget which element a real Backspace deletes
@@ -430,7 +430,7 @@
 **Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** in a default Windows PowerShell terminal, `npx` resolves to `npx.ps1`, which a restricted execution policy blocks. The user runs the command themselves, and Connect's typed commands have the same exposure.
 **Suggested fix:** confirm on Windows at F5. If it is blocked, say so in the README, or type `npx.cmd` on Windows.
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs a default Windows PowerShell terminal.
 
 ### F-467 [P3] unverified - The long install info message may be cut short in the notification
 
@@ -438,7 +438,7 @@
 **Found:** 2026-12-08 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** the message holds the instruction, credit, license and GitHub path. If VS Code truncates it, the credit or link could be hidden. The button still opens the repo, and the sidebar row shows the full credit.
 **Suggested fix:** check at the batched F5 that the whole text is readable (expanded), or shorten it.
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: the message is about 200-230 characters; needs F5 to see truncation.
 
 ### F-468 [P2] closed - patchArtboard keeps its own copy of the find/replace refusal mapping
 
@@ -464,13 +464,13 @@
 **Suggested fix:** name the shape and the cross-page case, trimming elsewhere in Essentials (or in the new sentence) to fit; decide together with F-471.
 **Resolution:** 2026-12-09: skills/vibeboard/SKILL.md:20, the create bullet now says a breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`; Essentials tightened elsewhere to fit (end 3,513 of 3,520); Bombic declined a re-review audit. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: SKILL.md:20 names the copy shape and the cross-page case; agentSkill.test passes.
 
-### F-479 [P3] unverified - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
+### F-479 [P3] open - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
 
 **File:** src/disk/layoutFs.ts (`readExactArtboardHtml`, between `requireArtboardHtml` and `requireExactHtmlFileName`)
 **Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** if `deletePage` moves the source folder between the read and the readdir, the agent sees `DISK_ERROR`. Nothing is written; `rewriteArtboard` had the same window before 14c.
 **Suggested fix:** none now; map an ENOENT readdir to `ArtboardNotFoundError` if it is ever seen.
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. `requireExactHtmlFileName` maps any readdir error through `throwDiskError` (layoutFs.ts:167-181), so a source page deleted between the read and the readdir answers DISK_ERROR. Fix: map ENOENT to `ArtboardNotFoundError` with `isErrno`.
 
 ### F-480 [P2] closed - The shared conflict message sends update_artboard to the agent's own read
 
@@ -528,21 +528,21 @@
 **Suggested fix:** Add `#00aa55` to the round-trip; add browser tests for undo in the picker (F-485) and an outside click closing with one save.
 **Resolution:** 2026-12-14 fix/four-open-p3s: `#00aa55` added to the colorMath round-trip (the green-max branch); browser test 'a click outside the picker closes it and saves once'; the undo-in-picker test already existed (F-485's). P3, no re-review.
 
-### F-490 [P3] unverified - A pick-change close may leave a draft open when `draftFate` keeps it
+### F-490 [P3] invalid - A pick-change close may leave a draft open when `draftFate` keeps it
 
 **File:** src/webview/ui/ColorPicker.svelte:154
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: re-audit reviewer, Sonnet 5.5 high)
 **Why it matters:** The F-487 repair clears `changed` before the pick-change `hide()`, assuming `#settleDrafts` committed the old element's draft. `draftFate` returns `keep` for an undefined pick or another element's repost; then the picker closes without a commit and the draft waits for the next blur, pick or input. No reachable trigger found (Escape and focus-out commit first; a reload drops the draft).
 **Suggested fix:** If a trigger is found: in the effect, call `oncommit()` when `changed` instead of clearing it (`handleFieldCommit` is a no-op without a draft).
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): invalid: every route that clears the pick closes the picker first with a commit (Escape stopped in the popover, the Inspector unmount's cleanup, an outside click); a frame reload is `drop`; a kept draft would still commit on the next blur, pick or input (`#settleDrafts`).
 
-### F-500 [P3] unverified - The old document stays live through the asset fetch
+### F-500 [P3] open - The old document stays live through the asset fetch
 
 **File:** src/webview/Frame.svelte:86
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** `iframe.src` used to change synchronously; now the previous document keeps posting (`cd:frame-height`, picks) until the new stamp resolves, and the chrome reads them as the new version's. Only matters on a cache miss; no wrong save shown yet.
 **Suggested fix:** Note it in the effect comment, or set `about:blank` before the await on a re-run.
-**Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path.
+**Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. While Frame.svelte awaits the stamp (an asset fetch, up to 30 s) the old document keeps its key port and its posts count for the new documentVersion and hash; a delete there sends the old sourceNumber (host tag check, undo and the narrow window limit it; the `ponytail:` names it). Fix: ignore the frame's posts from the bump until `armKeyPort`, or blank the iframe while the stamp is pending.
 
 
 ### F-515 [P3] unverified - Webview `postMessage` with an ~85 MB string
@@ -551,7 +551,7 @@
 **Found:** 2026-12-11 by /audit (scope: current; lens: performance) (found by: literalist, Sonnet 5.5 high)
 **Why it matters:** The old path read the file inside the renderer. The new one posts the whole base64 copy over webview IPC, and its practical size limit is unknown.
 **Suggested fix:** Run one F5 check with a 64 MB asset; lower the cap if it fails (see F-502).
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs one F5 run with a 64 MB asset.
 
 ### F-534 [P3] closed - The refusal paths can still reject or post twice when a post throws
 
@@ -602,7 +602,7 @@
 **Note (2026-12-14, fix: pick polls give up before the first pick):** picking.spec:253 failed 2 of 3 alone with one worker on `main` (`e5b1de2`); it passes in CI. It is the next `/fix`, the first item under AGENTS.md **Before landing**. Polls over `(await frameOf(page, 'a')).title()` (deleteElement, dragMove, moveElement, keyboardOnly specs) can also throw during a frame reload and end the poll at once, like `lastPick` did; no CI failure traces to them yet.
 **Note (2026-12-14, 18:51):** a full run on the fix branch at load average about 5 failed `commentsPanel.spec.ts:253` and `:935` (the Comment dialog / Copy for Agent never showed within 5 s). Each passed 5 of 5 alone on the branch and on `main` (clean worktree), so they are flakes under the parallel suite; neither spec uses the changed `lastPick`.
 **Note (2026-12-14, 19:15, branch `fix/picking-parent-step-test`):** picking.spec:264 ('Comment mode: Parent, and ↑/↓ with focus in the popover, step the pick', :253 before the 15:xx insert): likely cause, `clickChrome` clicked the popover's Parent button before the compositor drew it, so Chromium routed the coordinate click to the out-of-process frame below (it picked `#status`). DOM hit-testing already showed the button. `clickChrome` now waits two animation frames first: 20 of 20 alone (1 of 5 before), full browser 489 passed. A `clickAt` into a frame right after a popover opens or closes has the same trap: wait two frames if one flakes.
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: the picking.spec part was fixed in 889bb16; the load flakes need runs under load.
 
 ### F-555 [P3] unverified - A keyboard-focused tooltip may return after an app switch
 
@@ -610,7 +610,7 @@
 **Found:** 2026-12-14 by /audit (scope: current; lenses: all) (found by: single reviewer, claude-opus-5-5 medium)
 **Why it matters:** Chromium fires `focus` again on return, and the button still matches `:focus-visible`, so the 500 ms timer may restart.
 **Suggested fix:** None yet: check in F5 (Tab to Move later, switch app and back); likely acceptable.
-**Resolution:**
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs F5 or a real app switch.
 
 ### F-561 [P2] closed - clickChrome hangs under a paused Playwright clock
 
