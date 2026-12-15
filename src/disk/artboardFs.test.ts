@@ -1271,6 +1271,14 @@ test('setActiveArtboard re-checks the HTML under the lock: a delete after the fa
 	);
 });
 
+test('the exact-name check answers not found when the page folder is gone (F-479)', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await assert.rejects(
+		layoutFs.requireExactHtmlFileName({ workspaceRoot, pageId: FIRST_PAGE_ID }, 'a'),
+		(error: unknown) => error instanceof ArtboardNotFoundError,
+	);
+});
+
 test("export keeps a kept active id's setter and writes agent when it fills an empty one", async () => {
 	const workspaceRoot = await makeTempRoot();
 	const page = { workspaceRoot, pageId: FIRST_PAGE_ID };

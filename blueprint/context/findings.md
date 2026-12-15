@@ -71,13 +71,13 @@
 **Suggested fix:** Step 9 F5 check; on a fail, drop `hasFocus()` for non-history ids (spec change before `/complete`).
 **Resolution:** Pending Bombic's F5 (step 9). The re-review adds: shipped 9f frame undo checked only `activeElement`, so step 9 must test undo from a focused Edit frame too, and that `focusStop`'s reveal (`:focus-visible` after a key in an out-of-process frame) pans in Cursor. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: needs F5 in Cursor (out-of-process frame focus).
 
-### F-254 [P3] open - The zoom select advertises keys it does not take while focused
+### F-254 [P3] closed - The zoom select advertises keys it does not take while focused
 
 **File:** src/webview/Toolbar.svelte (zoom `<select>`)
 **Found:** 2026-12-06 by /audit (scope: current; lenses: quality) (found by: breaker)
 **Why it matters:** Its `title` and `aria-keyshortcuts` list `+ / − / ⇧0` (the spec's control map), but a focused select is zone `overlay`, so those keys go to the select's type-ahead instead.
 **Suggested fix:** None needed if `aria-keyshortcuts` is read as "keys that do this from the page"; otherwise drop the attribute from the select (spec change).
-**Resolution:** Kept as the spec's control map requires; a lead for Bombic's F5 / screen-reader pass. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A focused select is text entry (`isTextEntry`, commentPicker.svelte.ts:44-46), so zone overlay and `matchShortcut` returns undefined (shortcuts.ts:266): the zoom select's `aria-keyshortcuts` (Toolbar.svelte:56-61) advertises keys it never takes. keyboard.spec:631-665 pins the attribute. Fix: drop `aria-keyshortcuts` on that select (keep `title`) and relax the test row, or document the mismatch.
+**Resolution:** Kept as the spec's control map requires; a lead for Bombic's F5 / screen-reader pass. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. A focused select is text entry (`isTextEntry`, commentPicker.svelte.ts:44-46), so zone overlay and `matchShortcut` returns undefined (shortcuts.ts:266): the zoom select's `aria-keyshortcuts` (Toolbar.svelte:56-61) advertises keys it never takes. keyboard.spec:631-665 pins the attribute. Fix: drop `aria-keyshortcuts` on that select (keep `title`) and relax the test row, or document the mismatch. 2026-12-15 fix/stale-frame-copy-error-and-zoom-keys: the zoom select keeps its `title` and drops `aria-keyshortcuts` (Toolbar.svelte), a deliberate change from the 13g1 control map; keyboard.spec 'every mapped control...' asserts it has none. P3, no re-review.
 
 ### F-255 [P3] closed - The focus fallback could jump to an unrelated, off-screen stop
 
@@ -464,13 +464,13 @@
 **Suggested fix:** name the shape and the cross-page case, trimming elsewhere in Essentials (or in the new sentence) to fit; decide together with F-471.
 **Resolution:** 2026-12-09: skills/vibeboard/SKILL.md:20, the create bullet now says a breakpoint, a version or a copy on another page (`fromPageId`) starts from `set_artboard({ artboardId, from, edits, width, after, title })`; Essentials tightened elsewhere to fit (end 3,513 of 3,520); Bombic declined a re-review audit. 2026-12-14 re-review (Sonnet 5.5 high, against main 24ad83c): closed: SKILL.md:20 names the copy shape and the cross-page case; agentSkill.test passes.
 
-### F-479 [P3] open - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
+### F-479 [P3] closed - Deleting the source page mid-copy gives DISK_ERROR instead of a not-found code
 
 **File:** src/disk/layoutFs.ts (`readExactArtboardHtml`, between `requireArtboardHtml` and `requireExactHtmlFileName`)
 **Found:** 2026-12-09 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** if `deletePage` moves the source folder between the read and the readdir, the agent sees `DISK_ERROR`. Nothing is written; `rewriteArtboard` had the same window before 14c.
 **Suggested fix:** none now; map an ENOENT readdir to `ArtboardNotFoundError` if it is ever seen.
-**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. `requireExactHtmlFileName` maps any readdir error through `throwDiskError` (layoutFs.ts:167-181), so a source page deleted between the read and the readdir answers DISK_ERROR. Fix: map ENOENT to `ArtboardNotFoundError` with `isErrno`.
+**Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. `requireExactHtmlFileName` maps any readdir error through `throwDiskError` (layoutFs.ts:167-181), so a source page deleted between the read and the readdir answers DISK_ERROR. Fix: map ENOENT to `ArtboardNotFoundError` with `isErrno`. 2026-12-15 fix/stale-frame-copy-error-and-zoom-keys: `requireExactHtmlFileName` maps ENOENT to `ArtboardNotFoundError` (layoutFs.ts); artboardFs.test 'the exact-name check answers not found when the page folder is gone' (fails with the mapping removed). P3, no re-review.
 
 ### F-480 [P2] closed - The shared conflict message sends update_artboard to the agent's own read
 
@@ -536,13 +536,13 @@
 **Suggested fix:** If a trigger is found: in the effect, call `oncommit()` when `changed` instead of clearing it (`handleFieldCommit` is a no-op without a draft).
 **Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): invalid: every route that clears the pick closes the picker first with a commit (Escape stopped in the popover, the Inspector unmount's cleanup, an outside click); a frame reload is `drop`; a kept draft would still commit on the next blur, pick or input (`#settleDrafts`).
 
-### F-500 [P3] open - The old document stays live through the asset fetch
+### F-500 [P3] closed - The old document stays live through the asset fetch
 
 **File:** src/webview/Frame.svelte:86
 **Found:** 2026-12-10 by /audit (scope: current; lens: all) (found by: breaker)
 **Why it matters:** `iframe.src` used to change synchronously; now the previous document keeps posting (`cd:frame-height`, picks) until the new stamp resolves, and the chrome reads them as the new version's. Only matters on a cache miss; no wrong save shown yet.
 **Suggested fix:** Note it in the effect comment, or set `about:blank` before the await on a re-run.
-**Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. While Frame.svelte awaits the stamp (an asset fetch, up to 30 s) the old document keeps its key port and its posts count for the new documentVersion and hash; a delete there sends the old sourceNumber (host tag check, undo and the narrow window limit it; the `ponytail:` names it). Fix: ignore the frame's posts from the bump until `armKeyPort`, or blank the iframe while the stamp is pending.
+**Resolution:** 2026-12-11: kept unverified (no wrong save found); `Frame.svelte` now carries a `ponytail:` naming it and the upgrade path. 2026-12-14 check (Sonnet 5.5 high, against main 782130a): confirmed. While Frame.svelte awaits the stamp (an asset fetch, up to 30 s) the old document keeps its key port and its posts count for the new documentVersion and hash; a delete there sends the old sourceNumber (host tag check, undo and the narrow window limit it; the `ponytail:` names it). Fix: ignore the frame's posts from the bump until `armKeyPort`, or blank the iframe while the stamp is pending. 2026-12-15 fix/stale-frame-copy-error-and-zoom-keys: `Frame.svelte` calls `disarmKeyPort` before the stamp's await: the old port closes, its port pick clears, and the bridge drops that iframe's window posts until `armKeyPort`; the `ponytail:` is gone. deleteElement.spec 'the old document deletes nothing while the new one waits for an asset' (fails without the call). P3, no re-review.
 
 
 ### F-515 [P3] unverified - Webview `postMessage` with an ~85 MB string

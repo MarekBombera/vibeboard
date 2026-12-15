@@ -173,6 +173,10 @@ export const requireExactHtmlFileName = async (
 	try {
 		fileNames = await readdir(artboardsDirectory, { encoding: 'utf8' });
 	} catch (error: unknown) {
+		// The page's folder went after the file read (a page deleted mid-copy, F-479): not found.
+		if (isErrno(error, 'ENOENT')) {
+			throw new ArtboardNotFoundError(artboardId, { cause: error });
+		}
 		return throwDiskError(error);
 	}
 	if (!fileNames.includes(artboardHtmlFileName(artboardId))) {

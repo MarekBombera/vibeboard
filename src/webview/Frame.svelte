@@ -5,7 +5,7 @@
 	import { assetName, loadAsset } from './assetUrls';
 	import type { StageFrame } from './canvasFrames';
 	import type { FrameMode } from './frame/frameMessages';
-	import { armKeyPort, requestAsset } from './hostBridge.svelte';
+	import { armKeyPort, disarmKeyPort, requestAsset } from './hostBridge.svelte';
 	import { stampArtboardHtml } from './stampArtboardHtml';
 	import Icon from './ui/Icon.svelte';
 
@@ -76,11 +76,11 @@
 			// Read so a forced reload (same html, new version) re-runs this effect.
 			void frameVersion;
 			// Set by the cleanup: a stamp that resolves after a re-run or unmount is dropped.
-			// ponytail: until the new stamp resolves (an asset read on a cache miss), the old document
-			// stays live and its height and pick posts count for this frame. Upgrade path: blank the
-			// iframe before the await on a re-run.
 			let stale = false;
 			let blobUrl: string | undefined;
+			// Until the new stamp resolves (an asset read on a cache miss), the old document still shows,
+			// but nothing it posts counts (F-500).
+			disarmKeyPort(iframe);
 			stampArtboardHtml({
 				html: frameHtml,
 				nonce,

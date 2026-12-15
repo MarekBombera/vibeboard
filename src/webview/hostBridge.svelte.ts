@@ -304,10 +304,22 @@ export const relayPanMove = (iframe: HTMLIFrameElement, event: PointerEvent): vo
 	keyPorts.get(iframe)?.postMessage(message);
 };
 
-export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
+// F-500: a frame whose new document is still being stamped (an asset read can take 30 s) still shows
+// the old one. From here until armKeyPort, its port is closed and its window posts are dropped, so a
+// pick, height or key from the old document never counts for the new one.
+const staleDocuments = new WeakSet<HTMLIFrameElement>();
+
+export const disarmKeyPort = (iframe: HTMLIFrameElement): void => {
 	keyPorts.get(iframe)?.close();
 	keyPorts.delete(iframe);
 	portPicks.delete(iframe);
+	keyPortArms.delete(iframe);
+	staleDocuments.add(iframe);
+};
+
+export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => {
+	disarmKeyPort(iframe);
+	staleDocuments.delete(iframe);
 	keyPortArms.set(iframe, blobUrl);
 };
 
@@ -371,7 +383,12 @@ export const connectHostBridge = ({
 				// neighbour, 13m). Upgrade: a sampled reject count posted to the host log; a document id
 				// on frame messages.
 				const message = parseFrameMessage(event.data);
-				if (message === undefined || isPortOnlyMessage(message)) {
+				const iframe = iframes().get(route.frameId);
+				if (
+					message === undefined ||
+					isPortOnlyMessage(message) ||
+					(iframe !== undefined && staleDocuments.has(iframe))
+				) {
 					return;
 				}
 				if (message.type === FRAME_READY_MESSAGE) {

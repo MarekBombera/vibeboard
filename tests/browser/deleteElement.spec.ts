@@ -15,6 +15,8 @@ import {
 	enterEditMode,
 	frameElementBox,
 	frameOf,
+	assetRequests,
+	holdAssetAnswers,
 	inspector,
 	lastPick,
 	loadsOf,
@@ -362,6 +364,26 @@ test('a forged copy that flips a refusal field steers no delete', async ({ page 
 			: { ...shared, edit: { ...shared.edit, sharedNumber: false } },
 	);
 	await page.keyboard.press('Backspace');
+	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
+	expect(await deletes(page)).toHaveLength(0);
+});
+
+// F-500: while a rewrite waits for an asset the host has not answered, the old document still
+// shows, but neither its keys nor the inspector act on its pick.
+test('the old document deletes nothing while the new one waits for an asset', async ({ page }) => {
+	await openStage(page);
+	await pickElement(page, '#title');
+	await holdAssetAnswers(page);
+	const rewritten = HTML.replace('<footer', '<img src="assets/late.png" alt=""><footer');
+	await postToChrome(
+		page,
+		canvasUpdated([
+			{ ...FRAME, generation: 2, hash: hashHtml(rewritten), html: tagged(rewritten) },
+		]),
+	);
+	await expect.poll(async () => (await assetRequests(page)).length).toBeGreaterThan(0);
+	await page.keyboard.press('Backspace');
+	await inspector(page).getByRole('button', { name: 'Delete element' }).click();
 	await expect(inspector(page).getByText(/cannot be deleted here/u)).toBeVisible();
 	expect(await deletes(page)).toHaveLength(0);
 });

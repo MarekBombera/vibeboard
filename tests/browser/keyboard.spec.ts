@@ -628,7 +628,9 @@ test('? opens the sheet with every keyed row; closing it returns focus', async (
 	await expect(labelOf(page, 'a')).toBeFocused();
 });
 
-test('every mapped control has the title and aria-keyshortcuts of the table', async ({ page }) => {
+test('every mapped control has the title and aria-keyshortcuts of the table (the zoom select the title only)', async ({
+	page,
+}) => {
 	await openStage(page);
 	const platform = await platformOf(page);
 	await enterEditMode(page);
@@ -662,7 +664,12 @@ test('every mapped control has the title and aria-keyshortcuts of the table', as
 		} else {
 			await expect(control).toHaveAttribute('title', text);
 		}
-		await expect(control).toHaveAttribute('aria-keyshortcuts', ariaKeyshortcuts(ids, platform));
+		// F-254: a focused select never takes the zoom keys, so it does not announce them.
+		if (name === 'Zoom') {
+			await expect(control).not.toHaveAttribute('aria-keyshortcuts');
+		} else {
+			await expect(control).toHaveAttribute('aria-keyshortcuts', ariaKeyshortcuts(ids, platform));
+		}
 	}
 	await expect(labelOf(page, 'a')).toHaveAttribute(
 		'aria-keyshortcuts',

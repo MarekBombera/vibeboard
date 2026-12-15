@@ -136,7 +136,14 @@
 	<kbd class={{ muted: disabled }} aria-hidden="true">C</kbd>
 	<span class="visually-hidden" aria-live="polite">{pickAnnouncement}</span>
 	<span class="zoom">
-		<select aria-label="Zoom" {...keys('Zoom', ZOOM_IDS)} {disabled} onchange={choosePreset}>
+		<!-- The title only: a focused select keeps its keys (type-ahead), so it never takes the zoom
+			keys aria-keyshortcuts would announce (F-254). -->
+		<select
+			aria-label="Zoom"
+			title={shortcutTitle('Zoom', ZOOM_IDS, platform)}
+			{disabled}
+			onchange={choosePreset}
+		>
 			{#each zoomChoice.options as option (option.value)}
 				<option value={option.value} selected={option.value === zoomChoice.selected}
 					>{option.label}</option

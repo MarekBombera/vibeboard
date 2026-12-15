@@ -5,6 +5,6 @@
 	"htmlSha256": "875210c09931ef4da401b8df54b5fd3474d87ea030f03b085fd0b68bf87983b3",
 	"reviewed": {
 		"blueprint/context/system-map.md#runtime-map": "31ad531589b790a1eb0918674ef9184644b2ae397a7fe74387b710f83d28e025",
-		"blueprint/context/system-map.md#message-contract-shipped": "141ba0b7132d7147f8481df4b35864c2e6f1cb87a7bba274baddeb34093427b9"
+		"blueprint/context/system-map.md#message-contract-shipped": "038c7b8f10a64958769f170e54dc9e51a62126efa0a6bf1af693ba7f02823a9f"
 	}
 }
