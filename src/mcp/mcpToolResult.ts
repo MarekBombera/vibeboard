@@ -149,6 +149,11 @@ export const parseToolArgs = <Schema extends AnyToolArgsSchema>({
 // folder that still needs settling.
 export const READ_ONLY_ANNOTATIONS = { readOnlyHint: true, openWorldHint: false } as const;
 
+// 15b: every NO_WORKSPACE ends the same way, so a truncated guide still gets the safe path.
+/** @internal */
+export const NO_WORKSPACE_ENDING =
+	'rootPath and pageId cannot grant access. If it fails again, stop and tell the user. Never create or edit artboard HTML, comments or layout files under .vibeboard/ yourself.';
+
 const jsonResult = (body: unknown, isError = false): CallToolResult => ({
 	content: [{ type: 'text', text: JSON.stringify(body) }],
 	isError,
@@ -180,6 +185,9 @@ export const mcpErrorBody = (error: unknown): McpErrorBody => {
 			error.artboardId.length > 0
 		) {
 			body.artboardId = error.artboardId;
+		}
+		if (error.code === 'NO_WORKSPACE') {
+			body.message += ` ${NO_WORKSPACE_ENDING}`;
 		}
 		if (error instanceof ConflictError) {
 			Object.assign(body, error.compared);
@@ -217,8 +225,10 @@ export const runQueued = async <Schema extends ToolArgsSchema>(
 	try {
 		const parsed = parseToolArgs({ tool, schema, args });
 		// Outside the queue: a slow client roots/list must not hold up other writes.
-		const roots = await allowedWorkspaceRoots(server);
+		const currentRoots = await allowedWorkspaceRoots(server);
 		const result = await enqueueDiskOp(async () => {
+			// First thing in the queue: a lookup retired while this call waited refuses it.
+			const roots = currentRoots();
 			const workspaceRoot = resolveWorkspaceRoot({ roots, rootPath: parsed.rootPath });
 			return operation(parsed, workspaceRoot, workspaceRoot === roots[0]);
 		});

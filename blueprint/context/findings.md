@@ -602,6 +602,7 @@
 **Note (2026-12-14, fix: pick polls give up before the first pick):** picking.spec:253 failed 2 of 3 alone with one worker on `main` (`e5b1de2`); it passes in CI. It is the next `/fix`, the first item under AGENTS.md **Before landing**. Polls over `(await frameOf(page, 'a')).title()` (deleteElement, dragMove, moveElement, keyboardOnly specs) can also throw during a frame reload and end the poll at once, like `lastPick` did; no CI failure traces to them yet.
 **Note (2026-12-14, 18:51):** a full run on the fix branch at load average about 5 failed `commentsPanel.spec.ts:253` and `:935` (the Comment dialog / Copy for Agent never showed within 5 s). Each passed 5 of 5 alone on the branch and on `main` (clean worktree), so they are flakes under the parallel suite; neither spec uses the changed `lastPick`.
 **Note (2026-12-14, 19:15, branch `fix/picking-parent-step-test`):** picking.spec:264 ('Comment mode: Parent, and ↑/↓ with focus in the popover, step the pick', :253 before the 15:xx insert): likely cause, `clickChrome` clicked the popover's Parent button before the compositor drew it, so Chromium routed the coordinate click to the out-of-process frame below (it picked `#status`). DOM hit-testing already showed the button. `clickChrome` now waits two animation frames first: 20 of 20 alone (1 of 5 before), full browser 489 passed. A `clickAt` into a frame right after a popover opens or closes has the same trap: wait two frames if one flakes.
+**Note (2026-12-15, 15b branch `feature/no-workspace-on-a-fresh-connection`):** the full `pnpm test:browser` run failed only `stage.spec.ts:1176` (middle-button drag pans in Edit and Comment, a 30 s test timeout in `clickAt`'s `mouse.move`), so `serial` did not run. Alone with `--repeat-each=5`: branch 5 of 5 failed, `main` (`e5a052b`) 5 of 5 passed, then 4 of 5 failed on a rerun minutes later; at load average 17 to 29 a single pass takes 24 to 30 s on either tree. The branch changes no chrome or test code. Load, not the branch.
 **Resolution:** 2026-12-14 check (Sonnet 5.5 high, against main 782130a): still unverified: the picking.spec part was fixed in 889bb16; the load flakes need runs under load.
 
 ### F-555 [P3] unverified - A keyboard-focused tooltip may return after an app switch
@@ -699,3 +700,26 @@
 **Why it matters:** A forged `cd:ready` is still routed (its port is ignored): it clears that frame's chrome pick, inspector and open Edit drafts (`handleFrameReady`). Own frame only, no activation; predates F-415.
 **Suggested fix:** Route only the armed cd:ready (the one whose port was taken) to onFrameMessage.
 **Resolution:** Lead from the F-415 audit; not reproduced.
+
+### F-580 [P3] unverified - Cursor on Windows may send roots in a form the native-path rule refuses
+
+**File:** src/mcp/resolveWorkspaceRoot.ts:31
+**Found:** 2026-12-15 by /audit (scope: current; lens: all) (found by: breaker)
+**Why it matters:** If Windows Cursor sends `uri.path`-style roots (`/c:/Users/x`) instead of `fsPath` (`c:\Users\x`), `absoluteFolder` refuses them (root `/` is one character) and every Cursor call on Windows is `NO_WORKSPACE`. The 2026-12-12 reproduction ran on macOS.
+**Suggested fix:** One F5 check on Windows Cursor (stderr `workspace roots` line) before release; accept that form only if Cursor sends it.
+**Resolution:** Lead only; needs a Windows machine.
+
+### F-581 [P2] open - Two Cursor windows share one server, so an agent can write into the other window's project
+
+**File:** src/mcp/registerVibeboardMcp.ts:34
+**Found:** 2026-12-16 by live F5 check (15b; Cursor, Grok 4.6, installed 15b `.vsix`)
+**Why it matters:** Cursor runs one vibeboard server for every window under one name. Opening or reloading a window re-registers it and restarts the server with that window's roots only. With `vibeboard` open first and `promo-stage` second, the agent in the `vibeboard` window listed and wrote into `promo-stage/.vibeboard/`. `main` leaks the same way through its env fallback.
+**Suggested fix:** Its own `/fix`: try a per-window server (a registration name per workspace folder) in Cursor first, and check what every agent then sees in its tool list. 15b ships only a guard: the skill tells the agent to write nothing when `artboardsDir` is not its project, and the docs say to use one Cursor window at a time.
+**Resolution:** Deferred to its own /fix by Bombic, 2026-12-16; mitigated in 15b by the skill guard and docs.
+
+### F-582 [P3] open - The skill's artboardsDir guard is not scoped to Cursor
+
+**File:** skills/vibeboard/SKILL.md:34
+**Found:** 2026-12-16 by /audit independent review (scope: current; lenses: all)
+**Why it matters:** The guard says "if `artboardsDir` is not inside the project you are working in, write nothing". Its remedy names Cursor windows, but the condition itself is general. A client without roots support whose user deliberately points `VIBEBOARD_WORKSPACE_ROOT(S)` at a designs folder outside the agent's own project (or an agent that picks a second root with `rootPath`) can read this as a reason to refuse every write. The README and the docs present the guard as Cursor-only.
+**Suggested fix:** Scope the condition in the skill to Cursor, for example "In Cursor, if `artboardsDir` is not inside ...". This is a line below the Essentials, so the cap is unaffected. Then rerun `agentSkill.test.ts`.

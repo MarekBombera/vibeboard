@@ -31,7 +31,12 @@ const definitionVersion = (launch: McpServerLaunch): string =>
 		.slice(0, 12)}`;
 
 const vibeboardServerLaunch = (extensionUri: vscode.Uri): McpServerLaunch => {
-	const workspaceFolders = vscode.workspace.workspaceFolders ?? [];
+	// ponytail: Cursor shares this registration across windows, so its launch sets ROOTS to [] and
+	// a Cursor client must send MCP roots (it did in the 2026-12-12 reproduction); one that does not
+	// gets NO_WORKSPACE rather than the cwd. The one server still follows the roots of the window that
+	// registered last (live 2026-12-16), so two windows can share a project (F-581). Upgrade path: a per-window
+	// launch if Cursor ever ships one.
+	const workspaceFolders = vscode.cursor?.mcp ? [] : (vscode.workspace.workspaceFolders ?? []);
 	return {
 		command: process.execPath,
 		args: [vscode.Uri.joinPath(extensionUri, 'dist', 'mcp.js').fsPath],
@@ -123,9 +128,8 @@ export const registerVibeboardMcp = ({
 	context,
 	outputChannel,
 }: RegisterVibeboardMcpArgs): boolean => {
-	// Cursor runs one server per user for every window, and the last registration's env wins: a
-	// folder-less window must not replace another window's folders with none. Cursor's shared server
-	// still serves this window; VS Code's provider is per window, so there it is unavailable.
+	// A folder-less window leaves Cursor's shared registration alone. VS Code's
+	// provider belongs to one window, so it is unavailable here.
 	if ((vscode.workspace.workspaceFolders ?? []).length === 0) {
 		outputChannel.appendLine('No folder is open. The Vibeboard MCP registration was left as is.');
 		return vscode.cursor?.mcp !== undefined;

@@ -593,7 +593,7 @@
 				"The brain is the agent the user chats with; the extension never calls a model",
 				"The extension only registers a launch definition: the editor spawns dist/mcp.js; the agent CLIs Agent connect sets up (Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI) start the home copy (dist/mcp.cjs) from their entry; other agents add the stdio server by hand (README)",
 				"On initialize the server sends the shipped skill body as its instructions; get_guide returns the same text, whole or one section, for a client that cut it",
-				"Workspace folders come from the client's MCP roots; only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root",
+				"Workspace folders come from the client's MCP roots (file URIs or absolute paths; Cursor requires them, and its one server follows the window registered last); only a client without roots support falls back to the registration env, else to the folder the server started in, never home or a filesystem root; a folder change refuses queued calls",
 				"Every tool parses its args with a strict schema; every tool that touches disk then resolves the open or requested page (pageId) once"
 			]
 		},

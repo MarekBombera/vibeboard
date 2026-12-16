@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { beforeEach, test, vi } from 'vite-plus/test';
 import type * as vscode from 'vscode';
 
-import { VIBEBOARD_MCP_SERVER_NAME, VIBEBOARD_WORKSPACE_ROOT_ENV } from './mcpIdentity';
+import {
+	VIBEBOARD_MCP_SERVER_NAME,
+	VIBEBOARD_WORKSPACE_ROOT_ENV,
+	VIBEBOARD_WORKSPACE_ROOTS_ENV,
+} from './mcpIdentity';
 
 type Provider = {
 	onDidChangeMcpServerDefinitions: (listener: () => void) => void;
@@ -103,6 +107,20 @@ test('Cursor API present: Cursor only, even when VS Code API exists; a re-sync a
 	}
 	assert.deepEqual(calls, ['register', 'register']);
 	assert.equal(registerProvider.mock.calls.length, 0);
+});
+
+test('shared Cursor registration disables both folder fallbacks in either window order', async () => {
+	const registerServer = vi.fn();
+	vscodeMock.cursor = { mcp: { registerServer, unregisterServer: vi.fn() } };
+	for (const folder of ['/work/one', '/work/two', '/work/one']) {
+		vscodeMock.workspace.workspaceFolders = [{ uri: { fsPath: folder } }];
+		assert.equal(await register(), true);
+		assert.deepEqual(registerServer.mock.lastCall?.[0].server.env, {
+			ELECTRON_RUN_AS_NODE: '1',
+			[VIBEBOARD_WORKSPACE_ROOTS_ENV]: '[]',
+			[VIBEBOARD_WORKSPACE_ROOT_ENV]: '',
+		});
+	}
 });
 
 test('no Cursor API, VS Code API present: one provider whose definition follows a re-sync', async () => {

@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 76b463bc505ebd6e26a28c35f12ec2be2626eb413e27aa45a538bbd33495f9d7 -->
+<!-- blueprint:source-hash 827932bd86a8ece5fd7b07ea9334c48e7e60b5856524d2d204c1a54b029caa9d -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -20,7 +20,7 @@ Cursor has no Claude Design-style live canvas. Design talk stays in chat; the hu
 ## Users
 
 - **People using Cursor or VS Code** who want a live HTML artboard the Agent can iterate, then export into a real repo.
-- **The user's agent** (Cursor Agent, Copilot, Claude Code, Codex, any MCP-capable agent) creating, iterating and placing frames via MCP, or `.vibeboard/**` files if MCP is denied.
+- **The user's agent** (Cursor Agent, Copilot, Claude Code, Codex, any MCP-capable agent) creating, iterating and placing frames through MCP only (if MCP is denied, the agent stops and tells the user).
 - **A second Agent session** implementing from handoff (`IMPLEMENT.md` + HTML/CSS/JS), not screenshots.
 
 No accounts; not multi-tenant.
@@ -67,7 +67,7 @@ Invariants (flows in `system-map.md`):
 - **Host** - TypeScript Cursor/VS Code extension, `pnpm`, `vp pack` -> `dist/extension.js`, `dist/mcp.js`. MCP registers on activate: `vscode.cursor.mcp.registerServer` in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider`, never both; other agents add the stdio server by hand.
 - **Chrome** - Svelte 5 + Vite under `src/webview/`; host shell `src/panel/artboardChromeHtml.ts`; theme tokens `--cd-*` in `src/webview/ui/theme.css`, the only file reading `var(--vscode-*)`.
 - **Frames** - blob iframes, `sandbox="allow-scripts"`, CSP nonce, inline-only frame CSP; the parent never `eval`s artboard HTML.
-- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 15 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
+- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 15 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots (file URIs or absolute paths; Cursor requires them); only clients without roots use `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
 - **Tooling** - Vite+ (`vp check`, `vp test`, `vp pack`), `svelte-check`; `pnpm verify` locally and in GitHub CI; `pnpm test:browser` and gallery local only; F5 for Cursor-only checks.
 
 ## Monetization

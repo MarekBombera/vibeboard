@@ -58,7 +58,6 @@ export const workspaceLayoutFile = (
 });
 
 // D1 (14b): the artboard's HTML file as an absolute path, for the agent's own read and search tools.
-// resolve: a relative VIBEBOARD_WORKSPACE_ROOT(S) reaches here unresolved.
 // list_artboards gives the folder once, not a path per entry (14b audit follow-up: result size).
 export const artboardsDirPath = (page: PageLocation): string =>
 	resolve(workspaceJoin(page.workspaceRoot, artboardsDirSegments(page.pageId)));

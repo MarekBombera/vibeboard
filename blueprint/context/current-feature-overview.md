@@ -1,65 +1,68 @@
-# Fix: A forged cd:pick marks its frame user-set - Overview for review
+# 15b. NO_WORKSPACE on a fresh connection - Overview for review
 
-Source of truth: `blueprint/history/fixes/a-forged-cd-pick-marks-its-frame-user-set.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/15b-no-workspace-on-a-fresh-connection.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-A design's own script can post a fake "the user picked this element" message. The chrome believes
-it, marks that frame as the one the user selected, and the agent may then edit the wrong frame. The
-fix: the chrome acts only on the copy of each pick sent over the frame's private channel, which design
-scripts cannot reach. The window copy is only a signal that releases it, so a click's focus change
-still lands first. The match-check added for F-448 and F-565
-becomes redundant and is deleted.
+Cursor Agent got `NO_WORKSPACE` on every call because Cursor sends its folders (MCP roots) as plain absolute paths, and the SDK only accepted `file://` URIs. The server now accepts both, so a fresh Cursor Agent or CLI lists and edits in its project with no restart. Every refusal says what to fix, to retry `list_artboards` once, then to stop. Cursor still runs one server for all its windows (F-581): the agent skill makes the agent write nothing when the project it gets is not its own, and the docs say to use one Cursor window at a time.
 
-## Flow
+## Key loop
 
 ```mermaid
-flowchart LR
-  Runtime["Frame runtime<br/>(real click, step, re-pick)"] -->|"cd:pick on the key port<br/>(content used)"| Bridge["Chrome bridge<br/>hostBridge.svelte.ts"]
-  Runtime -->|"cd:pick on the window<br/>(twin: releases the port pick)"| Bridge
-  Design["Design script"] -.->|"window cd:pick<br/>no port twin: changes nothing"| Bridge
-  Bridge --> Picker["CommentPicker<br/>pick, inspector, draft"]
-  Picker -->|"frame:activate"| Host["Host<br/>setActiveArtboard setBy user"]
+sequenceDiagram
+  title 15b. A fresh connection, as shipped
+  participant A as Agent client
+  participant M as Vibeboard MCP
+  participant D as .vibeboard/ on disk
+  A->>M: initialize, notifications/initialized
+  alt Client declares roots (Cursor, Claude Code)
+    M->>A: roots/list
+    A-->>M: file:// URIs or native absolute paths
+    Note over M: One bad entry refuses all. Empty, failed or timed out is NO_WORKSPACE, never cached.
+  else No roots support
+    M->>M: VIBEBOARD_WORKSPACE_ROOTS, then ROOT, then start folder (never home or /)
+  end
+  opt Folders change
+    A->>M: notifications/roots/list_changed
+    Note over M: Waiting calls are refused, not redirected.
+  end
+  A->>M: tools/call list_artboards or a write
+  alt No usable folder or lookup superseded
+    M-->>A: NO_WORKSPACE: cause + fix + retry once + never hand-edit .vibeboard/
+  else Folder selected
+    M->>D: read or write in that folder
+    M-->>A: result with artboardsDir and path
+    Note over A: Skill guard: artboardsDir not in my project, so write nothing.
+  end
 ```
 
 ## What you will see
 
-- No visible change for real picks: click, steps, re-pick after undo, the inspector and comments
-  work as before.
-- A design that fakes a pick changes nothing: no outline, no inspector change, no active-frame change.
-- A real Backspace or Move acts on your real pick (before: refused when a fake pick was in the way).
-- A design that reloads or replaces its own document (`location.reload()`, `document.open`) can no
-  longer be picked until the panel reloads that frame (an agent write, Reload from Disk).
-
-## In / out of scope
-
-| In | Out |
-| --- | --- |
-| The chrome acts only on the key port's `cd:pick` | A document id on frame messages |
-| Delete the F-448 / F-565 compare | Moving hover, height, anchor or drop-line messages to the port |
-| Harness records port picks; new and rewritten browser tests | The load flakes (F-552, F-263, F-384) |
-| Forged-document tests send their pick on their own port | Hardening against built-in tampering |
+- A fresh Cursor Agent lists and edits in the open project, and the frame updates in the panel.
+- A CLI agent uses its roots, or its env, or the folder it started in.
+- A refusal names the fix (open the folder in the editor, start the agent in the project, or correct the env) and asks for one retry.
+- With two Cursor windows, the agent in the stale window refuses to write and asks you to close the other window or reload this one.
 
 ## Decisions locked
 
-- A forged pick is dropped, not refused.
-- A design that reloads or replaces its own document loses picking until a frame reload, recorded
-  as a `ponytail:` (accepted 2026-12-15).
-- A port pick waits for its window twin, because the popover and the Undo target read focus at
-  the pick, and only the window copy arrives after the click's focus change (changed at implement).
-- Safe against design scripts that leave the browser's built-ins alone; prototype tampering stays a
-  known limit.
+- Native paths from roots are kept exactly as sent. Roots are not checked for existence.
+- Cursor's launch sets `VIBEBOARD_WORKSPACE_ROOTS` to `[]`, so a Cursor connection never uses the start folder.
+- A malformed env value refuses and never falls through; `[]` turns off every fallback.
+- Per-window Cursor isolation is not fixed here: a guard plus docs now, a per-window server as its own `/fix` (F-581, Bombic 2026-12-16).
+
+## Out of scope
+
+- Refusing home as a client root (its own `/fix`; Claude Code started in home reports home).
+- Windows Cursor root form (F-580, needs a Windows machine).
 
 ## Glossary
 
 | Term | Why it exists |
-| --- | --- |
-| Key port | A private `MessagePort` the frame runtime hands the chrome before any design script runs |
-| `cd:pick` | The frame's "this element is selected" message |
-| `activeSetBy: "user"` | Tells the agent which frame the user means by "this one" |
+|---|---|
+| MCP roots | The folders an agent client says it works in; the server only writes inside them |
+| `NO_WORKSPACE` | The refusal when no usable folder exists; it now says how to fix it |
+| `artboardsDir` | The folder a tool result says it used; the skill guard compares it with the agent's project |
 
 ## Done means
 
-`pnpm verify` and the full browser suite are green, and a new test proves a forged pick no longer
-activates a frame. The forged-document tests fail if the chrome takes the wrong port. Bombic's F5
-pass (recommended) shows real picks in Edit and Comment mode still work in Cursor.
+`pnpm verify` (1,680 passed) and `pnpm test:browser` (495 passed) green; live Claude Code and Cursor (Grok 4.6) checks on the installed 15b build passed in one window; the two-window leak is recorded as F-581 with the guard verified live; independent review passed.

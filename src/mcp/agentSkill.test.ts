@@ -40,6 +40,17 @@ const readRepoFile = (path: string): string => readFileSync(join(process.cwd(), 
 
 const skill = readRepoFile('skills/vibeboard/SKILL.md');
 
+// 15b: the recovery order is fix first, one list retry, then stop; assets/ copies stay allowed.
+test('the skill gives one safe NO_WORKSPACE recovery and keeps the asset copy', () => {
+	assert.ok(
+		skill.includes(
+			'`NO_WORKSPACE`: the message says what the user must fix. After that, call `list_artboards` once and check the project and page before editing. If it fails again, stop and tell the user; `rootPath` and `pageId` never grant access.',
+		),
+	);
+	assert.match(skill, /copy or download the file into `<workspace>\/\.vibeboard\/assets\/`/);
+	assert.doesNotMatch(skill, /`NO_WORKSPACE`: retry once/);
+});
+
 const DOCUMENTED_TOOLS = new Set([
 	...Object.keys(artboardToolInputSchemas),
 	...Object.keys(commentToolInputSchemas),

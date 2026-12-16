@@ -170,3 +170,25 @@ test('a server with no shipped skill answers DISK_ERROR', async () => {
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+// 15b: the guide is how an agent learns to recover, so it must answer with no usable workspace.
+test('get_guide answers when the client roots are unusable', async () => {
+	const server = createVibeboardMcpServer(repoBundleDir);
+	const client = new Client(
+		{ name: 'vibeboard-guide-roots', version: '0.0.0' },
+		{ capabilities: { roots: {} } },
+	);
+	client.setRequestHandler('roots/list', () => {
+		throw new Error('roots unavailable');
+	});
+	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+	try {
+		const result = await callGuide(client, {});
+		assert.notEqual(result.isError, true);
+		assert.equal(textOf(result), client.getInstructions());
+	} finally {
+		await client.close();
+		await server.close();
+	}
+});

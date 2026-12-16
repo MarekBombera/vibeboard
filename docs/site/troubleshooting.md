@@ -23,9 +23,13 @@ A running agent does not load a new MCP server. After a Connect, restart any ses
 
 ## NO_WORKSPACE, or designs land in the wrong folder
 
-The server could not tell which folder is your workspace. Start the agent in your project folder, or use a client that reports its workspace folders (MCP roots). For a client without roots support, set `VIBEBOARD_WORKSPACE_ROOT`; **Copy MCP setup** includes it.
+The server could not tell which folder is your workspace. The error message says what to fix. The agent then calls `list_artboards` once more, and stops and tells you if it still fails. It never writes design files under `.vibeboard/` by hand.
 
-The server also returns `NO_WORKSPACE` when it was started in your home folder or a filesystem root, when `VIBEBOARD_WORKSPACE_ROOTS` is malformed, or when a client that supports roots reports no folder. See [How the server finds your workspace](/docs/getting-started/connect-your-agent/#how-the-server-finds-your-workspace).
+- **In Cursor:** open the project folder in the editor window the agent is connected to. Cursor's connection works only through the folders the editor reports (MCP roots). Cursor runs one server for all its windows, and it follows the window opened or reloaded last, so with two windows open designs can land in the other project. Close the other Cursor windows, or reload this one (**Developer: Reload Window**).
+- **A CLI agent:** start it in your project folder, or set `VIBEBOARD_WORKSPACE_ROOT` (one absolute path) or `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array of absolute paths) in the server env. **Copy MCP setup** includes it. Restart the agent after changing the env.
+- **A malformed value:** a set variable that is not valid (malformed JSON, a relative path, on Windows a path without a drive or share) returns `NO_WORKSPACE` and never falls back. `VIBEBOARD_WORKSPACE_ROOTS` set to `[]` turns off every fallback.
+
+The server also returns `NO_WORKSPACE` when it was started in your home folder, a filesystem root or a deleted folder, or when a client that supports roots reports no usable folder. See [How the server finds your workspace](/docs/getting-started/connect-your-agent/#how-the-server-finds-your-workspace).
 
 ## A Connect command fails
 

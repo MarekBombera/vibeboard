@@ -167,11 +167,13 @@ Open the Vibeboard panel. An empty panel shows whether an agent can reach Vibebo
 
 ## How the server finds your workspace
 
-- The server asks the connected client for its workspace folders (MCP roots). A client that supports roots gets the right folder automatically.
-- For clients without roots support only, `VIBEBOARD_WORKSPACE_ROOT` (one folder) or `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array; the first is the default) is the fallback. A malformed `VIBEBOARD_WORKSPACE_ROOTS` returns `NO_WORKSPACE` instead of falling back.
-- A client without roots support and with neither variable set uses the folder the agent started the server in. If that is your home folder or a filesystem root, it returns `NO_WORKSPACE`.
+- The server asks the connected client for its workspace folders (MCP roots). It accepts `file://` URIs and plain absolute paths, which Cursor Agent sends. One unusable entry refuses the whole answer. The first folder is the default, and a `rootPath` argument must name one of the reported folders.
+- Cursor shares one server across windows, so Vibeboard turns off every fallback there. A Cursor connection uses only its reported folders and never the start folder.
+- That one server follows the Cursor window opened or reloaded last. With two Cursor windows open, an agent can see the other window's project, so use one Cursor window at a time. The agent stops when the project it gets is not its own.
+- For clients without roots support only, `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array of absolute paths; the first is the default), then `VIBEBOARD_WORKSPACE_ROOT` (one absolute path) is the fallback. An unset or empty variable is skipped. A set value that is not valid returns `NO_WORKSPACE` instead of falling back, and `[]` turns off every fallback.
+- A client without roots support and with neither variable set uses the folder the agent started the server in. If that is your home folder, a filesystem root or a deleted folder, it returns `NO_WORKSPACE`.
 - GUI clients without roots support often start servers in their own install folder, where an app update would delete your designs. Give them `VIBEBOARD_WORKSPACE_ROOT`; **Copy MCP setup** includes it.
-- A client that supports roots but reports no folder gets `NO_WORKSPACE`. A `rootPath` argument must name one of the reported folders.
+- A client that supports roots but reports no usable folder gets `NO_WORKSPACE`. The message says what to fix; see [Troubleshooting](/docs/troubleshooting/#no_workspace-or-designs-land-in-the-wrong-folder).
 
 ## Upgrading from a hand-added entry
 

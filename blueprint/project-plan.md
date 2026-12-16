@@ -13,7 +13,7 @@ Cursor has no Claude Design-style live HTML artboard. Design talk stays in chat;
 ## 2. Users - Who is this for?
 
 - **People using Cursor** who want a live HTML artboard the Agent can iterate in the editor, then export into a real repo.
-- **The user's agent** (Cursor Agent, Copilot, Claude Code, Codex, any MCP-capable agent) implementing and iterating artboards through MCP (or disk files if MCP is denied).
+- **The user's agent** (Cursor Agent, Copilot, Claude Code, Codex, any MCP-capable agent) implementing and iterating artboards through MCP only (if MCP is denied, the agent stops and tells the user).
 - **A second Agent session** implementing from the export handoff (`IMPLEMENT.md` + HTML/CSS/JS), not from screenshots.
 
 Open-source (MIT). Not a multi-tenant SaaS. No accounts in v1.
@@ -54,7 +54,7 @@ Multi-artboard, one active. No gallery. MCP runs every tool but `get_guide` thro
 - **Host:** TypeScript, `pnpm`. Bundler esbuild through 0.2; from 0.2.1 Vite+ (`vp check` / `vp test` on Vitest / `vp pack` on tsdown). `vscode.cursor.mcp.registerServer` (stdio) in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider` in VS Code, never both; other agents add the stdio server by hand.
 - **Chrome:** Svelte 5 + Vite under `src/webview/` from 0.3 (8b); shell in `src/panel/artboardChromeHtml.ts`. Through 0.2 it was a TS template-string document (decided 2026-10-13). Theme tokens: `--cd-*` in `src/webview/ui/theme.css`, the one place that maps `var(--vscode-*)`.
 - **Artboard:** nested sandboxed HTML iframe (`sandbox="allow-scripts"`). Scripts allowed; parent never `eval`s artboard HTML.
-- **MCP:** `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`, server name `vibeboard`, 15 tools. Two `vp pack` outputs: `dist/extension.js` and `dist/mcp.js`. The server takes its workspace folders from the client's MCP roots, else `VIBEBOARD_WORKSPACE_ROOT(S)`.
+- **MCP:** `@modelcontextprotocol/server` (v2), not `@modelcontextprotocol/sdk`, server name `vibeboard`, 15 tools. Two `vp pack` outputs: `dist/extension.js` and `dist/mcp.js`. The server takes its workspace folders from the client's MCP roots; only clients without roots support use `VIBEBOARD_WORKSPACE_ROOT(S)` or the start folder.
 - **Brain:** the user's agent over MCP; the extension never calls an LLM. Disk is SoT. Brand: `vibeboard`.
 - **Verify:** `pnpm verify` (check, the agent rules check, the architecture gate, knip and `knip --production`, svelte-check, the webview-tests typecheck, test, pack, chrome build) run locally and by GitHub CI on push/PR; `pnpm test:browser` (Playwright over the built chrome, local only); F5 Extension Development Host (`fixtures/dev-workspace`) for Cursor-only checks.
 - **Coding SoT:** `.claude/rules/` (00, 02-09), skills `vibeboard-build` (repo) and the shipped Agent skill `vibeboard` (`skills/vibeboard/SKILL.md`).
