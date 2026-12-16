@@ -723,11 +723,3 @@
 **Found:** 2026-12-16 by /audit independent review (scope: current; lenses: all)
 **Why it matters:** The guard says "if `artboardsDir` is not inside the project you are working in, write nothing". Its remedy names Cursor windows, but the condition itself is general. A client without roots support whose user deliberately points `VIBEBOARD_WORKSPACE_ROOT(S)` at a designs folder outside the agent's own project (or an agent that picks a second root with `rootPath`) can read this as a reason to refuse every write. The README and the docs present the guard as Cursor-only.
 **Suggested fix:** Scope the condition in the skill to Cursor, for example "In Cursor, if `artboardsDir` is not inside ...". This is a line below the Essentials, so the cap is unaffected. Then rerun `agentSkill.test.ts`.
-
-### F-596 [P3] unverified - The paste focus gate is untested in a panel moved to a new window
-
-**File:** src/panel/openArtboardPanel.ts:76
-**Found:** 2026-12-16 by /audit independent (scope: current; lenses: all; claude-sonnet-5-5)
-**Why it matters:** `isArtboardPanelFocused` is `currentPanel?.active === true && vscode.window.state.focused`. Open in New Window (`workbench.action.moveEditorToNewWindow`) is a shipped command, and whether `window.state.focused` is true while an auxiliary window holds focus is not shown by the spec's F5 checks (main window only, macOS). If it is false there, Cmd/Ctrl+V in a moved panel silently pastes nothing (the host answers `null`). No unit test exercises `isArtboardPanelFocused` itself: `panelClipboard.test.ts` injects `isFocused`, so dropping either operand passes every test.
-**Suggested fix:** Check a paste in a panel moved to a new window at the next F5 pass, and add one `openArtboardPanel.test.ts` case for the two operands if the check shows the gate is right.
-**Resolution:**

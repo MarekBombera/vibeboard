@@ -16,6 +16,7 @@ const panelMock = vi.hoisted(() => ({
 	clipboardError: undefined as Error | undefined,
 	panelOptions: [] as unknown[],
 	dispose: undefined as (() => void) | undefined,
+	focused: true,
 }));
 
 vi.mock('vscode', () => ({
@@ -29,6 +30,7 @@ vi.mock('vscode', () => ({
 		createWebviewPanel: (...args: unknown[]) => {
 			panelMock.panelOptions.push(args[3]);
 			return {
+				active: true,
 				visible: true,
 				webview: {
 					html: '',
@@ -49,6 +51,11 @@ vi.mock('vscode', () => ({
 					panelMock.dispose = listener;
 				},
 			};
+		},
+		state: {
+			get focused() {
+				return panelMock.focused;
+			},
 		},
 		showErrorMessage: () => Promise.resolve(undefined),
 		showWarningMessage: (...args: unknown[]) => {
@@ -80,7 +87,7 @@ vi.mock('../host/hostFs', () => ({
 			: { uri: { fsPath: panelMock.root, path: panelMock.root } },
 }));
 
-const { createPanelPorts, openArtboardPanel, setArtboardPanelHandlers } =
+const { createPanelPorts, isArtboardPanelFocused, openArtboardPanel, setArtboardPanelHandlers } =
 	await import('./openArtboardPanel');
 
 beforeEach(() => {
@@ -89,6 +96,7 @@ beforeEach(() => {
 	panelMock.warnings = [];
 	panelMock.choice = undefined;
 	panelMock.clipboardError = undefined;
+	panelMock.focused = true;
 });
 
 test('each claimed chrome request type reaches exactly its own handler', () => {
@@ -244,4 +252,22 @@ test('the panel serves only dist/webview, with a folder open', () => {
 		).localResourceRoots.map(({ path }) => path),
 		['/ext/dist/webview'],
 	);
+});
+
+// F-596: the host reads the clipboard for a paste only while the panel is active and its window is
+// focused; both must hold, and no panel means no read.
+test('isArtboardPanelFocused needs an active panel in a focused window', () => {
+	const panel = openArtboardPanel({
+		context: { extensionUri: {} } as unknown as vscode.ExtensionContext,
+	}) as { active: boolean };
+	panel.active = true;
+	assert.equal(isArtboardPanelFocused(), true);
+	panel.active = false;
+	assert.equal(isArtboardPanelFocused(), false);
+	panel.active = true;
+	panelMock.focused = false;
+	assert.equal(isArtboardPanelFocused(), false);
+	panelMock.focused = true;
+	panelMock.dispose?.();
+	assert.equal(isArtboardPanelFocused(), false);
 });

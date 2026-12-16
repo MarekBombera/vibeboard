@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-16, fix/paste-focus-gate-in-a-panel-moved-to-a-new-window: no flow change. A test pins `isArtboardPanelFocused` (active panel and focused window), and paste works in a panel moved to a new window (F5, macOS).
+
 **Last verified against code:** 2026-12-16, fix/runtime-comment-names-the-paste-consent: comment only (F-597), no flow change.
 
 **Last verified against code:** 2026-12-16, fix/ask-before-a-frame-reads-the-clipboard: the host's `clipboard:read` answer (`panelClipboard.ts`) adds a third gate after trust and focus, `createPasteConsent`. Until the workspace allows paste, it answers `null` at once and opens one native modal (`ports.confirmModal`) at a time. Allow Paste is stored in `workspaceState` (`vibeboard.pasteAllowed`), and Cancel holds until reload. No change to message shapes, the frame runtime, the chrome, MCP, disk, CSP or sandbox.
