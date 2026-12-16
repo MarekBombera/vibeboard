@@ -11,7 +11,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
-  <img src="https://img.shields.io/badge/MCP-15%20tools-0d1925?style=flat-square" alt="15 MCP tools">
+  <img src="https://img.shields.io/badge/MCP-16%20tools-0d1925?style=flat-square" alt="16 MCP tools">
 </p>
 
 <p align="center">
@@ -160,7 +160,7 @@ The page button at the left of the toolbar shows the open page. Click it for the
 
 When the design is right, run **Vibeboard: Export Handoff** (or let the agent call `export_artboard`). It writes every frame plus an `IMPLEMENT.md` to `.vibeboard/handoff/<exportId>/`. Ask your agent to follow `IMPLEMENT.md` to build the real page.
 
-Change a design after exporting and the panel shows **Handoff out of date**. Export again to refresh it.
+Change a design after exporting and the panel shows **Handoff out of date**. Export again to refresh it. Replacing an image or video file in `.vibeboard/assets/` does not show the badge; export again after that too.
 
 ## Use with any agent
 
@@ -346,7 +346,7 @@ On connect, the server sends its agent skill ([`skills/vibeboard/SKILL.md`](./sk
 
 ## MCP tools
 
-Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
+Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [agent skill](./skills/vibeboard/SKILL.md).
 
 | Tool                  | What it does                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -365,6 +365,7 @@ Server name: `vibeboard`, 15 tools. Exact arguments and error codes are in the [
 | `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                                                             |
 | `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                                                     |
 | `get_guide`           | Return the agent guide (the server instructions), whole or one section                                                                     |
+| `extract_images`      | Move a frame's embedded base64 images (`src`, `poster`, `<style> url()`) into `.vibeboard/assets/` and point the frame at them             |
 
 The artboard tools and `list_comments` take an optional `pageId`; `get_comment` and `resolve_comment` find the comment's page themselves.
 
@@ -409,7 +410,7 @@ Facts, not a roadmap. The ones you are most likely to meet:
 - **Install from `.vsix`.** Vibeboard is not on the Marketplace yet.
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
-- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`; a reference set from script or in a `style="..."` attribute does not load.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`; a reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
 - **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 

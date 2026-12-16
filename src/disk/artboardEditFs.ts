@@ -2,6 +2,14 @@ import { type ArtboardEdit, editArtboardHtml } from './artboardEdit';
 import { updateArtboard } from './artboardFs';
 import { cachedArtboardDocument } from './commentViews';
 import { effectiveArtboardMeta } from './effectiveMeta';
+import { writeAsset } from './assets';
+import {
+	type EmbeddedImageWarning,
+	SKIP_REASONS,
+	type SkipReason,
+	planImageExtraction,
+	spliceImageReferences,
+} from './embeddedImages';
 import {
 	ConflictError,
 	EditRefusedError,
@@ -10,7 +18,7 @@ import {
 	InvalidArgsError,
 } from './errors';
 import { hashHtml, normalizeHash } from './hash';
-import { MAX_POSTED_ARTBOARD_HTML_CHARS, isArtboardHash } from './layout';
+import { MAX_FRAME_ASSETS, MAX_POSTED_ARTBOARD_HTML_CHARS, isArtboardHash } from './layout';
 import { type PageLocation, readExactArtboardHtml, readStoredMeta } from './layoutFs';
 import { parseArtboardId } from './parse';
 import { type FindReplaceEdit, applyFindReplaceEdits } from './patchEdits';
@@ -54,6 +62,8 @@ export type PatchArtboardResult = {
 	hash: string;
 	// false when the edits produced the same bytes: nothing was written.
 	changed: boolean;
+	// Images over EMBEDDED_IMAGE_WARN_BYTES the edits added (15g1).
+	embeddedImages?: EmbeddedImageWarning;
 };
 
 type RewriteArtboardArgs = {
@@ -67,7 +77,10 @@ type RewriteArtboardArgs = {
 	baseHashOptional?: boolean;
 };
 
-type RewriteArtboardResult = EditArtboardResult & { changed: boolean };
+type RewriteArtboardResult = EditArtboardResult & {
+	changed: boolean;
+	embeddedImages?: EmbeddedImageWarning;
+};
 
 // The one compare-and-write of the panel's Edit mode and edit_artboard: the hash check, then the
 // rewrite of those exact bytes before the lock; updateArtboard re-checks the same hash under the
@@ -124,6 +137,7 @@ const rewriteArtboard = async ({
 		baseHtml: html,
 		baseHash: expectedHash,
 		changed: true,
+		...(written.embeddedImages === undefined ? {} : { embeddedImages: written.embeddedImages }),
 	};
 };
 
@@ -199,9 +213,9 @@ const applyArtboardEdits = ({
 };
 
 /**
- * set_artboard's `from`: the source artboard's HTML with `edits` applied. Lock-free, like
- * readArtboard (updateArtboard writes through temp-plus-rename, so a read is never torn); writes
- * nothing.
+ * set_artboard's `from`: the source artboard's HTML with `edits` applied (`html`) and as read
+ * (`sourceHtml`, the base for the embedded-image warning). Lock-free, like readArtboard
+ * (updateArtboard writes through temp-plus-rename, so a read is never torn); writes nothing.
  */
 export const readCopySource = async ({
 	page,
@@ -211,11 +225,15 @@ export const readCopySource = async ({
 	page: PageLocation;
 	artboardId: unknown;
 	edits?: readonly FindReplaceEdit[] | undefined;
-}): Promise<string> => {
+}): Promise<{ html: string; sourceHtml: string }> => {
 	const source = await readExactArtboardHtml(page, artboardId);
-	return edits === undefined
-		? source.html
-		: applyArtboardEdits({ artboardId: source.artboardId, html: source.html, edits });
+	return {
+		html:
+			edits === undefined
+				? source.html
+				: applyArtboardEdits({ artboardId: source.artboardId, html: source.html, edits }),
+		sourceHtml: source.html,
+	};
 };
 
 /** edit_artboard: exact find-and-replace edits, all or nothing, one write at most. */
@@ -238,5 +256,82 @@ export const patchArtboard = async ({
 		generation: result.generation,
 		hash: result.hash,
 		changed: result.changed,
+		...(result.embeddedImages === undefined ? {} : { embeddedImages: result.embeddedImages }),
+	};
+};
+
+export type ExtractImagesResult = {
+	artboardId: string;
+	changed: boolean;
+	generation: number;
+	hash: string;
+	// Written or reused assets: 'assets/<name>', decoded bytes, references rewritten.
+	extracted: { path: string; bytes: number; references: number }[];
+	// Reasons with a count, in SKIP_REASONS order.
+	skipped: { reason: SkipReason; count: number }[];
+};
+
+/**
+ * extract_images: moves a frame's embedded base64 images into .vibeboard/assets/ and points the
+ * references at them. Assets are written outside the lock (content-named, never over other
+ * bytes); the HTML then goes through rewriteArtboard against the hash read, so a write in between
+ * is a conflict and the HTML stays untouched.
+ */
+export const extractImages = async ({
+	page,
+	artboardId,
+}: {
+	page: PageLocation;
+	artboardId: unknown;
+}): Promise<ExtractImagesResult> => {
+	const read = await readExactArtboardHtml(page, artboardId);
+	const baseHash = hashHtml(read.html);
+	const plan = planImageExtraction(read.html);
+	const skipped = new Map(plan.skipped);
+	const skip = (reason: SkipReason, count: number): void => {
+		skipped.set(reason, (skipped.get(reason) ?? 0) + count);
+	};
+	const assetNames = new Set(plan.existingAssetNames);
+	const kept: { range: { start: number; end: number }; name: string }[] = [];
+	const extracted: ExtractImagesResult['extracted'] = [];
+	for (const image of plan.images) {
+		if (!assetNames.has(image.name) && assetNames.size >= MAX_FRAME_ASSETS) {
+			skip('asset-cap', image.ranges.length);
+			continue;
+		}
+		const outcome = await writeAsset({
+			workspaceRoot: page.workspaceRoot,
+			name: image.name,
+			bytes: image.bytes,
+		});
+		if (outcome === 'conflict') {
+			skip('name-conflict', image.ranges.length);
+			continue;
+		}
+		assetNames.add(image.name);
+		kept.push(...image.ranges.map((range) => ({ range, name: image.name })));
+		extracted.push({
+			path: `assets/${image.name}`,
+			bytes: image.bytes.length,
+			references: image.ranges.length,
+		});
+	}
+	kept.sort((left, right) => left.range.start - right.range.start);
+	const result = await rewriteArtboard({
+		page,
+		artboardId: read.artboardId,
+		baseHash,
+		rewrite: ({ html }) => spliceImageReferences({ html, ranges: kept }),
+	});
+	return {
+		artboardId: result.artboardId,
+		changed: result.changed,
+		generation: result.generation,
+		hash: result.hash,
+		extracted,
+		skipped: SKIP_REASONS.flatMap((reason) => {
+			const count = skipped.get(reason) ?? 0;
+			return count > 0 ? [{ reason, count }] : [];
+		}),
 	};
 };

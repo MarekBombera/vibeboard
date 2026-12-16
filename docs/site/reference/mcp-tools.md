@@ -1,13 +1,13 @@
 ---
 title: MCP tools
-description: 'The vibeboard MCP server offers 15 tools and two prompts, supports pageId, and reports errors as a code and a message.'
+description: 'The vibeboard MCP server offers 16 tools and two prompts, supports pageId, and reports errors as a code and a message.'
 sidebar:
   order: 2
 ---
 
 This page lists the tools and prompts the Vibeboard MCP server gives your agent, and what its error codes mean.
 
-The server is named `vibeboard` and offers 15 tools. For exact arguments, see the [agent skill](https://github.com/MarekBombera/vibeboard/blob/main/skills/vibeboard/SKILL.md).
+The server is named `vibeboard` and offers 16 tools. For exact arguments, see the [agent skill](https://github.com/MarekBombera/vibeboard/blob/main/skills/vibeboard/SKILL.md).
 
 ## Tools
 
@@ -28,6 +28,7 @@ The server is named `vibeboard` and offers 15 tools. For exact arguments, see th
 | `create_page`         | Create a page with one blank artboard and open it (`open: false`: create only)                                                             |
 | `open_page`           | Open a page in the panel; tools called without `pageId` then act on it                                                                     |
 | `get_guide`           | Return the agent guide (the server instructions), whole or one section                                                                     |
+| `extract_images`      | Move a frame's embedded base64 images (`src`, `poster`, `<style> url()`) into `.vibeboard/assets/` and point the frame at them             |
 
 The artboard tools and `list_comments` take an optional `pageId`. `get_comment` and `resolve_comment` find the comment's page themselves.
 

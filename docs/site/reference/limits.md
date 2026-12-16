@@ -12,7 +12,7 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
 - **Install from `.vsix`.** Vibeboard is not on the Marketplace yet.
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath` when more than one is open.
-- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`. A reference set from script or in a `style="..."` attribute does not load.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`. A reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
 - **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 
@@ -60,5 +60,5 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
   - Matching is exact: whitespace and line endings (`\r\n` or `\n`) count, and each `find` must occur exactly once in the document as the edits before it left it.
   - All or nothing: any miss or repeat writes nothing, and a call writes at most once.
   - There is no cap on the result. Repeated edits can grow a frame past the panel's cap of 1,500,000 UTF-16 units, and the panel then shows it as a tile that Edit mode cannot use.
-- **Handoff.** Each frame's `index.html` carries its whole document, with no CSS or JavaScript split. Copy `.vibeboard/assets/` yourself. `tokens.json` is passed through without validation.
+- **Handoff.** Each frame's `index.html` carries its whole document, with no CSS or JavaScript split. Each frame's assets are copied next to its `index.html`. `canvas.html` embeds images up to 256 M characters in total across its frames; an image that no longer fits shows broken in the preview only. `tokens.json` is passed through without validation.
 - **Comment flags** are checked against the static artboard HTML on disk. A target that the artboard's own script creates at runtime reads as unchecked (`null`), never guessed.

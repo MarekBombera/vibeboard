@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, test, vi } from 'vite-plus/test';
 
 import type { ArtboardEdit } from './artboardEdit';
-import { editArtboard, patchArtboard, readCopySource } from './artboardEditFs';
+import { editArtboard, extractImages, patchArtboard, readCopySource } from './artboardEditFs';
+import { readAsset } from './assets';
 import { createArtboard, readArtboard } from './artboardFs';
 import {
 	ArtboardNotFoundError,
@@ -20,6 +22,7 @@ import {
 import { hashHtml } from './hash';
 import {
 	FIRST_PAGE_ID,
+	MAX_FRAME_ASSETS,
 	MAX_POSTED_ARTBOARD_HTML_CHARS,
 	artboardHtmlPathSegments,
 	artboardMetaPathSegments,
@@ -54,6 +57,21 @@ vi.mock('./patchEdits', async (importOriginal) => {
 			seam.rewrite = undefined;
 			rewrite?.();
 			return result;
+		},
+	};
+});
+
+// Same seam for extract_images: after its asset writes, before the HTML write.
+vi.mock('./assets', async (importOriginal) => {
+	const original = await importOriginal<typeof import('./assets')>();
+	return {
+		...original,
+		writeAsset: async (args: Parameters<typeof original.writeAsset>[0]) => {
+			const outcome = await original.writeAsset(args);
+			const rewrite = seam.rewrite;
+			seam.rewrite = undefined;
+			rewrite?.();
+			return outcome;
 		},
 	};
 });
@@ -524,7 +542,10 @@ test('copy source: no edits returns the source string as is, CRLF and non-ASCII 
 	const html = '<!doctype html>\r\n<p>Žluťoučký kůň 🐴</p>\r\n';
 	const { workspaceRoot } = await seed(html);
 	const before = await pageFiles(workspaceRoot);
-	assert.equal(await readCopySource({ page: page(workspaceRoot), artboardId: 'hero' }), html);
+	assert.deepEqual(await readCopySource({ page: page(workspaceRoot), artboardId: 'hero' }), {
+		html,
+		sourceHtml: html,
+	});
 	assert.deepEqual(await pageFiles(workspaceRoot), before);
 });
 
@@ -538,7 +559,7 @@ test('copy source: edits apply in order against the document the edits before le
 			{ find: 'c</p><i>', replace: 'd</p><i>' },
 		],
 	});
-	assert.equal(copy, '<p>d</p><i>b</i>');
+	assert.deepEqual(copy, { html: '<p>d</p><i>b</i>', sourceHtml: '<p>a</p><i>b</i>' });
 });
 
 test('copy source: a refused edit, a missing or case-variant source write nothing', async () => {
@@ -573,4 +594,111 @@ test('copy source: a refused edit, a missing or case-variant source write nothin
 		ArtboardNotFoundError,
 	);
 	assert.deepEqual(await pageFiles(workspaceRoot), before);
+});
+
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const pngBytes = (fill: number, size = 600): Buffer =>
+	Buffer.concat([Buffer.from(PNG_MAGIC), Buffer.alloc(size, fill)]);
+const dataUrlOf = (bytes: Buffer, mime = 'image/png'): string =>
+	`data:${mime};base64,${bytes.toString('base64')}`;
+const assetNameOf = (bytes: Buffer, extension = 'png'): string =>
+	`${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${extension}`;
+
+test('extract: a WebP moves to assets/, the frame shrinks, a second call writes nothing', async () => {
+	// 23 header units + 113,548 base64 units: the Landing frames' image.
+	const webp = Buffer.concat([
+		Buffer.from('RIFF'),
+		Buffer.alloc(4),
+		Buffer.from('WEBP'),
+		Buffer.alloc(85_161 - 12, 7),
+	]);
+	const dataUrl = dataUrlOf(webp, 'image/webp');
+	assert.equal(dataUrl.length, 113_571);
+	const html = `<main><img alt="x" src="${dataUrl}"></main>`;
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const before = (await readArtboard({ page: page(workspaceRoot), artboardId: 'hero' })).generation;
+
+	const first = await extractImages({ page: page(workspaceRoot), artboardId: 'hero' });
+	const name = assetNameOf(webp, 'webp');
+	const written = await readFile(htmlPath, 'utf8');
+	assert.equal(written, `<main><img alt="x" src="assets/${name}"></main>`);
+	assert.ok(html.length - written.length >= 113_000);
+	assert.deepEqual(first, {
+		artboardId: 'hero',
+		changed: true,
+		generation: before + 1,
+		hash: hashHtml(written),
+		extracted: [{ path: `assets/${name}`, bytes: webp.length, references: 1 }],
+		skipped: [],
+	});
+	assert.deepEqual(await readAsset({ workspaceRoot, name }), { dataUrl });
+
+	const second = await extractImages({ page: page(workspaceRoot), artboardId: 'hero' });
+	assert.deepEqual(second, { ...first, changed: false, extracted: [] });
+	assert.equal(await readFile(htmlPath, 'utf8'), written);
+});
+
+test('extract: two frames with one image share one file, the second call reuses it', async () => {
+	const image = dataUrlOf(pngBytes(1));
+	const { workspaceRoot } = await seed(`<img src="${image}">`);
+	await createArtboard({
+		page: page(workspaceRoot),
+		artboardId: 'copy',
+		html: `<img src="${image}"><img src="${image}">`,
+		writeEnsurePanelMarker: false,
+	});
+	await extractImages({ page: page(workspaceRoot), artboardId: 'hero' });
+	const copy = await extractImages({ page: page(workspaceRoot), artboardId: 'copy' });
+	const name = assetNameOf(pngBytes(1));
+	assert.deepEqual(copy.extracted, [{ path: `assets/${name}`, bytes: 608, references: 2 }]);
+	assert.deepEqual(await readdir(join(workspaceRoot, '.vibeboard', 'assets')), [name]);
+});
+
+test('extract: a name held by other bytes stays embedded while the other images move', async () => {
+	const clashing = pngBytes(2);
+	const html = `<img src="${dataUrlOf(clashing)}"><img src="${dataUrlOf(pngBytes(3))}">`;
+	const { workspaceRoot, htmlPath } = await seed(html);
+	const assetsDir = join(workspaceRoot, '.vibeboard', 'assets');
+	await mkdir(assetsDir, { recursive: true });
+	await writeFile(join(assetsDir, assetNameOf(clashing)), 'other bytes');
+
+	const result = await extractImages({ page: page(workspaceRoot), artboardId: 'hero' });
+	assert.deepEqual(result.skipped, [{ reason: 'name-conflict', count: 1 }]);
+	assert.deepEqual(
+		result.extracted.map(({ path }) => path),
+		[`assets/${assetNameOf(pngBytes(3))}`],
+	);
+	assert.equal(
+		await readFile(htmlPath, 'utf8'),
+		`<img src="${dataUrlOf(clashing)}"><img src="assets/${assetNameOf(pngBytes(3))}">`,
+	);
+	assert.equal(await readFile(join(assetsDir, assetNameOf(clashing)), 'utf8'), 'other bytes');
+});
+
+test(`extract: at ${MAX_FRAME_ASSETS} assets a new image is asset-cap, a referenced one still moves`, async () => {
+	const referenced = pngBytes(4);
+	const filler = Array.from(
+		{ length: MAX_FRAME_ASSETS - 1 },
+		(_, index) => `<img src="assets/f${index}.png">`,
+	);
+	const html = `${filler.join('')}<img src="assets/${assetNameOf(referenced)}"><img src="${dataUrlOf(pngBytes(5))}"><img src="${dataUrlOf(referenced)}">`;
+	const { workspaceRoot } = await seed(html);
+	const result = await extractImages({ page: page(workspaceRoot), artboardId: 'hero' });
+	assert.deepEqual(result.skipped, [{ reason: 'asset-cap', count: 1 }]);
+	assert.deepEqual(
+		result.extracted.map(({ path }) => path),
+		[`assets/${assetNameOf(referenced)}`],
+	);
+});
+
+test('extract: an HTML write after the asset writes is a conflict and the HTML stays', async () => {
+	const { workspaceRoot, htmlPath } = await seed(`<img src="${dataUrlOf(pngBytes(6))}">`);
+	seam.rewrite = () => {
+		writeFileSync(htmlPath, '<p>outside</p>', 'utf8');
+	};
+	await assert.rejects(
+		extractImages({ page: page(workspaceRoot), artboardId: 'hero' }),
+		ConflictError,
+	);
+	assert.equal(await readFile(htmlPath, 'utf8'), '<p>outside</p>');
 });

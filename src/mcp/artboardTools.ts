@@ -15,7 +15,8 @@ import { defaultLabel } from '../disk/canvasLayout';
 import { listArtboards, scanArtboardTitles } from '../disk/canvasView';
 import { exportArtboard } from '../disk/exportFs';
 import { deleteArtboard } from '../disk/frameDelete';
-import { patchArtboard, readCopySource } from '../disk/artboardEditFs';
+import { extractImages, patchArtboard, readCopySource } from '../disk/artboardEditFs';
+import { embeddedImageWarning } from '../disk/embeddedImages';
 import { NOTE_MESSAGE, checkResolvable, findCommentPage, resolveComment } from '../disk/comments';
 import { CommentNotFoundError, InvalidArgsError, InvalidArtboardIdError } from '../disk/errors';
 import { resolveRequestedPage } from '../disk/openPage';
@@ -50,6 +51,7 @@ import {
 import {
 	EDIT_ARTBOARD_TOOL,
 	EXPORT_ARTBOARD_TOOL,
+	EXTRACT_IMAGES_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
 	DELETE_ARTBOARD_TOOL,
@@ -403,6 +405,15 @@ const placeFrameInputSchema = z.strictObject({
 	rootPath: rootPathArg,
 });
 
+const extractImagesInputSchema = z.strictObject({
+	artboardId: stringArg(
+		'artboardId',
+		'Required string. Artboard id whose embedded images to move.',
+	),
+	pageId: pageIdArg,
+	rootPath: rootPathArg,
+});
+
 const deleteArtboardInputSchema = z.strictObject({
 	artboardId: stringArg('artboardId', 'Required string. Existing artboard id to delete.'),
 	pageId: pageIdArg,
@@ -421,6 +432,36 @@ export const artboardToolInputSchemas = {
 	[EXPORT_ARTBOARD_TOOL]: pageOnlyInputSchema,
 	[PLACE_FRAME_TOOL]: placeFrameInputSchema,
 	[DELETE_ARTBOARD_TOOL]: deleteArtboardInputSchema,
+	[EXTRACT_IMAGES_TOOL]: extractImagesInputSchema,
+};
+
+/**
+ * extract_images (15g1). Registered after get_guide, so it is the last tool in tools/list and the
+ * tool list an agent already cached keeps its prefix.
+ */
+export const registerExtractImagesTool = (server: McpServer): void => {
+	server.registerTool(
+		EXTRACT_IMAGES_TOOL,
+		{
+			title: 'Extract images',
+			description:
+				'Vibeboard design canvas: moves a frame\'s embedded base64 images (data:image/...) in src, poster and <style> url() into .vibeboard/assets/ and points those references at assets/<file>; the frame looks the same and reads cost fewer tokens. Images elsewhere (srcset, style="", script, template) or not valid base64 stay and are counted in skipped, never an error. Returns changed, generation, hash, path, extracted and skipped. conflict (the frame changed meanwhile) or WORKSPACE_BUSY: retry.',
+			inputSchema: zodToolInput(extractImagesInputSchema),
+			annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+		},
+		async (args) =>
+			runOnPage({
+				server,
+				tool: EXTRACT_IMAGES_TOOL,
+				schema: extractImagesInputSchema,
+				args,
+				createIfFresh: false,
+				operation: async ({ artboardId }, page) => {
+					const extracted = await extractImages({ page, artboardId });
+					return { ...extracted, path: artboardFilePath(page, extracted.artboardId) };
+				},
+			}),
+	);
 };
 
 export const registerArtboardTools = (server: McpServer): void => {
@@ -484,10 +525,11 @@ export const registerArtboardTools = (server: McpServer): void => {
 									workspaceRoot: page.workspaceRoot,
 									pageId: fromPageId,
 								});
-					const documentHtml =
-						html !== undefined
-							? html
-							: await readCopySource({ page: sourcePage, artboardId: from, edits });
+					const copied =
+						html === undefined
+							? await readCopySource({ page: sourcePage, artboardId: from, edits })
+							: undefined;
+					const documentHtml = copied?.html ?? html ?? '';
 					if (after !== undefined) {
 						requireAfterListed({ after, listed: await scanArtboardTitles(page) });
 					}
@@ -499,6 +541,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 						writeEnsurePanelMarker: ensurePanel,
 					});
 					const path = artboardFilePath(page, created.artboardId);
+					// A copy adds only the images its source did not hold.
+					const embeddedImages = embeddedImageWarning({
+						html: documentHtml,
+						baseHtml: copied?.sourceHtml ?? '',
+						artboardId: created.artboardId,
+						pageId: page.pageId,
+					});
+					const warning = embeddedImages === undefined ? {} : { embeddedImages };
 					try {
 						const frame = await placeNewFrame({
 							page,
@@ -508,9 +558,14 @@ export const registerArtboardTools = (server: McpServer): void => {
 							width,
 							label: defaultLabel(created.title, created.artboardId),
 						});
-						return { ...created, path, frame };
+						return { ...created, path, frame, ...warning };
 					} catch (error: unknown) {
-						return { ...created, path, placementError: placementErrorOf({ error, after, group }) };
+						return {
+							...created,
+							path,
+							placementError: placementErrorOf({ error, after, group }),
+							...warning,
+						};
 					}
 				},
 			}),
@@ -719,7 +774,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		{
 			title: 'Export artboard',
 			description:
-				"Export every frame on the page to .vibeboard/handoff/<exportId>/ for implementing. Writes a new export only when it would differ from the last one (a frame's HTML, layout, tokens or the page title changed, or a frame came or went); otherwise returns that one with reused: true. Returns exportId, reused and handoffPath, the folder holding IMPLEMENT.md: follow it. WORKSPACE_BUSY: retry.",
+				"Export every frame on the page to .vibeboard/handoff/<exportId>/ for implementing. Writes a new export only when it would differ from the last one (a frame's HTML, layout, tokens, an asset it uses or the page title changed, or a frame came or went); otherwise returns that one with reused: true. Returns exportId, reused and handoffPath, the folder holding IMPLEMENT.md: follow it. WORKSPACE_BUSY: retry.",
 			inputSchema: zodToolInput(pageOnlyInputSchema),
 			annotations: { destructiveHint: false, openWorldHint: false },
 		},

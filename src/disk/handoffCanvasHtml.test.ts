@@ -210,3 +210,44 @@ test('the embedded geometry IIFE defines stageGeometry.nextFrameHeight like the 
 		JSON.stringify(nextFrameHeight(input)),
 	);
 });
+
+// F-592: inlined images share one budget across frames, each reference counted; the rest stay
+// assets/ references.
+test('inlined images stop at the budget, counted per reference, and the rest stay references', () => {
+	// b.png is 31 bytes, so its base64 is padded: 44 units, not 41.33.
+	const sizes = new Map([
+		[1, 30],
+		[2, 31],
+	]);
+	const bytesOf = (fill: number): Uint8Array => new Uint8Array(sizes.get(fill) ?? 0).fill(fill);
+	const image = (name: string, fill: number) => ({
+		name,
+		bytes: bytesOf(fill),
+		mimeType: 'image/png',
+	});
+	const urlOf = (fill: number): string =>
+		`data:image/png;base64,${Buffer.from(bytesOf(fill)).toString('base64')}`;
+	// 22 header units plus the base64 units, per reference.
+	assert.deepEqual([urlOf(1).length, urlOf(2).length], [62, 66]);
+	const assets = [image('a.png', 1), image('b.png', 2)];
+	const html = '<img src="assets/a.png"><img src="assets/a.png"><img src="assets/b.png">';
+	const frames = [frame({ id: 'one', html, assets }), frame({ id: 'two', html, assets })];
+	const count = (text: string, part: string): number => text.split(part).length - 1;
+
+	const exact = buildCanvasPreviewHtml({
+		exportId: 'canvas-1',
+		frames,
+		imageBudgetUnits: 62 * 2 + 66,
+	});
+	assert.deepEqual([count(exact, urlOf(1)), count(exact, urlOf(2))], [2, 1]);
+	assert.equal(count(exact, 'assets/a.png'), 2);
+	assert.equal(count(exact, 'assets/b.png'), 1);
+
+	const short = buildCanvasPreviewHtml({
+		exportId: 'canvas-1',
+		frames,
+		imageBudgetUnits: 62 * 2 + 66 - 1,
+	});
+	assert.deepEqual([count(short, urlOf(1)), count(short, urlOf(2))], [2, 0]);
+	assert.equal(count(short, 'assets/b.png'), 2);
+});

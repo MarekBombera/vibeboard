@@ -23,6 +23,7 @@ const REQUIRED: Record<string, readonly string[]> = {
 	create_page: ['title'],
 	open_page: ['pageId'],
 	get_guide: [],
+	extract_images: ['artboardId'],
 };
 
 // Read before any test stubs process.cwd(): get_guide needs the shipped skill.
@@ -99,7 +100,13 @@ test('the design tools lead with the product words', async () => {
 	const { client, close } = await connect();
 	try {
 		const { tools } = await client.listTools();
-		for (const name of ['set_artboard', 'list_artboards', 'update_artboard', 'get_guide']) {
+		for (const name of [
+			'set_artboard',
+			'list_artboards',
+			'update_artboard',
+			'get_guide',
+			'extract_images',
+		]) {
 			const description = tools.find((tool) => tool.name === name)?.description ?? '';
 			assert.ok(description.startsWith('Vibeboard design canvas: '), name);
 		}
@@ -164,6 +171,7 @@ const EVERY_FIELD_ARGS: Record<string, Record<string, unknown>> = {
 	create_page: { title: 'Page', open: true, rootPath: '/x' },
 	open_page: { pageId: 'page-2', rootPath: '/x' },
 	get_guide: { section: 'tools' },
+	extract_images: { artboardId: 'hero', pageId: 'page-1', rootPath: '/x' },
 };
 
 afterEach(() => {
@@ -209,6 +217,23 @@ test('every tool answers an unknown key with our INVALID_ARGS body, never SDK te
 			const body = bodyOf(result);
 			assert.equal(body.code, 'INVALID_ARGS', name);
 			assert.match(String(body.message), new RegExp(`^${name} does not take notAnArg\\.`), name);
+		}
+	} finally {
+		await close();
+	}
+});
+
+// 15g1: registered last, so a client's cached tool list keeps its prefix.
+test('extract_images is the last tool and refuses an unknown key or a missing artboardId', async () => {
+	vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+	const { client, close } = await connect();
+	try {
+		const { tools } = await client.listTools();
+		assert.equal(tools.at(-1)?.name, 'extract_images');
+		for (const args of [{ artboardId: 'hero', html: '' }, {}]) {
+			const result = await client.callTool({ name: 'extract_images', arguments: args });
+			assert.equal(result.isError, true);
+			assert.equal(bodyOf(result).code, 'INVALID_ARGS', JSON.stringify(args));
 		}
 	} finally {
 		await close();

@@ -15,6 +15,7 @@ import {
 import { scanArtboardTitles } from './canvasView';
 import { conflictFields } from './conflict';
 import { effectiveArtboardMeta } from './effectiveMeta';
+import { type EmbeddedImageWarning, embeddedImageWarning } from './embeddedImages';
 import {
 	ArtboardExistsError,
 	ArtboardNotFoundError,
@@ -107,6 +108,8 @@ export type UpdateArtboardResult = {
 	title: string;
 	// Only with `title`: the frame's label after the call (13f2); absent when canvas.json failed.
 	label?: string;
+	// Images over EMBEDDED_IMAGE_WARN_BYTES this write added (15g1); MCP results only.
+	embeddedImages?: EmbeddedImageWarning;
 };
 
 export type ReadArtboardArgs = {
@@ -366,6 +369,16 @@ export const updateArtboard = async ({
 				hash: nextMeta.hash,
 				title: nextMeta.title,
 			};
+			// The panel's writes pick their fields and drop it; the scan is one linear pass.
+			const embeddedImages = embeddedImageWarning({
+				html,
+				baseHtml: currentHtml,
+				artboardId: resolvedId,
+				pageId: page.pageId,
+			});
+			if (embeddedImages !== undefined) {
+				result.embeddedImages = embeddedImages;
+			}
 			if (title !== undefined) {
 				const label = await renameDefaultLabel({
 					page,

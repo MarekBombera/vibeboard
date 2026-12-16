@@ -13,6 +13,7 @@ import {
 	ROW_GAP,
 	UNMEASURED_FRAME_HEIGHT,
 	ASSET_MIME_TYPES,
+	EMBEDDED_IMAGE_WARN_BYTES,
 	MAX_ASSET_MB,
 	MAX_FRAME_ASSETS,
 	MAX_FRAME_HEIGHT,
@@ -110,6 +111,10 @@ test('frontmatter names the skill and says when to use it', () => {
 test('the skill has no coordinate pin instruction', () => {
 	assert.ok(!skill.includes('place_frame({ id, x: '));
 	assert.doesNotMatch(skill, /Pin every new frame/i);
+});
+
+test('the skill states the embedded-image warning threshold', () => {
+	assert.ok(skill.includes(`${EMBEDDED_IMAGE_WARN_BYTES / 1024} KB`));
 });
 
 test('the skill never sends the agent around the tools', () => {

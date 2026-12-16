@@ -6,7 +6,12 @@ import { afterEach, test, vi } from 'vite-plus/test';
 
 import { type CallToolResult, type McpServer } from '@modelcontextprotocol/server';
 
-import { registerArtboardTools, resolveAfterEdit, resolveErrorOf } from './artboardTools';
+import {
+	registerArtboardTools,
+	registerExtractImagesTool,
+	resolveAfterEdit,
+	resolveErrorOf,
+} from './artboardTools';
 import { createArtboard } from '../disk/artboardFs';
 import { type CanvasFrame, serializeCanvasLayout } from '../disk/canvasLayout';
 import {
@@ -29,6 +34,8 @@ import { resolveOpenPage } from '../disk/openPage';
 import { VIBEBOARD_WORKSPACE_ROOTS_ENV } from './mcpIdentity';
 import {
 	DELETE_ARTBOARD_TOOL,
+	EDIT_ARTBOARD_TOOL,
+	EXTRACT_IMAGES_TOOL,
 	LIST_ARTBOARDS_TOOL,
 	PLACE_FRAME_TOOL,
 	READ_ARTBOARD_TOOL,
@@ -74,6 +81,7 @@ const captureHandlers = (): Map<string, CapturedHandler> => {
 		},
 	} as unknown as McpServer;
 	registerArtboardTools(stubServer);
+	registerExtractImagesTool(stubServer);
 	return handlers;
 };
 
@@ -706,4 +714,80 @@ test('resolveErrorOf adds the next step and never leaks a foreign message', () =
 	const foreign = resolveErrorOf(new Error('secret /Users/x'));
 	assert.doesNotMatch(foreign.message, /secret|\/Users/);
 	assert.equal(foreign.code, 'DISK_ERROR');
+});
+
+// 15g1: a 9,000-byte PNG as a data: URL (over the 8,192-byte warning threshold).
+const bigImage = (fill: number): string =>
+	`data:image/png;base64,${Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		Buffer.alloc(8992, fill),
+	]).toString('base64')}`;
+
+test('writes warn only about the embedded images they add', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		const created = await handlerFor(SET_ARTBOARD_TOOL)({
+			artboardId: 'hero',
+			html: `<main><img src="${bigImage(1)}"></main>`,
+		});
+		assert.equal(created.isError, false);
+		assert.deepEqual((bodyOf(created).embeddedImages as { count: number }).count, 1);
+
+		const added = await handlerFor(EDIT_ARTBOARD_TOOL)({
+			artboardId: 'hero',
+			edits: [{ find: '<main>', replace: `<main><img src="${bigImage(2)}">` }],
+		});
+		assert.equal(added.isError, false);
+		assert.deepEqual(bodyOf(added).embeddedImages, {
+			count: 1,
+			images: [{ mime: 'image/png', bytes: 9000 }],
+			next: 'Embedded images over 8 KB cost tokens on every read. Call extract_images({ artboardId: "hero", pageId: "page-1" }) to move those in src, poster or <style> url() into .vibeboard/assets/.',
+		});
+		const elsewhere = await handlerFor(EDIT_ARTBOARD_TOOL)({
+			artboardId: 'hero',
+			edits: [{ find: '<main>', replace: '<main><p>x</p>' }],
+		});
+		assert.equal(elsewhere.isError, false);
+		assert.equal(bodyOf(elsewhere).embeddedImages, undefined);
+
+		const copy = await handlerFor(SET_ARTBOARD_TOOL)({ artboardId: 'copy', from: 'hero' });
+		assert.equal(copy.isError, false);
+		assert.equal(bodyOf(copy).embeddedImages, undefined);
+
+		const updated = await handlerFor(UPDATE_ARTBOARD_TOOL)({
+			artboardId: 'copy',
+			html: `<img src="${bigImage(3)}">`,
+			baseGeneration: 1,
+		});
+		assert.equal(updated.isError, false);
+		assert.equal((bodyOf(updated).embeddedImages as { count: number }).count, 1);
+
+		// A placement failure still carries the warning: the artboard was written.
+		await writeFile(join(workspaceRoot, ...canvasPathSegments(FIRST_PAGE_ID)), '{');
+		const unplaced = await handlerFor(SET_ARTBOARD_TOOL)({
+			artboardId: 'unplaced',
+			html: `<img src="${bigImage(4)}">`,
+		});
+		assert.equal(unplaced.isError, false);
+		assert.notEqual(bodyOf(unplaced).placementError, undefined);
+		assert.equal((bodyOf(unplaced).embeddedImages as { count: number }).count, 1);
+	});
+});
+
+test('extract_images moves the image and returns path, page, extracted and skipped', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceRootsEnv(workspaceRoot, async () => {
+		await handlerFor(SET_ARTBOARD_TOOL)({ artboardId: 'hero', html: `<img src="${bigImage(5)}">` });
+		const result = await handlerFor(EXTRACT_IMAGES_TOOL)({ artboardId: 'hero' });
+		assert.equal(result.isError, false);
+		const body = bodyOf(result);
+		assert.equal(body.changed, true);
+		assert.equal(
+			body.path,
+			join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero')),
+		);
+		assert.deepEqual((body.page as { id: string }).id, FIRST_PAGE_ID);
+		assert.equal((body.extracted as unknown[]).length, 1);
+		assert.deepEqual(body.skipped, []);
+	});
 });

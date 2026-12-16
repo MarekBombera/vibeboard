@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vite-plus/test';
 
+import { planImageExtraction, spliceImageReferences } from '../disk/embeddedImages';
 import { MAX_FRAME_ASSETS } from '../disk/layout';
 import { assetName } from './assetUrls';
 import { CANVAS_RUNTIME_ATTRIBUTE, FRAME_MODE_ATTRIBUTE } from './frame/frameMessages';
@@ -207,4 +208,57 @@ test(`a frame loads at most ${MAX_FRAME_ASSETS} asset files; other references an
 	assert.ok(output.includes(`src="assets/${MAX_FRAME_ASSETS}.png"`));
 	// Both references to a capped-in file are rewritten, not only the first.
 	assert.equal(output.split('src="data:0.png"').length - 1, 2);
+});
+
+// 15g1: an extracted frame renders the same as the embedded one once the panel loads its assets.
+test('an extracted document resolves every position back to the original data: URL', async () => {
+	const png = (fill: number): string =>
+		`data:image/png;base64,${Buffer.concat([
+			Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+			Buffer.alloc(40, fill),
+		]).toString('base64')}`;
+	const html = `<style>i{background:url("${png(6)}")}</style><body>
+		<img id="a" src="${png(1)}">
+		<video id="b" src="${png(2)}" poster="${png(3)}"><source id="c" src="${png(4)}"></video>
+		<picture><source id="d" src="${png(5)}"></picture>
+	</body>`;
+	const plan = planImageExtraction(html);
+	assert.equal(plan.images.length, 6);
+	const original = new Map(
+		plan.images.map(({ name, bytes, mime }) => [
+			name,
+			`data:${mime};base64,${Buffer.from(bytes).toString('base64')}`,
+		]),
+	);
+	const extracted = spliceImageReferences({
+		html,
+		ranges: plan.images.flatMap(({ name, ranges }) => ranges.map((range) => ({ range, name }))),
+	});
+	assert.equal(extracted.includes('data:image/'), false);
+	const stamped = parse(
+		await stampArtboardHtml({
+			html: extracted,
+			nonce: 'N',
+			runtimeSource: 'window.runtime = 1;',
+			mode: 'comment',
+			loadAsset: async (ref) => original.get(assetName(ref) ?? ''),
+		}),
+	);
+	const attribute = (id: string, name: string): string | null =>
+		stamped.getElementById(id)?.getAttribute(name) ?? null;
+	assert.deepEqual(
+		[
+			attribute('a', 'src'),
+			attribute('b', 'src'),
+			attribute('b', 'poster'),
+			attribute('c', 'src'),
+			attribute('d', 'src'),
+		],
+		[png(1), png(2), png(3), png(4), png(5)],
+	);
+	assert.equal(
+		stamped.querySelector('style:not([data-cd-runtime])')?.textContent,
+		`i{background:url("${png(6)}")}`,
+	);
+	assert.equal(stamped.documentElement.outerHTML.includes('assets/'), false);
 });

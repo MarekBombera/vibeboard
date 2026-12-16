@@ -16,6 +16,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createArtboard, placeFrame, setActiveArtboard, updateArtboard } from './artboardFs';
+import { assetReferences } from './assetReferences';
+import { readAssetBytes } from './assets';
 import { serializeCanvasLayout } from './canvasLayout';
 import {
 	CorruptCanvasError,
@@ -56,6 +58,18 @@ import {
 	serializeMeta,
 } from './parse';
 import { withWorkspaceLock } from './workspaceLock';
+
+// A spy on the asset read, to prove one read per distinct name per export.
+vi.mock('./assets', async (importOriginal) => {
+	const original = await importOriginal<typeof import('./assets')>();
+	return { ...original, readAssetBytes: vi.fn(original.readAssetBytes) };
+});
+
+// A spy on the reference parse, to prove one parse per frame per export (F-602).
+vi.mock('./assetReferences', async (importOriginal) => {
+	const original = await importOriginal<typeof import('./assetReferences')>();
+	return { ...original, assetReferences: vi.fn(original.assetReferences) };
+});
 
 const tempRoots: string[] = [];
 
@@ -279,7 +293,7 @@ test('buildCanvasImplementMarkdown orders sections and frames, collapses newline
 			"4. Each frame is a complete design at its `width`. Frames that show one page at different widths (usually one `group`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on `body`.",
 			"5. Target the user's app entry files. Never copy `.vibeboard/` into the app.",
 			'6. Keep semantic structure, classes, and behavior.',
-			'7. Assets referenced as `assets/...` resolve against `.vibeboard/assets/`. Copy them manually.',
+			"7. Each frame's `assets/...` files are copied into `<folder>/<id>/assets/` next to its `index.html`. Copy those files (not the `.vibeboard/` folder) into the app's own assets. A reference with no file there was missing or refused in `.vibeboard/assets/`.",
 			"8. System fonts, inline icons and placeholder boxes are there only because of the design sandbox: use the project's real fonts, images and icons.",
 			'',
 		].join('\n'),
@@ -1328,12 +1342,17 @@ test('reuseFresh writes a new export whenever the last one cannot be reused', as
 				await writeFile(join(leafPath(workspaceRoot, exportId), 'desktop', 'a', 'index.html'), 'x');
 			},
 		},
-		{
-			name: 'an unreadable IMPLEMENT.md (a read error falls through)',
-			change: async (workspaceRoot, exportId) => {
-				await chmod(join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE), 0o000);
-			},
-		},
+		// Root ignores chmod, so this case only runs as a normal user (a root CI container skips it).
+		...(process.getuid?.() === 0
+			? []
+			: [
+					{
+						name: 'an unreadable IMPLEMENT.md (a read error falls through)',
+						change: async (workspaceRoot: string, exportId: string): Promise<void> => {
+							await chmod(join(leafPath(workspaceRoot, exportId), IMPLEMENT_FILE), 0o000);
+						},
+					},
+				]),
 	];
 	for (const { name, change } of cases) {
 		const workspaceRoot = await makeTempRoot();
@@ -1375,4 +1394,141 @@ test('reuseFresh on an emptied canvas still refuses; without it every export wri
 		(await handoffLeaves(panelRoot)).sort(),
 		[first.exportId, second.exportId].sort(),
 	);
+});
+
+// 15g1: a frame's assets/ references are copied next to its index.html.
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const SVG_BYTES = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
+
+const seedAssets = async (workspaceRoot: string): Promise<string> => {
+	const assetsDir = join(workspaceRoot, '.vibeboard', 'assets');
+	await mkdir(join(assetsDir, 'icons'), { recursive: true });
+	await writeFile(join(assetsDir, 'a.png'), PNG_BYTES);
+	await writeFile(join(assetsDir, 'icons', 'b.svg'), SVG_BYTES);
+	await writeFile(join(assetsDir, 's.png'), PNG_BYTES);
+	await writeFile(join(assetsDir, 't.png'), PNG_BYTES);
+	await writeFile(join(workspaceRoot, 'outside.png'), PNG_BYTES);
+	await symlink(join(workspaceRoot, 'outside.png'), join(assetsDir, 'link.png'));
+	return assetsDir;
+};
+
+const ASSET_FRAME_HTML = [
+	'<style>i{background:url(assets/icons/b.svg)}</style>',
+	'<img src="assets/a.png"><img src="assets/gone.png"><img src="assets/link.png">',
+	'<div style="background:url(assets/s.png)"></div><template><img src="assets/t.png"></template>',
+].join('');
+
+test("export copies each frame's readable assets into its folder, read once per name", async () => {
+	const workspaceRoot = await makeTempRoot();
+	await seedAssets(workspaceRoot);
+	await createFrame(workspaceRoot, 'hero', ASSET_FRAME_HTML);
+	await createFrame(workspaceRoot, 'other', '<img src="./assets/a.png">');
+	const stderr = spyStderr();
+	vi.mocked(readAssetBytes).mockClear();
+
+	const result = await exportArtboard({
+		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+		now: FIXED_NOW,
+	});
+	const leaf = leafPath(workspaceRoot, result.exportId);
+	const tree = await listTree(leaf);
+	assert.deepEqual(
+		tree.filter((file) => file.includes('/assets/')),
+		[
+			'ungrouped/hero/assets/a.png',
+			'ungrouped/hero/assets/icons/b.svg',
+			'ungrouped/other/assets/a.png',
+		],
+	);
+	assert.deepEqual(await readFile(join(leaf, 'ungrouped/hero/assets/a.png')), PNG_BYTES);
+	assert.deepEqual(await readFile(join(leaf, 'ungrouped/hero/assets/icons/b.svg')), SVG_BYTES);
+	assert.deepEqual(await readFile(join(leaf, 'ungrouped/other/assets/a.png')), PNG_BYTES);
+	const readNames = vi.mocked(readAssetBytes).mock.calls.map(([{ name }]) => name);
+	assert.deepEqual([...readNames].sort(), ['a.png', 'gone.png', 'icons/b.svg', 'link.png']);
+	assert.equal(stderr.mock.calls.filter(([line]) => String(line).includes('gone.png')).length, 1);
+
+	const canvas = await readFile(join(leaf, CANVAS_PREVIEW_FILE), 'utf8');
+	assert.ok(canvas.includes(`data:image/png;base64,${PNG_BYTES.toString('base64')}`));
+	assert.equal(canvas.includes('assets/a.png'), false);
+	assert.equal(await readFile(join(leaf, 'ungrouped/hero/index.html'), 'utf8'), ASSET_FRAME_HTML);
+});
+
+test('a reused export needs every asset copy current: changed bytes or a deleted copy write anew', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const assetsDir = await seedAssets(workspaceRoot);
+	await createFrame(workspaceRoot, 'hero', '<img src="assets/a.png">');
+	spyStderr();
+	const first = await reuseExport(workspaceRoot, FIXED_NOW);
+	assert.equal((await reuseExport(workspaceRoot, LATER_NOW)).reused, true);
+
+	// The byte compare's guard: a same-size edit of the leaf's copy, so canvas.html and the size
+	// still match and only the bytes differ.
+	const copy = join(leafPath(workspaceRoot, first.exportId), 'ungrouped/hero/assets/a.png');
+	await writeFile(copy, Buffer.concat([PNG_BYTES.subarray(0, -1), Buffer.from([9])]));
+	const tampered = await reuseExport(workspaceRoot, new Date('2026-09-11T17:39:30.000Z'));
+	assert.equal(tampered.reused, false);
+
+	// Same length, other bytes in the source: canvas.html inlines it, so its compare catches this
+	// before the copies; the leaf copy edit above is the byte compare's guard.
+	await writeFile(
+		join(assetsDir, 'a.png'),
+		Buffer.concat([PNG_BYTES.subarray(0, -1), Buffer.from([9])]),
+	);
+	const changed = await reuseExport(workspaceRoot, LATER_NOW);
+	assert.equal(changed.reused, false);
+	assert.notEqual(changed.exportId, tampered.exportId);
+
+	await rm(join(leafPath(workspaceRoot, changed.exportId), 'ungrouped/hero/assets/a.png'));
+	const third = await reuseExport(workspaceRoot, new Date('2026-09-11T17:41:00.789Z'));
+	assert.equal(third.reused, false);
+});
+
+test('an export that fails reuse and writes parses each frame once (F-602)', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const assetsDir = await seedAssets(workspaceRoot);
+	await createFrame(workspaceRoot, 'hero', '<img src="assets/a.png">');
+	await createFrame(workspaceRoot, 'other', '<p>no assets</p>');
+	spyStderr();
+	await reuseExport(workspaceRoot, FIXED_NOW);
+	await writeFile(join(assetsDir, 'a.png'), Buffer.concat([PNG_BYTES, Buffer.from([9])]));
+	vi.mocked(assetReferences).mockClear();
+	assert.equal((await reuseExport(workspaceRoot, LATER_NOW)).reused, false);
+	assert.equal(vi.mocked(assetReferences).mock.calls.length, 2);
+});
+
+test('an asset created after an export makes the next export write it, with the HTML unchanged', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const assetsDir = await seedAssets(workspaceRoot);
+	await createFrame(workspaceRoot, 'hero', '<img src="assets/late.png">');
+	spyStderr();
+	await reuseExport(workspaceRoot, FIXED_NOW);
+	await writeFile(join(assetsDir, 'late.png'), PNG_BYTES);
+	const next = await reuseExport(workspaceRoot, LATER_NOW);
+	assert.equal(next.reused, false);
+	assert.deepEqual(
+		await readFile(join(leafPath(workspaceRoot, next.exportId), 'ungrouped/hero/assets/late.png')),
+		PNG_BYTES,
+	);
+});
+
+test('a frame video is copied to the leaf but stays a reference in canvas.html (F-583)', async () => {
+	const workspaceRoot = await makeTempRoot();
+	const assetsDir = await seedAssets(workspaceRoot);
+	await writeFile(join(assetsDir, 'clip.webm'), 'webm-bytes');
+	await createFrame(
+		workspaceRoot,
+		'hero',
+		'<video src="assets/clip.webm" poster="assets/a.png"></video>',
+	);
+	spyStderr();
+	const result = await exportArtboard({
+		page: { workspaceRoot, pageId: FIRST_PAGE_ID },
+		now: FIXED_NOW,
+	});
+	const leaf = leafPath(workspaceRoot, result.exportId);
+	assert.equal(await readFile(join(leaf, 'ungrouped/hero/assets/clip.webm'), 'utf8'), 'webm-bytes');
+	const canvas = await readFile(join(leaf, CANVAS_PREVIEW_FILE), 'utf8');
+	assert.ok(canvas.includes('assets/clip.webm'));
+	assert.equal(canvas.includes('data:video/'), false);
+	assert.ok(canvas.includes(`data:image/png;base64,${PNG_BYTES.toString('base64')}`));
 });

@@ -71,7 +71,7 @@ export const artboardFilePath = (page: PageLocation, artboardId: string): string
 export const regularFileRequiredMessage = (relativePath: string): string =>
 	`${relativePath} must be a regular file (symlinks rejected).`;
 
-const directoryRequiredMessage = (relativePath: string): string =>
+export const directoryRequiredMessage = (relativePath: string): string =>
 	`${relativePath} must be a directory (symlinks rejected).`;
 
 type LayoutEntryKind = 'missing' | 'symlink' | 'file' | 'other';
@@ -207,13 +207,39 @@ export const readUtf8IfExists = async ({
 	}
 };
 
+// readUtf8IfExists for bytes (handoff asset copies, 15g1).
+export const readBytesIfExists = async ({
+	filePath,
+	relativePath,
+}: {
+	filePath: string;
+	relativePath: string;
+}): Promise<Buffer | undefined> => {
+	const entryKind = await layoutEntryKind(filePath);
+	if (entryKind === 'missing') {
+		return undefined;
+	}
+	if (entryKind !== 'file') {
+		throw new DiskError(regularFileRequiredMessage(relativePath));
+	}
+	try {
+		return await readFile(filePath);
+	} catch (error: unknown) {
+		if (isErrno(error, 'ENOENT')) {
+			return undefined;
+		}
+		return throwDiskError(error);
+	}
+};
+
+// Also writes bytes (asset copies, 15g1): the name predates them, and Node ignores the encoding there.
 export const writeUtf8 = async ({
 	filePath,
 	contents,
 	relativePath,
 }: {
 	filePath: string;
-	contents: string;
+	contents: string | Uint8Array;
 	relativePath: string;
 }): Promise<void> => {
 	const entryKind = await layoutEntryKind(filePath);

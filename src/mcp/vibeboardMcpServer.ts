@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { join } from 'node:path';
 
 import { readAgentInstructions } from './agentInstructions';
-import { registerArtboardTools } from './artboardTools';
+import { registerArtboardTools, registerExtractImagesTool } from './artboardTools';
 import { registerCommentTools } from './commentTools';
 import { registerGuideTool } from './guideTool';
 import { VIBEBOARD_MCP_SERVER_NAME, VIBEBOARD_VERSION } from './mcpIdentity';
@@ -24,6 +24,7 @@ export const createVibeboardMcpServer = (bundleDir: string): McpServer => {
 	registerCommentTools(server);
 	registerPageTools(server);
 	registerGuideTool(server, instructions);
+	registerExtractImagesTool(server);
 	registerVibeboardPrompts(server);
 	return server;
 };

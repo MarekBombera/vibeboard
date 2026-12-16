@@ -8,11 +8,15 @@ export const ASSETS_DIR = 'assets' as const;
 
 // A bigger asset does not load in a frame: each frame that uses one holds it as base64 text.
 export const MAX_ASSET_MB = 64;
+export const MAX_ASSET_BYTES = MAX_ASSET_MB * 1024 * 1024;
 
 // Distinct asset files one frame loads; the rest show broken. Bounds the host reads (and their log
 // lines) one hostile design can ask for per stamp. It bounds the count, not bytes: the chrome's
 // memory ceiling and its upgrade path are the `ponytail:` in src/webview/assetUrls.ts.
 export const MAX_FRAME_ASSETS = 256;
+
+// An MCP write that adds a data:image over this many decoded bytes returns a warning (15g1, D9).
+export const EMBEDDED_IMAGE_WARN_BYTES = 8192;
 
 // The only asset types a frame loads, by lower-cased extension; the skill lists every key.
 export const ASSET_MIME_TYPES: Readonly<Record<string, string>> = {

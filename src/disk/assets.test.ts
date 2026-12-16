@@ -4,8 +4,11 @@ import {
 	mkdir,
 	mkdtemp,
 	open,
+	readdir,
+	readFile,
 	realpath,
 	rm,
+	stat,
 	symlink,
 	truncate,
 	writeFile,
@@ -16,8 +19,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test, vi } from 'vite-plus/test';
 
 import { fake } from '../testing/fake';
-import { quoteAssetName, readAsset } from './assets';
-import { AssetRefusedError } from './errors';
+import { quoteAssetName, readAsset, readAssetBytes, writeAsset } from './assets';
+import { AssetRefusedError, DiskError } from './errors';
 import { MAX_ASSET_MB } from './layout';
 
 // realpath stays real unless a test swaps it, to reach the checks the lstat walk shadows.
@@ -208,4 +211,60 @@ test('a read whose caller gave up is refused, not encoded', async () => {
 		signal: AbortSignal.abort(),
 	});
 	assert.ok('refused' in result);
+});
+
+const NAME = '0123456789abcdef.png';
+const BYTES = Buffer.from('png-bytes');
+const write = async (bytes: Uint8Array = BYTES, name = NAME) =>
+	writeAsset({ workspaceRoot: root, name, bytes });
+
+test('writeAsset writes once, then reuses identical bytes without touching the file', async () => {
+	assert.equal(await write(), 'written');
+	const read = await readAssetBytes({ workspaceRoot: root, name: NAME });
+	assert.ok('bytes' in read);
+	assert.deepEqual([read.bytes, read.mimeType], [BYTES, 'image/png']);
+	const before = (await stat(join(assetsDir, NAME))).mtimeMs;
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(await write(), 'reused');
+	assert.equal((await stat(join(assetsDir, NAME))).mtimeMs, before);
+});
+
+test('writeAsset never overwrites other bytes, a symlink or a folder at the name', async () => {
+	await writeFile(join(assetsDir, NAME), 'other');
+	assert.equal(await write(), 'conflict');
+	assert.equal(await readFile(join(assetsDir, NAME), 'utf8'), 'other');
+
+	const linked = 'aaaaaaaaaaaaaaaa.png';
+	await symlink(join(outside, 'secret.png'), join(assetsDir, linked));
+	assert.equal(await write(BYTES, linked), 'conflict');
+	assert.equal(await readFile(join(outside, 'secret.png'), 'utf8'), 'secret');
+
+	const folder = 'bbbbbbbbbbbbbbbb.png';
+	await mkdir(join(assetsDir, folder));
+	assert.equal(await write(BYTES, folder), 'conflict');
+	assert.deepEqual(await readdir(join(assetsDir, folder)), []);
+});
+
+test('writeAsset refuses a symlinked or file assets/ folder and writes nothing', async () => {
+	await rm(assetsDir, { recursive: true });
+	await symlink(outside, assetsDir);
+	await assert.rejects(
+		write(),
+		(error: unknown) => error instanceof DiskError && error.message.includes('.vibeboard/assets/'),
+	);
+	assert.deepEqual((await readdir(outside)).sort(), ['secret.png']);
+
+	await rm(assetsDir);
+	await writeFile(assetsDir, '');
+	await assert.rejects(write(), DiskError);
+});
+
+test('writeAsset creates a missing assets/ folder, also when two writes race to make it', async () => {
+	await rm(assetsDir, { recursive: true });
+	const results = await Promise.all([write(), write(BYTES, 'cccccccccccccccc.png')]);
+	assert.deepEqual(results, ['written', 'written']);
+	assert.deepEqual((await readdir(assetsDir)).sort(), [
+		'0123456789abcdef.png',
+		'cccccccccccccccc.png',
+	]);
 });

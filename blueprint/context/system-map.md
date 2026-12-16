@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-16, 15g1 embedded images: a sixteenth MCP tool `extract_images` (`registerExtractImagesTool`, registered after `get_guide` so it is last in `tools/list`) runs `extractImages` (`artboardEditFs.ts`): `planImageExtraction` over the frame HTML, each image written to `.vibeboard/assets/<16 hex>.<ext>` by `writeAsset` outside the lock (temp then rename, never over other bytes), then one `rewriteArtboard` against the hash read (a write in between is `conflict`, the HTML untouched). `set_artboard`, `update_artboard` and `edit_artboard` results carry `embeddedImages` when the write adds a `data:` image over `EMBEDDED_IMAGE_WARN_BYTES`; the panel's writes drop it. The export reads each frame's `assets/` references once (`readFrameAssets`, `readAssetBytes`) and copies them to `<folder>/<id>/assets/` in the leaf (part of the reuse check); `canvas.html`'s srcdoc copies inline the images among them as `data:` URLs within one 256 M-unit budget across frames (`inlineAssetReferences`; videos and images past the budget stay references, F-592). No message, panel, CSP, lock or disk-schema change.
+
 **Last verified against code:** 2026-12-16, fix/paste-focus-gate-in-a-panel-moved-to-a-new-window: no flow change. A test pins `isArtboardPanelFocused` (active panel and focused window), and paste works in a panel moved to a new window (F5, macOS).
 
 **Last verified against code:** 2026-12-16, fix/runtime-comment-names-the-paste-consent: comment only (F-597), no flow change.
@@ -105,7 +107,7 @@ flowchart LR
   User["User: looks at the panel, talks to the agent in chat"]
   Agent["Agent: Cursor Agent, Copilot, Claude Code, Codex, ..."]
   subgraph MCP["MCP process (dist/mcp.js, stdio; dist/mcp.cjs in the home copy)"]
-    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard (14e: reuses a fresh export),<br/>list_comments, get_comment, resolve_comment,<br/>create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
+    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard (14e: reuses a fresh export),<br/>list_comments, get_comment, resolve_comment,<br/>create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>extract_images (15g1: data: images to assets/, last in tools/list)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
   end
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]
@@ -133,7 +135,7 @@ flowchart LR
   Tools -->|"initialize: instructions = skills/vibeboard/SKILL.md body"| Agent
   Register -->|"stdio launch: process.execPath dist/mcp.js, VIBEBOARD_WORKSPACE_ROOT(S) (Cursor sets ROOTS to [], VS Code supplies its folders); a folder-less window does not register"| Tools
   Tools -->|"roots/list after initialize and after roots/list_changed (file URIs or absolute paths; fallback only for a client without roots support)"| Agent
-  Tools -->|"resolveOpenPage, or resolveRequestedPage for a pageId (13c), once per call, then the disk lib on that page,<br/>withWorkspaceLock for canvas.json, comments.json<br/>and update_artboard's and edit_artboard's html + meta, project.json (create_page, open_page), set_active_artboard's manifest (13f2) and the export tail,<br/>set_artboard (open page only) and create_page (unless open: false) write .ensure-panel; the resolver writes a missing README.md (wx)"| Disk
+  Tools -->|"resolveOpenPage, or resolveRequestedPage for a pageId (13c), once per call, then the disk lib on that page,<br/>withWorkspaceLock for canvas.json, comments.json<br/>and update_artboard's, edit_artboard's and extract_images's html + meta (extract_images writes its assets/ files first, outside the lock), project.json (create_page, open_page), set_active_artboard's manifest (13f2) and the export tail,<br/>set_artboard (open page only) and create_page (unless open: false) write .ensure-panel; the resolver writes a missing README.md (wx)"| Disk
   Migrate -->|"before MCP registration: rename the pre-rename design folder to .vibeboard/ once, never over an existing one"| Disk
   Skill -->|copy shipped skills/vibeboard/SKILL.md when bytes differ; never through a symlink| Home
   Disk -->|fs events| Watcher
@@ -1556,7 +1558,11 @@ work in every mode.
   Handoff always writes a new export.
 
 - They write `handoff/<exportId>/` at the `.vibeboard/` root: `IMPLEMENT.md`, `canvas.html`,
-  `tokens.json` (from the root `tokens.json`), and `<group>/<id>/index.html`. `IMPLEMENT.md` step 2
+  `tokens.json` (from the root `tokens.json`), `<group>/<id>/index.html`, and `<group>/<id>/assets/`
+  (15g1): a byte copy of each `.vibeboard/assets/` file the frame references at the stamper's
+  positions, every distinct name read once per export before the reuse check (a missing or refused
+  one is logged once and not copied). `canvas.html`'s srcdoc copies carry the image ones as `data:`
+  URLs, within one 256 M-unit budget across frames (F-592; the rest stay references) (Chromium refuses `file://` images in a sandboxed srcdoc frame); `index.html` stays pristine. `IMPLEMENT.md` step 2
   (MCP unavailable) names the page's `.vibeboard/pages/<pageId>/artboards/` (10a).
 - They record `lastExport` in the page's `pages/<id>/manifest.json`.
 - The scan and the leaf writes take no lock. The tail does: under `withWorkspaceLock`, every stale

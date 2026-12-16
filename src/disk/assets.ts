@@ -1,15 +1,19 @@
 import { constants } from 'node:fs';
-import { open, realpath, stat } from 'node:fs/promises';
+import { mkdir, open, realpath, stat } from 'node:fs/promises';
 import { extname, sep } from 'node:path';
 
-import { AssetRefusedError } from './errors';
-import { ASSETS_DIR, ASSET_MIME_TYPES, MAX_ASSET_MB, VIBEBOARD_DIR } from './layout';
-import { lstatOrUndefined, workspaceJoin } from './layoutFs';
+import { AssetRefusedError, DiskError, isErrno, throwDiskError } from './errors';
+import {
+	ASSETS_DIR,
+	ASSET_MIME_TYPES,
+	MAX_ASSET_BYTES,
+	MAX_ASSET_MB,
+	VIBEBOARD_DIR,
+} from './layout';
+import { directoryRequiredMessage, lstatOrUndefined, workspaceJoin, writeUtf8 } from './layoutFs';
 
 // The host's read of a frame's asset (asset:read). The webview serves no workspace folder because
 // its roots check follows symlinks; this read refuses a symlink at any level instead.
-
-const MAX_ASSET_BYTES = MAX_ASSET_MB * 1024 * 1024;
 
 const MAX_SEGMENTS = 8;
 
@@ -109,8 +113,8 @@ const readCapped = async (filePath: string, assetsPath: string): Promise<Buffer>
 	}
 };
 
-/** One asset under .vibeboard/assets/ as a data: URL; never throws, a failure is `refused`. */
-export const readAsset = async ({
+/** One asset under .vibeboard/assets/ as bytes and its type; never throws, a failure is `refused`. */
+export const readAssetBytes = async ({
 	workspaceRoot,
 	name,
 	signal,
@@ -119,15 +123,15 @@ export const readAsset = async ({
 	name: string;
 	// Aborted when the caller gave up: the read stops before its next costly step.
 	signal?: AbortSignal;
-}): Promise<{ dataUrl: string } | { refused: AssetRefusedError }> => {
+}): Promise<{ bytes: Buffer; mimeType: string } | { refused: AssetRefusedError }> => {
 	try {
 		const segments = nameSegments(name) ?? refuse('not a plain path under assets/');
 		const extension = extname(segments.at(-1) ?? '')
 			.slice(1)
 			.toLowerCase();
-		const mimeType = Object.hasOwn(ASSET_MIME_TYPES, extension)
-			? ASSET_MIME_TYPES[extension]
-			: refuse(`".${extension}" is not an asset type`);
+		const mimeType =
+			(Object.hasOwn(ASSET_MIME_TYPES, extension) ? ASSET_MIME_TYPES[extension] : undefined) ??
+			refuse(`".${extension}" is not an asset type`);
 		const folders = [VIBEBOARD_DIR, ASSETS_DIR, ...segments.slice(0, -1)];
 		for (let depth = 1; depth <= folders.length; depth += 1) {
 			const stats = await lstatOrUndefined(workspaceJoin(workspaceRoot, folders.slice(0, depth)));
@@ -146,7 +150,7 @@ export const readAsset = async ({
 			workspaceJoin(workspaceRoot, [VIBEBOARD_DIR, ASSETS_DIR]),
 		);
 		signal?.throwIfAborted();
-		return { dataUrl: `data:${mimeType};base64,${bytes.toString('base64')}` };
+		return { bytes, mimeType };
 	} catch (error: unknown) {
 		const reason = error instanceof AssetRefusedError ? error.message : 'it could not be read';
 		return {
@@ -155,4 +159,68 @@ export const readAsset = async ({
 			}),
 		};
 	}
+};
+
+/** One asset under .vibeboard/assets/ as a data: URL; never throws, a failure is `refused`. */
+export const readAsset = async (args: {
+	workspaceRoot: string;
+	name: string;
+	signal?: AbortSignal;
+}): Promise<{ dataUrl: string } | { refused: AssetRefusedError }> => {
+	const read = await readAssetBytes(args);
+	return 'refused' in read
+		? read
+		: { dataUrl: `data:${read.mimeType};base64,${read.bytes.toString('base64')}` };
+};
+
+// The names extract_images writes: content-hashed, one segment.
+const WRITTEN_ASSET_NAME = /^[0-9a-f]{16}\.[a-z]+$/;
+
+const ASSETS_RELATIVE = `${VIBEBOARD_DIR}/${ASSETS_DIR}/`;
+
+/**
+ * Writes one content-named asset (temp file, then rename); reuses an identical file, never
+ * overwrites a different one or follows a symlink. A bad assets folder throws DiskError.
+ */
+export const writeAsset = async ({
+	workspaceRoot,
+	name,
+	bytes,
+}: {
+	workspaceRoot: string;
+	name: string;
+	bytes: Uint8Array;
+}): Promise<'written' | 'reused' | 'conflict'> => {
+	if (!WRITTEN_ASSET_NAME.test(name)) {
+		throw new RangeError(`writeAsset: ${JSON.stringify(name)} is not a content-hashed name.`);
+	}
+	const vibeboardPath = workspaceJoin(workspaceRoot, [VIBEBOARD_DIR]);
+	const assetsPath = workspaceJoin(workspaceRoot, [VIBEBOARD_DIR, ASSETS_DIR]);
+	if ((await lstatOrUndefined(vibeboardPath))?.isDirectory() !== true) {
+		throw new DiskError(directoryRequiredMessage(ASSETS_RELATIVE));
+	}
+	if ((await lstatOrUndefined(assetsPath)) === undefined) {
+		try {
+			await mkdir(assetsPath);
+		} catch (error: unknown) {
+			// Another writer made it meanwhile: checked below like any folder.
+			if (!isErrno(error, 'EEXIST')) {
+				throwDiskError(error);
+			}
+		}
+	}
+	if ((await lstatOrUndefined(assetsPath))?.isDirectory() !== true) {
+		throw new DiskError(directoryRequiredMessage(ASSETS_RELATIVE));
+	}
+	const filePath = workspaceJoin(workspaceRoot, [VIBEBOARD_DIR, ASSETS_DIR, name]);
+	const existing = await lstatOrUndefined(filePath);
+	if (existing === undefined) {
+		await writeUtf8({ filePath, contents: bytes, relativePath: `${ASSETS_RELATIVE}${name}` });
+		return 'written';
+	}
+	if (!existing.isFile()) {
+		return 'conflict';
+	}
+	const read = await readAssetBytes({ workspaceRoot, name });
+	return 'refused' in read || !read.bytes.equals(bytes) ? 'conflict' : 'reused';
 };

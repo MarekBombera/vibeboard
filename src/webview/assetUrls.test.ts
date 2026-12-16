@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'vite-plus/test';
 
-import { assetName, clearAssets, loadAsset } from './assetUrls';
+import { assetName, assetReferenceSelector, clearAssets, loadAsset } from './assetUrls';
 
 test('assetName: the decoded path under assets/, never above it', () => {
 	const named: [string, string][] = [
@@ -106,4 +106,13 @@ test('a load that fails after a clear never drops the newer cached copy', async 
 	assert.equal(await first, undefined);
 	assert.equal(await loadAsset('a.png', request), 'data:1');
 	assert.equal(asked.length, 1);
+});
+
+test("assetReferenceSelector: the stamper's selectors, built from the shared positions", () => {
+	assert.equal(
+		assetReferenceSelector('src'),
+		'img[src], video[src], video > source[src], picture > source[src]',
+	);
+	assert.equal(assetReferenceSelector('poster'), 'video[poster]');
+	assert.equal(assetReferenceSelector('srcset'), 'img[srcset], picture > source[srcset]');
 });

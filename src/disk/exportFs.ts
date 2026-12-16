@@ -1,9 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 
+import { type AssetReference, assetReferences } from './assetReferences';
+import { readAssetBytes } from './assets';
 import { type CanvasFrame, resolveCanvasFrames } from './canvasLayout';
 import { type ScannedArtboards, compareScannedHandoff, scanArtboardFiles } from './canvasView';
 import { effectiveArtboardMeta } from './effectiveMeta';
-import { DiskError, NoArtboardsToExportError, isErrno, throwDiskError } from './errors';
+import { DiskError, NoArtboardsToExportError, isErrno, logStderr, throwDiskError } from './errors';
 import {
 	CANVAS_EXPORT_ID_PATTERN,
 	STUB_TOKENS_JSON,
@@ -14,6 +16,7 @@ import {
 import { type CanvasPreviewFrame, buildCanvasPreviewHtml } from './handoffCanvasHtml';
 import { normalizeHash } from './hash';
 import {
+	ASSETS_DIR,
 	CANVAS_PREVIEW_FILE,
 	HANDOFF_INDEX_FILE,
 	IMPLEMENT_FILE,
@@ -34,6 +37,7 @@ import {
 	lstatOrUndefined,
 	readCanvasLayoutFile,
 	readManifestFile,
+	readBytesIfExists,
 	readProjectFile,
 	readStoredMeta,
 	readUtf8IfExists,
@@ -73,10 +77,47 @@ export type ExportArtboardResult = {
 
 type HandoffLeafFile = {
 	segments: readonly string[];
-	contents: string;
+	contents: string | Uint8Array;
 };
 
-type LeafFrame = CanvasPreviewFrame & { artboardHash: string };
+type FrameAsset = NonNullable<CanvasPreviewFrame['assets']>[number];
+
+type LeafFrame = CanvasPreviewFrame & { artboardHash: string; assets: readonly FrameAsset[] };
+
+// Each frame's assets/ references (parsed once per export, F-602) and assets, every distinct name
+// read once for the whole export (15g1). A missing or refused asset is logged once and left out:
+// the reference stays, with no copy.
+// ponytail: every export reads each distinct asset in full, a reused one too, and holds them in
+// memory (plus the images' base64 in canvas.html). Upgrade path: compare copies by size and hash, stream
+// the copy.
+const readFrameAssets = async ({
+	workspaceRoot,
+	frames,
+}: {
+	workspaceRoot: string;
+	frames: readonly { id: string; html: string }[];
+}): Promise<Map<string, { assets: FrameAsset[]; references: AssetReference[] }>> => {
+	const reads = new Map<string, FrameAsset | undefined>();
+	const byFrame = new Map<string, { assets: FrameAsset[]; references: AssetReference[] }>();
+	for (const { id, html } of frames) {
+		const references = assetReferences(html);
+		const names = [...new Set(references.map(({ name }) => name))];
+		for (const name of names) {
+			if (reads.has(name)) {
+				continue;
+			}
+			const read = await readAssetBytes({ workspaceRoot, name });
+			if ('refused' in read) {
+				logStderr('handoff asset copy', read.refused);
+				reads.set(name, undefined);
+			} else {
+				reads.set(name, { name, ...read });
+			}
+		}
+		byFrame.set(id, { assets: names.flatMap((name) => reads.get(name) ?? []), references });
+	}
+	return byFrame;
+};
 
 // Every file of one handoff leaf, for a new export and for the reuse comparison alike.
 const buildLeafFiles = ({
@@ -113,6 +154,13 @@ const buildLeafFiles = ({
 		segments: [folder, id, HANDOFF_INDEX_FILE],
 		contents: html,
 	})),
+	// Only names readAssetBytes accepted get here, so each segment is a plain path part.
+	...frames.flatMap(({ id, folder, assets }) =>
+		assets.map(({ name, bytes }) => ({
+			segments: [folder, id, ASSETS_DIR, ...name.split('/')],
+			contents: bytes,
+		})),
+	),
 ];
 
 // The leaf is a real folder holding, byte for byte, every file a new export would write now. Any
@@ -133,10 +181,18 @@ const isLeafCurrent = async ({
 			return false;
 		}
 		for (const { segments, contents } of expected) {
-			const actual = await readUtf8IfExists(
-				workspaceLayoutFile(workspaceRoot, [...leafSegments, ...segments]),
-			);
-			if (actual !== contents) {
+			const file = workspaceLayoutFile(workspaceRoot, [...leafSegments, ...segments]);
+			if (typeof contents === 'string') {
+				if ((await readUtf8IfExists(file)) !== contents) {
+					return false;
+				}
+				continue;
+			}
+			// A wrong size is never read in full.
+			if ((await lstatOrUndefined(file.filePath))?.size !== contents.length) {
+				return false;
+			}
+			if ((await readBytesIfExists(file))?.equals(contents) !== true) {
 				return false;
 			}
 		}
@@ -152,7 +208,7 @@ const isLeafCurrent = async ({
 // The last export, when it may be returned again: it lists its frames, has the shape
 // makeCanvasExportId writes, no frame HTML changed and no frame came or went (the cheap check
 // first), and its leaf holds exactly what a new export would write now, so a layout, tokens.json,
-// page title or IMPLEMENT.md template change writes a new one. Lock-free like the scan.
+// asset, page title or IMPLEMENT.md template change writes a new one. Lock-free like the scan.
 // ponytail: a write landing after this check is not in the returned export (the same race
 // handoff_status then export_artboard had). Upgrade path: re-check under the lock.
 const reusableExport = async ({
@@ -164,7 +220,7 @@ const reusableExport = async ({
 }: {
 	page: PageLocation;
 	scanned: ScannedArtboards;
-	exportFrames: readonly CanvasPreviewFrame[];
+	exportFrames: readonly (CanvasPreviewFrame & { assets: readonly FrameAsset[] })[];
 	pageTitle: string;
 	tokensJson: string;
 }): Promise<(LastExport & { frames: ExportedFrame[] }) | undefined> => {
@@ -232,7 +288,8 @@ const writeHandoffLeaf = async ({
 			contents,
 		});
 	}
-	// ponytail: no rollback; a failed write leaves an orphan leaf (harmless, never deleted).
+	// ponytail: no rollback; a failed write (asset copies included) leaves an orphan leaf (harmless,
+	// never deleted).
 	// Upgrade path: remove the leaf when a write fails.
 };
 
@@ -275,6 +332,7 @@ const requireExportableFolderId = (page: PageLocation, artboardId: string): void
 type ExportPlanFrame = CanvasFrame & {
 	folder: string;
 	html: string;
+	assets: readonly FrameAsset[];
 	storedMeta: ArtboardMeta | undefined;
 	effective: ArtboardMeta;
 	refreshMeta: boolean;
@@ -313,10 +371,19 @@ export const exportArtboard = async ({
 		requireExportableFolderId(page, frame.id);
 	}
 	const folders = assignGroupFolders(resolved);
-	const exportFrames = resolved.map((frame) => ({
+	const framesWithHtml = resolved.map((frame) => ({
 		...frame,
 		folder: folders.get(frame.id) ?? UNGROUPED_FOLDER,
 		html: htmlById.get(frame.id) ?? '',
+	}));
+	// One read pass before the reuse check, so the check and the write see the same bytes.
+	const assetsByFrame = await readFrameAssets({
+		workspaceRoot: page.workspaceRoot,
+		frames: framesWithHtml,
+	});
+	const exportFrames = framesWithHtml.map((frame) => ({
+		...frame,
+		...(assetsByFrame.get(frame.id) ?? { assets: [], references: [] }),
 	}));
 	const tokensJson =
 		(await readUtf8IfExists(

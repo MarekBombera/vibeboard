@@ -8,6 +8,7 @@ import {
 	type FrameRect,
 	PAN_RELEASE_MESSAGE,
 } from '../webview/frame/frameMessages';
+import { type AssetReference, assetReferences, inlineAssetReferences } from './assetReferences';
 import {
 	FIT_PADDING,
 	layoutCanvasChrome,
@@ -15,9 +16,18 @@ import {
 } from '../webview/stageGeometry';
 
 // Frame index.html files stay pristine; only the srcdoc copies here carry the measuring runtime.
-// ponytail: no size cap (every frame's HTML twice), assets/ not copied (relative images may be
-// missing), a frame that never reports stays PROVISIONAL_FRAME_HEIGHT tall, an empty file previews
-// empty. Upgrade path: copy assets/ and cap per frame once a real handoff hits these.
+// Their image references are inlined as data: URLs: Chromium refuses file:// images in a
+// sandboxed srcdoc frame (an opaque origin), so the leaf's asset copies cannot load there. Videos
+// stay references (F-583): inlining them could pass V8's longest string and fail the export.
+// ponytail: the inlined images share one budget, IMAGE_BUDGET_UNITS across every frame (each
+// reference counts, F-592); an image that no longer fits stays an assets/ reference and shows broken
+// there (first fit: a later, smaller one can still fit). Frame
+// HTML has no cap (every frame's HTML twice), a frame that never reports stays
+// PROVISIONAL_FRAME_HEIGHT tall, an empty file previews empty. Upgrade path: one shared copy of
+// each image (a blob the preview hands its frames) once a real handoff hits the budget.
+
+// Half of V8's longest string (about 537 M UTF-16 units), leaving room for the HTML and markup.
+const IMAGE_BUDGET_UNITS = 256 * 1024 * 1024;
 
 export type CanvasPreviewFrame = {
 	id: string;
@@ -28,6 +38,10 @@ export type CanvasPreviewFrame = {
 	group?: string;
 	folder: string;
 	html: string;
+	// The frame's assets the export read (15g1); none when absent.
+	assets?: readonly { name: string; bytes: Uint8Array; mimeType: string }[];
+	// The html's assetReferences the export found reading those assets; parsed here when absent.
+	references?: readonly AssetReference[];
 };
 
 const escapeHtml = (value: string): string =>
@@ -52,15 +66,33 @@ const injectionIndex = (html: string): number => {
 };
 
 // The frame's exact HTML plus one inserted block (base + runtime). String insertion only.
-const buildPreviewFrameHtml = ({
-	html,
-	folder,
-	id,
-}: {
-	html: string;
-	folder: string;
-	id: string;
-}): string => {
+const buildPreviewFrameHtml = (
+	{ html: frameHtml, folder, id, assets = [], references }: CanvasPreviewFrame,
+	budget: { remaining: number },
+): string => {
+	const images = assets.filter(({ mimeType }) => mimeType.startsWith('image/'));
+	// No image to inline: no walk (F-602).
+	const found = images.length === 0 ? [] : (references ?? assetReferences(frameHtml));
+	const counts = new Map<string, number>();
+	for (const { name } of found) {
+		counts.set(name, (counts.get(name) ?? 0) + 1);
+	}
+	const dataUrls = new Map<string, string>();
+	for (const { name, bytes, mimeType } of images) {
+		// The base64 length, known before encoding, so a skipped image is never encoded.
+		const units =
+			(`data:${mimeType};base64,`.length + Math.ceil(bytes.length / 3) * 4) *
+			(counts.get(name) ?? 0);
+		if (units > budget.remaining) {
+			continue;
+		}
+		budget.remaining -= units;
+		dataUrls.set(name, `data:${mimeType};base64,${Buffer.from(bytes).toString('base64')}`);
+	}
+	const html =
+		dataUrls.size === 0
+			? frameHtml
+			: inlineAssetReferences({ html: frameHtml, references: found, dataUrls });
 	const baseHref = `${encodeURIComponent(folder)}/${encodeURIComponent(id)}/`;
 	const block = `<base href="${baseHref}"><script ${CANVAS_RUNTIME_ATTRIBUTE}>${canvasRuntimeSource}</script>`;
 	const index = injectionIndex(html);
@@ -165,10 +197,14 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 export const buildCanvasPreviewHtml = ({
 	exportId,
 	frames,
+	imageBudgetUnits = IMAGE_BUDGET_UNITS,
 }: {
 	exportId: string;
 	frames: readonly CanvasPreviewFrame[];
+	// Tests only: a small budget.
+	imageBudgetUnits?: number;
 }): string => {
+	const budget = { remaining: imageBudgetUnits };
 	// Same label and heading boxes as the live stage. Offsets depend only on x/y/width, so they are
 	// fixed at build time; heights change at runtime.
 	const { labels, headings, bounds } = layoutCanvasChrome({
@@ -192,7 +228,7 @@ export const buildCanvasPreviewHtml = ({
 		const x = frame.x + dx;
 		const y = frame.y + dy;
 		const label = escapeHtml(frame.label);
-		const srcdoc = escapeHtml(buildPreviewFrameHtml(frame));
+		const srcdoc = escapeHtml(buildPreviewFrameHtml(frame, budget));
 		// undefined is unreachable: layoutCanvasChrome returns one label per frame, in frame order.
 		const labelBox = labels[index];
 		const labelMarkup =

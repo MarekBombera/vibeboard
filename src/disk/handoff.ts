@@ -1,5 +1,6 @@
 import { normalizeHash } from './hash';
 import {
+	ASSETS_DIR,
 	CANVAS_PREVIEW_FILE,
 	VIBEBOARD_DIR,
 	HANDOFF_INDEX_FILE,
@@ -127,6 +128,7 @@ ${sectionBlocks.join('\n\n')}
 - ${CANVAS_PREVIEW_FILE} - view-only preview of the canvas layout; open it in a browser. It embeds preview copies with a measuring script; never implement from it
 - ${TOKENS_FILE}
 - \`<folder>/<id>/${HANDOFF_INDEX_FILE}\` - one complete document per frame (each frame's \`file\` above)
+- \`<folder>/<id>/${ASSETS_DIR}/\` - copies of the files that frame references as \`${ASSETS_DIR}/...\`
 
 ## Instructions
 
@@ -136,7 +138,7 @@ ${sectionBlocks.join('\n\n')}
 4. Each frame is a complete design at its \`width\`. Frames that show one page at different widths (usually one \`group\`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on \`body\`.
 5. Target the user's app entry files. Never copy \`${VIBEBOARD_DIR}/\` into the app.
 6. Keep semantic structure, classes, and behavior.
-7. Assets referenced as \`assets/...\` resolve against \`${VIBEBOARD_DIR}/assets/\`. Copy them manually.
+7. Each frame's \`${ASSETS_DIR}/...\` files are copied into \`<folder>/<id>/${ASSETS_DIR}/\` next to its \`${HANDOFF_INDEX_FILE}\`. Copy those files (not the \`${VIBEBOARD_DIR}/\` folder) into the app's own assets. A reference with no file there was missing or refused in \`${VIBEBOARD_DIR}/${ASSETS_DIR}/\`.
 8. System fonts, inline icons and placeholder boxes are there only because of the design sandbox: use the project's real fonts, images and icons.
 `;
 };

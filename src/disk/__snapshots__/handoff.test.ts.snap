@@ -26,6 +26,7 @@ frames: 4
 - canvas.html - view-only preview of the canvas layout; open it in a browser. It embeds preview copies with a measuring script; never implement from it
 - tokens.json
 - \`<folder>/<id>/index.html\` - one complete document per frame (each frame's \`file\` above)
+- \`<folder>/<id>/assets/\` - copies of the files that frame references as \`assets/...\`
 
 ## Instructions
 
@@ -35,7 +36,7 @@ frames: 4
 4. Each frame is a complete design at its \`width\`. Frames that show one page at different widths (usually one \`group\`) are variants: build one responsive page matching each at its width, combining their styles with media queries, not pasting each frame's CSS and JS side by side; keep their classes and JS behavior. Unsure which frames are variants: ask the user. A frame with no narrow variant should still adapt to small screens in the app. Never hard-code a frame's width on \`body\`.
 5. Target the user's app entry files. Never copy \`.vibeboard/\` into the app.
 6. Keep semantic structure, classes, and behavior.
-7. Assets referenced as \`assets/...\` resolve against \`.vibeboard/assets/\`. Copy them manually.
+7. Each frame's \`assets/...\` files are copied into \`<folder>/<id>/assets/\` next to its \`index.html\`. Copy those files (not the \`.vibeboard/\` folder) into the app's own assets. A reference with no file there was missing or refused in \`.vibeboard/assets/\`.
 8. System fonts, inline icons and placeholder boxes are there only because of the design sandbox: use the project's real fonts, images and icons.
 "
 `;

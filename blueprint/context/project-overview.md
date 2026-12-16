@@ -1,6 +1,6 @@
 # vibeboard - Project Overview
 
-<!-- blueprint:source-hash 827932bd86a8ece5fd7b07ea9334c48e7e60b5856524d2d204c1a54b029caa9d -->
+<!-- blueprint:source-hash 7ab39fe90dec3adc4b0c979dfcbd776a8ac76bee5ac010b05bc2162d6218a3ad -->
 
 > Agent-driven live HTML artboards inside Cursor and VS Code, driven by any MCP-capable agent: WebviewPanel chrome, sandboxed blob iframes, local MCP, disk SoT under `.vibeboard/`. The extension never calls models.
 
@@ -50,7 +50,7 @@ No database. Gitignored workspace folder `.vibeboard/`; one page is open at a ti
   artboards                 # tombstone FILE so a stale pre-pages server fails; never a directory, never delete
   deleted/<pageId>-<stamp>/ # deleted pages
   deleted/frame-<pageId>-<stamp>-<id>/ # deleted frames (Undo restores them)
-  handoff/<exportId>/       # IMPLEMENT.md, canvas.html, <group>/<frame-id>/index.html, tokens.json
+  handoff/<exportId>/       # IMPLEMENT.md, canvas.html, <group>/<frame-id>/index.html + assets/, tokens.json
   tokens.json  assets/  .lock  .ensure-panel
 ```
 
@@ -67,7 +67,7 @@ Invariants (flows in `system-map.md`):
 - **Host** - TypeScript Cursor/VS Code extension, `pnpm`, `vp pack` -> `dist/extension.js`, `dist/mcp.js`. MCP registers on activate: `vscode.cursor.mcp.registerServer` in Cursor, else `vscode.lm.registerMcpServerDefinitionProvider`, never both; other agents add the stdio server by hand.
 - **Chrome** - Svelte 5 + Vite under `src/webview/`; host shell `src/panel/artboardChromeHtml.ts`; theme tokens `--cd-*` in `src/webview/ui/theme.css`, the only file reading `var(--vscode-*)`.
 - **Frames** - blob iframes, `sandbox="allow-scripts"`, CSP nonce, inline-only frame CSP; the parent never `eval`s artboard HTML.
-- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 15 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots (file URIs or absolute paths; Cursor requires them); only clients without roots use `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
+- **MCP** - `@modelcontextprotocol/server` v2 (not `@modelcontextprotocol/sdk`, whatever Notion says); server `vibeboard`, 16 tools, `design` and `handoff` prompts; the skill body is sent as `instructions`. Workspace from MCP roots (file URIs or absolute paths; Cursor requires them); only clients without roots use `VIBEBOARD_WORKSPACE_ROOT(S)`, else the folder the server was started in (never home or a filesystem root).
 - **Tooling** - Vite+ (`vp check`, `vp test`, `vp pack`), `svelte-check`; `pnpm verify` locally and in GitHub CI; `pnpm test:browser` and gallery local only; F5 for Cursor-only checks.
 
 ## Monetization

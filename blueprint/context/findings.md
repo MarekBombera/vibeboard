@@ -723,3 +723,75 @@
 **Found:** 2026-12-16 by /audit independent review (scope: current; lenses: all)
 **Why it matters:** The guard says "if `artboardsDir` is not inside the project you are working in, write nothing". Its remedy names Cursor windows, but the condition itself is general. A client without roots support whose user deliberately points `VIBEBOARD_WORKSPACE_ROOT(S)` at a designs folder outside the agent's own project (or an agent that picks a second root with `rootPath`) can read this as a reason to refuse every write. The README and the docs present the guard as Cursor-only.
 **Suggested fix:** Scope the condition in the skill to Cursor, for example "In Cursor, if `artboardsDir` is not inside ...". This is a line below the Essentials, so the cap is unaffected. Then rerun `agentSkill.test.ts`.
+
+### F-585 [P3] open - writeAsset can rename over a file created between its lstat and the rename
+
+**File:** src/disk/assets.ts:212
+**Found:** 2026-12-16 by /audit (scope: current; lenses: all) (found by: breaker)
+**Why it matters:** The missing-file branch checks with `lstat`, then `writeUtf8` renames the temp file over the name. A different file placed there in between (by hand or another tool) is replaced silently, against the contract "never over different bytes". The name is a 64-bit content hash, so the window is very unlikely to matter.
+**Suggested fix:** For the missing case, `link(temp, filePath)` (fails with `EEXIST`) then unlink the temp, falling back to the compare path on `EEXIST`; or record the window as a `ponytail:`.
+**Resolution:**
+
+### F-589 [P3] open - attributeValueRange is a near-twin of readStyleAttribute
+
+**File:** src/disk/assetReferences.ts:60
+**Found:** 2026-12-16 by /audit (scope: current; lenses: all) (found by: literalist)
+**Why it matters:** Both find the raw `=`, skip whitespace and take the quoted range from parse5's attribute span (`artboardEdit.ts:288`), with different edge handling (`readStyleAttribute` handles parse5's empty unquoted `style=>` span). Rules 03 and 05 call a twin helper a bug. The ASCII-whitespace pattern is also defined again in `assetReferences.ts`, `embeddedImages.ts` and `assetUrls.ts`.
+**Suggested fix:** Build `readStyleAttribute`'s value range on `attributeValueRange` (keeping its empty-span case), and import one whitespace pattern.
+**Resolution:**
+
+### F-590 [P3] open - The too-large test does not prove the other images in that document still extract
+
+**File:** src/disk/embeddedImages.test.ts:164
+**Found:** 2026-12-16 by /audit (scope: current; lenses: tests) (found by: literalist)
+**Why it matters:** Step 3's Done when asks for `too-large` "while the other images in the same document still extract", with no decode. The test checks `checkEmbeddedImageValue` alone (a 64 MiB document parses too slowly), so that clause has no proof.
+**Suggested fix:** Record in the spec's Verify that it is proven at the value level, or stub `MAX_ASSET_MB` small enough to test a whole document.
+**Resolution:**
+
+### F-595 [P3] unverified - No user doc says a video in canvas.html stays a file reference that may not play
+
+**File:** docs/site/reference/limits.md:63
+**Found:** 2026-12-16 by /audit re-review of F-583 (scope: current; lenses: all) (found by: both)
+**Why it matters:** The handoff guide says `canvas.html` shows the images; a `<video src="assets/...">` left as a reference in the sandboxed srcdoc is probably refused like a `file://` image, so the preview may show only its poster. Not checked in a browser.
+**Suggested fix:** Check a video in `handoffPreview.spec.ts`; if refused, add one clause to limits.md's Handoff bullet ("videos stay file references in `canvas.html` and may not play; open the frame's `index.html`").
+**Resolution:**
+
+### F-600 [P3] unverified - Building canvas.html near the budget may exhaust the MCP heap
+
+**File:** src/disk/handoffCanvasHtml.ts:207
+**Found:** 2026-12-16 by /audit re-review of F-592 (scope: current; lenses: performance) (found by: both)
+**Why it matters:** The budget bounds the longest string, not peak memory: the data URLs, the inlined frame HTML, five `replaceAll` copies in `escapeHtml`, the markup array and the join can be alive at once, plus every asset Buffer from `readFrameAssets` and the old `canvas.html` the reuse check reads back. A frame with a non-Latin-1 character stores two bytes per unit. Near 256 M units this could reach Node's heap limit and crash the MCP process instead of returning an error. Arithmetic only, not measured.
+**Suggested fix:** Measure one export near the budget; if it crashes, lower `IMAGE_BUDGET_UNITS` or escape once in a single pass.
+**Resolution:**
+
+### F-611 [P3] open - The embedded-image warning's identity still changes when two or more lines of base64-like text follow an image (F-607 residual)
+
+**File:** src/disk/embeddedImages.ts:30-33 (WARN_SCAN), :152-163 (identities)
+**Found:** 2026-12-17 by /audit independent (scope: current; lenses: quality, security, performance, tests) (found by: breaker)
+**Why it matters:** The run continues across each line break into any word made of `[A-Za-z0-9+/=]`, unquoted attributes included. F-607's second identity drops only the last line, so with two or more such lines after the payload, editing any line but the last makes an image that was already there look new. Probe at HEAD: base `<img src=data:image/png;base64,<12000 A>\nalt=a\nwidth=10>`, `alt=a` changed to `alt=b` returns `embeddedImages` count 1, bytes 9009; changing only `width=10` returns no warning. False warning only; the write succeeds; rare trigger.
+**Suggested fix:** Stop the run at a continuation line that cannot be a base64 line (`[A-Za-z0-9+/]+={0,2}` only), or widen the existing `ponytail:` to name multi-line unquoted attributes; add the reproduction to the F-601 test.
+**Resolution:**
+
+### F-612 [P3] open - The canvas preview copies and re-encodes a shared image once per frame
+
+**File:** src/disk/handoffCanvasHtml.ts:81-91
+**Found:** 2026-12-17 by /audit independent (scope: current; lenses: quality, security, performance, tests) (found by: breaker)
+**Why it matters:** `readAssetBytes` returns a `Buffer`; `Buffer.from(bytes)` copies it before `toString('base64')`, and `dataUrls` is local to `buildPreviewFrameHtml`, so every frame that uses the same asset encodes it again. The 256 M-unit budget bounds the total, but peak memory and CPU grow with the frame count on top of F-600. Output is correct.
+**Suggested fix:** Encode without the copy (`Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)`) and cache the `data:` URL per name in `buildCanvasPreviewHtml` next to `budget`.
+**Resolution:**
+
+### F-613 [P3] open - rawTextRange returns an inverted range for an unclosed <style> or <script>, so its url() references and images are missed
+
+**File:** src/disk/assetReferences.ts:106-113 (callers :156, src/disk/embeddedImages.ts:314)
+**Found:** 2026-12-17 by /audit independent (scope: current; lenses: quality, security, performance, tests) (found by: literalist)
+**Why it matters:** With no end tag, parse5's `endOffset` is the start tag's start, so `endTag?.startOffset ?? endOffset` gives `{ start: 7, end: 0 }` and an empty slice. Probe at HEAD: `assetReferences('<style>body{background:url(assets/x.png)}')` returns `[]`; with `</style>` it returns `x.png`. The panel's DOMParser still loads that url(), but the export neither copies nor inlines it, and `extract_images` counts a `data:` image there as other-place (in an unclosed `<script>`, other-place instead of script). Contradicts the spec's "CSS_URL runs over the raw slice" and assetReferences' "equal the set the panel loads". Malformed files only.
+**Suggested fix:** Without an `endTag`, end at the last child text node's `sourceCodeLocation.endOffset` (or `html.length`), clamped to `>= start`; add one `assetReferences` test for an unclosed `<style>` with `url(assets/x.png)`.
+**Resolution:**
+
+### F-614 [P3] open - The spec and two comments still say registering extract_images last keeps the cached tool-list prefix, which F-609 gave up
+
+**File:** blueprint/context/current-feature.md:180; src/mcp/artboardTools.ts:438-441; src/mcp/toolSchemas.contract.test.ts:226
+**Found:** 2026-12-17 by /audit independent (scope: current; lenses: quality, security, performance, tests) (found by: literalist)
+**Why it matters:** F-609 changed `export_artboard`'s description, which is registered before `extract_images`, so the cached prefix no longer holds. F-609's resolution concedes this, but no spec Decision records it (spec Goal: where the spec decides differently it says so under Decisions), and the step 5 text and two comments still give the old reason. Docs and rationale only.
+**Suggested fix:** Add a Decision line for F-609's trade-off; reword the two comments to say the order is kept stable, not the cache.
+**Resolution:**

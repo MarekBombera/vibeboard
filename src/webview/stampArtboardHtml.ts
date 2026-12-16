@@ -1,5 +1,11 @@
 import { MAX_FRAME_ASSETS } from '../disk/layout';
-import { assetName } from './assetUrls';
+import {
+	assetName,
+	assetReferenceSelector,
+	CSS_URL,
+	cssUrlValue,
+	srcsetCandidates,
+} from './assetUrls';
 import {
 	CANVAS_RUNTIME_ATTRIBUTE,
 	FRAME_MODE_ATTRIBUTE,
@@ -16,31 +22,12 @@ import {
 const FRAME_CSP =
 	"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:";
 
-// Static references the stamp rewrites to the chrome's data: copy; nothing else (no inline style
-// attribute: Edit saves its text, so a rewritten URL there would reach disk).
-// <audio> stays out (spec): a <source> counts only inside <video> or <picture>.
-const SRC_SELECTOR = 'img[src], video[src], video > source[src], picture > source[src]';
-const POSTER_SELECTOR = 'video[poster]';
-const SRCSET_SELECTOR = 'img[srcset], picture > source[srcset]';
-// ponytail: CSS escapes in a url() are not decoded. Upgrade path: a CSS tokenizer.
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s'"]*))\s*\)/gi;
-const ASCII_WHITESPACE = /[\t\n\f\r ]/;
-
-// ponytail: a srcset URL holding a comma splits wrongly. Upgrade path: the HTML srcset parser.
-const srcsetCandidates = (value: string): { url: string; descriptor: string }[] =>
-	value
-		.split(',')
-		.map((candidate) => candidate.trim())
-		.filter((candidate) => candidate !== '')
-		.map((candidate) => {
-			const space = candidate.search(ASCII_WHITESPACE);
-			return space === -1
-				? { url: candidate, descriptor: '' }
-				: { url: candidate.slice(0, space), descriptor: candidate.slice(space).trim() };
-		});
-
-const cssUrlValue = (groups: (string | undefined)[]): string =>
-	groups[0] ?? groups[1] ?? groups[2] ?? '';
+// Static references the stamp rewrites to the chrome's data: copy (ASSET_REFERENCE_POSITIONS);
+// nothing else (no inline style attribute: Edit saves its text, so a rewritten URL there would
+// reach disk).
+const SRC_SELECTOR = assetReferenceSelector('src');
+const POSTER_SELECTOR = assetReferenceSelector('poster');
+const SRCSET_SELECTOR = assetReferenceSelector('srcset');
 
 // Every reference under `root`, each loaded once; the map holds only the ones that got a copy.
 const loadReferences = async ({

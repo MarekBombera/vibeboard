@@ -16,7 +16,7 @@ The export goes to `.vibeboard/handoff/<exportId>/`. It holds every frame plus a
 If nothing in the design changed since the last export, the agent's export returns the last one instead of writing a new one.
 
 :::note
-Files in `.vibeboard/assets/` are copied by hand.
+Each frame's assets are copied into `<folder>/<id>/assets/`, and `canvas.html` shows the images (up to the size limit in [Limits](/docs/reference/limits/)).
 :::
 
 ## Build the real page
@@ -27,4 +27,4 @@ Clients that support MCP prompts show the `handoff` prompt as a slash command. I
 
 ## When the handoff is out of date
 
-Change a design after exporting and the panel shows **Handoff out of date**. Export again to refresh it.
+Change a design after exporting and the panel shows **Handoff out of date**. Export again to refresh it. Replacing an image or video file in `.vibeboard/assets/` does not show the badge; export again after that too.
