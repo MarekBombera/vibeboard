@@ -43,6 +43,7 @@ import { clearEditHistories } from './host/editHistory';
 import { answerCommentRequest } from './host/panelComments';
 import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
 import { answerAssetRequest } from './host/panelAssets';
+import { answerClipboardRead } from './host/panelClipboard';
 import { answerFrameRequest } from './host/panelFrames';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
@@ -52,6 +53,7 @@ import { refreshSidebarPages, registerSidebar } from './host/sidebarView';
 import { disposeArtboardWatcher, replaceArtboardWatcher } from './host/watchArtboardDisk';
 import { registerVibeboardMcp } from './mcp/registerVibeboardMcp';
 import {
+	isArtboardPanelFocused,
 	createPanelPorts,
 	postFrameActionToPanel,
 	postPanelCommandToPanel,
@@ -186,6 +188,15 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		},
 		onAssetRequest: (value) => {
 			void answerAssetRequest({ value, ports });
+		},
+		// panelClipboard.ts gates it on trust and panel focus.
+		onClipboardRead: (requestId) => {
+			void answerClipboardRead({
+				requestId,
+				readText: async () => vscode.env.clipboard.readText(),
+				isFocused: isArtboardPanelFocused,
+				ports,
+			});
 		},
 		onReload: () => {
 			void reloadFromDisk({ context, ports });

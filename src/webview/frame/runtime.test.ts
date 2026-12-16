@@ -39,11 +39,12 @@ test('canvas runtime bundles no zod', () => {
 });
 
 test('canvas runtime posts only its frame messages and writes the artboard only to preview', () => {
-	// Call order: capture parent, register wheel, install middle pan, install picking, install pin anchors, cd:ready.
+	// Call order: capture parent, register wheel, install middle pan, install frame clipboard, install picking, install pin anchors, cd:ready.
 	const order = [
 		'window.parent',
 		'window.addEventListener("wheel"',
 		'installMiddlePan(host',
+		'installFrameClipboard(keyChannel.port1',
 		'installCommentPicking(host, ',
 		'installPinAnchors(host);',
 		'host.postMessage(ready, "*", [keyChannel.port2])',
@@ -73,8 +74,10 @@ test('canvas runtime posts only its frame messages and writes the artboard only 
 	assert.equal(runtimeSource.split('postToChrome(host, {').length - 1, 7);
 	assert.equal(runtimeSource.split('postToChrome(host, pick)').length - 1, 1);
 	// host.postMessage in postToChrome and for cd:ready; sendTrusted, the one key-channel send
-	// (port-only keys, drop, text commit, pan capture and the pick).
-	assert.equal(runtimeSource.split('.postMessage(').length - 1, 3);
+	// (port-only keys, drop, text commit, pan capture, paste request and the pick), bound to port1
+	// before any design script runs (15d).
+	assert.equal(runtimeSource.split('.postMessage(').length - 1, 2);
+	assert.equal(runtimeSource.split('MessagePort.prototype.postMessage.bind(').length - 1, 1);
 	// Finder reads element.classList; only its mutators are forbidden. pinAnchors.ts is bundled
 	// into the same string, so the check covers it too.
 	for (const forbidden of [

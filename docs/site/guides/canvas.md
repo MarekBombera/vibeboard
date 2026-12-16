@@ -26,6 +26,7 @@ Every frame on the canvas is a real HTML page, sandboxed.
 - **Rename.** Press F2, or double-click the frame's title.
 - **Delete.** Press Delete, or right-click the frame's title. You can undo it.
 - **Copy Frame Reference** copies the frame you selected last. Select a frame with Enter or a click on its title.
+- **Copy and paste text.** In Interact mode, select text in a frame and press Cmd/Ctrl+C. Press Cmd/Ctrl+V in a frame's text field to paste. In Edit mode, text you type in place copies and pastes the same way.
 
 ## Shortcuts and palette actions
 

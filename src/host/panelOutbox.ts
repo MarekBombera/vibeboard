@@ -13,6 +13,7 @@ import type {
 	PanelAgentStatus,
 	PageSavedMessage,
 	AssetLoadedMessage,
+	ClipboardTextMessage,
 	RevealFrameMessage,
 	UiErrorMessage,
 	UiStatusMessage,
@@ -46,6 +47,7 @@ export type PanelAnswer =
 	| FrameActionMessage
 	| PanelCommandMessage
 	| AssetLoadedMessage
+	| ClipboardTextMessage
 	| UiErrorMessage;
 
 type PanelOutbox = {

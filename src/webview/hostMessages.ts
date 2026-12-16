@@ -34,6 +34,8 @@ export type PageSavedMessage = HostMessageOf<'page:saved'>;
 
 export type AssetLoadedMessage = HostMessageOf<'asset:loaded'>;
 
+export type ClipboardTextMessage = HostMessageOf<'clipboard:text'>;
+
 export type FrameSavedMessage = HostMessageOf<'frame:saved'>;
 
 export type FrameActionMessage = HostMessageOf<'frame:action'>;

@@ -107,6 +107,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
 	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
+	var FRAME_PASTE_REQUEST_MESSAGE = &quot;cd:paste-request&quot;;
+	var PASTE_TEXT_MESSAGE = &quot;cd:paste-text&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -201,6 +203,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case PASTE_TEXT_MESSAGE: return typeof data.text === &quot;string&quot; &amp;&amp; data.text.length &lt;= 1e6 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: PASTE_TEXT_MESSAGE,
+				text: data.text
+			} : void 0;
 			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
 				zoom: data.zoom,
@@ -2057,6 +2063,72 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		});
 		return () =&gt; mode;
 	};
+	// src/webview/frame/frameClipboard.ts
+	var COPY_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;c&quot;,
+		shift: false,
+		mod: true
+	};
+	var PASTE_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;v&quot;,
+		shift: false,
+		mod: true
+	};
+	/** @internal */
+	var isCopyKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; matchesKey(COPY_KEY, input);
+	/** @internal */
+	var isPasteKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; !input.repeat &amp;&amp; matchesKey(PASTE_KEY, input);
+	/** @internal */
+	var hasSelection = (doc) =&gt; {
+		if ((doc.getSelection()?.toString() ?? &quot;&quot;) !== &quot;&quot;) return true;
+		const field = doc.activeElement;
+		if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+		return field.selectionStart !== null &amp;&amp; field.selectionStart !== field.selectionEnd;
+	};
+	var TEXT_INPUT_TYPES = /* @__PURE__ */ new Set([
+		&quot;text&quot;,
+		&quot;search&quot;,
+		&quot;url&quot;,
+		&quot;tel&quot;,
+		&quot;email&quot;,
+		&quot;password&quot;,
+		&quot;number&quot;
+	]);
+	/** @internal */
+	var acceptsText = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		if (!(origin instanceof HTMLElement)) return false;
+		if (origin.isContentEditable) return true;
+		const field = origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement &amp;&amp; TEXT_INPUT_TYPES.has(origin.type) ? origin : void 0;
+		return field !== void 0 &amp;&amp; !field.readOnly &amp;&amp; !field.disabled;
+	};
+	var installFrameClipboard = (port, sendTrusted) =&gt; {
+		const pending = [];
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (isCopyKey(event) &amp;&amp; hasSelection(document)) document.execCommand(&quot;copy&quot;);
+			else if (isPasteKey(event) &amp;&amp; acceptsText(event)) {
+				pending.push({
+					focus: document.activeElement,
+					native: false
+				});
+				sendTrusted({ type: FRAME_PASTE_REQUEST_MESSAGE });
+			}
+		}, { capture: true });
+		window.addEventListener(&quot;paste&quot;, (event) =&gt; {
+			const last = pending.at(-1);
+			if (last !== void 0 &amp;&amp; event.isTrusted &amp;&amp; (event.clipboardData?.getData(&quot;text/plain&quot;) ?? &quot;&quot;) !== &quot;&quot;) last.native = true;
+		}, { capture: true });
+		port.addEventListener(&quot;message&quot;, (event) =&gt; {
+			const message = event.isTrusted ? parseChromeFrameMessage(event.data) : void 0;
+			if (message?.type !== &quot;cd:paste-text&quot;) return;
+			const paste = pending.shift();
+			if (paste === void 0 || paste.native || message.text === &quot;&quot; || document.activeElement !== paste.focus) return;
+			document.execCommand(&quot;insertText&quot;, false, message.text);
+		});
+		port.start();
+	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
@@ -2372,10 +2444,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	installStageZoom(host);
 	var keyChannel = new MessageChannel();
+	var postOnKeyPort = MessagePort.prototype.postMessage.bind(keyChannel.port1);
 	var sendTrusted = (message) =&gt; {
-		keyChannel.port1.postMessage(message);
+		postOnKeyPort(message);
 	};
 	installMiddlePan(host, keyChannel.port1, sendTrusted);
+	installFrameClipboard(keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -2495,6 +2569,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
 	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
+	var FRAME_PASTE_REQUEST_MESSAGE = &quot;cd:paste-request&quot;;
+	var PASTE_TEXT_MESSAGE = &quot;cd:paste-text&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -2589,6 +2665,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case PASTE_TEXT_MESSAGE: return typeof data.text === &quot;string&quot; &amp;&amp; data.text.length &lt;= 1e6 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: PASTE_TEXT_MESSAGE,
+				text: data.text
+			} : void 0;
 			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
 				zoom: data.zoom,
@@ -4445,6 +4525,72 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		});
 		return () =&gt; mode;
 	};
+	// src/webview/frame/frameClipboard.ts
+	var COPY_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;c&quot;,
+		shift: false,
+		mod: true
+	};
+	var PASTE_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;v&quot;,
+		shift: false,
+		mod: true
+	};
+	/** @internal */
+	var isCopyKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; matchesKey(COPY_KEY, input);
+	/** @internal */
+	var isPasteKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; !input.repeat &amp;&amp; matchesKey(PASTE_KEY, input);
+	/** @internal */
+	var hasSelection = (doc) =&gt; {
+		if ((doc.getSelection()?.toString() ?? &quot;&quot;) !== &quot;&quot;) return true;
+		const field = doc.activeElement;
+		if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+		return field.selectionStart !== null &amp;&amp; field.selectionStart !== field.selectionEnd;
+	};
+	var TEXT_INPUT_TYPES = /* @__PURE__ */ new Set([
+		&quot;text&quot;,
+		&quot;search&quot;,
+		&quot;url&quot;,
+		&quot;tel&quot;,
+		&quot;email&quot;,
+		&quot;password&quot;,
+		&quot;number&quot;
+	]);
+	/** @internal */
+	var acceptsText = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		if (!(origin instanceof HTMLElement)) return false;
+		if (origin.isContentEditable) return true;
+		const field = origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement &amp;&amp; TEXT_INPUT_TYPES.has(origin.type) ? origin : void 0;
+		return field !== void 0 &amp;&amp; !field.readOnly &amp;&amp; !field.disabled;
+	};
+	var installFrameClipboard = (port, sendTrusted) =&gt; {
+		const pending = [];
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (isCopyKey(event) &amp;&amp; hasSelection(document)) document.execCommand(&quot;copy&quot;);
+			else if (isPasteKey(event) &amp;&amp; acceptsText(event)) {
+				pending.push({
+					focus: document.activeElement,
+					native: false
+				});
+				sendTrusted({ type: FRAME_PASTE_REQUEST_MESSAGE });
+			}
+		}, { capture: true });
+		window.addEventListener(&quot;paste&quot;, (event) =&gt; {
+			const last = pending.at(-1);
+			if (last !== void 0 &amp;&amp; event.isTrusted &amp;&amp; (event.clipboardData?.getData(&quot;text/plain&quot;) ?? &quot;&quot;) !== &quot;&quot;) last.native = true;
+		}, { capture: true });
+		port.addEventListener(&quot;message&quot;, (event) =&gt; {
+			const message = event.isTrusted ? parseChromeFrameMessage(event.data) : void 0;
+			if (message?.type !== &quot;cd:paste-text&quot;) return;
+			const paste = pending.shift();
+			if (paste === void 0 || paste.native || message.text === &quot;&quot; || document.activeElement !== paste.focus) return;
+			document.execCommand(&quot;insertText&quot;, false, message.text);
+		});
+		port.start();
+	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
@@ -4760,10 +4906,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	installStageZoom(host);
 	var keyChannel = new MessageChannel();
+	var postOnKeyPort = MessagePort.prototype.postMessage.bind(keyChannel.port1);
 	var sendTrusted = (message) =&gt; {
-		keyChannel.port1.postMessage(message);
+		postOnKeyPort(message);
 	};
 	installMiddlePan(host, keyChannel.port1, sendTrusted);
+	installFrameClipboard(keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -4883,6 +5031,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
 	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
+	var FRAME_PASTE_REQUEST_MESSAGE = &quot;cd:paste-request&quot;;
+	var PASTE_TEXT_MESSAGE = &quot;cd:paste-text&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -4977,6 +5127,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case PASTE_TEXT_MESSAGE: return typeof data.text === &quot;string&quot; &amp;&amp; data.text.length &lt;= 1e6 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: PASTE_TEXT_MESSAGE,
+				text: data.text
+			} : void 0;
 			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
 				zoom: data.zoom,
@@ -6833,6 +6987,72 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		});
 		return () =&gt; mode;
 	};
+	// src/webview/frame/frameClipboard.ts
+	var COPY_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;c&quot;,
+		shift: false,
+		mod: true
+	};
+	var PASTE_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;v&quot;,
+		shift: false,
+		mod: true
+	};
+	/** @internal */
+	var isCopyKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; matchesKey(COPY_KEY, input);
+	/** @internal */
+	var isPasteKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; !input.repeat &amp;&amp; matchesKey(PASTE_KEY, input);
+	/** @internal */
+	var hasSelection = (doc) =&gt; {
+		if ((doc.getSelection()?.toString() ?? &quot;&quot;) !== &quot;&quot;) return true;
+		const field = doc.activeElement;
+		if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+		return field.selectionStart !== null &amp;&amp; field.selectionStart !== field.selectionEnd;
+	};
+	var TEXT_INPUT_TYPES = /* @__PURE__ */ new Set([
+		&quot;text&quot;,
+		&quot;search&quot;,
+		&quot;url&quot;,
+		&quot;tel&quot;,
+		&quot;email&quot;,
+		&quot;password&quot;,
+		&quot;number&quot;
+	]);
+	/** @internal */
+	var acceptsText = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		if (!(origin instanceof HTMLElement)) return false;
+		if (origin.isContentEditable) return true;
+		const field = origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement &amp;&amp; TEXT_INPUT_TYPES.has(origin.type) ? origin : void 0;
+		return field !== void 0 &amp;&amp; !field.readOnly &amp;&amp; !field.disabled;
+	};
+	var installFrameClipboard = (port, sendTrusted) =&gt; {
+		const pending = [];
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (isCopyKey(event) &amp;&amp; hasSelection(document)) document.execCommand(&quot;copy&quot;);
+			else if (isPasteKey(event) &amp;&amp; acceptsText(event)) {
+				pending.push({
+					focus: document.activeElement,
+					native: false
+				});
+				sendTrusted({ type: FRAME_PASTE_REQUEST_MESSAGE });
+			}
+		}, { capture: true });
+		window.addEventListener(&quot;paste&quot;, (event) =&gt; {
+			const last = pending.at(-1);
+			if (last !== void 0 &amp;&amp; event.isTrusted &amp;&amp; (event.clipboardData?.getData(&quot;text/plain&quot;) ?? &quot;&quot;) !== &quot;&quot;) last.native = true;
+		}, { capture: true });
+		port.addEventListener(&quot;message&quot;, (event) =&gt; {
+			const message = event.isTrusted ? parseChromeFrameMessage(event.data) : void 0;
+			if (message?.type !== &quot;cd:paste-text&quot;) return;
+			const paste = pending.shift();
+			if (paste === void 0 || paste.native || message.text === &quot;&quot; || document.activeElement !== paste.focus) return;
+			document.execCommand(&quot;insertText&quot;, false, message.text);
+		});
+		port.start();
+	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
@@ -7148,10 +7368,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	installStageZoom(host);
 	var keyChannel = new MessageChannel();
+	var postOnKeyPort = MessagePort.prototype.postMessage.bind(keyChannel.port1);
 	var sendTrusted = (message) =&gt; {
-		keyChannel.port1.postMessage(message);
+		postOnKeyPort(message);
 	};
 	installMiddlePan(host, keyChannel.port1, sendTrusted);
+	installFrameClipboard(keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
@@ -7271,6 +7493,8 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	var EDIT_APPLY_MESSAGE = &quot;cd:edit-apply&quot;;
 	var EDIT_TEXT_MESSAGE = &quot;cd:edit-text&quot;;
 	var FRAME_TEXT_COMMIT_MESSAGE = &quot;cd:text-commit&quot;;
+	var FRAME_PASTE_REQUEST_MESSAGE = &quot;cd:paste-request&quot;;
+	var PASTE_TEXT_MESSAGE = &quot;cd:paste-text&quot;;
 	var PICK_REFRESH_MESSAGE = &quot;cd:pick-refresh&quot;;
 	var FRAME_ANCHORS_MESSAGE = &quot;cd:anchors&quot;;
 	var FRAME_ANCHOR_RECTS_MESSAGE = &quot;cd:anchor-rects&quot;;
@@ -7365,6 +7589,10 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 				screenY: data.screenY
 			} : void 0;
 			case DROP_RELEASE_MESSAGE: return { type: DROP_RELEASE_MESSAGE };
+			case PASTE_TEXT_MESSAGE: return typeof data.text === &quot;string&quot; &amp;&amp; data.text.length &lt;= 1e6 &amp;&amp; Object.keys(data).length === 2 ? {
+				type: PASTE_TEXT_MESSAGE,
+				text: data.text
+			} : void 0;
 			case FRAME_ZOOM_MESSAGE: return isFiniteNumber(data.zoom) &amp;&amp; data.zoom &gt; 0 &amp;&amp; isFiniteNumber(data.ratio) &amp;&amp; data.ratio &gt; 0 &amp;&amp; typeof data.calibrated === &quot;boolean&quot; &amp;&amp; Object.keys(data).length === 4 ? {
 				type: FRAME_ZOOM_MESSAGE,
 				zoom: data.zoom,
@@ -9221,6 +9449,72 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 		});
 		return () =&gt; mode;
 	};
+	// src/webview/frame/frameClipboard.ts
+	var COPY_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;c&quot;,
+		shift: false,
+		mod: true
+	};
+	var PASTE_KEY = {
+		kind: &quot;letter&quot;,
+		letter: &quot;v&quot;,
+		shift: false,
+		mod: true
+	};
+	/** @internal */
+	var isCopyKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; matchesKey(COPY_KEY, input);
+	/** @internal */
+	var isPasteKey = (input) =&gt; input.isTrusted &amp;&amp; !input.isComposing &amp;&amp; !input.repeat &amp;&amp; matchesKey(PASTE_KEY, input);
+	/** @internal */
+	var hasSelection = (doc) =&gt; {
+		if ((doc.getSelection()?.toString() ?? &quot;&quot;) !== &quot;&quot;) return true;
+		const field = doc.activeElement;
+		if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+		return field.selectionStart !== null &amp;&amp; field.selectionStart !== field.selectionEnd;
+	};
+	var TEXT_INPUT_TYPES = /* @__PURE__ */ new Set([
+		&quot;text&quot;,
+		&quot;search&quot;,
+		&quot;url&quot;,
+		&quot;tel&quot;,
+		&quot;email&quot;,
+		&quot;password&quot;,
+		&quot;number&quot;
+	]);
+	/** @internal */
+	var acceptsText = (event) =&gt; {
+		const origin = event.composedPath()[0];
+		if (!(origin instanceof HTMLElement)) return false;
+		if (origin.isContentEditable) return true;
+		const field = origin instanceof HTMLTextAreaElement || origin instanceof HTMLInputElement &amp;&amp; TEXT_INPUT_TYPES.has(origin.type) ? origin : void 0;
+		return field !== void 0 &amp;&amp; !field.readOnly &amp;&amp; !field.disabled;
+	};
+	var installFrameClipboard = (port, sendTrusted) =&gt; {
+		const pending = [];
+		window.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+			if (isCopyKey(event) &amp;&amp; hasSelection(document)) document.execCommand(&quot;copy&quot;);
+			else if (isPasteKey(event) &amp;&amp; acceptsText(event)) {
+				pending.push({
+					focus: document.activeElement,
+					native: false
+				});
+				sendTrusted({ type: FRAME_PASTE_REQUEST_MESSAGE });
+			}
+		}, { capture: true });
+		window.addEventListener(&quot;paste&quot;, (event) =&gt; {
+			const last = pending.at(-1);
+			if (last !== void 0 &amp;&amp; event.isTrusted &amp;&amp; (event.clipboardData?.getData(&quot;text/plain&quot;) ?? &quot;&quot;) !== &quot;&quot;) last.native = true;
+		}, { capture: true });
+		port.addEventListener(&quot;message&quot;, (event) =&gt; {
+			const message = event.isTrusted ? parseChromeFrameMessage(event.data) : void 0;
+			if (message?.type !== &quot;cd:paste-text&quot;) return;
+			const paste = pending.shift();
+			if (paste === void 0 || paste.native || message.text === &quot;&quot; || document.activeElement !== paste.focus) return;
+			document.execCommand(&quot;insertText&quot;, false, message.text);
+		});
+		port.start();
+	};
 	// src/webview/frame/middlePan.ts
 	var installMiddlePan = (host, port, sendTrusted) =&gt; {
 		let panning;
@@ -9536,10 +9830,12 @@ iframe { position: absolute; display: block; border: 0; background: #fff; box-sh
 	});
 	installStageZoom(host);
 	var keyChannel = new MessageChannel();
+	var postOnKeyPort = MessagePort.prototype.postMessage.bind(keyChannel.port1);
 	var sendTrusted = (message) =&gt; {
-		keyChannel.port1.postMessage(message);
+		postOnKeyPort(message);
 	};
 	installMiddlePan(host, keyChannel.port1, sendTrusted);
+	installFrameClipboard(keyChannel.port1, sendTrusted);
 	var stampedMode = document.currentScript?.getAttribute(FRAME_MODE_ATTRIBUTE);
 	var frameMode = installCommentPicking(host, isFrameMode(stampedMode) ? stampedMode : &quot;interact&quot;, sendTrusted);
 	window.addEventListener(&quot;keydown&quot;, (event) =&gt; {

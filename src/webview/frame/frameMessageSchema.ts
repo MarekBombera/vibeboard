@@ -23,6 +23,7 @@ import {
 	FRAME_ANCHOR_RECTS_MESSAGE,
 	FRAME_DROP_INDICATOR_MESSAGE,
 	FRAME_DROP_MESSAGE,
+	FRAME_PASTE_REQUEST_MESSAGE,
 	FRAME_TEXT_COMMIT_MESSAGE,
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_HOVER_MESSAGE,
@@ -173,6 +174,8 @@ export const frameMessageSchema = z.discriminatedUnion('type', [
 		runs: z.custom<TextRun[]>((value) => checkTextRuns(value) !== undefined),
 		liveRuns: z.custom<TextRun[]>((value) => checkTextRuns(value) !== undefined),
 	}),
+	// Port only (15d): a trusted Cmd/Ctrl+V in an editable field; the chrome answers cd:paste-text.
+	z.strictObject({ type: z.literal(FRAME_PASTE_REQUEST_MESSAGE) }),
 	// zod checks the maxLength cap before parsing any entry, so an oversized list costs nothing.
 	z.strictObject({
 		type: z.literal(FRAME_ANCHOR_RECTS_MESSAGE),

@@ -240,6 +240,7 @@ const HOST_TO_CHROME: Record<HostMessage['type'], true> = {
 	'artboard:placed': true,
 	'page:saved': true,
 	'asset:loaded': true,
+	'clipboard:text': true,
 	'frame:saved': true,
 	'frame:action': true,
 	'panel:reveal-frame': true,
@@ -269,6 +270,7 @@ const CHROME_TO_HOST: Record<ChromeMessage['type'], true> = {
 	'panel:go-to': true,
 	'start:action': true,
 	'asset:read': true,
+	'clipboard:read': true,
 };
 
 test('system map message contract names exactly the host and chrome messages', () => {
@@ -301,6 +303,7 @@ const FRAME_TO_CHROME: Record<FrameMessage['type'], true> = {
 	'cd:drop': true,
 	'cd:text-commit': true,
 	'cd:anchor-rects': true,
+	'cd:paste-request': true,
 };
 const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:mode': true,
@@ -316,6 +319,7 @@ const CHROME_TO_FRAME: Record<ChromeFrameMessage['type'], true> = {
 	'cd:pan-move': true,
 	'cd:drop-release': true,
 	'cd:zoom': true,
+	'cd:paste-text': true,
 };
 
 const runtimeMapSection = (): string => {

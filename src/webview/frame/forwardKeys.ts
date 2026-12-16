@@ -140,7 +140,7 @@ export const PORT_ONLY_KEYS: ReadonlySet<FrameForwardId> = new Set<FrameForwardI
 	'element-move-later',
 ]);
 
-const matchesKey = (matcher: KeyMatcher, input: KeyInput): boolean => {
+export const matchesKey = (matcher: KeyMatcher, input: KeyInput): boolean => {
 	const mod = input.ctrlKey || input.metaKey;
 	switch (matcher.kind) {
 		case 'letter':

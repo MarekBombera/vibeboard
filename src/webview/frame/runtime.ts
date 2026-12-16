@@ -1,5 +1,6 @@
 import { MAX_FRAME_HEIGHT } from '../../disk/layout';
 import { installCommentPicking, isEditableOrigin } from './commentPicking';
+import { installFrameClipboard } from './frameClipboard';
 import {
 	FRAME_HEIGHT_MESSAGE,
 	FRAME_KEY_MESSAGE,
@@ -137,22 +138,32 @@ window.addEventListener(
 installStageZoom(host);
 
 // 13m: the keys only a person may send (PORT_ONLY_KEYS), a trusted drag's cd:drop (13n2), a
-// typed-in-place cd:text-commit and a middle press's cd:pan-capture go over this channel, not window
+// typed-in-place cd:text-commit, a middle press's cd:pan-capture and a paste's cd:paste-request (15d,
+// answered with cd:paste-text on it) go over this channel, not window
 // postMessage, which a design's script can forge; each cd:pick goes over both, and the chrome acts
 // only on this copy (F-415). port2 travels with
 // this load's cd:ready, posted before any design script runs, with this document's URL; port1 stays
 // in this closure, behind sendTrusted. The chrome takes the port only from the cd:ready whose URL is
 // the blob it just loaded (F-447).
-// ponytail: a design that rewrites the frame's own built-ins (Event, MessagePort or KeyboardEvent
-// prototypes) can still recast a real key, or capture port1 and post picks. Upgrade path: capture
-// those primitives at start.
+// ponytail: a design that rewrites the frame's own built-ins (Event, MessageEvent or KeyboardEvent
+// prototypes) can still recast a real key, or capture port1 through an incoming message's getters
+// and post picks or paste requests (the host's clipboard read is gated on trust and panel focus,
+// panelClipboard.ts). The send is bound at start. Upgrade path: capture the other primitives too.
 const keyChannel = new MessageChannel();
 
+// Bound now, before any design script: a design that later replaces MessagePort.prototype.postMessage
+// never sees port1 through a send (15d: a captured port1 could ask for the clipboard).
+const postOnKeyPort = MessagePort.prototype.postMessage.bind(keyChannel.port1);
+
 const sendTrusted = (message: FrameMessage): void => {
-	keyChannel.port1.postMessage(message);
+	postOnKeyPort(message);
 };
 
 installMiddlePan(host, keyChannel.port1, sendTrusted);
+
+// 15d: before comment picking, because typing in place (inlineEdit.ts) stops every keydown and
+// paste inside the element being typed in, and copy and paste must still reach these listeners.
+installFrameClipboard(keyChannel.port1, sendTrusted);
 
 // A new document starts in the mode the panel stamped, not Interact until chrome's cd:mode answers
 // cd:ready (F-383); a design script cannot change it, it runs after this one.

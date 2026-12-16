@@ -1,9 +1,11 @@
 import type { PageWork, SeenPages } from './agentWork';
 import {
 	type ChromeFrameMessage,
+	FRAME_PASTE_REQUEST_MESSAGE,
 	FRAME_PICK_MESSAGE,
 	FRAME_READY_MESSAGE,
 	PAN_MOVE_MESSAGE,
+	PASTE_TEXT_MESSAGE,
 	type FrameMessage,
 	isRecord,
 } from './frame/frameMessages';
@@ -242,6 +244,26 @@ export const requestAsset = (name: string): Promise<string | undefined> =>
 		vscodeApi.postMessage({ type: 'asset:read', requestId, name });
 	});
 
+// 15d: the clipboard's plain text from the host's read (panelClipboard.ts) for a paste in a frame;
+// undefined on a failed read or after 5 s without an answer. Every clipboard:text is consumed here.
+const CLIPBOARD_TIMEOUT_MS = 5000;
+const pendingClipboard = new Map<string, (text: string | undefined) => void>();
+
+const requestClipboardText = (): Promise<string | undefined> =>
+	new Promise((resolve) => {
+		const requestId = crypto.randomUUID();
+		const timer = setTimeout(() => {
+			pendingClipboard.delete(requestId);
+			resolve(undefined);
+		}, CLIPBOARD_TIMEOUT_MS);
+		pendingClipboard.set(requestId, (text) => {
+			clearTimeout(timer);
+			pendingClipboard.delete(requestId);
+			resolve(text);
+		});
+		vscodeApi.postMessage({ type: 'clipboard:read', requestId });
+	});
+
 // The only chrome → frame send. '*' because a sandboxed frame has an opaque origin; the frame can
 // only navigate to blob: (chrome CSP frame-src), a document its own script made. The payload is a
 // command or this frame's own data (its comment ids and selectors, its element's edit preview),
@@ -252,7 +274,8 @@ export const postToFrame = (iframe: HTMLIFrameElement, message: ChromeFrameMessa
 
 // 13m key ports (F-443, F-447). The runtime sends the port-only keys (`PORT_ONLY_KEYS`: element
 // delete, move earlier, move later), a trusted drag's cd:drop (13n2), a typed-in-place
-// cd:text-commit, a middle press's cd:pan-capture and a copy of each cd:pick (F-415) on a
+// cd:text-commit, a middle press's cd:pan-capture, a paste's cd:paste-request (15d) and a copy of
+// each cd:pick (F-415) on a
 // MessagePort it transfers with its cd:ready, posted before any design script runs, with its location.href.
 // Frame.svelte arms the iframe with the blob URL right before it sets src (dropping the old load's
 // port); only a cd:ready carrying that URL takes the arm and its port. The previous document
@@ -324,11 +347,14 @@ export const armKeyPort = (iframe: HTMLIFrameElement, blobUrl: string): void => 
 	keyPortArms.set(iframe, blobUrl);
 };
 
+// Never an asset:loaded or clipboard:text: the bridge consumes every one (requestAsset,
+// requestClipboardText), so the type rules them out.
+export type BridgedHostMessage = Exclude<HostMessage, { type: 'asset:loaded' | 'clipboard:text' }>;
+
 type HostBridgeArgs = {
 	// Read at message time (the mounted page's iframes), so a page change needs no new subscription.
 	iframes: () => ReadonlyMap<string, HTMLIFrameElement>;
-	// Never an asset:loaded: the bridge consumes every one (requestAsset), so the type rules it out.
-	onHostMessage: (message: Exclude<HostMessage, { type: 'asset:loaded' }>) => void;
+	onHostMessage: (message: BridgedHostMessage) => void;
 	onFrameMessage: (frameId: string, message: FrameMessage) => void;
 };
 
@@ -362,6 +388,16 @@ export const connectHostBridge = ({
 					iframes().get(frameId) !== iframe ||
 					message === undefined
 				) {
+					return;
+				}
+				// 15d: answered on this port only, and only while it is still this frame's. Always answered
+				// (empty text on a failed read or a timeout): the frame matches answers to its pastes in order.
+				if (message.type === FRAME_PASTE_REQUEST_MESSAGE) {
+					void requestClipboardText().then((text) => {
+						if (keyPorts.get(iframe) === port) {
+							port.postMessage({ type: PASTE_TEXT_MESSAGE, text: text ?? '' });
+						}
+					});
 					return;
 				}
 				if (message.type === FRAME_PICK_MESSAGE) {
@@ -430,6 +466,10 @@ export const connectHostBridge = ({
 			const message = parseHostMessage(event.data);
 			if (message?.type === 'asset:loaded') {
 				pendingAssets.get(message.requestId)?.(message.dataUrl ?? undefined);
+				return;
+			}
+			if (message?.type === 'clipboard:text') {
+				pendingClipboard.get(message.requestId)?.(message.text ?? undefined);
 				return;
 			}
 			if (message !== undefined) {

@@ -48,6 +48,8 @@ type ArtboardPanelHandlers = {
 	onPageRequest: (value: unknown) => void;
 	onFrameRequest: (value: unknown) => void;
 	onAssetRequest: (value: unknown) => void;
+	// clipboard:read (15d): a paste in a frame; answered once with clipboard:text.
+	onClipboardRead: (requestId: string) => void;
 	// panel:reload, Reload from disk in the chrome: not a request, no answer.
 	onReload: () => void;
 	// panel:go-to, G in the chrome (13g2): runs Go to, no answer.
@@ -69,6 +71,10 @@ const outbox = createPanelOutbox({
 });
 
 export const hasCurrentArtboardPanel = (): boolean => currentPanel !== undefined;
+
+// 15d: the panel is the active editor and its window has focus, as when a person presses Cmd+V in it.
+export const isArtboardPanelFocused = (): boolean =>
+	currentPanel?.active === true && vscode.window.state.focused;
 
 // Shown in its group, in any window.
 export const isArtboardPanelVisible = (): boolean => currentPanel?.visible === true;
@@ -228,6 +234,8 @@ export const openArtboardPanel = ({
 			handlers?.onGoTo();
 		} else if (parsed.data.type === 'start:action') {
 			handlers?.onStartAction(parsed.data.action);
+		} else if (parsed.data.type === 'clipboard:read') {
+			handlers?.onClipboardRead(parsed.data.requestId);
 		} else if (parsed.data.type === 'artboard:ready') {
 			outbox.markReady();
 		}

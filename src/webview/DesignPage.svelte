@@ -28,7 +28,12 @@
 	import { EditState } from './editState.svelte';
 	import FirstRun from './FirstRun.svelte';
 	import { FrameActions } from './frameActions.svelte';
-	import { pageBoundPost, postPanelReload, postStartAction } from './hostBridge.svelte';
+	import {
+		type BridgedHostMessage,
+		pageBoundPost,
+		postPanelReload,
+		postStartAction,
+	} from './hostBridge.svelte';
 	import { PageKeys } from './pageKeys.svelte';
 	import type { Platform } from './shortcuts';
 	import ShortcutSheet from './ShortcutSheet.svelte';
@@ -39,7 +44,6 @@
 	import type {
 		CanvasUpdatedMessage,
 		CommentsUpdatedMessage,
-		HostMessage,
 		PanelAgentStatus,
 		RevealFrameMessage,
 	} from './hostMessages';
@@ -134,10 +138,7 @@
 	// Every host message but ui:status and page:saved (App holds them). Answers to another page's
 	// requests match no requestId here and are dropped.
 	export const handleHostMessage = (
-		message: Exclude<
-			HostMessage,
-			{ type: 'ui:status' | 'page:saved' | 'panel:reveal-frame' | 'asset:loaded' }
-		>,
+		message: Exclude<BridgedHostMessage, { type: 'ui:status' | 'page:saved' | 'panel:reveal-frame' }>,
 	): void => {
 		if (message.type === 'canvas:updated') {
 			applyCanvas(message);
@@ -243,6 +244,10 @@
 		if (message.type === 'cd:pan') {
 			// A middle-button drag inside the frame, in every mode: the one drag-pan path.
 			canvas.handleFramePan(frameId, message.deltaX, message.deltaY);
+			return;
+		}
+		if (message.type === 'cd:paste-request') {
+			// 15d: the host bridge answers it on the key port and never passes it here.
 			return;
 		}
 		canvas.handleFrameWheel(frame, message);

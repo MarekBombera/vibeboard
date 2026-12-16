@@ -281,6 +281,13 @@ const assetReadSchema = z.strictObject({
 	name: z.string().check(z.maxLength(1024)),
 });
 
+// 15d: a trusted Cmd/Ctrl+V in a frame's editable field (panelClipboard.ts). Answered once:
+// clipboard:text, with null text on any failure.
+const clipboardReadSchema = z.strictObject({
+	type: z.literal('clipboard:read'),
+	requestId: requestIdField,
+});
+
 // Both edit variants share `type`, so they sit beside the discriminated union (zod throws on a
 // union nested inside one). Both are strict, so a message with the text fields and `styles` fails
 // both and is malformed.
@@ -298,6 +305,7 @@ export const chromeMessageSchema = z.union([
 		}),
 		framePlaceSchema,
 		frameHeightsSchema,
+		clipboardReadSchema,
 		frameActivateSchema,
 		commentCreateSchema,
 		commentReplySchema,

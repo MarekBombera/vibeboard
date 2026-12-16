@@ -78,6 +78,16 @@ export const EDIT_TEXT_MESSAGE = 'cd:edit-text';
 // Frame → chrome, key port only: an in-place text edit's new runs and the runs it started from.
 export const FRAME_TEXT_COMMIT_MESSAGE = 'cd:text-commit';
 
+// Frame → chrome, key port only (15d): a trusted Cmd/Ctrl+V with focus in an editable field. The
+// editor's paste never reaches a nested frame, so the chrome asks the host for the clipboard.
+export const FRAME_PASTE_REQUEST_MESSAGE = 'cd:paste-request';
+
+// Chrome → frame, key port only (15d): the clipboard's plain text for that paste.
+export const PASTE_TEXT_MESSAGE = 'cd:paste-text';
+
+// ponytail: a larger clipboard pastes nothing (the host answers null). Upgrade path: stream it.
+export const MAX_PASTE_CHARS = 1_000_000;
+
 // Chrome → frame, Edit mode only: re-describe the current pick and re-post it.
 export const PICK_REFRESH_MESSAGE = 'cd:pick-refresh';
 
@@ -154,6 +164,7 @@ export type ChromeFrameMessage =
 	  }
 	| { type: typeof PAN_RELEASE_MESSAGE; screenX: number; screenY: number }
 	| { type: typeof DROP_RELEASE_MESSAGE }
+	| { type: typeof PASTE_TEXT_MESSAGE; text: string }
 	| { type: typeof FRAME_ZOOM_MESSAGE; zoom: number; ratio: number; calibrated: boolean }
 	| EditApplyMessage
 	| FrameAnchorsMessage;
@@ -317,6 +328,12 @@ export const parseChromeFrameMessage = (data: unknown): ChromeFrameMessage | und
 				: undefined;
 		case DROP_RELEASE_MESSAGE:
 			return { type: DROP_RELEASE_MESSAGE };
+		case PASTE_TEXT_MESSAGE:
+			return typeof data.text === 'string' &&
+				data.text.length <= MAX_PASTE_CHARS &&
+				Object.keys(data).length === 2
+				? { type: PASTE_TEXT_MESSAGE, text: data.text }
+				: undefined;
 		case FRAME_ZOOM_MESSAGE:
 			return isFiniteNumber(data.zoom) &&
 				data.zoom > 0 &&

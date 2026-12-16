@@ -97,5 +97,6 @@ test('isPortOnlyMessage: cd:key delete and the moves, and cd:drop; the bridge dr
 		}),
 		true,
 	);
+	assert.equal(isPortOnlyMessage({ type: 'cd:paste-request' }), true);
 	assert.equal(isPortOnlyMessage({ type: 'cd:drop-indicator', rect: null, refused: false }), false);
 });

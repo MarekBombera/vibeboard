@@ -3,11 +3,15 @@
 
 	import { keptCommentDraft } from './commentPopover';
 	import DesignPage from './DesignPage.svelte';
-	import { connectHostBridge, readSavedCommentUi, saveCommentUi } from './hostBridge.svelte';
+	import {
+		type BridgedHostMessage,
+		connectHostBridge,
+		readSavedCommentUi,
+		saveCommentUi,
+	} from './hostBridge.svelte';
 	import type {
 		CanvasUpdatedMessage,
 		CommentsUpdatedMessage,
-		HostMessage,
 		PanelAgentStatus,
 		RevealFrameMessage,
 	} from './hostMessages';
@@ -82,7 +86,7 @@
 		stage = { ...stage, canvas: undefined, comments: undefined };
 	};
 
-	const handleHostMessage = (message: Exclude<HostMessage, { type: 'asset:loaded' }>): void => {
+	const handleHostMessage = (message: BridgedHostMessage): void => {
 		if (message.type === 'ui:status') {
 			mcpUnavailable = !message.mcpAvailable;
 			handoffStale = message.handoffStale;

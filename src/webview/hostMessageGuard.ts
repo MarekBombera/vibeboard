@@ -20,6 +20,7 @@ import {
 	MIN_FRAME_WIDTH,
 	isPageId,
 } from '../disk/layout';
+import { MAX_PASTE_CHARS } from './frame/frameMessages';
 import type { HostMessage } from './hostMessages';
 
 // DOM-free: the root tsconfig (no DOM lib) type-checks this file through the host's imports.
@@ -131,6 +132,13 @@ export const hostMessageSchema = z.discriminatedUnion('type', [
 		type: z.literal('asset:loaded'),
 		requestId,
 		dataUrl: z.nullable(z.string().check(z.startsWith('data:'))),
+	}),
+	// 15d: the answer to clipboard:read, the clipboard's plain text; null on any failure or past
+	// MAX_PASTE_CHARS.
+	z.strictObject({
+		type: z.literal('clipboard:text'),
+		requestId,
+		text: z.nullable(z.string().check(z.maxLength(MAX_PASTE_CHARS))),
 	}),
 	// Success answer to any page:* request, a cancelled delete included.
 	z.strictObject({ type: z.literal('page:saved'), requestId }),

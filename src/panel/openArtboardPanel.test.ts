@@ -121,6 +121,9 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		onStartAction: (action) => {
 			calls.push(['onStartAction', { type: 'start:action', action }]);
 		},
+		onClipboardRead: (requestId) => {
+			calls.push(['onClipboardRead', { type: 'clipboard:read', requestId }]);
+		},
 		onViewState: () => {
 			viewStates += 1;
 		},
@@ -143,6 +146,7 @@ test('each claimed chrome request type reaches exactly its own handler', () => {
 		['onReload', { type: 'panel:reload' }],
 		['onGoTo', { type: 'panel:go-to' }],
 		['onStartAction', { type: 'start:action', action: 'tour' }],
+		['onClipboardRead', { type: 'clipboard:read', requestId: 'r-1' }],
 	];
 	for (const [, message] of cases) {
 		panelMock.receive?.(message);

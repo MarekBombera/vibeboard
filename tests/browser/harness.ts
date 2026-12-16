@@ -41,6 +41,10 @@ type HarnessRecord = {
 	assets: Record<string, string>;
 	// holdAssetAnswers: the stub host never answers asset:read (a host that hangs).
 	holdAssets: boolean;
+	// 15d: the stub host's clipboard, the text clipboard:read answers with (setHostClipboard).
+	hostClipboard: string | null;
+	// How long the stub host takes to answer clipboard:read, in ms (setHostClipboard).
+	hostClipboardDelay: number;
 };
 
 type SidebarHarnessRecord = {
@@ -91,6 +95,21 @@ export const serveAsset = async ({
 			window.__cdHarness.assets[assetName] = assetDataUrl;
 		},
 		{ assetName: name, assetDataUrl: dataUrl },
+	);
+};
+
+// 15d: the text the stub host's clipboard:read answers with.
+export const setHostClipboard = async (
+	page: Page,
+	text: string | null,
+	delay = 0,
+): Promise<void> => {
+	await page.evaluate(
+		([value, wait]) => {
+			window.__cdHarness.hostClipboard = value;
+			window.__cdHarness.hostClipboardDelay = wait;
+		},
+		[text, delay] as const,
 	);
 };
 
@@ -158,7 +177,7 @@ const harnessPage = ({
 <body${vscodeHost === undefined ? '' : ` class="vscode-${vscodeHost}"`}>
 	<div id="svelte-root"></div>
 	<script nonce="${HARNESS_NONCE}">
-		const record = { posted: [], state: ${JSON.stringify(initialState) ?? 'undefined'}, frameMessages: [], assets: {}, holdAssets: false };
+		const record = { posted: [], state: ${JSON.stringify(initialState) ?? 'undefined'}, frameMessages: [], assets: {}, holdAssets: false, hostClipboard: null, hostClipboardDelay: 0 };
 		window.__cdHarness = record;
 		window.acquireVsCodeApi = () => ({
 			postMessage: (message) => {
@@ -168,6 +187,12 @@ const harnessPage = ({
 					setTimeout(() => {
 						window.postMessage({ type: 'asset:loaded', requestId: message.requestId, dataUrl: record.assets[message.name] ?? null }, '*');
 					}, 0);
+				}
+				// 15d: the host's clipboard:read answer, async like a real round trip.
+				if (message.type === 'clipboard:read') {
+					setTimeout(() => {
+						window.postMessage({ type: 'clipboard:text', requestId: message.requestId, text: record.hostClipboard }, '*');
+					}, record.hostClipboardDelay);
 				}
 			},
 			// VS Code serializes webview state as JSON, so a Map, undefined or proxy bug shows here too.
