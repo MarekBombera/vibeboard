@@ -147,8 +147,9 @@ installStageZoom(host);
 // the blob it just loaded (F-447).
 // ponytail: a design that rewrites the frame's own built-ins (Event, MessageEvent or KeyboardEvent
 // prototypes) can still recast a real key, or capture port1 through an incoming message's getters
-// and post picks or paste requests (the host's clipboard read is gated on trust and panel focus,
-// panelClipboard.ts). The send is bound at start. Upgrade path: capture the other primitives too.
+// and post picks or paste requests (the host's clipboard read is gated on trust, panel focus and the
+// workspace's one-time paste consent, panelClipboard.ts). The send is bound at start. Upgrade path:
+// capture the other primitives too.
 const keyChannel = new MessageChannel();
 
 // Bound now, before any design script: a design that later replaces MessagePort.prototype.postMessage
