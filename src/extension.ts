@@ -43,7 +43,7 @@ import { clearEditHistories } from './host/editHistory';
 import { answerCommentRequest } from './host/panelComments';
 import { answerEditRequest, answerHistoryRequest } from './host/panelEdit';
 import { answerAssetRequest } from './host/panelAssets';
-import { answerClipboardRead } from './host/panelClipboard';
+import { answerClipboardRead, createPasteConsent } from './host/panelClipboard';
 import { answerFrameRequest } from './host/panelFrames';
 import { answerPageRequest } from './host/panelPages';
 import { refreshPanel } from './host/refreshPanel';
@@ -65,6 +65,12 @@ import {
 export const activate = async (context: vscode.ExtensionContext): Promise<void> => {
 	const outputChannel = vscode.window.createOutputChannel('Vibeboard');
 	const ports = createPanelPorts(outputChannel);
+	// One per window: the first frame paste in this workspace asks once (panelClipboard.ts).
+	const isPasteAllowed = createPasteConsent({
+		memento: context.workspaceState,
+		confirm: ports.confirmModal,
+		log: ports.log,
+	});
 	context.subscriptions.push(outputChannel, { dispose: disposeArtboardWatcher });
 	registerSidebar({ context, ports });
 	registerSidebarHome({
@@ -189,12 +195,13 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		onAssetRequest: (value) => {
 			void answerAssetRequest({ value, ports });
 		},
-		// panelClipboard.ts gates it on trust and panel focus.
+		// panelClipboard.ts gates it on trust, panel focus and the workspace's paste consent.
 		onClipboardRead: (requestId) => {
 			void answerClipboardRead({
 				requestId,
 				readText: async () => vscode.env.clipboard.readText(),
 				isFocused: isArtboardPanelFocused,
+				isPasteAllowed,
 				ports,
 			});
 		},

@@ -731,3 +731,11 @@
 **Why it matters:** `isArtboardPanelFocused` is `currentPanel?.active === true && vscode.window.state.focused`. Open in New Window (`workbench.action.moveEditorToNewWindow`) is a shipped command, and whether `window.state.focused` is true while an auxiliary window holds focus is not shown by the spec's F5 checks (main window only, macOS). If it is false there, Cmd/Ctrl+V in a moved panel silently pastes nothing (the host answers `null`). No unit test exercises `isArtboardPanelFocused` itself: `panelClipboard.test.ts` injects `isFocused`, so dropping either operand passes every test.
 **Suggested fix:** Check a paste in a panel moved to a new window at the next F5 pass, and add one `openArtboardPanel.test.ts` case for the two operands if the check shows the gate is right.
 **Resolution:**
+
+### F-597 [P3] open - The frame runtime's ponytail still says the host read is gated on trust and focus only
+
+**File:** src/webview/frame/runtime.ts:149
+**Found:** 2026-12-16 by /audit independent (scope: current; lenses: all; claude-sonnet-5-5)
+**Why it matters:** The `ponytail:` on the key channel says the host's clipboard read "is gated on trust and panel focus, panelClipboard.ts". This fix adds a third gate (the workspace's paste consent, `createPasteConsent`), so the comment next to the threat it describes (a design capturing the key port and posting paste requests) understates the current defense and points a reader at the wrong ceiling. The spec leaves the runtime's behaviour unchanged, so only the comment drifts.
+**Suggested fix:** Add "and the workspace's one-time paste consent" to that comment (comment-only edit); rerun `pnpm run check`.
+**Resolution:**
