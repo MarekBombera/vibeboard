@@ -49,7 +49,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Quick start
 
-1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard), Grok Build and Windsurf from [Open VSX](https://open-vsx.org/extension/bombic/vibeboard). To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.4.vsix`.
+1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard), Grok Build and Windsurf from [Open VSX](https://open-vsx.org/extension/bombic/vibeboard). To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.5.vsix`.
 2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
    - Grok Build: allowlist `vibeboard` in Settings → MCP.
@@ -409,7 +409,7 @@ Facts, not a roadmap. The ones you are most likely to meet:
 
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
-- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`; a reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Images and videos load from `.vibeboard/assets/` through static references only (`src`, `srcset`, `poster`, `url()` in `<style>`); one set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning. `extract_images` moves a frame's embedded images in `src`, `poster` and `<style>` `url()` into `.vibeboard/assets/`, and lists the ones it leaves (in `srcset`, a `style="..."` attribute or a script, for example).
 - **Restart after an update.** The old MCP server runs until the editor quits. In Grok Build, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 

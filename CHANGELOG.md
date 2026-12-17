@@ -4,6 +4,13 @@ All notable changes to the "vibeboard" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.5.5]
+
+- Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.5.4` to `bombic.vibeboard-0.5.5` in that agent's config. Entries made with **Connect** point at `~/.vibeboard/server/` and need nothing.
+- Install from the Extensions view: Vibeboard is on the VS Code Marketplace and on Open VSX (Grok Build, Windsurf). The README and the install docs link both listings and put building the `.vsix` last.
+- Cursor is now Grok Build: the README and docs say "Grok Build (Cursor)" on first mention, and Cursor Agent is now the Grok Build agent.
+- Known limits: `extract_images` moves every embedded image in `src`, `poster` and `<style>` `url()`, not only those over 8 KB, and lists the ones it leaves.
+
 ## [0.5.4]
 
 - Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.5.3` to `bombic.vibeboard-0.5.4` in that agent's config. Entries made with **Connect** point at `~/.vibeboard/server/` and need nothing.

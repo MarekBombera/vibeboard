@@ -11,7 +11,7 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
 
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath` when more than one is open.
-- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`. A reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
+- **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Images and videos load from `.vibeboard/assets/` through static references only (`src`, `srcset`, `poster`, `url()` in `<style>`); one set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning. `extract_images` moves a frame's embedded images in `src`, `poster` and `<style>` `url()` into `.vibeboard/assets/`, and lists the ones it leaves (in `srcset`, a `style="..."` attribute or a script, for example).
 - **Restart after an update.** The old MCP server runs until the editor quits. In Grok Build (Cursor), MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 

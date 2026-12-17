@@ -1,6 +1,6 @@
 ---
 title: Install
-description: 'Install Vibeboard from the Extensions view: Grok Build (Cursor) gets it from Open VSX, VS Code from the Marketplace. Then open its panel in a trusted folder, or build the vibeboard-0.5.4.vsix yourself.'
+description: 'Install Vibeboard from the Extensions view: Grok Build (Cursor) gets it from Open VSX, VS Code from the Marketplace. Then open its panel in a trusted folder, or build the vibeboard-0.5.5.vsix yourself.'
 sidebar:
   order: 1
 ---
@@ -51,16 +51,16 @@ To run the latest code from the repository, build the `.vsix` file and install i
    pnpm vsix
    ```
 
-   This writes `vibeboard-0.5.4.vsix` at the root of the repository.
+   This writes `vibeboard-0.5.5.vsix` at the root of the repository.
 
-4. In Grok Build or VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and pick `vibeboard-0.5.4.vsix`. Or install it from a terminal:
+4. In Grok Build or VS Code, open the Command Palette, run **Extensions: Install from VSIX…** and pick `vibeboard-0.5.5.vsix`. Or install it from a terminal:
 
    ```bash title="Grok Build"
-   cursor --install-extension vibeboard-0.5.4.vsix
+   cursor --install-extension vibeboard-0.5.5.vsix
    ```
 
    ```bash title="VS Code"
-   code --install-extension vibeboard-0.5.4.vsix
+   code --install-extension vibeboard-0.5.5.vsix
    ```
 
 ## Next
