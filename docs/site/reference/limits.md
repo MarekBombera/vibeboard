@@ -1,6 +1,6 @@
 ---
 title: Known limits
-description: 'The known limits of Vibeboard, from the six most often met to the full lists for setup, workspace, writes and locking, and artboards, handoff and comments.'
+description: 'The known limits of Vibeboard, from the five most often met to the full lists for setup, workspace, writes and locking, and artboards, handoff and comments.'
 sidebar:
   order: 3
 ---
@@ -9,7 +9,6 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
 
 ## The ones you'll most likely meet
 
-- **Install from `.vsix`.** Vibeboard is not on the Marketplace yet.
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath` when more than one is open.
 - **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`. A reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
@@ -20,7 +19,7 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
 
 - **MCP registration.** In Cursor, Vibeboard registers its MCP server through Cursor's own MCP API. Otherwise it uses VS Code's MCP server API. It never uses both. An editor with neither registers nothing: Output → Vibeboard logs a line, the panel shows MCP unavailable, and the panel still shows `.vibeboard/` from disk. Add the server to your agent by hand (see [Connect your agent](/docs/getting-started/connect-your-agent/)).
 - **Agent skill.** Every agent gets the agent skill as MCP instructions. Only in Cursor is it also copied to `~/.cursor/skills/`.
-- **Distribution.** Not on the Marketplace yet. Install from `.vsix` with **Extensions: Install from VSIX…**.
+- **Distribution.** VS Code installs Vibeboard from the Marketplace; Cursor and Windsurf install it from Open VSX. A `.vsix` you build yourself installs with **Extensions: Install from VSIX…**.
 - **Updating in Cursor.** MCP settings may show **0 tools** until you toggle the server off and on. That fixes the tool count, not the version: after updating the extension, quit and reopen Cursor. Toggling the server or reloading the window keeps the old MCP server process running, so the agent's tools run the old code, with the old descriptions, until Cursor quits.
 - **Coming from cursor-design 0.4.** In a trusted workspace, Vibeboard renames `.cursor-design/` to `.vibeboard/` in each workspace folder that has only the old one. It does this when it starts, when you grant trust and whenever the workspace folders change. The first tool call or panel open then moves it into pages (see **Pages** under [Workspace](#workspace)). When both folders exist, Vibeboard uses `.vibeboard/` and warns once per session. cursor-design is a separate extension: uninstall it, then quit and reopen Cursor. Until then its MCP server keeps running and can write a new `.cursor-design/`, which Vibeboard ignores.
 - **Agent skill file.** When it starts in Cursor, Vibeboard copies its agent skill to `~/.cursor/skills/vibeboard/` if the copy differs. In a remote window that is the remote home, which Cursor may not read. Two Vibeboard versions running at once (a development build plus an installed `.vsix`) overwrite each other's copy; the last window started wins. Uninstalling leaves the file, so a Cursor agent asked for a mockup says Vibeboard is not connected until you remove `~/.cursor/skills/vibeboard/`.

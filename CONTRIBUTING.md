@@ -51,6 +51,10 @@ Then copy `canvas.png`, `comments.png` and `edit.png` to `media/screenshot-*.png
 
 `pnpm vsix` writes `vibeboard-0.5.4.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
 
+## Publish to the VS Code Marketplace
+
+The publisher ID is `Bombic` (`package.json` `publisher`; VS Code compares extension IDs case-insensitively, so installed folders stay `bombic.vibeboard-<version>`). Every upload needs Bombic's separate yes. After the per-release steps below (1-5), sign in at https://marketplace.visualstudio.com/manage/publishers/Bombic, click **New extension** → **Visual Studio Code** for the first release (later releases: the extension's **...** → **Update**), upload the `vibeboard-<version>.vsix` that `pnpm vsix` built, and wait for the verification scan. Then check https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard shows the new version. Publish the same file to Open VSX below.
+
 ## Publish to Open VSX
 
 Cursor and Windsurf install extensions from [Open VSX](https://open-vsx.org), not the VS Code Marketplace. `pnpm publish:openvsx` publishes the `vibeboard-<version>.vsix` that `pnpm vsix` built; it does not build. Every publish, the first included, needs Bombic's separate yes.

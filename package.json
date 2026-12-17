@@ -24,7 +24,7 @@
 		"type": "git",
 		"url": "https://github.com/MarekBombera/vibeboard.git"
 	},
-	"publisher": "bombic",
+	"publisher": "Bombic",
 	"main": "./dist/extension.js",
 	"scripts": {
 		"vscode:prepublish": "pnpm run package",

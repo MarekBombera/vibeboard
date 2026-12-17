@@ -1,15 +1,19 @@
 ---
 title: Install
-description: 'Vibeboard is not on the Marketplace yet, so you build the vibeboard-0.5.4.vsix from the repository with pnpm, install it in Cursor or VS Code, and open the panel in a trusted folder.'
+description: 'Install Vibeboard from the Extensions view in Cursor or VS Code, or build the vibeboard-0.5.4.vsix from the repository with pnpm, then open the panel in a trusted folder.'
 sidebar:
   order: 1
 ---
 
-This page shows how to build Vibeboard, install it in Cursor or VS Code, and open its panel.
+This page shows how to install Vibeboard in Cursor or VS Code and open its panel.
 
-## Before you start
+## Install from the Extensions view
 
-Vibeboard is not on the Marketplace yet, so you build the `.vsix` file from the repository yourself. You need:
+Open the Extensions view, search for **Vibeboard** and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the Marketplace, Cursor and Windsurf from Open VSX. You need Cursor, or VS Code 1.128.0 or later. Then go to [Open the panel](#open-the-panel).
+
+## Build it yourself
+
+To run the latest code, build the `.vsix` file from the repository. You need:
 
 - Git.
 - Node.js 24 or later and pnpm 12. Run `corepack enable` and it picks up the pnpm version the repository pins.
@@ -38,7 +42,7 @@ Vibeboard is not on the Marketplace yet, so you build the `.vsix` file from the 
 
    This writes `vibeboard-0.5.4.vsix` at the root of the repository.
 
-## Install it
+## Install the file
 
 1. In Cursor or VS Code, open the Command Palette and run **Extensions: Install from VSIX…**.
 2. Pick `vibeboard-0.5.4.vsix`.
