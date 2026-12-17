@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>Agent design canvas for Cursor and VS Code.</strong><br>
+  <strong>Agent design canvas for Grok Build (Cursor) and VS Code.</strong><br>
   Your AI agent designs live HTML frames. You review, comment and tweak them on a canvas, right next to your code.
 </p>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-5af39a?style=flat-square" alt="MIT license"></a>
-  <img src="https://img.shields.io/badge/Cursor-supported-0d1925?style=flat-square" alt="Cursor supported">
+  <img src="https://img.shields.io/badge/Grok%20Build-supported-0d1925?style=flat-square" alt="Grok Build supported">
   <img src="https://img.shields.io/badge/VS%20Code-supported-0d1925?style=flat-square" alt="VS Code supported">
   <img src="https://img.shields.io/badge/MCP-16%20tools-0d1925?style=flat-square" alt="16 MCP tools">
 </p>
@@ -39,7 +39,7 @@
 
 Coding agents write good UI, but you only see it after it lands in your app. Vibeboard gives the agent a canvas first: it designs, you point at what to change, and when you like the result you hand it off to build.
 
-- **Any agent, one click.** Cursor Agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
+- **Any agent, one click.** The Grok Build agent and GitHub Copilot connect on their own. The sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
 - **Live canvas.** Every frame is a real HTML page, sandboxed. Pan (drag the empty canvas, or hold the middle mouse button anywhere, frames included), zoom and drag frames; in Edit mode, resize a frame's width by its right edge or Alt+←/→. Cmd/Ctrl+Z undoes a move or resize. Rename a frame with F2 or a double-click on its title; delete it with Delete (or right-click the title), with Undo.
 - **Pages.** Keep several designs per project and switch from the Pages menu.
 - **Comments.** Click an element, leave a comment, copy it to your agent. The agent fixes it and replies.
@@ -49,10 +49,10 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Quick start
 
-1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the Marketplace, Cursor and Windsurf from Open VSX. To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.4.vsix`.
+1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard), Grok Build and Windsurf from [Open VSX](https://open-vsx.org/extension/bombic/vibeboard). To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.4.vsix`.
 2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
-   - Cursor: allowlist `vibeboard` in Settings → MCP.
+   - Grok Build: allowlist `vibeboard` in Settings → MCP.
    - VS Code: start the **Vibeboard** server when asked.
    - Anything else: see [Use with any agent](#use-with-any-agent).
 4. **Ask for a design** in your agent's chat:
@@ -164,16 +164,16 @@ Change a design after exporting and the panel shows **Handoff out of date**. Exp
 
 ## Use with any agent
 
-Any MCP-capable agent can drive the canvas. The panel itself runs in Cursor or VS Code.
+Any MCP-capable agent can drive the canvas. The panel itself runs in Grok Build (Cursor) or VS Code.
 
 | Agent                                                                                | Setup                                                                              |
 | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| **Cursor**                                                                           | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
+| **Grok Build agent**                                                                 | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
 | **VS Code** (GitHub Copilot)                                                         | Automatic. Start or trust the **Vibeboard** server when VS Code asks.              |
 | **Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode, Grok Build CLI** | Vibeboard sidebar → **Connect** (or the commands below).                           |
 | **Cline, others**                                                                    | Vibeboard sidebar → **Copy MCP setup**, then paste it into the agent's MCP config. |
 
-**Connect** opens a terminal in your folder with the `mcp add` command typed in; read it and press Enter. Vibeboard never edits an agent's config itself. The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`, which Vibeboard refreshes on every activation, so it keeps working after updates. The copy exists once Vibeboard has run in Cursor or VS Code. Needs Node.js 20 or later on `PATH`.
+**Connect** opens a terminal in your folder with the `mcp add` command typed in; read it and press Enter. Vibeboard never edits an agent's config itself. The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`, which Vibeboard refreshes on every activation, so it keeps working after updates. The copy exists once Vibeboard has run in Grok Build or VS Code. Needs Node.js 20 or later on `PATH`.
 
 The sidebar reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `XDG_CONFIG_HOME` (OpenCode) and `GROK_HOME` from the editor's environment, not your shell's.
 
@@ -334,8 +334,8 @@ An entry from an older README (a path into the versioned extension folder, or a 
 <details>
 <summary><strong>How the server finds your workspace</strong></summary>
 
-- The server asks the connected client for its workspace folders (MCP roots). It accepts `file://` URIs and plain absolute paths (Cursor Agent sends paths). One unusable entry refuses the whole answer. The first folder is the default; `rootPath` selects another reported folder. A page ID never selects a project.
-- Cursor shares one MCP registration across windows, so its launch sets `VIBEBOARD_WORKSPACE_ROOTS` to `[]`: a Cursor connection works only through its MCP roots and never uses the start folder. That one server follows the folders of the Cursor window opened or reloaded last, so with two windows open an agent can see the other window's project: use one Cursor window at a time (the agent skill stops when `artboardsDir` is not its project). A Cursor client that does not send roots gets `NO_WORKSPACE`. When the client reports a folder change, calls still waiting to start are refused, never redirected.
+- The server asks the connected client for its workspace folders (MCP roots). It accepts `file://` URIs and plain absolute paths (the Grok Build agent sends paths). One unusable entry refuses the whole answer. The first folder is the default; `rootPath` selects another reported folder. A page ID never selects a project.
+- Grok Build shares one MCP registration across windows, so its launch sets `VIBEBOARD_WORKSPACE_ROOTS` to `[]`: a Grok Build connection works only through its MCP roots and never uses the start folder. That one server follows the folders of the Grok Build window opened or reloaded last, so with two windows open an agent can see the other window's project: use one Grok Build window at a time (the agent skill stops when `artboardsDir` is not its project). A Grok Build client that does not send roots gets `NO_WORKSPACE`. When the client reports a folder change, calls still waiting to start are refused, never redirected.
 - Only clients without roots support use `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array of absolute paths; the first is the default), then `VIBEBOARD_WORKSPACE_ROOT` (one absolute path). An unset or empty variable is skipped. A set value that is not valid (malformed JSON, a relative or blank path, on Windows a path without a drive or share) returns `NO_WORKSPACE` and never falls back. `[]` turns off every fallback, `VIBEBOARD_WORKSPACE_ROOT` and the start folder included. Paths are used as given, without checking that the folder exists.
 - A client without roots support and with neither variable set uses the folder the agent started the server in, unless that is your home folder, a filesystem root or a deleted folder (then `NO_WORKSPACE`). GUI clients without roots support often start servers in their own install folder, where an app update would delete your designs: give them `VIBEBOARD_WORKSPACE_ROOT` (**Copy MCP setup** includes it).
 - Every `NO_WORKSPACE` message says what to fix and tells the agent to retry `list_artboards` once, then stop and tell you. The agent never writes artboard HTML, comments or layout under `.vibeboard/` by hand.
@@ -410,7 +410,7 @@ Facts, not a roadmap. The ones you are most likely to meet:
 - **Trusted folders only.** Design HTML is executable workspace content, so untrusted workspaces are unsupported.
 - **First folder only.** In a multi-root workspace the panel shows the first folder. MCP tools see every folder and take an optional `rootPath`.
 - **Self-contained frames.** No external scripts, images, fonts or stylesheets, and no inline event handlers. Local images and videos go in `.vibeboard/assets/`; a reference set from script or in a `style="..."` attribute does not load. A write that adds a `data:` image over 8 KB returns a warning, and `extract_images` moves such images into `.vibeboard/assets/`.
-- **Restart after an update.** The old MCP server runs until the editor quits. In Cursor, MCP settings may also show **0 tools** until you toggle the server off and on.
+- **Restart after an update.** The old MCP server runs until the editor quits. In Grok Build, MCP settings may also show **0 tools** until you toggle the server off and on.
 - **Direct file edits can be lost.** A write that skips the tools also skips the workspace lock, and an `update_artboard` or `edit_artboard` can overwrite it.
 
 The full list, with the locking and sandbox details: [Known limits](./docs/limits.md).
