@@ -55,7 +55,7 @@ This page lists what Vibeboard does not do, or does with a catch. These are fact
   - A replaced asset shows after **Vibeboard: Reload from Disk**.
   - Chromium's content security policy does not govern WebRTC or DNS prefetch hints.
   - The exported `canvas.html` preview opens in your own browser and is not restricted.
-- **Reads.** `read_artboard` returns at most 22,528 UTF-16 units of HTML per call. A bigger frame is read in slices with `offset` and `limit`. Without `limit`, a frame over the cap returns no HTML at all, only `tooLarge`, its size and its hash: it fails closed and is never truncated. Sizes count UTF-16 units (JavaScript string length), not bytes.
+- **Reads.** `read_artboard` returns at most 22,528 UTF-16 units of HTML per call. A bigger frame is read in slices with `offset` and `limit`. Without `limit`, a frame over the cap returns no HTML at all, only `tooLarge`, its size and its hash: it fails closed and is never truncated. A `selector` read returns one element up to 22,528 units, else `tooLarge` with its range (`start`, `end`); it searches the file's source, not the live page. Sizes count UTF-16 units (JavaScript string length), not bytes.
 - **Edits.** `edit_artboard`, and `set_artboard`'s copy `edits`, take at most 50 edits per call. Each `find` is 1 and each `replace` 0 up to 22,528 UTF-16 units.
   - Matching is exact: whitespace and line endings (`\r\n` or `\n`) count, and each `find` must occur exactly once in the document as the edits before it left it.
   - All or nothing: any miss or repeat writes nothing, and a call writes at most once.

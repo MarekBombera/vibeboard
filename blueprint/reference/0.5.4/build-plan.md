@@ -358,7 +358,7 @@ Building it properly means a page hash folded into each of those, which is a des
 
 **Contract.**
 
-- `read_artboard({ artboardId, selector, pageId? })`. The `artboardId` rule is the same as today. `selector` is a string of at most 512 characters in the strict zod schema.
+- `read_artboard({ artboardId, selector, pageId? })`. The `artboardId` rule is the same as today. `selector` is a string of at most 512 characters in the strict zod schema. (Shipped 2026-12-17: 1,000, the existing `MAX_SELECTOR_CHARS` that stored comment selectors and `selectMatches` already use, so a selector copied from a comment is never refused; a match with no exact source range is `SELECTOR_NOT_FOUND` with its own message. Archive: `blueprint/history/features/15g3-section-reads-by-selector.md`.)
 - `selector` cannot be combined with `offset` / `limit`; together they return `INVALID_ARGS`.
 - **One match:** `{ artboardId, page, path, hash, selector, html, start, end, occurrences }`. `html` is the element's outer HTML from source. `start` and `end` are UTF-16 offsets into the whole document, so `read_artboard({ offset: start, limit })` reaches the same text. `occurrences` counts how often `html` occurs in the document, so `edit_artboard` can quote it as `find` when it is 1.
 - **Larger than `MAX_READ_UNITS`:** no `html`. The result says `tooLarge`, with `start`, `end` and a `next` to read that range in slices. The acceptance check therefore holds for a section up to 22,528 units. The landing Agents section is expected to fit: the whole desktop frame has about 57,900 units of markup outside CSS, SVG, JS and the image. This is checked at F5.

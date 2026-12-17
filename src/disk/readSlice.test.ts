@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import { type ReadArtboardResult } from './artboardFs';
-import { InvalidArgsError } from './errors';
+import { parseArtboardDocument } from './commentTarget';
+import { InvalidArgsError, SelectorAmbiguousError, SelectorNotFoundError } from './errors';
 import { MAX_READ_UNITS } from './layout';
-import { MAX_READ_TEXT, pageArtboardRead } from './readSlice';
+import { MAX_READ_TEXT, pageArtboardRead, selectArtboardRead } from './readSlice';
 
 const EMOJI = '\u{1F600}';
 const HASH = `sha256:${'a'.repeat(64)}`;
@@ -184,6 +185,159 @@ describe('pageArtboardRead', () => {
 			offset: undefined,
 			limit: undefined,
 		});
+		expect(result.hash).toBe(`sha256:${'a'.repeat(64)}`);
+	});
+});
+
+describe('selectArtboardRead', () => {
+	const select = (html: string, selector: string, hash = HASH) =>
+		selectArtboardRead({
+			read: readOf(html, hash),
+			document: parseArtboardDocument(html),
+			selector,
+		});
+
+	const thrown = (run: () => unknown): unknown => {
+		try {
+			run();
+		} catch (error: unknown) {
+			return error;
+		}
+		throw new Error('expected a throw');
+	};
+
+	const page = (body: string): string =>
+		`<!doctype html>\n<html>\n<head><title>t</title></head>\n<body>\n${body}\n</body>\n</html>\n`;
+
+	const agents = [
+		'<section class="agents">',
+		'  <h2>Agents</h2>',
+		'  <ul>',
+		'    <li>One <b>bold</b></li>',
+		'    <li>Two</li>',
+		'  </ul>',
+		'</section>',
+	].join('\n');
+
+	it('one match: the exact outer source, its range and occurrences 1', () => {
+		const html = page(`<main>\n${agents}\n<p>after</p>\n</main>`);
+		const result = select(html, 'section.agents');
+		if (!('html' in result)) {
+			throw new Error('expected html');
+		}
+		expect(result.html).toBe(html.slice(result.start, result.end));
+		expect(result.html).toBe(agents);
+		expect(result.start).toBe(html.indexOf('<section'));
+		expect(result).toMatchObject({ occurrences: 1, selector: 'section.agents' });
+	});
+
+	it('two identical texts: the matched one with occurrences 2', () => {
+		const section = '<section class="s"><p>same</p></section>';
+		const html = page(`<div id="a">${section}</div>\n<div id="b">${section}</div>`);
+		const result = select(html, '#a > section');
+		expect(result).toMatchObject({
+			html: section,
+			start: html.indexOf(section),
+			occurrences: 2,
+		});
+	});
+
+	it('no match: SELECTOR_NOT_FOUND no-match, naming the source-not-live rule', () => {
+		const error = thrown(() => select(page('<p>x</p>'), 'section.agents'));
+		expect(error).toBeInstanceOf(SelectorNotFoundError);
+		expect(error).toMatchObject({ code: 'SELECTOR_NOT_FOUND', reason: 'no-match' });
+		expect((error as Error).message).toContain(
+			"The file's source is searched, not the live page: an element a script adds is never found.",
+		);
+	});
+
+	it('two matches: SELECTOR_AMBIGUOUS with the count', () => {
+		const error = thrown(() => select(page('<p>one</p>\n<p>two</p>'), 'p'));
+		expect(error).toBeInstanceOf(SelectorAmbiguousError);
+		expect(error).toMatchObject({ code: 'SELECTOR_AMBIGUOUS', count: 2 });
+		expect((error as Error).message).toBe(
+			'Selector "p" matches 2 elements in artboard "hero". Make it match one (add an #id, a class or :nth-of-type(n)) and retry.',
+		);
+	});
+
+	it('an implied end tag: SELECTOR_NOT_FOUND no-range', () => {
+		const error = thrown(() => select(page('<ul><li id="a">one<li>two</ul>'), '#a'));
+		expect(error).toMatchObject({ code: 'SELECTOR_NOT_FOUND', reason: 'no-range' });
+	});
+
+	it('a table without tbody: SELECTOR_NOT_FOUND no-range naming the implied tag', () => {
+		const error = thrown(() => select(page('<table id="t"><tr><td>x</td></tr></table>'), '#t'));
+		expect(error).toMatchObject({ code: 'SELECTOR_NOT_FOUND', reason: 'no-range' });
+		expect((error as Error).message).toContain('an implied tag such as tbody');
+	});
+
+	it('body on a multi-line document: SELECTOR_NOT_FOUND no-range', () => {
+		const error = thrown(() => select(page('<p>x</p>'), 'body'));
+		expect(error).toMatchObject({ code: 'SELECTOR_NOT_FOUND', reason: 'no-range' });
+	});
+
+	it.each(['div:hover', 'a, b', 'section '])(
+		'selector %j outside the grammar: INVALID_ARGS naming the grammar',
+		(selector) => {
+			const error = thrown(() => select(page('<section>x</section>'), selector));
+			expect(error).toBeInstanceOf(InvalidArgsError);
+			expect((error as Error).message).toBe(
+				`selector ${JSON.stringify(selector)} is outside the supported grammar (tag, #id, .class, [attr="value"], :nth-child(n), :nth-of-type(n), joined by " " or " > ") or too costly to match in artboard "hero". Use a simpler selector, or read_artboard without selector.`,
+			);
+		},
+	);
+
+	it('over the cap: tooLarge with the exact range and next, no html or occurrences', () => {
+		const div = `<div id="big">${'x'.repeat(MAX_READ_UNITS + 1)}</div>`;
+		const html = page(div);
+		const result = select(html, '#big');
+		const start = html.indexOf('<div');
+		const end = start + div.length;
+		expect('html' in result).toBe(false);
+		expect('occurrences' in result).toBe(false);
+		expect(result).toMatchObject({ tooLarge: true, start, end });
+		expect('next' in result && result.next).toBe(
+			`The element matched by selector is ${end - start} UTF-16 units, over the read cap of 22,528. Read it in slices: read_artboard with the same artboardId and pageId, no selector, offset ${start} and limit (at most 22,528), then each nextOffset until a slice reaches offset ${end}; text past ${end} is not part of the element. If hash changes between slices, read the selector again.`,
+		);
+	});
+
+	it('the cap is inclusive: exactly MAX_READ_UNITS returns html, one more is tooLarge', () => {
+		const open = '<div id="edge">';
+		const close = '</div>';
+		const atCap = `${open}${'x'.repeat(MAX_READ_UNITS - open.length - close.length)}${close}`;
+		const overCap = `${open}${'x'.repeat(MAX_READ_UNITS + 1 - open.length - close.length)}${close}`;
+		expect(atCap).toHaveLength(MAX_READ_UNITS);
+		expect(select(page(atCap), '#edge')).toMatchObject({ html: atCap, occurrences: 1 });
+		expect(select(page(overCap), '#edge')).toMatchObject({ tooLarge: true });
+	});
+
+	it('non-ASCII before the element: start and end are UTF-16 offsets', () => {
+		const html = page(`<p>${EMOJI}${EMOJI}</p>\n<section id="s">${EMOJI} here</section>`);
+		const result = select(html, '#s');
+		expect(result).toMatchObject({ html: `<section id="s">${EMOJI} here</section>` });
+		expect(html.slice(result.start, result.end)).toBe(`<section id="s">${EMOJI} here</section>`);
+	});
+
+	it('meta equals the plain read: size, normalized hash, generation, activeSetBy', () => {
+		const html = page('<section id="s">x</section>');
+		const upper = `sha256:${'A'.repeat(64)}`;
+		const plain = pageArtboardRead({
+			read: readOf(html, upper),
+			offset: undefined,
+			limit: undefined,
+		});
+		const result = select(html, '#s', upper);
+		for (const key of [
+			'size',
+			'hash',
+			'generation',
+			'activeSetBy',
+			'title',
+			'updatedAt',
+			'active',
+		] as const) {
+			expect(result[key]).toBe(plain[key]);
+		}
 		expect(result.hash).toBe(`sha256:${'a'.repeat(64)}`);
 	});
 });

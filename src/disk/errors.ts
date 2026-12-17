@@ -303,6 +303,62 @@ export class FindAmbiguousError extends VibeboardError {
 	}
 }
 
+// read_artboard's selector read: the selector is JSON-quoted, so any text it holds stays one value.
+export class SelectorNotFoundError extends VibeboardError {
+	readonly code = 'SELECTOR_NOT_FOUND' as const;
+
+	readonly artboardId: string;
+
+	readonly selector: string;
+
+	readonly reason: 'no-match' | 'no-range';
+
+	constructor(
+		{
+			artboardId,
+			selector,
+			reason,
+		}: { artboardId: string; selector: string; reason: 'no-match' | 'no-range' },
+		options?: { cause?: unknown },
+	) {
+		const quoted = JSON.stringify(selector);
+		super(
+			reason === 'no-match'
+				? `No element in artboard "${artboardId}" matches selector ${quoted}. The file's source is searched, not the live page: an element a script adds is never found. Check the selector against the file at path, or read_artboard without selector.`
+				: `Selector ${quoted} matches one element in artboard "${artboardId}", but its markup has no exact range in the file (an implied tag such as tbody, an implied end tag, a misnested tag, or text the parser moved, as around body and html). Search the file at path, or read_artboard without selector.`,
+			options,
+		);
+		this.name = 'SelectorNotFoundError';
+		this.artboardId = artboardId;
+		this.selector = selector;
+		this.reason = reason;
+	}
+}
+
+export class SelectorAmbiguousError extends VibeboardError {
+	readonly code = 'SELECTOR_AMBIGUOUS' as const;
+
+	readonly artboardId: string;
+
+	readonly selector: string;
+
+	readonly count: number;
+
+	constructor(
+		{ artboardId, selector, count }: { artboardId: string; selector: string; count: number },
+		options?: { cause?: unknown },
+	) {
+		super(
+			`Selector ${JSON.stringify(selector)} matches ${count} elements in artboard "${artboardId}". Make it match one (add an #id, a class or :nth-of-type(n)) and retry.`,
+			options,
+		);
+		this.name = 'SelectorAmbiguousError';
+		this.artboardId = artboardId;
+		this.selector = selector;
+		this.count = count;
+	}
+}
+
 export class LockTimeoutError extends VibeboardError {
 	readonly code = 'WORKSPACE_BUSY' as const;
 

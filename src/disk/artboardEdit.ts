@@ -530,9 +530,10 @@ const cutRange = ({
 	return { start: lineStart - newlineLength, end: after };
 };
 
-// The one own-range rule of delete, move and comment source: the element's start tag to its end tag, or to the
-// start tag's end for an HTML void element or a self-closed foreign one. undefined: an implied
-// start or end tag, so the element has no range of its own.
+// The one own-range rule of delete, move, comment source and read_artboard's selector read: the
+// element's start tag to its end tag, or to the start tag's end for an HTML void element or a
+// self-closed foreign one. undefined: an implied start or end tag, so the element has no range of
+// its own.
 export const elementOwnRange = ({ html, element }: TargetArgs): SourceRange | undefined => {
 	const location = element.sourceCodeLocation;
 	const startTag = location?.startTag;

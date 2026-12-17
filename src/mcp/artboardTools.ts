@@ -18,6 +18,7 @@ import { deleteArtboard } from '../disk/frameDelete';
 import { extractImages, patchArtboard, readCopySource } from '../disk/artboardEditFs';
 import { embeddedImageWarning } from '../disk/embeddedImages';
 import { NOTE_MESSAGE, checkResolvable, findCommentPage, resolveComment } from '../disk/comments';
+import { cachedArtboardDocument } from '../disk/commentViews';
 import { CommentNotFoundError, InvalidArgsError, InvalidArtboardIdError } from '../disk/errors';
 import { resolveRequestedPage } from '../disk/openPage';
 import {
@@ -26,6 +27,7 @@ import {
 	MAX_FRAME_WIDTH,
 	MAX_PATCH_EDITS,
 	MAX_READ_UNITS,
+	MAX_SELECTOR_CHARS,
 	MIN_FRAME_WIDTH,
 	ROW_GAP,
 	UNMEASURED_FRAME_HEIGHT,
@@ -38,7 +40,7 @@ import {
 	readProjectFile,
 } from '../disk/layoutFs';
 import { parseArtboardId } from '../disk/parse';
-import { MAX_READ_TEXT, pageArtboardRead } from '../disk/readSlice';
+import { MAX_READ_TEXT, pageArtboardRead, selectArtboardRead } from '../disk/readSlice';
 import {
 	READ_ONLY_ANNOTATIONS,
 	mcpErrorBody,
@@ -345,8 +347,21 @@ export const resolveAfterEdit = async ({
 	}
 };
 
+const selectorError = `selector must be 1 to ${MAX_SELECTOR_CHARS.toLocaleString('en-US')} UTF-16 units. Fix args and retry.`;
+
 const readArtboardInputSchema = z.strictObject({
 	artboardId: z.optional(stringArg('artboardId', 'Artboard id; default: the active one.')),
+	selector: z.optional(
+		z
+			.string({ error: selectorError })
+			.check(
+				z.minLength(1, { error: selectorError }),
+				z.maxLength(MAX_SELECTOR_CHARS, { error: selectorError }),
+				z.describe(
+					'One element by CSS selector: tag, #id, .class, [attr="value"], :nth-child(n), :nth-of-type(n), joined by " " or " > ". Returns its outer HTML from the file. Not with offset / limit.',
+				),
+			),
+	),
 	offset: z.optional(
 		z
 			.int({ error: 'offset must be an integer >= 0. Fix args and retry.' })
@@ -639,7 +654,7 @@ export const registerArtboardTools = (server: McpServer): void => {
 		READ_ARTBOARD_TOOL,
 		{
 			title: 'Read artboard',
-			description: `Vibeboard design canvas: read a design frame's HTML, generation and hash. Use it when you have no file access or your reader cuts the file (path). size counts UTF-16 units. With limit (at most ${MAX_READ_TEXT}): the slice from offset and nextOffset (null at the end). Without limit, a frame over ${MAX_READ_TEXT} units returns only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice; hash must match across slices. activeSetBy ("user" or "agent") when this frame is active, else null.`,
+			description: `Vibeboard design canvas: read a design frame's HTML, generation and hash. Use it when you have no file access or your reader cuts the file (path). size counts UTF-16 units. With limit (at most ${MAX_READ_TEXT}): the slice from offset and nextOffset (null at the end). Without limit, a frame over ${MAX_READ_TEXT} units returns only tooLarge, size, generation, hash and the next step. Pass the same artboardId and pageId on every slice; hash must match across slices. activeSetBy ("user" or "agent") when this frame is active, else null. With selector (not with offset / limit): one element's outer HTML from the file, its start and end (UTF-16 offsets in the document) and occurrences (quote html as edit_artboard find when it is 1); over ${MAX_READ_TEXT} units, tooLarge with start, end and next.`,
 			inputSchema: zodToolInput(readArtboardInputSchema),
 			annotations: READ_ONLY_ANNOTATIONS,
 		},
@@ -650,7 +665,26 @@ export const registerArtboardTools = (server: McpServer): void => {
 				schema: readArtboardInputSchema,
 				args,
 				createIfFresh: false,
-				operation: async ({ artboardId, offset, limit }, page) => {
+				operation: async ({ artboardId, selector, offset, limit }, page) => {
+					if (selector !== undefined) {
+						if (offset !== undefined || limit !== undefined) {
+							throw new InvalidArgsError(
+								'read_artboard takes selector without offset and limit. Drop offset and limit, or drop selector, and retry.',
+							);
+						}
+						const whole = await readArtboard({ page, artboardId });
+						const selected = selectArtboardRead({
+							read: whole,
+							document: cachedArtboardDocument({
+								workspaceRoot: page.workspaceRoot,
+								pageId: page.pageId,
+								frameId: whole.artboardId,
+								html: whole.html,
+							}),
+							selector,
+						});
+						return { ...selected, path: artboardFilePath(page, selected.artboardId) };
+					}
 					const read = pageArtboardRead({
 						read: await readArtboard({ page, artboardId }),
 						offset,

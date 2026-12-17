@@ -33,8 +33,9 @@ const EDIT_FRAME_GONE_MESSAGE = 'This frame no longer exists.';
 const COMMENT_GONE_MESSAGE = 'This comment no longer exists.';
 
 // 13j-D9: a disk error a person sees reads this copy by code; its own message is Agent copy (tool
-// names, ids, paths) and goes only to the log. conflict, FIND_NOT_FOUND and FIND_AMBIGUOUS stay
-// unmapped: only edit_artboard raises the last two, and every panel path maps conflict itself.
+// names, ids, paths) and goes only to the log. conflict, FIND_NOT_FOUND, FIND_AMBIGUOUS,
+// SELECTOR_NOT_FOUND and SELECTOR_AMBIGUOUS stay unmapped: only edit_artboard raises the Find codes,
+// only read_artboard the Selector ones, and every panel path maps conflict itself.
 const PANEL_ERROR_COPY: Partial<Record<string, string>> = {
 	INVALID_ARTBOARD_ID: "This frame's id is invalid.",
 	CORRUPT_MANIFEST: `This page's frame list can't be read. ${CHECK_OUTPUT}`,

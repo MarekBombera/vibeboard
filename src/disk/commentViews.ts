@@ -1,7 +1,5 @@
-import { elementOwnRange } from './artboardEdit';
 import {
 	type ArtboardDocument,
-	type ArtboardElement,
 	type CommentDocument,
 	type CommentFlags,
 	CHECK_BUDGET_MS,
@@ -11,6 +9,7 @@ import {
 	parseArtboardDocument,
 } from './commentTarget';
 import type { Comment } from './commentsFile';
+import { elementSourceRange, sourceOccurrences } from './elementSource';
 import { DiskError, logStderr } from './errors';
 import { MAX_COMMENT_SOURCE_CHARS, artboardHtmlPathSegments } from './layout';
 import {
@@ -27,10 +26,11 @@ export type CommentView = Comment & CommentFlags;
 
 // One parse per workspace, page and frame, reused while the HTML text is identical (which also keeps
 // matchCommentTarget's per-document match cache, so an unchanged frame runs no match).
-// ponytail: FIFO at MAX_PARSED_DOCUMENTS; source tags and edits insert here too, so more than 32
-// changed frames evict comment trees and re-parse. A tree with locations is about 34 MB per
-// realistic 1.5M-char frame, 134 MB for bare tiny tags: 1.1 to 4.3 GB at the cap. Upgrade path:
-// LRU, plus a cap on total HTML chars.
+// ponytail: FIFO at MAX_PARSED_DOCUMENTS; source tags, edits and read_artboard selector reads
+// insert here too (a selector read caches any frame it reads, not only frames with fingerprinted
+// comments), so more than 32 changed frames evict comment trees and re-parse. A tree with
+// locations is about 34 MB per realistic 1.5M-char frame, 134 MB for bare tiny tags: 1.1 to 4.3 GB
+// at the cap. Upgrade path: LRU, plus a cap on total HTML chars.
 const MAX_PARSED_DOCUMENTS = 32;
 const parsedDocuments = new Map<string, { html: string; document: ArtboardDocument }>();
 
@@ -188,57 +188,6 @@ const NO_SOURCE_CONTAINER =
 
 const NO_SOURCE_TOO_LONG = `The target's markup is over ${MAX_COMMENT_SOURCE_CHARS} characters. Search the file at path.`;
 
-// How often `text` occurs in `html` (overlaps counted, as edit_artboard's "find occurs once" rule
-// counts them) and which of those, 1-based in file order, starts at `start`.
-const occurrences = ({
-	html,
-	text,
-	start,
-}: {
-	html: string;
-	text: string;
-	start: number;
-}): { count: number; occurrence: number } => {
-	let count = 0;
-	let occurrence = 0;
-	for (let index = html.indexOf(text); index !== -1; index = html.indexOf(text, index + 1)) {
-		count += 1;
-		if (index === start) {
-			occurrence = count;
-		}
-	}
-	return { count, occurrence };
-};
-
-// The element's children cover exactly the file text between its tags. A misnested tag the parser
-// repaired (`<b>one<p>two</b>`) or a template's content leaves a gap: its tags enclose markup of
-// another element, so a find on that span would rewrite it too. No end tag: nothing between.
-// ponytail: a `pre` / `textarea` whose first newline the parser drops also fails, so it gets no
-// source. Upgrade path: allow that one leading newline for those tags.
-// ponytail: stray markup the parser drops or merges (`<p>a<body onload=x>b</p>`) sits inside a text
-// child's range, so it passes and a find on it drops that attribute from body. Upgrade path:
-// refuse a text child whose source holds a `<` its value does not.
-const childrenFillTags = (element: ArtboardElement): boolean => {
-	const location = element.sourceCodeLocation;
-	const startTag = location?.startTag;
-	const endTag = location?.endTag;
-	if (startTag === undefined || endTag === undefined) {
-		return true;
-	}
-	let offset = startTag.endOffset;
-	for (const child of element.childNodes) {
-		const childLocation = child.sourceCodeLocation;
-		if (childLocation === undefined || childLocation === null) {
-			return false;
-		}
-		if (childLocation.startOffset !== offset) {
-			return false;
-		}
-		offset = childLocation.endOffset;
-	}
-	return offset === endTag.startOffset;
-};
-
 const readFrameHtml = async (page: PageLocation, frameId: string): Promise<string | undefined> => {
 	try {
 		return await readUtf8IfExists(
@@ -289,14 +238,14 @@ export const commentSource = async ({
 	if (match.hasElementChildren === true) {
 		return { noSource: NO_SOURCE_CONTAINER };
 	}
-	const range = elementOwnRange({ html, element: match.element });
-	if (range === undefined || !childrenFillTags(match.element)) {
+	const range = elementSourceRange({ html, element: match.element });
+	if (range === undefined) {
 		return { noSource: NO_SOURCE_NO_RANGE };
 	}
 	if (range.end - range.start > MAX_COMMENT_SOURCE_CHARS) {
 		return { noSource: NO_SOURCE_TOO_LONG };
 	}
 	const source = html.slice(range.start, range.end);
-	const { count, occurrence } = occurrences({ html, text: source, start: range.start });
+	const { count, occurrence } = sourceOccurrences({ html, text: source, start: range.start });
 	return { source, sourceCount: count, sourceOccurrence: occurrence };
 };

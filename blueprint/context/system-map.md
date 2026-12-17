@@ -7,6 +7,8 @@
 > Planned flows never go here; they live in `current-feature-overview.md` until shipped.
 > Open in Markdown preview to render the diagrams.
 
+**Last verified against code:** 2026-12-17, 15g3 section reads by selector: MCP `read_artboard` takes `selector`; a selector read parses through the shared comment-flags parse cache (`cachedArtboardDocument`) and runs `selectMatches` (no new process, message or write).
+
 **Last verified against code:** 2026-12-16, 15g1 embedded images: a sixteenth MCP tool `extract_images` (`registerExtractImagesTool`, registered after `get_guide` so it is last in `tools/list`) runs `extractImages` (`artboardEditFs.ts`): `planImageExtraction` over the frame HTML, each image written to `.vibeboard/assets/<16 hex>.<ext>` by `writeAsset` outside the lock (temp then rename, never over other bytes), then one `rewriteArtboard` against the hash read (a write in between is `conflict`, the HTML untouched). `set_artboard`, `update_artboard` and `edit_artboard` results carry `embeddedImages` when the write adds a `data:` image over `EMBEDDED_IMAGE_WARN_BYTES`; the panel's writes drop it. The export reads each frame's `assets/` references once (`readFrameAssets`, `readAssetBytes`) and copies them to `<folder>/<id>/assets/` in the leaf (part of the reuse check); `canvas.html`'s srcdoc copies inline the images among them as `data:` URLs within one 256 M-unit budget across frames (`inlineAssetReferences`; videos and images past the budget stay references, F-592). No message, panel, CSP, lock or disk-schema change.
 
 **Last verified against code:** 2026-12-16, fix/paste-focus-gate-in-a-panel-moved-to-a-new-window: no flow change. A test pins `isArtboardPanelFocused` (active panel and focused window), and paste works in a panel moved to a new window (F5, macOS).
@@ -107,7 +109,7 @@ flowchart LR
   User["User: looks at the panel, talks to the agent in chat"]
   Agent["Agent: Cursor Agent, Copilot, Claude Code, Codex, ..."]
   subgraph MCP["MCP process (dist/mcp.js, stdio; dist/mcp.cjs in the home copy)"]
-    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard,<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard (14e: reuses a fresh export),<br/>list_comments, get_comment, resolve_comment,<br/>create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>extract_images (15g1: data: images to assets/, last in tools/list)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
+    Tools["tools: set_artboard, update_artboard, edit_artboard (13e: exact find/replace; 14b: baseHash optional; 14d2b: resolve), read_artboard (15g3: selector),<br/>list_artboards, set_active_artboard, place_frame,<br/>delete_artboard (13l: files to deleted/),<br/>export_artboard (14e: reuses a fresh export),<br/>list_comments, get_comment, resolve_comment,<br/>create_page, open_page (10c)<br/>get_guide (13a: the instructions, whole or one section; no roots, queue or disk)<br/>extract_images (15g1: data: images to assets/, last in tools/list)<br/>prompts: design, handoff (12a, static, no disk)<br/>serialized by enqueueDiskOp"]
   end
   subgraph Host["Extension host (dist/extension.js)"]
     Watcher["watcher .vibeboard/**<br/>200ms debounce, skips .lock / *.tmp"]

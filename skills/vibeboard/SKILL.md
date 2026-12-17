@@ -44,7 +44,7 @@ Exact argument names: an unknown one or a wrong type is `INVALID_ARGS`. Each too
 
 - `list_artboards({ pageId })`: `frames` (`artboardId`, `label`, layout, `title`, `size`, `hash`), `artboardsDir`, `activeArtboardId`, `activeSetBy`, `openPageId`, `pages`.
 - `set_artboard({ artboardId, html, from, fromPageId, edits, title, width, group, after, pageId })`: create from `html` or copy with `from`; places the frame and makes it active. `placementError`: the artboard exists; do what its message says.
-- `read_artboard({ artboardId, offset, limit, pageId })`: only when your reader cuts the file; `limit` at most 22,528 units, along `nextOffset`.
+- `read_artboard({ artboardId, selector, offset, limit, pageId })`: `selector` reads one element's source with `start`, `end` and `occurrences` (quote it as `find` when 1), never with `offset` / `limit`. Without it, only when your reader cuts the file: `limit` at most 22,528 units, along `nextOffset`.
 - `update_artboard({ artboardId, html, baseGeneration, title, pageId })`: the whole document; needs `baseGeneration` or `baseHash`.
 - `edit_artboard({ artboardId, baseHash, edits, resolve, pageId })`: 1 to 50 exact `{ find, replace }`, all or nothing; `resolve: { commentId, note }`.
 - `place_frame({ id, x, y, width, label, group, after, pageId })`: moves one frame; returns `overlaps`.
@@ -134,6 +134,7 @@ A failed call returns `isError: true` with JSON `{ code, message }`; the message
 - `INVALID_ARGS`: fix the arguments. When the message names a cap (100 pages, a full comment thread, 500 comments on a page), show it to the user. When it says this server is older than the extension, never retry without that argument: ask the user to restart the agent or editor.
 - `INVALID_ROOT`: retry with a returned `roots` value. `NO_WORKSPACE`: the message says what the user must fix. After that, call `list_artboards` once and check the project and page before editing. If it fails again, stop and tell the user; `rootPath` and `pageId` never grant access.
 - `COMMENT_NOT_FOUND`: `list_comments` (one page; `pageId` for another). `COMMENT_RESOLVED`: already done, skip it.
+- `SELECTOR_NOT_FOUND`: no element in the file's source matches (script-made elements never do) or its markup has no exact range; search the file or read without `selector`. `SELECTOR_AMBIGUOUS`: make the selector match one element.
 - `PAGE_NOT_FOUND`: `list_artboards()` without `pageId` for the page ids; if the message names a missing folder, tell the user.
 - `CORRUPT_MANIFEST`, `UNSUPPORTED_SCHEMA_VERSION`, `CORRUPT_META`, `CORRUPT_CANVAS`, `UNSUPPORTED_CANVAS_VERSION`, `CORRUPT_COMMENTS`, `UNSUPPORTED_COMMENTS_VERSION`, `CORRUPT_PROJECT`, `UNSUPPORTED_PROJECT_VERSION`, `MIGRATION_CONFLICT`: a `.vibeboard/` file is broken, from a newer version, or in two places. Tell the user the file the message names; never overwrite it unless they agree, and never move or delete either copy of a `MIGRATION_CONFLICT`.
 - `DISK_ERROR`: tell the user; details are in Output → Vibeboard.

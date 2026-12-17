@@ -1,91 +1,95 @@
-# Feature 15g1: Embedded images - Overview for review
+# Feature 15g3: Section reads by selector - Overview for review
 
-Source of truth: `blueprint/history/features/15g1-embedded-images.md`. This file is the steering summary, not the build spec.
+Source of truth: `blueprint/history/features/15g3-section-reads-by-selector.md`. This file is the steering summary, not the build spec.
 
 ## TL;DR
 
-Frames stop carrying base64 images. An agent write that adds a `data:image` over 8 KB gets a
-warning; the new `extract_images` tool (the sixteenth) moves a frame's embedded images into
-`.vibeboard/assets/` and rewrites the references, without the base64 passing through the agent.
-Exports copy each frame's assets next to its `index.html`, and `canvas.html` inlines the images
-(Chromium blocks `file://` images in its sandboxed preview frames), so handoffs show them.
-Notion check: the landing frames drop about 114 K units each and the footer preview renders the
-same. That check is the F5 step, still untested.
-
-## System map
-
-```mermaid
-flowchart LR
-  Agent -->|"set / update / edit_artboard"| MCP
-  MCP -->|"embeddedImages warning (never an error)"| Agent
-  Agent -->|"extract_images"| MCP
-  MCP -->|"writeAsset (outside the lock)"| Assets[".vibeboard/assets/"]
-  MCP -->|"rewriteArtboard (hash read, under the lock)"| HTML["artboard HTML"]
-  Agent -->|"export_artboard"| MCP
-  MCP -->|"readFrameAssets: one read per name, one parse per frame"| Assets
-  MCP -->|"index.html, assets/ copies, canvas.html (images inlined)"| Handoff["handoff/exportId/"]
-  HTML -->|"watcher, asset:read"| Panel["Panel frame (same picture)"]
-```
+An agent reads one part of a frame in one call: `read_artboard({ selector: "section.agents" })`
+returns that element's exact HTML from the file, where it sits (`start`, `end`) and how often that
+text occurs (`occurrences`; 1 means the agent can quote it as an `edit_artboard` find). A 377 K-unit
+landing frame no longer takes 17 slices to find one section. Read only: scoped edits stay out (D11).
 
 ## Key loop
 
 ```mermaid
 sequenceDiagram
-  participant Agent
-  participant MCP as MCP server
-  participant Disk as .vibeboard/
-  Agent->>MCP: extract_images { artboardId, pageId }
-  MCP->>Disk: read HTML + hash (no lock)
-  Note over MCP: planImageExtraction: images, skips by reason
-  MCP->>Disk: writeAsset per image: written / reused / conflict (name-conflict)
-  MCP->>Disk: rewriteArtboard against the hash read
-  alt HTML changed meanwhile
-    MCP-->>Agent: conflict (HTML untouched, retry)
+  participant A as Agent
+  participant M as MCP process (read_artboard)
+  participant D as Disk (.vibeboard/pages/<pageId>/artboards/<id>.html)
+  A->>M: read_artboard({ artboardId?, selector, pageId? })
+  alt selector not 1..1,000 units (schema), or with offset / limit
+    M-->>A: isError: INVALID_ARGS (before the file is read)
   else
-    MCP-->>Agent: changed, extracted, skipped, path, page
+    M->>D: readArtboard (no lock, as every read)
+    D-->>M: html, generation, hash
+    M->>M: cachedArtboardDocument (parse5, shared with comment flags)<br/>selectMatches(document, selector)
+    alt outside the grammar or past the work cap
+      M-->>A: isError: INVALID_ARGS (names the grammar)
+    else 0 matches
+      M-->>A: isError: SELECTOR_NOT_FOUND (source, not live page)
+    else 2+ matches
+      M-->>A: isError: SELECTOR_AMBIGUOUS (count in the message)
+    else 1 match, no exact source range (implied tag such as tbody, misnested, body / html)
+      M-->>A: isError: SELECTOR_NOT_FOUND (no exact range)
+    else 1 match over 22,528 units
+      M-->>A: tooLarge, start, end, next, meta, path, page
+    else 1 match
+      M-->>A: html, start, end, occurrences, selector, meta, path, page
+    end
+  end
+  opt tooLarge: slices, as before
+    A->>M: read_artboard({ offset: start, limit }) along nextOffset
+    M-->>A: html slice, nextOffset (may end early at a newline; cut at end)
+  end
+  opt occurrences is 1
+    A->>M: edit_artboard({ edits: [{ find: html, replace }] })
   end
 ```
 
+No new process, panel message or disk write: the panel never sees a selector read.
+
 ## What you will see
 
-- An agent write that **adds** an image over 8 KB returns `embeddedImages: { count, images, next }`;
-  `next` names `extract_images` with that frame's ids. The write still succeeds.
-- `extract_images` returns `extracted` (asset path, bytes, references) and `skipped` (a count per
-  reason). The frame looks the same; a second call changes nothing.
-- A handoff holds `<folder>/<id>/assets/<name>` per frame; `canvas.html` in Chrome shows the images
-  (videos stay references; images past a 256 M-unit budget show broken there only).
+- In chat: the agent reads "the Agents section" with one `read_artboard` call and edits it.
+- Nothing changes in the panel.
+- A selector that matches nothing: `SELECTOR_NOT_FOUND` (the file's source is searched, so an
+  element a script adds is never found). One that matches several: `SELECTOR_AMBIGUOUS`.
+- A section bigger than 22,528 units: `tooLarge` with its range, read in slices.
 
 ## Decisions locked
 
-- 8,192 decoded bytes, estimated from the base64 length (D9); only images not already in the base.
-- New tool, not a write option (D10); no `baseHash` arg (conflict means retry).
-- Content-hash asset names with a fixed extension table, magic bytes and strict base64 checked.
-- Over the frame's asset cap: that image is skipped as `asset-cap` (the plan said refuse the call).
-- Assets copied into each frame folder; the preview inlines images only (Bombic, 2026-12-16;
-  F-583, F-592).
+- Selector cap 1,000 units (the existing comment-selector cap), not the plan's 512: a selector
+  copied from a comment is never refused.
+- A match without an exact range in the file is `SELECTOR_NOT_FOUND` with its own message (it names
+  implied tags such as `tbody`), not a third code.
+- `selector` never combines with `offset` / `limit`, and is used as sent (never trimmed).
+- The error body stays `{ code, message, artboardId }`.
+- `html` and `body` usually come back as "no exact range": read the whole frame without a selector.
+- One helper (`elementSource.ts`) now gives both `get_comment` and the selector read an element's
+  exact source; `get_comment` behaves as before.
 
 ## Out of scope
 
-`srcset`, `style=""`, script, template and noscript images (counted, left); video and font `data:`;
-panel Edit saves; a stale badge when an asset file changes (documented); 15g2 to 15g4.
+Replace by selector or a `find` scoped to a section (D11, QoL list); new selector syntax (`:not`,
+`,`, `:hover`); script-made elements; panel changes; 15g2 and 15g4 (deferred, D8).
 
 ## Glossary
 
 | Term | Why it exists |
 | --- | --- |
-| `data:` image | Base64 inside the HTML: every read of the frame pays for it in tokens |
-| Asset | A file under `.vibeboard/assets/` the panel loads in place of the base64 |
-| Leaf | One export folder, `handoff/<exportId>/` |
-| `canvas.html` | The export's preview page, opened from disk in a browser |
+| Selector | The CSS-like address of one element (`section.agents`, `#pricing > ul`) |
+| `start` / `end` | Where the element's text sits in the file, so a paged read can reach it |
+| `occurrences` | How often that exact text appears; 1 means it is safe as an edit's find |
+| `tooLarge` | The element is over the 22,528-unit read cap; read it in slices instead |
+| Source, not live page | The file on disk is searched, never what scripts build in the frame |
 
 ## Your actions
 
-- F5 on a copy of Landing — Final: extract both frames' images, check each drops about 114 K units
-  and the footer looks the same, then export and open `canvas.html`.
-- Later `/fix` candidates (open P3s): F-613 (unclosed `<style>` hides its assets), F-611, F-612,
-  F-614, plus F-585, F-589, F-590.
+- F5 (not run): in Cursor's Extension Development Host, on a copy of Landing — Final, ask "Use
+  read_artboard with a selector to read the Agents section of the desktop frame." Pass: one call
+  returns only that section, within 22,528 units.
 
 ## Done means
 
-Steps 1-8 built and tested (`pnpm verify` and the full browser suite green), three independent
-reviews passed with no P0-P2 open; the Notion acceptance check waits on F5.
+`pnpm verify` green (1,751 Vitest), full `pnpm test:browser` green (506, both projects), dual audit
+with no P0/P1 and every finding closed; F5 untested, completed without it by Bombic's call.

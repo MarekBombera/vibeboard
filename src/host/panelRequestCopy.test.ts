@@ -198,12 +198,15 @@ test('toPanelErrorMessage names no artboard and no tool for any disk error', () 
 		new diskErrors.UnsupportedProjectVersionError(2),
 		new diskErrors.MigrationConflictError({ ...page, names: ['artboards'] }),
 	];
-	// ConflictError and the two Find errors are never shown through it (edit_artboard raises the
-	// last two; every panel path maps conflict itself); AssetRefusedError is host log only.
+	// ConflictError, the two Find and the two Selector errors are never shown through it
+	// (edit_artboard raises the Find ones, read_artboard the Selector ones; every panel path maps
+	// conflict itself); AssetRefusedError is host log only.
 	const unmapped = [
 		'ConflictError',
 		'FindNotFoundError',
 		'FindAmbiguousError',
+		'SelectorNotFoundError',
+		'SelectorAmbiguousError',
 		'AssetRefusedError',
 	];
 	const covered = new Set<unknown>(instances.map((error) => error.constructor));

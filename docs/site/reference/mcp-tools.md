@@ -15,7 +15,7 @@ The server is named `vibeboard` and offers 16 tools. For exact arguments, see th
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `list_artboards`      | One list of the page's frames (layout, measured `height`, `size`, `hash`) and the pages (`pages`, `openPageId`)                            |
 | `set_artboard`        | Create a new artboard from HTML, or copy one (`from`), and place its frame (`after`, `group`, `width`)                                     |
-| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`)                                     |
+| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`), or one element by `selector`       |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                                                       |
 | `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; `baseHash` optional; `resolve` resolves the comment it fixes |
 | `set_active_artboard` | Switch the active artboard                                                                                                                 |
@@ -50,6 +50,7 @@ If MCP is denied or not connected, allowlist or connect the server. The agent te
 A failed tool call returns a JSON object with a `code` and a `message`. The message names the next step, and your agent usually acts on it. Here is what each code means for you.
 
 - **`conflict`, `FIND_NOT_FOUND`, `FIND_AMBIGUOUS`**: the agent's edit didn't line up with the file. The agent re-reads it and retries.
+- **`SELECTOR_NOT_FOUND`, `SELECTOR_AMBIGUOUS`**: the agent read one element by `selector`, and the selector matched nothing in the file's source (an element a script adds is never found), one element without an exact range in the file, or more than one. The agent searches the file or narrows the selector.
 - **`WORKSPACE_BUSY`**: another write was in progress. The agent retries the same call. After a crashed write, it can last 30 seconds.
 - **`ARTBOARD_NOT_FOUND`, `ARTBOARD_EXISTS`, `INVALID_ARTBOARD_ID`**: the agent used a frame id that doesn't exist, already exists or has bad characters. For a missing id it looks up the real ids; for an existing one it updates that frame or picks a new id.
 - **`INVALID_ARGS`**: the agent sent wrong arguments. When the message names a cap (100 pages, a full comment thread, 500 comments on a page), the agent shows it to you. When it says the server is older than the extension, restart the agent or the editor.

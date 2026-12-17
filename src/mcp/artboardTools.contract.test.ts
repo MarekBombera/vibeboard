@@ -945,15 +945,17 @@ const bigHtml = (): string => {
 const readSlices = async (
 	client: Client,
 	args: Record<string, unknown>,
+	from = 0,
+	limit = MAX_READ_UNITS,
 ): Promise<Record<string, unknown>[]> => {
 	const slices: Record<string, unknown>[] = [];
-	let offset: unknown = 0;
+	let offset: unknown = from;
 	while (offset !== null) {
 		const body = assertToolSuccess(
 			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
 				...args,
 				offset,
-				limit: MAX_READ_UNITS,
+				limit,
 			}),
 		);
 		slices.push(body);
@@ -1083,6 +1085,134 @@ test('read_artboard offset and limit refusals name the field; an unknown id is n
 			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'nope', offset: 0 }),
 			'ARTBOARD_NOT_FOUND',
 		);
+	});
+});
+
+const AGENTS_SECTION = [
+	'<section class="agents">',
+	'  <h2>Agents</h2>',
+	'  <ul>',
+	'    <li>One <b>bold</b></li>',
+	'    <li>Two</li>',
+	'  </ul>',
+	'</section>',
+].join('\n');
+
+const sectionPage = (filler: string): string =>
+	`<!doctype html>\n<html>\n<head><title>t</title></head>\n<body>\n<p>${filler}</p>\n${AGENTS_SECTION}\n<p>a</p>\n<p>b</p>\n</body>\n</html>\n`;
+
+test('read_artboard by selector on the active artboard: the section, its range, and slices that cover it', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		const filler = Array.from({ length: 4000 }, (_, index) => `line ${index}`).join('\n');
+		await seedArtboard(client, 'hero', sectionPage(filler));
+		const fileText = await readFile(
+			join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero')),
+			'utf8',
+		);
+		const body = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { selector: 'section.agents' }),
+		);
+		const start = fileText.indexOf('<section');
+		assert.deepEqual(
+			{
+				html: body.html,
+				start: body.start,
+				end: body.end,
+				occurrences: body.occurrences,
+				selector: body.selector,
+				path: body.path,
+				page: body.page,
+				size: body.size,
+			},
+			{
+				html: AGENTS_SECTION,
+				start,
+				end: start + AGENTS_SECTION.length,
+				occurrences: 1,
+				selector: 'section.agents',
+				path: join(workspaceRoot, ...artboardHtmlPathSegments(FIRST_PAGE_ID, 'hero')),
+				page: PAGE_ONE,
+				size: fileText.length,
+			},
+		);
+		assert.ok(start > MAX_READ_UNITS, 'the section starts past the first slice');
+		// A limit below the section's length, so the element is joined across slices.
+		const limit = Math.ceil(AGENTS_SECTION.length / 3);
+		const slices = await readSlices(client, { artboardId: 'hero' }, start, limit);
+		assert.ok(
+			slices.filter((slice) => Number(slice.offset) < Number(body.end)).length >= 2,
+			'the section spans at least two slices',
+		);
+		const joined = slices.map((slice) => String(slice.html)).join('');
+		assert.equal(joined.slice(0, Number(body.end) - start), body.html);
+	});
+});
+
+test('read_artboard by selector with pageId reads a page that is not open', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedThreePages(client, workspaceRoot);
+		assertToolSuccess(
+			await callArtboardTool(client, SET_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				html: sectionPage('side'),
+				pageId: 'page-2',
+			}),
+		);
+		const body = assertToolSuccess(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, {
+				artboardId: 'side',
+				selector: '.agents > h2',
+				pageId: 'page-2',
+			}),
+		);
+		assert.deepEqual(
+			{ html: body.html, page: body.page },
+			{ html: '<h2>Agents</h2>', page: { id: 'page-2', title: 'Page 2' } },
+		);
+	});
+});
+
+test('read_artboard selector refusals: with offset or limit, empty or over the cap, no match, two matches', async () => {
+	const workspaceRoot = await makeTempRoot();
+	await withWorkspaceEnv(workspaceRoot, async () => {
+		const client = await connectContractPair();
+		await seedArtboard(client, 'hero', sectionPage('x'));
+		const together =
+			'read_artboard takes selector without offset and limit. Drop offset and limit, or drop selector, and retry.';
+		const schema = 'selector must be 1 to 1,000 UTF-16 units. Fix args and retry.';
+		const refusals: [Record<string, unknown>, string][] = [
+			[{ selector: 'section', offset: 0 }, together],
+			[{ selector: 'section', limit: 10 }, together],
+			[{ selector: 'p'.repeat(1001) }, schema],
+			[{ selector: '' }, schema],
+		];
+		for (const [args, message] of refusals) {
+			const body = requireErrorCode(
+				await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'hero', ...args }),
+				'INVALID_ARGS',
+			);
+			assert.equal(body.message, message, JSON.stringify(args).slice(0, 80));
+		}
+		const missing = requireErrorCode(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'hero', selector: 'nav' }),
+			'SELECTOR_NOT_FOUND',
+		);
+		assert.deepEqual(Object.keys(missing).sort(), ['artboardId', 'code', 'message']);
+		assert.equal(missing.artboardId, 'hero');
+		const ambiguous = requireErrorCode(
+			await callArtboardTool(client, READ_ARTBOARD_TOOL, { artboardId: 'hero', selector: 'li' }),
+			'SELECTOR_AMBIGUOUS',
+		);
+		assert.deepEqual(ambiguous, {
+			code: 'SELECTOR_AMBIGUOUS',
+			message:
+				'Selector "li" matches 2 elements in artboard "hero". Make it match one (add an #id, a class or :nth-of-type(n)) and retry.',
+			artboardId: 'hero',
+		});
 	});
 });
 

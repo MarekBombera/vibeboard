@@ -352,7 +352,7 @@ Server name: `vibeboard`, 16 tools. Exact arguments and error codes are in the [
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `list_artboards`      | One list of the page's frames (layout, measured `height`, `size`, `hash`) and the pages (`pages`, `openPageId`)                            |
 | `set_artboard`        | Create a new artboard from HTML, or copy one (`from`), and place its frame (`after`, `group`, `width`)                                     |
-| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`)                                     |
+| `read_artboard`       | Read an artboard's HTML and meta (defaults to the active one); a big one in slices (`offset`, `limit`), or one element by `selector`       |
 | `update_artboard`     | Replace an artboard's HTML; needs `baseGeneration` and/or `baseHash`                                                                       |
 | `edit_artboard`       | Change part of an artboard with exact find-and-replace edits, all or nothing; `baseHash` optional; `resolve` resolves the comment it fixes |
 | `set_active_artboard` | Switch the active artboard                                                                                                                 |
