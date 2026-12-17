@@ -39,3 +39,9 @@ CONTRIBUTING.md
 media/how-it-works.png
 media/demo.*
 docs/**
+# local only, git-ignored: benchmark runs (agent transcripts), mutation testing, dev MCP servers
+.bench/**
+.stryker/**
+.stryker-tmp/**
+stryker.config.json
+.mcp.json
