@@ -49,7 +49,7 @@ Then copy `canvas.png`, `comments.png` and `edit.png` to `media/screenshot-*.png
 
 ## Package
 
-`pnpm vsix` writes `vibeboard-0.5.3.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
+`pnpm vsix` writes `vibeboard-0.5.4.vsix` at the repo root. Install it with **Extensions: Install from VSIX…** or `cursor --install-extension <file>` / `code --install-extension <file>`.
 
 ## Publish to Open VSX
 

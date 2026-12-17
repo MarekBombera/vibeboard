@@ -20,7 +20,7 @@ Open-source (MIT). Not a multi-tenant SaaS. No accounts in v1.
 
 ## 3. Features - What does the MVP need?
 
-**Shipped** (full write-ups: `blueprint/history/project-plan-shipped.md`): v1 phases 0-4 (panel, disk-to-pixels, MCP loop, export, MIT; demo: hero+CTA exported into a Vite + plain HTML sample); 0.2 multi-frame canvas; 0.2.1 tooling; 0.3 comments for the Agent; 0.4 Edit-lite; 0.5 projects + pages; quality pass; 0.5.1 front door; 0.5.2 quality of life. Shipped MCP surface: 17 tools (`set_artboard`, `update_artboard`, `edit_artboard`, `read_artboard`, `list_artboards`, `set_active_artboard`, `place_frame`, `delete_artboard`, `export_artboard`, `handoff_status`, `list_comments`, `get_comment`, `resolve_comment`, `list_pages`, `create_page`, `open_page`, `get_guide`) and 2 prompts (`design`, `handoff`).
+**Shipped** (full write-ups: `blueprint/history/project-plan-shipped.md`): v1 phases 0-4 (panel, disk-to-pixels, MCP loop, export, MIT; demo: hero+CTA exported into a Vite + plain HTML sample); 0.2 multi-frame canvas; 0.2.1 tooling; 0.3 comments for the Agent; 0.4 Edit-lite; 0.5 projects + pages; quality pass; 0.5.1 front door; 0.5.2 quality of life; 0.5.3 agent efficiency; 0.5.4 quality of life fixes. Shipped MCP surface: 16 tools (`set_artboard`, `update_artboard`, `edit_artboard`, `read_artboard`, `list_artboards`, `set_active_artboard`, `place_frame`, `delete_artboard`, `export_artboard`, `list_comments`, `get_comment`, `resolve_comment`, `create_page`, `open_page`, `get_guide`, `extract_images`) and 2 prompts (`design`, `handoff`).
 
 When a release ships, move its write-up from this section to that file and add it to the line above, so this plan and the overview stay small.
 

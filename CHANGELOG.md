@@ -4,6 +4,17 @@ All notable changes to the "vibeboard" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.5.4]
+
+- Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.5.3` to `bombic.vibeboard-0.5.4` in that agent's config. Entries made with **Connect** point at `~/.vibeboard/server/` and need nothing.
+- Agents reach the tools on a fresh connection: Cursor answers `roots/list` with plain folder paths, which the MCP server now accepts, so `list_artboards` no longer returns `NO_WORKSPACE` there. Every workspace refusal says what to do (open the folder in the editor, or set `VIBEBOARD_WORKSPACE_ROOT(S)`), to retry once, and never to edit `.vibeboard/` files by hand.
+- Resize frames only in Edit mode: the width handles show only in Edit, and Alt+← / Alt+→ change a frame's width only there (elsewhere the key passes through). Switching mode mid-resize reverts it, like Esc. Moving frames and agent-set widths are unchanged.
+- Copy and paste text in a frame: select text in Interact mode (or while editing text in place in Edit) and Cmd/Ctrl+C copies it. Cmd/Ctrl+V in a frame's text field pastes plain text, in a trusted workspace while the panel has focus; the first paste in a workspace asks first (**Allow Paste**), then you press Cmd/Ctrl+V again.
+- Middle-mouse panning that starts inside a frame tracks the pointer 1:1 at any editor zoom, also across frame edges, and stops on release.
+- Move earlier / Move later show what they do and their shortcut after a short hover or on keyboard focus, and hide at once on leave, click, blur or Esc.
+- Embedded images: `set_artboard`, `update_artboard` and `edit_artboard` warn when a write adds a `data:image` over 8,192 decoded bytes. New MCP tool `extract_images` (16 tools) moves a frame's embedded images into `.vibeboard/assets/` (one file per image, named by its content hash, shared across frames) and rewrites the frame in one write; images it cannot move are listed, not changed.
+- Section reads: `read_artboard({ artboardId, selector })` returns only the one element the CSS selector matches, as its source markup with `start`, `end` and `occurrences`, so an agent can edit it with `edit_artboard` without reading the whole frame. No match is `SELECTOR_NOT_FOUND`, more than one `SELECTOR_AMBIGUOUS`; a section larger than one read returns `tooLarge` with its range.
+
 ## [0.5.3]
 
 - Edit text in place: in Edit mode, double-click any text in a frame (or press **Edit text** in the Inspector) and type where it sits. A sentence with links, bold, `<code>` or other inline elements is edited as a whole, and the save rewrites only the words you changed: every tag and attribute stays byte for byte. Enter or clicking away saves, Esc cancels, paste is plain text, and deleting all of a link's text removes the link (Undo brings it back). Text mixed with a block element, a comment or an SVG still asks the Agent.

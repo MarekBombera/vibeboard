@@ -1,6 +1,6 @@
 ---
 title: Install
-description: 'Vibeboard is not on the Marketplace yet, so you build the vibeboard-0.5.3.vsix from the repository with pnpm, install it in Cursor or VS Code, and open the panel in a trusted folder.'
+description: 'Vibeboard is not on the Marketplace yet, so you build the vibeboard-0.5.4.vsix from the repository with pnpm, install it in Cursor or VS Code, and open the panel in a trusted folder.'
 sidebar:
   order: 1
 ---
@@ -36,12 +36,12 @@ Vibeboard is not on the Marketplace yet, so you build the `.vsix` file from the 
    pnpm vsix
    ```
 
-   This writes `vibeboard-0.5.3.vsix` at the root of the repository.
+   This writes `vibeboard-0.5.4.vsix` at the root of the repository.
 
 ## Install it
 
 1. In Cursor or VS Code, open the Command Palette and run **Extensions: Install from VSIX…**.
-2. Pick `vibeboard-0.5.3.vsix`.
+2. Pick `vibeboard-0.5.4.vsix`.
 
 You can also install it from a terminal:
 
