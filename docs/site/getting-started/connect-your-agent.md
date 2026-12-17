@@ -1,17 +1,17 @@
 ---
 title: Connect your agent
-description: 'Connect Cursor, VS Code with GitHub Copilot or a CLI agent such as Claude Code with the Connect button, then set up the agent rule and see how the server finds your workspace.'
+description: 'Connect Grok Build (Cursor), VS Code with GitHub Copilot or a CLI agent such as Claude Code with the Connect button, then set up the agent rule and see how the server finds your workspace.'
 sidebar:
   order: 2
 ---
 
 This page shows how to connect your agent to Vibeboard, for every supported agent, and how the connection finds your workspace.
 
-Any MCP-capable agent can drive the canvas. The panel itself runs in Cursor or VS Code.
+Any MCP-capable agent can drive the canvas. The panel itself runs in Grok Build (Cursor) or VS Code.
 
 | Agent                                                                                                                                                                                           | Setup                                                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| **[Cursor](#cursor)**                                                                                                                                                                           | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
+| **[Grok Build agent](#grok-build-cursor)**                                                                                                                                                      | Automatic. Allowlist `vibeboard` in Settings → MCP.                                |
 | **[VS Code](#vs-code-github-copilot)** (GitHub Copilot)                                                                                                                                         | Automatic. Start or trust the **Vibeboard** server when VS Code asks.              |
 | **[Claude Code](#claude-code), [Codex](#codex-cli), [Gemini CLI](#gemini-cli), [Copilot CLI](#copilot-cli), [Qwen Code](#qwen-code), [OpenCode](#opencode), [Grok Build CLI](#grok-build-cli)** | Vibeboard sidebar → **Connect** (or the commands below).                           |
 | **[Cline, others](#cline-and-other-mcp-clients)**                                                                                                                                               | Vibeboard sidebar → **Copy MCP setup**, then paste it into the agent's MCP config. |
@@ -22,11 +22,11 @@ For the CLI agents, **Connect** opens a terminal in your folder with the agent's
 After a Connect, restart any session of that agent that was already running. A running agent does not load a new MCP server.
 :::
 
-## Cursor
+## Grok Build (Cursor)
 
-Cursor connects on its own. Allowlist `vibeboard` in Settings → MCP.
+The Grok Build agent in the editor connects on its own. Allowlist `vibeboard` in Settings → MCP. For the terminal app, see [Grok Build CLI](#grok-build-cli).
 
-If MCP settings show **0 tools** after an update, see [Troubleshooting](/docs/troubleshooting/#the-agent-still-uses-old-tools-or-cursor-shows-0-tools).
+If MCP settings show **0 tools** after an update, see [Troubleshooting](/docs/troubleshooting/#the-agent-still-uses-old-tools-or-grok-build-cursor-shows-0-tools).
 
 ## VS Code (GitHub Copilot)
 
@@ -142,7 +142,7 @@ Start `grok` in your project folder: the server uses the folder it was started i
 
 Click **Copy MCP setup** in the sidebar, or run **Vibeboard: Copy MCP Setup for Other Agents**. It copies the JSON MCP entry. Paste it into the agent's MCP config.
 
-Vibeboard registers its server in Cursor and in VS Code. An editor that supports neither way registers nothing: the panel shows MCP unavailable and still shows your designs from `.vibeboard/`. Add the server to your agent by hand, as above.
+Vibeboard registers its server in Grok Build and in VS Code. An editor that supports neither way registers nothing: the panel shows MCP unavailable and still shows your designs from `.vibeboard/`. Add the server to your agent by hand, as above.
 
 ## Agent rule
 
@@ -160,16 +160,16 @@ Open the Vibeboard panel. An empty panel shows whether an agent can reach Vibebo
 
 ## Details
 
-- The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`. Vibeboard refreshes it every time it starts, so the entry keeps working after updates. The copy exists once Vibeboard has run in Cursor or VS Code.
+- The entry points at a stable copy of the server, `~/.vibeboard/server/dist/mcp.cjs`. Vibeboard refreshes it every time it starts, so the entry keeps working after updates. The copy exists once Vibeboard has run in Grok Build or VS Code.
 - The commands need Node.js 20 or later on `PATH`.
 - The sidebar reads `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `COPILOT_HOME`, `QWEN_HOME`, `XDG_CONFIG_HOME` (OpenCode) and `GROK_HOME` from the editor's environment, not your shell's.
 - Claude Code and Codex always get a row in the sidebar's **Connect your agent** card, with **Install** when their CLI is not found. Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI get a row only when their CLI is on the editor's `PATH` or the entry already exists. Otherwise run **Vibeboard: Connect …** from the Command Palette.
 
 ## How the server finds your workspace
 
-- The server asks the connected client for its workspace folders (MCP roots). It accepts `file://` URIs and plain absolute paths, which Cursor Agent sends. One unusable entry refuses the whole answer. The first folder is the default, and a `rootPath` argument must name one of the reported folders.
-- Cursor shares one server across windows, so Vibeboard turns off every fallback there. A Cursor connection uses only its reported folders and never the start folder.
-- That one server follows the Cursor window opened or reloaded last. With two Cursor windows open, an agent can see the other window's project, so use one Cursor window at a time. The agent stops when the project it gets is not its own.
+- The server asks the connected client for its workspace folders (MCP roots). It accepts `file://` URIs and plain absolute paths, which the Grok Build agent sends. One unusable entry refuses the whole answer. The first folder is the default, and a `rootPath` argument must name one of the reported folders.
+- Grok Build shares one server across windows, so Vibeboard turns off every fallback there. A Grok Build connection uses only its reported folders and never the start folder.
+- That one server follows the Grok Build window opened or reloaded last. With two Grok Build windows open, an agent can see the other window's project, so use one Grok Build window at a time. The agent stops when the project it gets is not its own.
 - For clients without roots support only, `VIBEBOARD_WORKSPACE_ROOTS` (a JSON array of absolute paths; the first is the default), then `VIBEBOARD_WORKSPACE_ROOT` (one absolute path) is the fallback. An unset or empty variable is skipped. A set value that is not valid returns `NO_WORKSPACE` instead of falling back, and `[]` turns off every fallback.
 - A client without roots support and with neither variable set uses the folder the agent started the server in. If that is your home folder, a filesystem root or a deleted folder, it returns `NO_WORKSPACE`.
 - GUI clients without roots support often start servers in their own install folder, where an app update would delete your designs. Give them `VIBEBOARD_WORKSPACE_ROOT`; **Copy MCP setup** includes it.
@@ -185,8 +185,8 @@ To do it by hand, run `claude mcp remove --scope local vibeboard` from the proje
 
 When an agent connects, the server sends its agent skill ([`SKILL.md`](https://github.com/MarekBombera/vibeboard/blob/main/skills/vibeboard/SKILL.md)) as MCP instructions, so the agent learns the workflow. If your agent ignores server instructions, add that file to its instructions.
 
-In Cursor, Vibeboard also copies the skill to `~/.cursor/skills/vibeboard/` when it starts and the copy differs.
+In Grok Build, Vibeboard also copies the skill to `~/.cursor/skills/vibeboard/` when it starts and the copy differs.
 
-- In a remote window, that is the remote home, which Cursor may not read.
+- In a remote window, that is the remote home, which Grok Build may not read.
 - Two Vibeboard versions running at once overwrite each other's copy; the last window started wins.
-- Uninstalling leaves the file, so a Cursor agent asked for a mockup says Vibeboard is not connected until you remove `~/.cursor/skills/vibeboard/`.
+- Uninstalling leaves the file, so a Grok Build agent asked for a mockup says Vibeboard is not connected until you remove `~/.cursor/skills/vibeboard/`.

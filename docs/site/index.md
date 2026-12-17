@@ -1,9 +1,9 @@
 ---
 title: Overview
-description: 'Vibeboard gives your coding agent a design canvas in Cursor and VS Code, where the agent designs, you comment or edit, and you hand off, with designs kept in .vibeboard/ and no model calls or API keys.'
+description: 'Vibeboard gives your coding agent a design canvas in Grok Build (Cursor) and VS Code, where the agent designs, you comment or edit, and you hand off, with designs kept in .vibeboard/ and no model calls or API keys.'
 ---
 
-Vibeboard is an agent design canvas for Cursor and VS Code. Your AI agent designs live HTML frames, and you review, comment on and tweak them on a canvas, right next to your code.
+Vibeboard is an agent design canvas for Grok Build (Cursor) and VS Code. Your AI agent designs live HTML frames, and you review, comment on and tweak them on a canvas, right next to your code.
 
 This page explains what Vibeboard does and where to start.
 
@@ -21,7 +21,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Any agent
 
-The panel runs in Cursor or VS Code. Any agent that speaks MCP can drive it. Cursor Agent and GitHub Copilot connect on their own. The Vibeboard sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
+The panel runs in Grok Build or VS Code. Any agent that speaks MCP can drive it. The Grok Build agent and GitHub Copilot connect on their own. The Vibeboard sidebar detects Claude Code, Codex, Gemini CLI, Copilot CLI, Qwen Code, OpenCode and Grok Build CLI and connects each in one click. Any other MCP client works too.
 
 ## Local and private
 
@@ -31,6 +31,6 @@ The panel runs in Cursor or VS Code. Any agent that speaks MCP can drive it. Cur
 
 ## Next steps
 
-- [Install](/docs/getting-started/install/) Vibeboard in Cursor or VS Code.
+- [Install](/docs/getting-started/install/) Vibeboard in Grok Build or VS Code.
 - [Connect your agent](/docs/getting-started/connect-your-agent/) to the canvas.
 - Ask for [your first design](/docs/getting-started/first-design/).
