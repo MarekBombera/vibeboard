@@ -49,7 +49,7 @@ Coding agents write good UI, but you only see it after it lands in your app. Vib
 
 ## Quick start
 
-1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard), Grok Build and Windsurf from [Open VSX](https://open-vsx.org/extension/bombic/vibeboard). To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.5.vsix`.
+1. **Install.** Search for **Vibeboard** in the Extensions view and install **Vibeboard: Agent Design Canvas**. VS Code installs it from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=Bombic.vibeboard), Grok Build and Windsurf from [Open VSX](https://open-vsx.org/extension/bombic/vibeboard). To build it yourself, run `pnpm vsix` in this repo, then **Extensions: Install from VSIX…** and pick `vibeboard-0.5.6.vsix`.
 2. **Open the panel.** Open a trusted folder and run **Vibeboard: Open** from the Command Palette, or click the Vibeboard icon in the Activity Bar and then **Open Vibeboard** (or **Open in new window** to give the panel its own window).
 3. **Connect your agent.**
    - Grok Build: allowlist `vibeboard` in Settings → MCP.

@@ -1,7 +1,7 @@
 {
 	"name": "vibeboard",
 	"displayName": "Vibeboard: Agent Design Canvas",
-	"version": "0.5.5",
+	"version": "0.5.6",
 	"description": "Agent design canvas for Cursor and VS Code: your AI agent writes live HTML frames on a design canvas through a local MCP server; you review, comment and tweak them in a panel.",
 	"categories": [
 		"Other"
