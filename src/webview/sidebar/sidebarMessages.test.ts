@@ -19,6 +19,7 @@ const validState = {
 	copySetup: true,
 	moreAgents: ['Qwen Code', 'OpenCode'],
 	agentRule: 'missing',
+	installedSkills: ['impeccable'],
 };
 
 const row = (agent: string): Record<string, unknown> => ({
@@ -77,6 +78,9 @@ test('one bad field rejects the whole state', () => {
 		{ ...validState, moreAgents: ['L'.repeat(65)] },
 		{ ...validState, agentRule: 'present' },
 		{ ...validState, agentRule: undefined },
+		{ ...validState, installedSkills: undefined },
+		{ ...validState, installedSkills: ['impeccable', 'impeccable'] },
+		{ ...validState, installedSkills: ['a'.repeat(33)] },
 	];
 	for (const state of rejected) {
 		assert.equal(parseSidebarState(state).success, false, JSON.stringify(state));

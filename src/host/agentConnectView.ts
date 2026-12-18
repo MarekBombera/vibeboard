@@ -36,9 +36,14 @@ import {
 	terminalPathArg,
 } from './agentConnect';
 import { type EntryRead, findProjectRoot, readEntry } from './agentEntries';
+import { installedDesignSkills } from './designSkillStatus';
 import { logDiskError, trustedFolder } from './hostFs';
 import { agentUpdatesFromReads } from './sidebarHome';
-import { setSidebarAgentRule, setSidebarAgents } from './sidebarHomeView';
+import {
+	setSidebarAgentRule,
+	setSidebarAgents,
+	setSidebarInstalledSkills,
+} from './sidebarHomeView';
 import { syncStableServer } from './stableServer';
 
 type ConnectState = {
@@ -50,7 +55,8 @@ type ConnectState = {
 let state: ConnectState | undefined;
 // Last started wins: a refresh that finishes after a newer one started sets nothing.
 let refreshGeneration = 0;
-const connectTerminals = new Set<vscode.Terminal>();
+// Connect's and the design skills' install terminals: their end may change what a refresh reads.
+const watchedTerminals = new Set<vscode.Terminal>();
 // 13a restart hint: agents whose Connect this window typed, until a refresh sees them turn current.
 // ponytail: a Connect whose entry was already current never turns current again, so it shows no
 // hint and stays here; a window that did not start the Connect never hints.
@@ -210,10 +216,18 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 	}
 	refreshGeneration += 1;
 	const generation = refreshGeneration;
-	const [reads, clis, ruleReads] = await Promise.all([
+	const [reads, clis, ruleReads, installedSkills] = await Promise.all([
 		Promise.all(CONNECT_AGENTS.map((agent) => readAgent(agent, folder))),
 		Promise.all(CONNECT_AGENTS.map(cliStatus)),
 		Promise.all(AGENT_RULE_FILES.map((file) => readAgentRule(folder, file))),
+		installedDesignSkills({
+			folder: folder.uri.fsPath,
+			home: homedir(),
+			env: process.env,
+			log: (line) => {
+				current.outputChannel.appendLine(line);
+			},
+		}),
 	]);
 	if (generation !== refreshGeneration) {
 		return;
@@ -231,6 +245,7 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 			current.outputChannel.appendLine(agentRuleReadFailedLine({ file, reason: read.failed }));
 		}
 	}
+	setSidebarInstalledSkills(installedSkills);
 	const ruleStatus = agentRuleStatus(ruleReads);
 	if (ruleStatus !== undefined) {
 		setSidebarAgentRule(ruleStatus);
@@ -242,7 +257,7 @@ const refreshOnce = async (current: ConnectState): Promise<void> => {
 	}
 };
 
-/** Re-reads every agent's entry and CLI into the sidebar; a no-op before register. */
+/** Re-reads every agent's entry and CLI, and the installed design skills, into the sidebar; a no-op before register. */
 export const refreshAgentConnect = (): void => {
 	const current = state;
 	if (current === undefined) {
@@ -251,6 +266,11 @@ export const refreshAgentConnect = (): void => {
 	void refreshOnce(current).catch((error: unknown) => {
 		logDiskError({ scope: 'agentConnect.refresh', error, outputChannel: current.outputChannel });
 	});
+};
+
+/** Refreshes when a command in this terminal ends, or it closes: an install may have finished. */
+export const refreshOnTerminalEnd = (terminal: vscode.Terminal): void => {
+	watchedTerminals.add(terminal);
 };
 
 // ponytail: a sync that hangs (a slow network home) makes Connect wait with no feedback; upgrade
@@ -297,7 +317,7 @@ const connect = async (current: ConnectState, agent: ConnectAgent): Promise<void
 		name: AGENT_SPECS[agent].terminalName,
 		cwd: folder.uri,
 	});
-	connectTerminals.add(terminal);
+	watchedTerminals.add(terminal);
 	connectStarted.add(agent);
 	terminal.show();
 	// Typed, never run: the user reads it and presses Enter.
@@ -347,7 +367,7 @@ const copyAgentRule = async (current: ConnectState): Promise<void> => {
 };
 
 // ponytail: without shell integration the status updates only on terminal close, the home view
-// shown again, or a window refocus; upgrade path: a timed refresh while a connect terminal is open.
+// shown again, or a window refocus; upgrade path: a timed refresh while a watched terminal is open.
 export const registerAgentConnect = ({
 	context,
 	outputChannel,
@@ -366,12 +386,12 @@ export const registerAgentConnect = ({
 			}
 		}),
 		vscode.window.onDidEndTerminalShellExecution(({ terminal }) => {
-			if (connectTerminals.has(terminal)) {
+			if (watchedTerminals.has(terminal)) {
 				refreshAgentConnect();
 			}
 		}),
 		vscode.window.onDidCloseTerminal((terminal) => {
-			if (connectTerminals.delete(terminal)) {
+			if (watchedTerminals.delete(terminal)) {
 				refreshAgentConnect();
 			}
 		}),
@@ -397,7 +417,7 @@ export const registerAgentConnect = ({
 				if (state === current) {
 					state = undefined;
 				}
-				connectTerminals.clear();
+				watchedTerminals.clear();
 				connectStarted.clear();
 			},
 		},

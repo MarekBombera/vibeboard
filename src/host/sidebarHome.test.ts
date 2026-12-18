@@ -223,6 +223,15 @@ test('agentRule shows only in a trusted folder, once a read stored it', () => {
 	}
 });
 
+test('installedSkills shows only in a trusted folder, and is empty before the first read', () => {
+	const status: SidebarStatus = { agents: {}, installedSkills: ['impeccable'] };
+	assert.deepEqual(stateFor('trusted', { agents: {} }).installedSkills, []);
+	assert.deepEqual(stateFor('trusted', status).installedSkills, ['impeccable']);
+	for (const folder of ['none', 'untrusted'] as const) {
+		assert.deepEqual(stateFor(folder, status).installedSkills, [], folder);
+	}
+});
+
 test('newlyConnectedAgents: a started agent turning current from none or stale', () => {
 	const started = new Set(['claude', 'codex'] as const);
 	const status: SidebarStatus = {

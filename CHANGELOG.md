@@ -4,6 +4,11 @@ All notable changes to the "vibeboard" extension will be documented in this file
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [Unreleased]
+
+- Design skills show when they are installed: a skill found in the project, in your user folder or among your Claude Code plugins gets an **Installed** badge and **Install again**, and **Vibeboard: Design Skills** marks it. The card updates when the install command ends, the terminal closes or the window gets focus.
+- Four more design skills: Taste (Leonxlnx, MIT), Hallmark (Nutlope and Together AI, MIT), Emil Design Engineering (Emil Kowalski, MIT) and Interfaces (Jakub Krehel, MIT; one command installs its UI polish, typography, color and layout skills).
+
 ## [0.5.5]
 
 - Upgrading: an MCP server you added by hand (Claude Code, Codex, ...) points at the old extension folder. Change `bombic.vibeboard-0.5.4` to `bombic.vibeboard-0.5.5` in that agent's config. Entries made with **Connect** point at `~/.vibeboard/server/` and need nothing.

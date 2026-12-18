@@ -5,6 +5,8 @@ import * as z from 'zod/mini';
 
 const agentKey = z.string().check(z.minLength(1), z.maxLength(32));
 
+const skillId = z.string().check(z.minLength(1), z.maxLength(32));
+
 const agentLabel = z.string().check(z.minLength(1), z.maxLength(64));
 
 // installUrl only on a `missing` row, where it is the CLI's install page (12e-D2).
@@ -46,6 +48,13 @@ const sidebarStateSchema = z.strictObject({
 	),
 	// 13a: null until a read in a trusted folder stored a value (no Agent rule row).
 	agentRule: z.nullable(z.enum(['found', 'missing'])),
+	// Installed `DESIGN_SKILLS` ids; empty until a read in a trusted folder. The card ignores others.
+	installedSkills: z.array(skillId).check(
+		z.maxLength(32),
+		z.refine((ids) => new Set(ids).size === ids.length, {
+			message: 'Each skill may appear only once.',
+		}),
+	),
 });
 
 // Sidebar → host: fire-and-forget commands, no request ids.
@@ -60,7 +69,7 @@ const sidebarActionSchema = z.discriminatedUnion('type', [
 	// 13q: a `DESIGN_SKILLS` id; the host looks it up and never types text from a message.
 	z.strictObject({
 		type: z.literal('sidebar:install-skill'),
-		skill: z.string().check(z.minLength(1), z.maxLength(32)),
+		skill: skillId,
 	}),
 ]);
 

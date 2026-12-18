@@ -654,6 +654,7 @@ export const FULL_SIDEBAR_STATE: SidebarStateMessage = {
 	copySetup: true,
 	moreAgents: ['Qwen Code', 'OpenCode', 'Grok Build CLI'],
 	agentRule: 'missing',
+	installedSkills: [],
 };
 
 // Every sidebar → host post so far, each checked against the host's parse schema.

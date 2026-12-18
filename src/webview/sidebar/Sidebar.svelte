@@ -77,6 +77,7 @@
 	{/if}
 	<DesignSkillsCard
 		skills={DESIGN_SKILLS}
+		installed={current?.installedSkills ?? []}
 		onInstall={(skill) => bridge.post({ type: 'sidebar:install-skill', skill })}
 	/>
 	<footer class="footer">

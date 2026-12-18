@@ -243,7 +243,7 @@ test('Tab order is Open, Get started, the cards top to bottom, then the footer',
 	await openSidebarHarness({ page });
 	await postSidebarState(page, FULL_SIDEBAR_STATE);
 	const names: string[] = [];
-	for (let presses = 0; presses < 18; presses += 1) {
+	for (let presses = 0; presses < 12 + 2 * DESIGN_SKILLS.length; presses += 1) {
 		await page.keyboard.press('Tab');
 		names.push(
 			await page.evaluate(
@@ -265,12 +265,7 @@ test('Tab order is Open, Get started, the cards top to bottom, then the footer',
 		'Connect Copilot CLI',
 		'Copy rule for agents',
 		'Copy MCP setup',
-		'Impeccable on GitHub',
-		'Install Impeccable',
-		'Frontend Design on GitHub',
-		'Install Frontend Design',
-		'Web Design Guidelines on GitHub',
-		'Install Web Design Guidelines',
+		...DESIGN_SKILLS.flatMap(({ name }) => [`${name} on GitHub`, `Install ${name}`]),
 		'Report an issue',
 		'Changelog',
 	]);
@@ -283,7 +278,7 @@ test('the Design skills card shows each skill with full credit before any state,
 	const card = sidebarSkillsCard(page);
 	await expect(card).toBeVisible();
 	const rows = card.getByRole('listitem');
-	await expect(rows).toHaveCount(3);
+	await expect(rows).toHaveCount(DESIGN_SKILLS.length);
 	for (const [index, skill] of DESIGN_SKILLS.entries()) {
 		const row = rows.nth(index);
 		await expect(row.getByText(skill.name, { exact: true })).toBeVisible();
@@ -294,6 +289,30 @@ test('the Design skills card shows each skill with full credit before any state,
 		).toHaveAttribute('href', skill.githubUrl);
 	}
 	await card.getByRole('button', { name: 'Install Impeccable', exact: true }).click();
+	const actions = (await sidebarActions(page)).filter(
+		(message) => !isMessageOfType(message, 'sidebar:ready'),
+	);
+	expect(actions).toEqual([{ type: 'sidebar:install-skill', skill: 'impeccable' }]);
+});
+
+test('an installed skill shows Installed and Install again, the other rows Install', async ({
+	page,
+}) => {
+	await openSidebarHarness({ page });
+	const card = sidebarSkillsCard(page);
+	await expect(card.getByText('Installed', { exact: true })).toHaveCount(0);
+	await card.getByRole('button', { name: 'Install Impeccable', exact: true }).focus();
+	await postSidebarState(page, { ...FULL_SIDEBAR_STATE, installedSkills: ['impeccable', 'nope'] });
+	const again = card.getByRole('button', { name: 'Install again: Impeccable', exact: true });
+	await expect(again).toBeFocused();
+	const row = card.getByRole('listitem').first();
+	await expect(row.getByText('Installed', { exact: true })).toBeVisible();
+	await expect(row.getByText('Apache-2.0', { exact: true })).toBeVisible();
+	await expect(card.getByText('Installed', { exact: true })).toHaveCount(1);
+	await expect(card.getByRole('button', { name: /^Install (?!again)/ })).toHaveCount(
+		DESIGN_SKILLS.length - 1,
+	);
+	await again.click();
 	const actions = (await sidebarActions(page)).filter(
 		(message) => !isMessageOfType(message, 'sidebar:ready'),
 	);

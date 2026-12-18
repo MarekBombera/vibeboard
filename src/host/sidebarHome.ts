@@ -25,6 +25,7 @@ export type SidebarStatus = {
 	mcp?: NonNullable<SidebarStateMessage['mcp']>;
 	agents: SidebarAgentUpdates;
 	agentRule?: NonNullable<SidebarStateMessage['agentRule']>;
+	installedSkills?: readonly string[];
 };
 
 /** `none`: no workspace folder; the old `workspaceFolderCount == 0`. */
@@ -143,6 +144,7 @@ export const sidebarState = ({
 		copySetup: trusted,
 		moreAgents: trusted ? moreAgentLabels(status) : [],
 		agentRule: trusted ? (status.agentRule ?? null) : null,
+		installedSkills: trusted ? [...(status.installedSkills ?? [])] : [],
 	};
 };
 

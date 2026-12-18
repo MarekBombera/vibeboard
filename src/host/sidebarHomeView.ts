@@ -22,8 +22,8 @@ let status: SidebarStatus = { agents: {} };
 let ports: SidebarPorts | undefined;
 let currentView: vscode.WebviewView | undefined;
 let onAgentStatus: ((agentStatus: PanelAgentStatus) => void) | undefined;
-// The last line handed to the panel, as JSON: an agent refresh writes the store twice (rule, then
-// agents), and an unchanged line is not re-posted.
+// The last line handed to the panel, as JSON: an agent refresh writes the store up to three
+// times (skills, rule, agents), and an unchanged line is not re-posted.
 let publishedAgentStatus: string | undefined;
 
 const currentFolder = ({ isTrusted, workspaceRoot }: SidebarPorts): SidebarFolder => {
@@ -121,6 +121,12 @@ export const setSidebarAgents = (
 /** Records the agent rule's Found / Not found and posts the new state. */
 export const setSidebarAgentRule = (agentRule: NonNullable<SidebarStatus['agentRule']>): void => {
 	status = { ...status, agentRule };
+	publishStatus();
+};
+
+/** Records which design skills are installed and posts the new state. */
+export const setSidebarInstalledSkills = (installedSkills: readonly string[]): void => {
+	status = { ...status, installedSkills };
 	publishStatus();
 };
 

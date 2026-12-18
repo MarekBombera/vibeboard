@@ -29,6 +29,7 @@ import { revealDesignFolder } from './commands/revealDesignFolder';
 import {
 	installStableServer,
 	refreshAgentConnect,
+	refreshOnTerminalEnd,
 	registerAgentConnect,
 } from './host/agentConnectView';
 import { syncAgentSkill } from './host/agentSkill';
@@ -274,9 +275,11 @@ export const activate = async (context: vscode.ExtensionContext): Promise<void> 
 		vscode.commands.registerCommand(COPY_STARTER_PROMPT_COMMAND, () => {
 			void copyStarterPrompt(ports);
 		}),
-		vscode.commands.registerCommand(DESIGN_SKILLS_COMMAND, () => showDesignSkills({ ports })),
+		vscode.commands.registerCommand(DESIGN_SKILLS_COMMAND, () =>
+			showDesignSkills({ ports, onTerminal: refreshOnTerminalEnd }),
+		),
 		vscode.commands.registerCommand(INSTALL_DESIGN_SKILL_COMMAND, (arg: unknown) => {
-			installDesignSkill({ arg, ports });
+			installDesignSkill({ arg, ports, onTerminal: refreshOnTerminalEnd });
 		}),
 		vscode.commands.registerCommand(GET_STARTED_COMMAND, () => {
 			void getStarted({ context, ports });

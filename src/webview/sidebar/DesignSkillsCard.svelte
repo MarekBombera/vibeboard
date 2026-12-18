@@ -8,10 +8,12 @@
 	// The "Design skills" card (13q): the shipped list, each with its full credit; Install only asks.
 	type Props = {
 		skills: readonly DesignSkill[];
+		/** Ids the host found installed. */
+		installed: readonly string[];
 		onInstall: (id: string) => void;
 	};
 
-	let { skills, onInstall }: Props = $props();
+	let { skills, installed, onInstall }: Props = $props();
 	const headingId = $props.id();
 </script>
 
@@ -22,18 +24,25 @@
 	</p>
 	<ul class="rows">
 		{#each skills as skill (skill.id)}
+			{@const isInstalled = installed.includes(skill.id)}
 			<li class="row">
 				<span class="label">{skill.name}</span>
-				<span class="status"><Badge tone="neutral" label={skill.license} /></span>
+				<span class="status">
+					{#if isInstalled}
+						<Badge tone="success" icon="check" label="Installed" />
+					{/if}
+					<Badge tone="neutral" label={skill.license} />
+				</span>
 				<p class="note">{skill.summary}</p>
 				<p class="note">{creditLine(skill)}</p>
 				<span class="actions">
 					<Link href={skill.githubUrl} aria-label="{skill.name} on GitHub">GitHub</Link>
+					<!-- One button, so a refresh that flips the row keeps keyboard focus. -->
 					<Button
-						variant="secondary"
+						variant={isInstalled ? 'ghost' : 'secondary'}
 						size="sm"
-						aria-label="Install {skill.name}"
-						onclick={() => onInstall(skill.id)}>Install</Button
+						aria-label={isInstalled ? `Install again: ${skill.name}` : `Install ${skill.name}`}
+						onclick={() => onInstall(skill.id)}>{isInstalled ? 'Install again' : 'Install'}</Button
 					>
 				</span>
 			</li>
@@ -64,6 +73,7 @@
 	}
 	.status {
 		display: flex;
+		gap: var(--cd-space-6);
 		margin-left: auto;
 	}
 	.actions {

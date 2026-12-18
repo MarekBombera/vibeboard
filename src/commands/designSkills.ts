@@ -1,5 +1,7 @@
+import { homedir } from 'node:os';
 import * as vscode from 'vscode';
 
+import { installedDesignSkills } from '../host/designSkillStatus';
 import { trustedFolder } from '../host/hostFs';
 import type { PanelPorts } from '../panel/openArtboardPanel';
 import {
@@ -16,7 +18,15 @@ const TERMINAL_FAILED_MESSAGE = 'Could not open a terminal. Check the Output pan
 const OPEN_ON_GITHUB = 'Open on GitHub';
 
 // The text typed is always the shipped `installCommand`, never taken from a message (13q-D1).
-export const installDesignSkill = ({ arg, ports }: { arg: unknown; ports: PanelPorts }): void => {
+export const installDesignSkill = ({
+	arg,
+	ports,
+	onTerminal,
+}: {
+	arg: unknown;
+	ports: PanelPorts;
+	onTerminal: (terminal: vscode.Terminal) => void;
+}): void => {
 	const skill = typeof arg === 'string' ? designSkillById(arg) : undefined;
 	if (skill === undefined) {
 		ports.log('commands.installDesignSkill', new Error('Unknown design skill.'));
@@ -34,6 +44,7 @@ export const installDesignSkill = ({ arg, ports }: { arg: unknown; ports: PanelP
 			name: `Vibeboard: Install ${skill.name}`,
 			cwd: folder.uri,
 		});
+		onTerminal(terminal);
 		terminal.show();
 		// Typed, never run: the user reads it and presses Enter.
 		terminal.sendText(skill.installCommand, false);
@@ -63,22 +74,43 @@ export const installDesignSkill = ({ arg, ports }: { arg: unknown; ports: PanelP
 		});
 };
 
+const installedIds = async (ports: PanelPorts): Promise<string[]> => {
+	const folder = trustedFolder();
+	return folder === undefined
+		? []
+		: await installedDesignSkills({
+				folder: folder.uri.fsPath,
+				home: homedir(),
+				env: process.env,
+				log: (line) => {
+					ports.log('commands.designSkills', new Error(line));
+				},
+			});
+};
+
 /** The palette's Design Skills list (13q-D5: plain quick pick); a pick installs it. */
-export const showDesignSkills = async ({ ports }: { ports: PanelPorts }): Promise<void> => {
-	const items: (vscode.QuickPickItem & { skillId: string })[] = DESIGN_SKILLS.map((skill) => ({
-		label: skill.name,
-		description: skill.license,
-		detail: `${creditLine(skill)} · ${githubText(skill)} · ${skill.summary}`,
-		skillId: skill.id,
-	}));
+export const showDesignSkills = async ({
+	ports,
+	onTerminal,
+}: {
+	ports: PanelPorts;
+	onTerminal: (terminal: vscode.Terminal) => void;
+}): Promise<void> => {
 	try {
+		const installed = await installedIds(ports);
+		const items: (vscode.QuickPickItem & { skillId: string })[] = DESIGN_SKILLS.map((skill) => ({
+			label: skill.name,
+			description: installed.includes(skill.id) ? `${skill.license} · Installed` : skill.license,
+			detail: `${creditLine(skill)} · ${githubText(skill)} · ${skill.summary}`,
+			skillId: skill.id,
+		}));
 		const picked = await vscode.window.showQuickPick(items, {
 			placeHolder: 'Install a design skill (typed into a terminal, you press Enter)',
 			matchOnDescription: true,
 			matchOnDetail: true,
 		});
 		if (picked !== undefined) {
-			installDesignSkill({ arg: picked.skillId, ports });
+			installDesignSkill({ arg: picked.skillId, ports, onTerminal });
 		}
 	} catch (error) {
 		ports.log('commands.designSkills', error);

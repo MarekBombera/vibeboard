@@ -795,3 +795,11 @@
 **Why it matters:** F-609 changed `export_artboard`'s description, which is registered before `extract_images`, so the cached prefix no longer holds. F-609's resolution concedes this, but no spec Decision records it (spec Goal: where the spec decides differently it says so under Decisions), and the step 5 text and two comments still give the old reason. Docs and rationale only.
 **Suggested fix:** Add a Decision line for F-609's trade-off; reword the two comments to say the order is kept stable, not the cache.
 **Resolution:**
+
+### F-623 [P3] open - The gallery's resize-handle shots time out: the handles show only in Edit mode since 0.5.4
+
+**File:** tests/browser/gallery/states/stage.ts:151 (`resize-handle-hover`, `drag-resize-mid`)
+**Found:** 2026-12-18 by /implement (`pnpm gallery`; local only, not in Verify or CI)
+**Why it matters:** Both states open the panel in Interact mode and wait 30 s for `[data-cd-frame-resize]`, which is not there, so four shots fail and `pnpm gallery` exits 1 for every run.
+**Suggested fix:** Switch to Edit mode before the two shots.
+**Resolution:** Not caused by the design skills fix; its own `/fix`.

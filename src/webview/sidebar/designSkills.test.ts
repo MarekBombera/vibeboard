@@ -7,7 +7,7 @@ import { DESIGN_SKILLS, creditLine, designSkillById, githubText } from './design
 const filled = (value: string): boolean => value.trim() !== '';
 
 test('every entry credits its skill in full (LT-11)', () => {
-	assert.equal(DESIGN_SKILLS.length, 3);
+	assert.equal(DESIGN_SKILLS.length, 7);
 	for (const skill of DESIGN_SKILLS) {
 		for (const field of [skill.name, skill.summary, skill.license, skill.installCommand]) {
 			assert.ok(filled(field), skill.id);

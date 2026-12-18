@@ -28,7 +28,7 @@ This page lists every Vibeboard command in the Command Palette, the panel's own 
 | **Vibeboard: Copy MCP Setup for Other Agents** | Copy the JSON MCP entry for any other agent                                                                         |
 | **Vibeboard: Get Started**                     | Open the guided tour (the README Quick start where the editor has none)                                             |
 | **Vibeboard: Copy Starter Prompt**             | Copy a first prompt to paste into your agent's chat                                                                 |
-| **Vibeboard: Design Skills**                   | Pick a design skill (Impeccable, Frontend Design, Web Design Guidelines) and type its install command in a terminal |
+| **Vibeboard: Design Skills**                   | Pick a design skill from the sidebar's list (installed ones are marked), and type its install command in a terminal |
 
 ## Panel actions
 
