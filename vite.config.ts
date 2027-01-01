@@ -9,6 +9,9 @@ const packPlugins: Plugin[] = [iifeStringPlugin()];
 const shared = {
 	format: 'cjs',
 	platform: 'node',
+	// The editor's or the user's Node runs the bundles. Without this, `engines.node` (the Node that
+	// builds them) becomes the target.
+	target: 'node24',
 	outDir: 'dist',
 	fixedExtension: false,
 	clean: false,

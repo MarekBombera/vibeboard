@@ -30,7 +30,7 @@ Your editor installs new versions from Open VSX or the Marketplace, as its exten
 
 ## Build it yourself
 
-To run the latest code from the repository, build the `.vsix` file and install it. You need Git, Node.js 24 or later and pnpm 12. Run `corepack enable` and it picks up the pnpm version the repository pins.
+To run the latest code from the repository, build the `.vsix` file and install it. You need Git, Node.js 26 or later and pnpm 12. Run `corepack enable` and it picks up the pnpm version the repository pins.
 
 1. Clone the repository:
 
